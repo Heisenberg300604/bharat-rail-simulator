@@ -36,6 +36,12 @@ namespace BharatRailSim.Core
     {
         public float lever;       // -1..1 (negative = regen)
         public float brakeHandle; // 0..1
+        public bool leverUp;
+        public bool leverDown;
+        public bool brakeApply;
+        public bool brakeRelease;
+        public float teLeverValue;    // 0..1 from touch slider
+        public float brakeLeverValue; // 0..1 from touch slider
         public bool horn;
         public bool sand;
         public bool emergency;

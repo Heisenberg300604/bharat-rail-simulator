@@ -13,6 +13,10 @@ namespace BharatRailSim.Core
         [Header("References")]
         [SerializeField] private AudioEngine audioEngine;
 
+        // Set by DrivingScene before enabling
+        [HideInInspector] public GameState state;
+        [HideInInspector] public Route route;
+
         private GameState game;
         private float hudTimer;
         private const float HudInterval = 0.1f;
@@ -21,6 +25,11 @@ namespace BharatRailSim.Core
         public void Init(GameState state)
         {
             game = state;
+        }
+
+        private void OnEnable()
+        {
+            if (state != null) game = state;
         }
 
         private void FixedUpdate()
@@ -35,15 +44,20 @@ namespace BharatRailSim.Core
             // ── 1. Build physics inputs ──
             var env = new TrainEnv
             {
-                grade = 0f, // TODO: route.GradeAt(train.routeDistance)
+                grade = route != null ? route.GradeAt(train.routeDistance) : 0f,
+                curveRadius = route != null
+                    ? (route.CurvatureAt(train.routeDistance) != 0f
+                        ? 1f / Mathf.Abs(route.CurvatureAt(train.routeDistance))
+                        : float.PositiveInfinity)
+                    : float.PositiveInfinity,
             };
 
             var inputs = new TrainInputs
             {
-                lever = input.lever,
-                brakeHandle = input.brakeHandle,
-                horn = input.horn,
-                sand = input.sand,
+                leverUp = input.leverUp || input.teLeverValue > 0.02f,
+                leverDown = input.leverDown || input.teLeverValue < -0.02f,
+                brakeApply = input.brakeApply || input.brakeLeverValue > 0.02f,
+                brakeRelease = input.brakeRelease,
             };
 
             // Emergency brake
@@ -95,14 +109,14 @@ namespace BharatRailSim.Core
             if (game.incidents != null)
             {
                 var ii = Incidents.GetIncidentInputs(game.incidents);
-                if (ii.ventBp) inputs.ventBp = true;
+                if (ii.ventBp) env.ventBp = true;
             }
 
-            inputs.extraBrake = extraBrake;
-            inputs.cutTraction = cutTraction;
+            env.extraBrake = extraBrake;
+            env.cutTraction = cutTraction;
 
             // ── 3. Step physics ──
-            TrainSimulation.StepTrain(train, game.trainCfg, inputs, env, dt);
+            TrainSimulation.StepTrain(train, inputs, dt, game.trainCfg, env);
 
             // ── 4. Journey rules ──
             if (game.journey != null && game.journeyCfg != null)

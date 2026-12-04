@@ -1,10 +1,7 @@
 {
     "name": "BharatRailSim.Tests.EditMode",
     "rootNamespace": "BharatRailSim.Tests",
-    "references": [
-        "BharatRailSim.Simulation",
-        "BharatRailSim.Audio"
-    ],
+    "references": [],
     "includePlatforms": [
         "Editor"
     ],
