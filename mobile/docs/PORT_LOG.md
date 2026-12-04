@@ -44,8 +44,8 @@ Track the porting status of each web simulation module to C#.
 
 | Module | C# file | Status | Notes |
 | :-- | :-- | :-: | :-- |
-| India network graph | `Network/IndiaNetwork.cs` | -- | Loads from shared JSON |
-| Trip planner | `Network/TripPlanner.cs` | -- | Shortest path, leg list |
-| Leg generator | `Network/LegGenerator.cs` | -- | Builds route from corridor data |
-| Trip manager | `Network/NetworkTripManager.cs` | -- | Leg transitions, clock, save |
-| Save data | `Network/NetworkSaveData.cs` | -- | SharedPreferences/Keychain |
+| India network graph | `Network/IndiaNetwork.cs` | DONE | Loads from shared JSON, adjacency graph |
+| Trip planner | `Network/TripPlanner.cs` | DONE | Dijkstra shortest path, pre-defined trips |
+| Leg generator | `Network/LegGenerator.cs` | DONE | Builds route from corridor data + seed |
+| Trip manager | `Network/NetworkTripManager.cs` | DONE | Leg transitions, clock, save/resume |
+| Save data | `Network/NetworkSaveData.cs` | DONE | PlayerPrefs persistence |
