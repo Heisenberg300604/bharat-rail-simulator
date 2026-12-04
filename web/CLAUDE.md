@@ -49,8 +49,8 @@ npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
    go easiest first, then medium. Before building each item, describe what you
    plan to implement and wait for the owner's yes/no. "No" means skip it and
    propose the next one. Never start the next feature without approval.
-10. Work goes on a feature branch (currently `wave1-driving-realism`), not
-   straight onto `main`.
+10. **Work straight on `main`** — no feature branches (owner, 2026-12-04: sole
+   developer). Pushing `main` deploys the live site, so tests and build must pass first.
 
 ## 3. Architecture in ten lines
 
