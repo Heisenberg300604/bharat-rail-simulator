@@ -21,6 +21,7 @@ namespace BharatRailSim.Core
         public TrackBuilder track;
         public StationBuilder stations;
         public SignalRenderer signals;
+        public SceneryBuilder scenery;
         public TouchInput touchInput;
 
         [Header("Lighting")]
@@ -98,6 +99,16 @@ namespace BharatRailSim.Core
                     };
                 }
                 stations.Build(route, stationCfgs);
+
+                // Build scenery with station data for yard avoidance
+                if (scenery != null)
+                    scenery.Build(route, biome, stationCfgs);
+            }
+            else
+            {
+                // No stations — build scenery without yard data
+                if (scenery != null)
+                    scenery.Build(route, biome);
             }
             if (generatedLeg.signals != null && generatedLeg.journey != null)
             {
@@ -205,6 +216,8 @@ namespace BharatRailSim.Core
             // Cull world chunks
             terrain.CullChunks(cameraS);
             track.CullChunks(cameraS);
+            if (scenery != null)
+                scenery.CullCells(cameraS);
             if (signals != null)
             {
                 signals.CullByDistance(cameraS, 800f);

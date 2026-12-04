@@ -36,7 +36,7 @@ Track the porting status of each web simulation module to C#.
 | `world/trackLayout.js` | `World/TrackBuilder.cs` | DONE | Rails, sleepers, ballast, OHE via GPU instancing |
 | `components/Stations/Station.jsx` | `World/StationBuilder.cs` | DONE | Platform meshes, name boards, shelters |
 | `components/Environment/Signals.jsx` | `World/SignalRenderer.cs` | DONE | Live MACLS lamp colours |
-| `world/richScenery.js` | `World/SceneryBuilder.cs` | -- | Same seeds, Unity mesh generation |
+| `world/richScenery.js` | `World/SceneryBuilder.cs` | DONE | Seeded placement, biome weights, GPU instanced |
 | `components/Train/Train.jsx` | `Train/TrainController.cs` | DONE | Chord-on-bogies, LOD |
 | `components/Cameras/CameraRig.jsx` | `Cameras/CameraRig.cs` | DONE | 7 camera modes |
 | `ui/*` | `UI/*` | DONE | DrivingHUD, TitleScreen, LegInterlude, PauseMenu (UI Toolkit) |
