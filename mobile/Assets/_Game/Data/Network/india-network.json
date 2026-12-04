@@ -1,0 +1,238 @@
+{
+  "_generated": "2026-12-04T16:15:16.505Z",
+  "_description": "Bharat Network: starter network for mobile app",
+  "hubs": [
+    {
+      "code": "NDLS",
+      "name": "New Delhi",
+      "lat": 28.64,
+      "lng": 77.22,
+      "zone": "NR",
+      "class": "NSG1",
+      "style": "delhi-sandstone"
+    },
+    {
+      "code": "AGC",
+      "name": "Agra Cantt",
+      "lat": 27.17,
+      "lng": 78.01,
+      "zone": "NCR",
+      "class": "A1",
+      "style": "mughal-sandstone"
+    },
+    {
+      "code": "JHS",
+      "name": "Jhansi",
+      "lat": 25.44,
+      "lng": 78.57,
+      "zone": "NCR",
+      "class": "A1",
+      "style": "bundelkhand"
+    },
+    {
+      "code": "BPL",
+      "name": "Bhopal",
+      "lat": 23.26,
+      "lng": 77.41,
+      "zone": "WCR",
+      "class": "A1",
+      "style": "central-india"
+    },
+    {
+      "code": "NGP",
+      "name": "Nagpur",
+      "lat": 21.14,
+      "lng": 79.08,
+      "zone": "CR",
+      "class": "A1",
+      "style": "vidarbha"
+    },
+    {
+      "code": "BZA",
+      "name": "Vijayawada",
+      "lat": 16.52,
+      "lng": 80.62,
+      "zone": "SCR",
+      "class": "A1",
+      "style": "andhra"
+    },
+    {
+      "code": "MAS",
+      "name": "Chennai Central",
+      "lat": 13.08,
+      "lng": 80.27,
+      "zone": "SR",
+      "class": "NSG1",
+      "style": "chennai-gothic"
+    },
+    {
+      "code": "CSMT",
+      "name": "Mumbai CSMT",
+      "lat": 18.94,
+      "lng": 72.83,
+      "zone": "CR",
+      "class": "NSG1",
+      "style": "mumbai-gothic"
+    },
+    {
+      "code": "SBC",
+      "name": "KSR Bengaluru",
+      "lat": 12.98,
+      "lng": 77.57,
+      "zone": "SWR",
+      "class": "NSG1",
+      "style": "bengaluru"
+    },
+    {
+      "code": "HWH",
+      "name": "Howrah",
+      "lat": 22.58,
+      "lng": 88.34,
+      "zone": "ER",
+      "class": "NSG1",
+      "style": "howrah-colonial"
+    },
+    {
+      "code": "BBS",
+      "name": "Bhubaneswar",
+      "lat": 20.27,
+      "lng": 85.84,
+      "zone": "ECoR",
+      "class": "A1",
+      "style": "odisha"
+    }
+  ],
+  "corridors": [
+    {
+      "from": "NDLS",
+      "to": "AGC",
+      "distanceKm": 195,
+      "gameKm": 20,
+      "terrain": "yamuna-plains",
+      "speedLimit": 160,
+      "line": "double",
+      "electrified": true,
+      "stations": [
+        "NDLS",
+        "GZB",
+        "ALJN",
+        "MTJ",
+        "AGC"
+      ],
+      "signature": "160 km/h corridor",
+      "biome": "north-plains"
+    },
+    {
+      "from": "AGC",
+      "to": "JHS",
+      "distanceKm": 229,
+      "gameKm": 20,
+      "terrain": "chambal",
+      "speedLimit": 130,
+      "line": "double",
+      "electrified": true,
+      "stations": [
+        "AGC",
+        "DHO",
+        "GWL",
+        "JHS"
+      ],
+      "signature": "Chambal ravines",
+      "biome": "ravines"
+    },
+    {
+      "from": "JHS",
+      "to": "BPL",
+      "distanceKm": 292,
+      "gameKm": 22,
+      "terrain": "bundelkhand",
+      "speedLimit": 130,
+      "line": "double",
+      "electrified": true,
+      "stations": [
+        "JHS",
+        "LAR",
+        "SGO",
+        "BPL"
+      ],
+      "signature": "Vindhya plateau",
+      "biome": "central-plateau"
+    },
+    {
+      "from": "BPL",
+      "to": "NGP",
+      "distanceKm": 354,
+      "gameKm": 22,
+      "terrain": "satpura",
+      "speedLimit": 110,
+      "line": "double",
+      "electrified": true,
+      "stations": [
+        "BPL",
+        "ET",
+        "BZU",
+        "NGP"
+      ],
+      "signature": "Through the Satpuras",
+      "biome": "satpura"
+    },
+    {
+      "from": "NGP",
+      "to": "BZA",
+      "distanceKm": 573,
+      "gameKm": 25,
+      "terrain": "deccan",
+      "speedLimit": 110,
+      "line": "double",
+      "electrified": true,
+      "stations": [
+        "NGP",
+        "BD",
+        "KZJ",
+        "SC",
+        "BZA"
+      ],
+      "signature": "Deccan crossing",
+      "biome": "deccan"
+    },
+    {
+      "from": "BZA",
+      "to": "MAS",
+      "distanceKm": 432,
+      "gameKm": 22,
+      "terrain": "east-coast",
+      "speedLimit": 130,
+      "line": "double",
+      "electrified": true,
+      "stations": [
+        "BZA",
+        "OGL",
+        "GDR",
+        "NLR",
+        "MAS"
+      ],
+      "signature": "East Coast finish",
+      "biome": "coastal-plains"
+    }
+  ],
+  "trips": [
+    {
+      "id": "NDLS-MAS",
+      "name": "Grand Trunk",
+      "service": "12622 Tamil Nadu Express",
+      "legs": [
+        "NDLS-AGC",
+        "AGC-JHS",
+        "JHS-BPL",
+        "BPL-NGP",
+        "NGP-BZA",
+        "BZA-MAS"
+      ],
+      "highlights": [
+        0,
+        2,
+        5
+      ]
+    }
+  ]
+}

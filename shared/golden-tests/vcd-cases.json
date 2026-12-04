@@ -1,0 +1,59 @@
+{
+  "_generated": "2026-12-04T16:15:16.504Z",
+  "cases": [
+    {
+      "name": "ok phase: timer increments",
+      "input": {
+        "phase": "ok",
+        "speedKmh": 80,
+        "ack": false,
+        "dt": 1
+      },
+      "expected": {
+        "phase": "ok",
+        "timerDelta": 1
+      }
+    },
+    {
+      "name": "warn after 60s without ack",
+      "input": {
+        "phase": "ok",
+        "timer": 59.9,
+        "speedKmh": 80,
+        "ack": false,
+        "dt": 0.2
+      },
+      "expected": {
+        "phase": "warning",
+        "event": "warn"
+      }
+    },
+    {
+      "name": "penalty after 8s warning without ack",
+      "input": {
+        "phase": "warning",
+        "warnT": 7.9,
+        "speedKmh": 80,
+        "ack": false,
+        "dt": 0.2
+      },
+      "expected": {
+        "phase": "penalty",
+        "event": "penalty"
+      }
+    },
+    {
+      "name": "ack resets to ok",
+      "input": {
+        "phase": "warning",
+        "speedKmh": 80,
+        "ack": true,
+        "dt": 0.016
+      },
+      "expected": {
+        "phase": "ok",
+        "timer": 0
+      }
+    }
+  ]
+}

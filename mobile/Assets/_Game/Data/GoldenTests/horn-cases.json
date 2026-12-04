@@ -1,0 +1,64 @@
+{
+  "_generated": "2026-12-04T16:15:16.504Z",
+  "cases": [
+    {
+      "name": "short blast < 0.8s = \"o\"",
+      "input": {
+        "blastDuration": 0.5
+      },
+      "expected": {
+        "symbol": "o"
+      }
+    },
+    {
+      "name": "long blast 0.8-2.5s = \"--\"",
+      "input": {
+        "blastDuration": 1.5
+      },
+      "expected": {
+        "symbol": "--"
+      }
+    },
+    {
+      "name": "very long blast >= 2.5s = \"-----\"",
+      "input": {
+        "blastDuration": 3
+      },
+      "expected": {
+        "symbol": "-----"
+      }
+    },
+    {
+      "name": "two shorts = \"o o\"",
+      "input": {
+        "sequence": [
+          0.3,
+          0.3
+        ],
+        "gaps": [
+          0.5
+        ]
+      },
+      "expected": {
+        "code": "o o",
+        "meaning": "Calling for the guard's signal"
+      }
+    },
+    {
+      "name": "two longs = \"-- --\" (normal departure)",
+      "input": {
+        "sequence": [
+          1.5,
+          1.5
+        ],
+        "gaps": [
+          0.5
+        ]
+      },
+      "expected": {
+        "code": "-- --",
+        "meaning": "Normal departure"
+      }
+    }
+  ]
+}

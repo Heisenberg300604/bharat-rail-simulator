@@ -1,0 +1,158 @@
+{
+  "_generated": "2026-12-04T16:15:16.503Z",
+  "_source": "web/scripts/export-shared.mjs",
+  "locomotives": [
+    {
+      "id": "wap7",
+      "label": "WAP-7 · passenger",
+      "length": 20.56,
+      "physics": {
+        "massT": 123,
+        "axles": 6,
+        "maxSpeedKmh": 140,
+        "sectionalSpeedKmh": 110,
+        "startingTe": 322,
+        "continuousTe": 258,
+        "continuousSpeed": 61.5,
+        "maxRegenBrake": 260,
+        "regenFadeSpeed": 10,
+        "powerKw": 4500
+      }
+    },
+    {
+      "id": "wag9",
+      "label": "WAG-9 · freight",
+      "length": 20.56,
+      "physics": {
+        "massT": 123,
+        "axles": 6,
+        "maxSpeedKmh": 100,
+        "sectionalSpeedKmh": 100,
+        "startingTe": 460,
+        "continuousTe": 350,
+        "continuousSpeed": 43,
+        "maxRegenBrake": 300,
+        "regenFadeSpeed": 10,
+        "powerKw": 4350
+      }
+    },
+    {
+      "id": "wap4",
+      "label": "WAP-4 · classic DC",
+      "length": 18.75,
+      "physics": {
+        "massT": 112.8,
+        "axles": 6,
+        "maxSpeedKmh": 140,
+        "sectionalSpeedKmh": 130,
+        "startingTe": 258,
+        "continuousTe": 206,
+        "continuousSpeed": 61.5,
+        "maxRegenBrake": 220,
+        "regenFadeSpeed": 12,
+        "powerKw": 3640
+      }
+    },
+    {
+      "id": "wcam1",
+      "label": "WCAM-1 · heritage dual-current",
+      "length": 18.28,
+      "physics": {
+        "massT": 112.8,
+        "axles": 6,
+        "maxSpeedKmh": 100,
+        "sectionalSpeedKmh": 100,
+        "startingTe": 258,
+        "continuousTe": 206,
+        "continuousSpeed": 43,
+        "maxRegenBrake": 180,
+        "regenFadeSpeed": 12,
+        "powerKw": 2715
+      }
+    }
+  ],
+  "consists": [
+    {
+      "id": "red",
+      "type": "lhb",
+      "count": 8,
+      "massT": 50
+    },
+    {
+      "id": "icfBlue",
+      "type": "icf",
+      "count": 8,
+      "massT": 50
+    },
+    {
+      "id": "humsafar",
+      "type": "lhb",
+      "count": 8,
+      "massT": 50
+    },
+    {
+      "id": "shatabdi",
+      "type": "lhb",
+      "count": 8,
+      "massT": 50
+    },
+    {
+      "id": "tejas",
+      "type": "lhb",
+      "count": 8,
+      "massT": 50
+    },
+    {
+      "id": "duronto",
+      "type": "lhb",
+      "count": 8,
+      "massT": 50
+    },
+    {
+      "id": "freight",
+      "type": "boxn",
+      "count": 20,
+      "massT": 81,
+      "brakeVan": "bvzi"
+    },
+    {
+      "id": "freightBcna",
+      "type": "bcna",
+      "count": 20,
+      "massT": 81.28,
+      "brakeVan": "bvzi"
+    }
+  ],
+  "coachTypes": [
+    {
+      "id": "lhb",
+      "length": 23.54,
+      "gap": 0.5
+    },
+    {
+      "id": "icf",
+      "length": 21.337,
+      "gap": 0.7
+    },
+    {
+      "id": "boxn",
+      "length": 10.713,
+      "gap": 0.3
+    },
+    {
+      "id": "bvzi",
+      "length": 10.34,
+      "gap": 0.3
+    },
+    {
+      "id": "bcna",
+      "length": 16.89,
+      "gap": 0.3
+    },
+    {
+      "id": "btpn",
+      "length": 12.42,
+      "gap": 0.1
+    }
+  ]
+}

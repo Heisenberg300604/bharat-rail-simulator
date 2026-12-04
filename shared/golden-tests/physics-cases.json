@@ -1,0 +1,93 @@
+{
+  "_generated": "2026-12-04T16:15:16.504Z",
+  "_description": "C# simulation must produce identical outputs within 1e-6 tolerance",
+  "cases": [
+    {
+      "name": "stationary train stays stationary with brakes on",
+      "input": {
+        "speedMps": 0,
+        "lever": 0,
+        "brakeHandle": 1,
+        "bp": 3.4,
+        "bc": 3.8,
+        "dt": 0.016666666666666666
+      },
+      "expected": {
+        "speedMps": 0,
+        "routeDistanceDelta": 0
+      }
+    },
+    {
+      "name": "coasting at 110 km/h loses speed slowly",
+      "input": {
+        "speedMps": 30.555555555555554,
+        "lever": 0,
+        "brakeHandle": 0,
+        "bp": 5,
+        "bc": 0,
+        "dt": 10
+      },
+      "expected": {
+        "speedLossKmh": {
+          "min": 0.5,
+          "max": 3
+        }
+      }
+    },
+    {
+      "name": "emergency brake at 100 km/h: speed still > 97 after 1 second",
+      "input": {
+        "speedMps": 27.77777777777778,
+        "emergency": true,
+        "dt": 1
+      },
+      "expected": {
+        "speedKmhMin": 97
+      }
+    },
+    {
+      "name": "speed limit: rear at 800, front at 1013 in 30 zone returns 30",
+      "input": {
+        "limits": [
+          {
+            "from": 0,
+            "to": 950,
+            "kmh": 30
+          },
+          {
+            "from": 950,
+            "to": 8000,
+            "kmh": 110
+          }
+        ],
+        "rear": 800,
+        "front": 1013
+      },
+      "expected": {
+        "speedLimitKmh": 30
+      }
+    },
+    {
+      "name": "speed limit: rear at 950, front at 1163 returns 110 (cleared)",
+      "input": {
+        "limits": [
+          {
+            "from": 0,
+            "to": 950,
+            "kmh": 30
+          },
+          {
+            "from": 950,
+            "to": 8000,
+            "kmh": 110
+          }
+        ],
+        "rear": 950,
+        "front": 1163
+      },
+      "expected": {
+        "speedLimitKmh": 110
+      }
+    }
+  ]
+}

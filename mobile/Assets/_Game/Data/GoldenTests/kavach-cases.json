@@ -1,0 +1,53 @@
+{
+  "_generated": "2026-12-04T16:15:16.504Z",
+  "cases": [
+    {
+      "name": "normal: speed below permitted",
+      "input": {
+        "speedMps": 20,
+        "lineLimitKmh": 110,
+        "permittedKmh": 110
+      },
+      "expected": {
+        "state": "Normal",
+        "brakeDemand": 0
+      }
+    },
+    {
+      "name": "warning: 3 km/h over permitted",
+      "input": {
+        "speedMps": 31.38888888888889,
+        "lineLimitKmh": 110,
+        "permittedKmh": 110
+      },
+      "expected": {
+        "state": "Warning",
+        "brakeDemand": 0
+      }
+    },
+    {
+      "name": "service: 6 km/h over permitted",
+      "input": {
+        "speedMps": 32.22222222222222,
+        "lineLimitKmh": 110,
+        "permittedKmh": 110
+      },
+      "expected": {
+        "state": "Service",
+        "brakeDemand": 0.45
+      }
+    },
+    {
+      "name": "trip: 31 m past red signal",
+      "input": {
+        "speedMps": 5,
+        "passedRedBy": 31,
+        "lineLimitKmh": 110
+      },
+      "expected": {
+        "state": "Trip",
+        "emergency": true
+      }
+    }
+  ]
+}
