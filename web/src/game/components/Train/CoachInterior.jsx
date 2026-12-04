@@ -324,3 +324,63 @@ export function doorEye(type = 'lhb') {
   const HL = d.length / 2;
   return { eye: [HL - (d.from + d.to) / 2, FLOOR + 1.62, -1.78], yawDeg: 12 };
 }
+
+// ---------------------------------------------------------------------------
+// The owner's Blender coaches seen from inside (plan I1/I2, setting `interior: 'model'`).
+// Measured from the models (incoming-models/*.glb, node bounds) in the GAME frame:
+// x forward (model +z), z right (model −x), y up from the rail top.
+//   - 9 bays, berth bays on the RIGHT (+z), side berths on the left: mirrored from
+//     the classic interior above.
+//   - LHB: bays 1.899 m apart, centres at x = 7.595 − 1.899·k, floor 1.32 m.
+//   - ICF: the model is scaled ×0.9883 lengthways (process-icf.mjs): bays 1.878 m
+//     apart, centres at 7.526 − 1.878·k, floor 1.31 m.
+// Doors (Door_FL = front-left, the doorway camera's door): hinged on the edge
+// towards the middle of the coach. LHB doors swing OUTWARD and fold back against
+// the body (RCF "LHB Coach Salient Features"; Wikipedia "LHB coach"). ICF doors
+// swing INTO the vestibule: game assumption, as widely reported when LHB doors
+// were redesigned to open inward (Free Press Journal, 26 Jan 2026).
+export const MODEL_LAYOUTS = {
+  lhb: { floor: 1.32, bays: 9, first: 7.595, pitch: 1.899, berth: 0.63, eyeHeight: 1.2, swingDeg: 170, hinge: 'outer' },
+  icf: { floor: 1.31, bays: 9, first: 7.526, pitch: 1.878, berth: 0.62, eyeHeight: 1.12, swingDeg: -90, hinge: 'inner' },
+};
+const MAIN_SEATS = [1.17, 0.7, 0.22]; // seated places across a main berth, window → aisle
+const SIDE_SEAT = -1.15;
+const EYE_BAY = 4; // the middle bay
+
+/** Bay centre x for bay k (0 = front). */
+export function modelBayX(type, k) {
+  const c = MODEL_LAYOUTS[type] ?? MODEL_LAYOUTS.lhb;
+  return c.first - c.pitch * k;
+}
+
+/** Window seat on the rear lower berth of the middle bay, facing forward, looking out to the right. */
+export function modelCoachEye(type) {
+  const c = MODEL_LAYOUTS[type] ?? MODEL_LAYOUTS.lhb;
+  return { eye: [modelBayX(type, EYE_BAY) - c.berth + 0.04, c.floor + c.eyeHeight, 1.02], yawDeg: -38 };
+}
+
+/** Standing in the open front-left doorway, leaning out a little. doorX = the door's centre (from the model). */
+export function modelDoorEye(type, doorX) {
+  const c = MODEL_LAYOUTS[type] ?? MODEL_LAYOUTS.lhb;
+  return { eye: [doorX, c.floor + 1.62, -1.72], yawDeg: 12 };
+}
+
+/**
+ * Seated passengers for the model's 9 bays: [{ x, z, yaw }]. In the camera's
+ * own bay the window seat is ours and the facing berth is always taken.
+ */
+export function modelSeats(type, rand) {
+  const c = MODEL_LAYOUTS[type] ?? MODEL_LAYOUTS.lhb;
+  const out = [];
+  for (let k = 0; k < c.bays; k++) {
+    const x = modelBayX(type, k);
+    const mine = k === EYE_BAY;
+    for (const z of MAIN_SEATS) {
+      if (mine ? z < 0.4 : rand() < 0.55) out.push({ x: x - c.berth, z, yaw: 0 }); // rear berth, facing forward
+      if (mine || rand() < 0.55) out.push({ x: x + c.berth, z, yaw: Math.PI }); // front berth, facing back
+    }
+    if (rand() < 0.6) out.push({ x: x - c.berth, z: SIDE_SEAT, yaw: 0 });
+    if (rand() < 0.5) out.push({ x: x + c.berth, z: SIDE_SEAT, yaw: Math.PI });
+  }
+  return out;
+}

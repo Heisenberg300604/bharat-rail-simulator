@@ -3,6 +3,9 @@
 //  - rotate/centre it into our vehicle frame (x = forward, y = up, 0 = rail top)
 //  - MERGE all meshes that share a material → one draw call per material
 // Returns [{ geometry, material }], ready for <mesh> or <instancedMesh>.
+// With `separate` (a RegExp on node names) it also returns those nodes on their
+// own (`nodes[name]`) and everything else (`rest`), each merged by material:
+// used for the coach doors that open (plan I2). `parts` is unchanged.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -24,14 +27,15 @@ const cache = new Map();
 
 /**
  * @param {string} url
- * @param {{ forwardAxis?: 'x'|'z', flip?: boolean, fit?: {length:number,height:number,width:number,lift?:number} }} opts
+ * @param {{ forwardAxis?: 'x'|'z', flip?: boolean, fit?: {length:number,height:number,width:number,lift?:number}, separate?: RegExp }} opts
  *   forwardAxis: which model axis points forward. fit: stretch the model to
  *   real-world dimensions (metres), then raise it by `lift` above the rail.
  */
-export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = null } = {}) {
-  if (!cache.has(url)) {
+export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = null, separate = null } = {}) {
+  const key = separate ? `${url}|${separate.source}` : url;
+  if (!cache.has(key)) {
     cache.set(
-      url,
+      key,
       loader.loadAsync(url).then((gltf) => {
         const root = gltf.scene;
         if (forwardAxis === 'z') root.rotation.y = flip ? -Math.PI / 2 : Math.PI / 2; // model +z → our +x
@@ -39,6 +43,18 @@ export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = nu
         root.updateMatrixWorld(true);
 
         const byMaterial = new Map();
+        const restByMaterial = new Map();
+        const nodeGroups = {}; // name → Map(material → geometries)
+        const push = (map, mat, g) => {
+          if (!map.has(mat)) map.set(mat, []);
+          map.get(mat).push(g);
+        };
+        const separated = (obj) => {
+          // the top-most match: a multi-material node is a group whose meshes are named "<node>_1"…
+          let name = null;
+          for (let o = obj; o && o !== root; o = o.parent) if (separate.test(o.name)) name = o.name;
+          return name;
+        };
         root.traverse((obj) => {
           if (!obj.isMesh) return;
           const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
@@ -52,19 +68,30 @@ export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = nu
           if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
           if (!g.attributes.normal) g.computeVertexNormals();
           const mat = obj.material;
-          if (!byMaterial.has(mat)) byMaterial.set(mat, []);
-          byMaterial.get(mat).push(g);
+          if (separate) {
+            const name = separated(obj);
+            if (name) push((nodeGroups[name] ??= new Map()), mat, g.clone());
+            else push(restByMaterial, mat, g.clone());
+          }
+          push(byMaterial, mat, g);
         });
 
-        const parts = [];
-        for (const [material, geos] of byMaterial) {
-          const geometry = mergeGeometries(geos, false);
-          geos.forEach((g) => g.dispose());
-          geometry.computeBoundingSphere();
-          material.envMapIntensity = 0.9;
-          if (material.transparent) material.depthWrite = false; // glass
-          parts.push({ geometry, material, name: material.name });
-        }
+        const mergeAll = (map) => {
+          const out = [];
+          for (const [material, geos] of map) {
+            const geometry = mergeGeometries(geos, false);
+            geos.forEach((g) => g.dispose());
+            geometry.computeBoundingSphere();
+            material.envMapIntensity = 0.9;
+            if (material.transparent) material.depthWrite = false; // glass
+            out.push({ geometry, material, name: material.name });
+          }
+          return out;
+        };
+        const parts = mergeAll(byMaterial);
+        const rest = separate ? mergeAll(restByMaterial) : null;
+        const nodes = separate ? Object.fromEntries(Object.entries(nodeGroups).map(([n, m]) => [n, mergeAll(m)])) : null;
+        const all = [...parts, ...(rest ?? []), ...Object.values(nodes ?? {}).flat()];
         // Centre along x so the model's middle is our vehicle centre
         const box = new THREE.Box3();
         parts.forEach((p) => {
@@ -76,7 +103,7 @@ export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = nu
         const size = new THREE.Vector3();
         box.getSize(size);
         const scale = fit ? [fit.length / size.x, fit.height / size.y, fit.width / size.z] : [1, 1, 1];
-        parts.forEach((p) => {
+        all.forEach((p) => {
           p.geometry.translate(-cx, -box.min.y, -cz);
           if (fit) {
             p.geometry.scale(...scale);
@@ -85,11 +112,11 @@ export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = nu
           }
           p.geometry.computeBoundingSphere();
         });
-        return { parts, length: fit ? fit.length : size.x };
+        return { parts, rest, nodes, length: fit ? fit.length : size.x };
       }),
     );
   }
-  return cache.get(url);
+  return cache.get(key);
 }
 
 /**

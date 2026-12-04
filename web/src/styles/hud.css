@@ -339,3 +339,89 @@
   font-size: 0.78rem;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
+
+/* ---------- camera picker + drone panel (C1) ---------- */
+.status-row--button {
+  width: 100%;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+  border-radius: 6px;
+}
+.status-row--button:hover strong {
+  color: var(--accent);
+}
+.drone-panel {
+  margin: 2px 0 4px;
+  padding: 4px 0 6px;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+.drone-panel__tele {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.74rem;
+  color: var(--ink-dim);
+}
+.camera-picker {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: 230px;
+  padding: 10px 12px 8px;
+  pointer-events: auto;
+}
+.camera-picker__head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.camera-picker__close {
+  border: 0;
+  background: none;
+  color: var(--ink-dim);
+  font-size: 1.1rem;
+  cursor: pointer;
+}
+.camera-picker__group {
+  margin-top: 6px;
+}
+.camera-picker__title {
+  font-size: 0.68rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-dim);
+  margin-bottom: 2px;
+}
+.camera-picker__item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.camera-picker__item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.camera-picker__item.is-active {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.camera-picker__foot {
+  margin-top: 8px;
+  font-size: 0.68rem;
+  color: var(--ink-dim);
+}
+.drone-panel .status-row {
+  gap: 10px;
+}

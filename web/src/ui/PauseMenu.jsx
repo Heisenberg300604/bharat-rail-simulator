@@ -114,6 +114,13 @@ export default function PauseMenu({ settings, locoModels = {} }) {
             </select>
           </label>
           <label className="setting">
+            <span>Coach interior</span>
+            <select value={settings.interior ?? 'classic'} onChange={(e) => updateSettings({ interior: e.target.value })}>
+              <option value="model">Owner's model (9 bays, real doors)</option>
+              <option value="classic">Classic (the original)</option>
+            </select>
+          </label>
+          <label className="setting">
             <span>Field of view</span>
             <input type="range" min="50" max="90" step="1" value={settings.fov} onChange={(e) => updateSettings({ fov: Number(e.target.value) })} />
             <span className="num">{settings.fov}°</span>

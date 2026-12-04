@@ -1,8 +1,9 @@
 // Driving HUD (DOM overlay). Reads the ~10 Hz snapshot; never touches the 3D scene.
-import { origin, destination } from '../game/state/gameStore.js';
+import { origin, destination, toggleCameraPicker, DRONE_MODE_LABELS } from '../game/state/gameStore.js';
+import CameraPicker from './CameraPicker.jsx';
 import { TRAIN, JOURNEY } from '../game/config/gameConfig.js';
 
-const CAMERA_LABELS = { cab: 'Cab', interior: 'Coach', door: 'Door', rear: 'Last coach', chase: 'Chase', orbit: 'Orbit', trackside: 'Trackside' };
+const CAMERA_LABELS = { cab: 'Cab', interior: 'Coach', door: 'Door', rear: 'Last coach', chase: 'Chase', drone: 'Drone', orbit: 'Orbit', trackside: 'Trackside' };
 
 function formatClock(sec) {
   const s = Math.max(0, Math.round(sec));
@@ -137,6 +138,24 @@ function incidentHint(inc) {
   return '';
 }
 
+function DronePanel({ d }) {
+  return (
+    <div className="drone-panel">
+      <div className="status-row">
+        <span>Drone</span>
+        <strong className="on">
+          {DRONE_MODE_LABELS[d.mode]} · {d.look === 'train' ? 'tracking' : 'free look'}
+        </strong>
+      </div>
+      <div className="drone-panel__tele num">
+        <span>↑ {Math.round(d.height)} m</span>
+        <span>↔ {formatDistance(d.distance)}</span>
+        <span>{Math.round(d.speed * 3.6)} km/h</span>
+      </div>
+    </div>
+  );
+}
+
 export default function HUD({ s }) {
   const remaining = s.remaining;
   const overshoot = remaining < 0;
@@ -239,10 +258,11 @@ export default function HUD({ s }) {
       </div>
 
       <div className="hud__status panel-glass">
-        <div className="status-row">
+        <button className="status-row status-row--button" onClick={() => toggleCameraPicker()} title="Choose a camera (Tab)">
           <span>Camera</span>
-          <strong>{CAMERA_LABELS[s.cameraMode]}</strong>
-        </div>
+          <strong>{CAMERA_LABELS[s.cameraMode]} ▾</strong>
+        </button>
+        {s.drone && <DronePanel d={s.drone} />}
         <div className="status-row">
           <span>Headlight</span>
           <strong className={s.headlight ? 'on' : ''}>{s.headlight ? 'On' : 'Off'}</strong>
@@ -262,8 +282,11 @@ export default function HUD({ s }) {
           </div>
         )}
         <div className="status-keys">
-          W/S TE/BE · Space/X A9 brake · E emergency · F reverser · H horn · C/1–6 camera · drag to look · Esc menu
+          {s.drone?.mode === 'fly'
+            ? 'Drone: W A S D fly · Q/Z up/down · Shift fast · G mode · T watch train · ↑/↓ TE/BE · Space brake'
+            : 'W/S TE/BE · Space/X A9 brake · E emergency · F reverser · H horn · C/1–7 camera · Tab cameras · Esc menu'}
         </div>
+        {s.cameraPicker && <CameraPicker current={s.cameraMode} />}
         {s.settings.showFps && (
           <div className="fps num">
             {s.fps} FPS · render scale {s.renderScale?.toFixed(2)}
