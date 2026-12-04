@@ -159,7 +159,9 @@ namespace BharatRailSim.World
 
         /// <summary>
         /// Ground height at (s, lat) — the rendered terrain surface.
-        /// Formation is level, then slopes down to natural ground.
+        /// Formation is level, then slopes to natural ground using IR standard slopes:
+        ///   - Cutting (track above natural): 1:0.66 (rise:run) per RDSO
+        ///   - Embankment (track below natural): 1:1.45 (rise:run) per RDSO
         /// </summary>
         public float GroundHeight(float s, float lat, float trackY, string biome)
         {
@@ -169,11 +171,34 @@ namespace BharatRailSim.World
             if (absLat < formationWidth * 0.5f)
                 return trackY;
 
-            // Shoulder: slope from formation to natural ground
             float naturalY = NaturalHeight(s, lat, trackY, biome);
-            if (absLat < formationWidth * 0.5f + formationShoulder)
+            float diff = trackY - naturalY; // positive = embankment, negative = cutting
+
+            // Compute slope width based on height difference and IR slope ratios
+            float slopeRun;
+            if (diff > 0.1f)
             {
-                float t = (absLat - formationWidth * 0.5f) / formationShoulder;
+                // Embankment: slope ratio 1:1.45 (vertical:horizontal)
+                slopeRun = diff * 1.45f;
+            }
+            else if (diff < -0.1f)
+            {
+                // Cutting: slope ratio 1:0.66
+                slopeRun = -diff * 0.66f;
+            }
+            else
+            {
+                // Nearly level — use the basic shoulder blend
+                slopeRun = formationShoulder;
+            }
+
+            // Clamp minimum slope width to formationShoulder
+            slopeRun = Mathf.Max(slopeRun, formationShoulder);
+
+            float edgeDist = absLat - formationWidth * 0.5f;
+            if (edgeDist < slopeRun)
+            {
+                float t = edgeDist / slopeRun;
                 return Mathf.Lerp(trackY, naturalY, t);
             }
 

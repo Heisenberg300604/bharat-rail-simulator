@@ -46,6 +46,10 @@ namespace BharatRailSim.Cameras
         // Door view
         public Vector3 doorOffset = new(1.3f, 1.4f, 5.5f); // standing at open door
 
+        // Cab sway (subtle body movement at speed, like the web game)
+        public float cabSwayAmount = 0.015f;    // metres of lateral sway
+        public float cabSwayFreq = 1.2f;        // Hz
+
         // Smooth follow
         public float followSmoothing = 8f;
         public float lookSmoothing = 10f;
@@ -55,6 +59,7 @@ namespace BharatRailSim.Cameras
         private Quaternion currentRot;
         private float tracksideS; // route distance of the trackside camera
         private bool tracksidePlaced;
+        private float swayTime;
 
         private static readonly CameraMode[] ModeOrder =
         {
@@ -89,7 +94,15 @@ namespace BharatRailSim.Cameras
             switch (mode)
             {
                 case CameraMode.Cab:
-                    targetPos = trainHead.position + trainHead.rotation * cabEyeOffset;
+                    // Sway scales with speed — subtle body rocking in the cab
+                    swayTime += dt;
+                    float swayScale = Mathf.Clamp01(speedMps / 30f); // ramps up to ~108 km/h
+                    float lateralSway = Mathf.Sin(swayTime * cabSwayFreq * Mathf.PI * 2f)
+                                        * cabSwayAmount * swayScale;
+                    float verticalSway = Mathf.Sin(swayTime * cabSwayFreq * 1.7f * Mathf.PI * 2f)
+                                         * cabSwayAmount * 0.5f * swayScale;
+                    Vector3 sway = new(lateralSway, verticalSway, 0f);
+                    targetPos = trainHead.position + trainHead.rotation * (cabEyeOffset + sway);
                     targetRot = trainHead.rotation;
                     break;
 
@@ -124,10 +137,14 @@ namespace BharatRailSim.Cameras
                         Mathf.Sin(elRad) * orbitDistance,
                         Mathf.Cos(azRad) * Mathf.Cos(elRad) * orbitDistance
                     );
-                    float midS = routeDistance - totalLength * 0.5f;
-                    var midSample = SampleRoute(midS);
-                    targetPos = midSample.position + midSample.rotation * orbitOffset;
-                    targetRot = Quaternion.LookRotation(midSample.position - targetPos);
+                    // Pivot shifts rearward as zoom increases — wide shots
+                    // centre on the whole train, close-ups stay near the head
+                    float pivotShift = Mathf.Lerp(0f, totalLength * 0.5f,
+                        Mathf.InverseLerp(10f, 150f, orbitDistance));
+                    float pivotS = routeDistance - pivotShift;
+                    var pivotSample = SampleRoute(pivotS);
+                    targetPos = pivotSample.position + pivotSample.rotation * orbitOffset;
+                    targetRot = Quaternion.LookRotation(pivotSample.position - targetPos);
                     break;
 
                 case CameraMode.Trackside:

@@ -28,6 +28,7 @@ namespace BharatRailSim.Train
         public float coachGap = 0.5f;         // LHB gap
         public float firstCoachGap = 0.3f;    // tighter behind loco
         public int coachCount = 8;
+        public float wheelRadius = 0.5715f;   // IRS broad gauge wheel radius (metres)
 
         [Header("Prefabs")]
         public GameObject locoPrefab;
@@ -40,6 +41,8 @@ namespace BharatRailSim.Train
         // Runtime
         private List<VehicleInstance> vehicles = new();
         private float totalLength;
+        private float lastRouteDistance;
+        private float cumulativeWheelAngle;    // radians, for wheel spin
 
         public float TotalLength => totalLength;
 
@@ -111,6 +114,11 @@ namespace BharatRailSim.Train
         public void UpdatePositions(float routeDistance, System.Func<float, RouteSample> sample,
             Vector3 cameraPos)
         {
+            // Accumulate wheel rotation: -deltaDistance / wheelRadius
+            float deltaDistance = routeDistance - lastRouteDistance;
+            cumulativeWheelAngle -= deltaDistance / wheelRadius; // negative = forward roll
+            lastRouteDistance = routeDistance;
+
             for (int i = 0; i < vehicles.Count; i++)
             {
                 var v = vehicles[i];
@@ -138,10 +146,22 @@ namespace BharatRailSim.Train
                     v.transform.position = midPos;
                 }
 
+                // Spin wheel children (convention: child named "Wheels" has X-axis rotation)
+                SpinWheels(v.go);
+
                 // LOD: disable detailed mesh if far from camera
                 float dist = Vector3.Distance(midPos, cameraPos);
                 SetLOD(v.go, dist < detailLodDistance);
             }
+        }
+
+        private void SpinWheels(GameObject go)
+        {
+            if (go == null) return;
+            var wheels = go.transform.Find("Wheels");
+            if (wheels == null) return;
+            float angleDeg = cumulativeWheelAngle * Mathf.Rad2Deg;
+            wheels.localRotation = Quaternion.Euler(angleDeg, 0f, 0f);
         }
 
         private static void SetLOD(GameObject go, bool detailed)
