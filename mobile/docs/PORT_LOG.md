@@ -4,18 +4,18 @@ Track the porting status of each web simulation module to C#.
 
 | # | JS source | C# target | Status | Golden tests | Notes |
 | :-: | :-- | :-- | :-: | :-: | :-- |
-| 1 | `simulation/routeMath.js` | `Simulation/RouteMath.cs` | -- | -- | Port first (everything depends on it) |
-| 2 | `simulation/trainSimulation.js` | `Simulation/TrainSimulation.cs` | -- | -- | TE curves, Davis, air brake, adhesion |
-| 3 | `simulation/journeyManager.js` | `Simulation/JourneyManager.cs` | -- | -- | Multi-stop, dwell, right-away, scoring |
-| 4 | `simulation/signalling.js` | `Simulation/Signalling.cs` | -- | -- | MACLS aspects, chain, starters |
-| 5 | `simulation/kavach.js` | `Simulation/Kavach.cs` | -- | -- | ATP braking curves |
-| 6 | `simulation/vcd.js` | `Simulation/Vcd.cs` | -- | -- | 60s/8s/penalty/160s reset |
-| 7 | `simulation/aiTraffic.js` | `Simulation/AiTraffic.cs` | -- | -- | AI trains, halts |
-| 8 | `simulation/incidents.js` | `Simulation/Incidents.cs` | -- | -- | Caution orders, failed signals, ACP |
-| 9 | `simulation/hornCodes.js` | `Simulation/HornCodes.cs` | -- | -- | IRFCA horn press patterns |
-| 10 | `simulation/runStats.js` | `Simulation/RunStats.cs` | -- | -- | Energy, regen, comfort, safety |
-| 11 | `simulation/roadTraffic.js` | `Simulation/RoadTraffic.cs` | -- | -- | IDM for road vehicles |
-| 12 | `simulation/driverSchool.js` | `Simulation/DriverSchool.cs` | -- | -- | Lessons and step checks |
+| 1 | `simulation/routeMath.js` | `Simulation/RouteMath.cs` | DONE | -- | Vertical profile, route sampling, formation |
+| 2 | `simulation/trainSimulation.js` | `Simulation/TrainSimulation.cs` | DONE | -- | TE curves, Davis, air brake, adhesion |
+| 3 | `simulation/journeyManager.js` | `Simulation/JourneyManager.cs` | DONE | -- | Multi-stop, dwell, right-away, scoring |
+| 4 | `simulation/signalling.js` | `Simulation/Signalling.cs` | DONE | -- | MACLS aspects, chain, starters, SPAD |
+| 5 | `simulation/kavach.js` | `Simulation/Kavach.cs` | DONE | -- | ATP braking curves, escalation |
+| 6 | `simulation/vcd.js` | `Simulation/Vcd.cs` | DONE | -- | 60s/8s/penalty/160s reset |
+| 7 | `simulation/aiTraffic.js` | `Simulation/AiTraffic.cs` | DONE | -- | AI trains, halts, IDM-like braking |
+| 8 | `simulation/incidents.js` | `Simulation/Incidents.cs` | DONE | -- | Caution orders, failed signals, ACP, derailment |
+| 9 | `simulation/hornCodes.js` | `Simulation/HornCodes.cs` | DONE | -- | IRFCA horn press patterns |
+| 10 | `simulation/runStats.js` | `Simulation/RunStats.cs` | DONE | -- | Energy, regen, comfort, safety |
+| 11 | `simulation/roadTraffic.js` | `Simulation/RoadTraffic.cs` | DONE | -- | IDM for road vehicles at level crossings |
+| 12 | `simulation/driverSchool.js` | `Simulation/DriverSchool.cs` | DONE | -- | 4 lessons with step checks |
 | 13 | `audio/railAcoustics.js` | `Audio/RailAcoustics.cs` | -- | -- | Axle positions, joint scheduling |
 | 14 | `audio/announcements.js` | `Audio/Announcements.cs` | -- | -- | Hindi + English text builder |
 
