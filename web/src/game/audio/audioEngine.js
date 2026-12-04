@@ -822,7 +822,7 @@ class AudioEngine {
     let panFn = () => 0;
     if (pKey === 'cab') L = { s: front - 1.4, lat: 0.4, h: 2.2, ext: false };
     else if (pKey !== 'exterior') L = { s: front - this.firstCoachCenter + (env.coachEyeX ?? 0), lat: 0.6, h: 1.6, ext: false };
-    else L = this.projectListener(env.route, env.camera, front);
+    else L = this.projectListener(env.route, env.camera, front, env.listenerHintS);
     if (L.ext && env.route && env.camera) panFn = (s) => this.panFor(env.route, env.camera, s);
 
     // the rest of the train relative to the listener (for outside views)
@@ -1095,14 +1095,15 @@ class AudioEngine {
   }
 
   /** Nearest point on the line to the camera, as { s, lat, h } (outside views). */
-  projectListener(route, camera, front) {
+  projectListener(route, camera, front, hintS = null) {
     if (!route || !camera) return { s: front - 40, lat: 12, h: 3, ext: true };
     const p = this._p ?? (this._p = {});
     const cx = camera.position.x;
     const cz = camera.position.z;
-    let best = front;
+    const around = hintS ?? front; // the drone knows where it is along the line
+    let best = around;
     let bestD = Infinity;
-    for (let s = front - 320; s <= front + 320; s += 16) {
+    for (let s = around - 320; s <= around + 320; s += 16) {
       route.sample(s, p);
       const d = (p.x - cx) ** 2 + (p.z - cz) ** 2;
       if (d < bestD) {

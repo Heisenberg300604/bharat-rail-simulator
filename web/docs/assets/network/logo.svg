@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Bharat Network logo">
+  <!-- Original mark: rails running to a rising sun over the plains. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#101935"/>
+      <stop offset="1" stop-color="#24375f"/>
+    </linearGradient>
+    <radialGradient id="sun" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd27a"/>
+      <stop offset="0.65" stop-color="#ff9933"/>
+      <stop offset="1" stop-color="#ff9933" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ground" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1fa34a"/>
+      <stop offset="1" stop-color="#0d6b2c"/>
+    </linearGradient>
+    <clipPath id="tile"><rect width="128" height="128" rx="30"/></clipPath>
+  </defs>
+  <g clip-path="url(#tile)">
+    <rect width="128" height="128" fill="url(#sky)"/>
+    <circle cx="64" cy="66" r="34" fill="url(#sun)"/>
+    <circle cx="64" cy="66" r="17" fill="#ff9933"/>
+    <rect y="66" width="128" height="62" fill="url(#ground)"/>
+    <rect y="64" width="128" height="3" fill="#ffffff" opacity="0.9"/>
+    <!-- sleepers -->
+    <g fill="#c9a27a">
+      <rect x="54" y="72" width="20" height="2.4" rx="1"/>
+      <rect x="50" y="80" width="28" height="3" rx="1.2"/>
+      <rect x="45" y="90" width="38" height="3.6" rx="1.4"/>
+      <rect x="38" y="103" width="52" height="4.4" rx="1.8"/>
+      <rect x="29" y="119" width="70" height="5.4" rx="2.2"/>
+    </g>
+    <!-- rails -->
+    <path d="M60 67 L36 128 M68 67 L92 128" stroke="#ffffff" stroke-width="4.2" stroke-linecap="round" fill="none"/>
+  </g>
+  <rect x="1.5" y="1.5" width="125" height="125" rx="28.5" fill="none" stroke="#ffffff" stroke-opacity="0.18" stroke-width="3"/>
+</svg>

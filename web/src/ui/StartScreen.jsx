@@ -91,6 +91,13 @@ function Settings({ settings }) {
         </select>
       </label>
       <label className="setting">
+        <span>Coach interior</span>
+        <select value={settings.interior ?? 'classic'} onChange={(e) => updateSettings({ interior: e.target.value })}>
+          <option value="model">Owner's model (9 bays, real doors)</option>
+          <option value="classic">Classic (the original)</option>
+        </select>
+      </label>
+      <label className="setting">
         <span>Background sounds</span>
         <select value={settings.ambience ?? 'occasional'} onChange={(e) => updateSettings({ ambience: e.target.value })}>
           <option value="occasional">Occasional (comes and goes)</option>

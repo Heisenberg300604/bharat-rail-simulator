@@ -3,11 +3,13 @@
 //   chase     – smooth elevated follow camera behind the locomotive
 //   orbit     – drag to circle the train, wheel to zoom (8–300 m)
 //   trackside – camera waits beside the line ahead and the train passes it
+//   drone     – fly anywhere while the train runs; hover; follow (drone.js)
+//   chase     – (key 9) smooth follow behind the train
 // The title screen uses a slow automatic orbit.
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { game, useGameValue, formation } from '../../state/gameStore.js';
+import { game, useGameValue, formation, toggleDroneLook } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { mainLine } from '../../world/trackLayout.js';
 import { terrain } from '../../world/terrain.js';
@@ -19,13 +21,27 @@ import { vehiclePose } from '../../simulation/routeMath.js';
 import { attachPointer, consumePointer } from '../../hooks/pointerInput.js';
 import { FRAME_PRIORITY_CAMERA, damp } from './cameraConstants.js';
 import { photoKeys } from './photoInput.js';
+import { droneKeys } from './droneInput.js';
+import { DRONE, confine, fly, settle, followTrain, aimAt, turnTowards } from './drone.js';
 
 const DEG = Math.PI / 180;
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const _coachMat = new THREE.Matrix4();
 
 export const CAMERA_MODES = ['cab', 'interior', 'door', 'rear', 'orbit', 'trackside'];
-export const CAMERA_LABELS = { cab: 'Cab', interior: 'Coach', door: 'Door', rear: 'Last coach', orbit: 'Orbit', trackside: 'Trackside' };
+export const CAMERA_LABELS = { cab: 'Cab', interior: 'Coach', door: 'Door', rear: 'Last coach', orbit: 'Orbit', trackside: 'Trackside', drone: 'Drone', chase: 'Chase' };
+
+// Limits and heights the drone needs, from the active route (null while a route loads).
+const _droneP = {};
+function droneWorld() {
+  if (!mainLine || !terrain) return null;
+  return {
+    route: mainLine,
+    groundY: terrain.groundY,
+    corridorLimit: terrain.corridorLimit,
+    railY: (s) => TRACK.railTop + mainLine.sample(s, _droneP).y,
+  };
+}
 
 // Every FOV in this file is the vertical FOV a 16:9 window would use. In a
 // narrower window (half-screen, 4:3, portrait phone) a fixed vertical FOV
@@ -90,6 +106,7 @@ export default function CameraRig() {
     const tt = state.clock.elapsedTime;
     const jolt = (e) => shake && e.set(e.x + Math.sin(tt * 29) * 0.012 * shake, e.y + Math.sin(tt * 23 + 1) * 0.008 * shake, e.z + Math.sin(tt * 37 + 2) * 0.035 * shake);
     const view = screen === 'title' || screen === 'loading' ? 'title' : screen === 'photo' ? 'photo' : mode;
+    const prevView = s.lastMode;
     const snap = view !== s.lastMode || !s.initialised;
     s.lastMode = view;
     s.initialised = true;
@@ -119,7 +136,8 @@ export default function CameraRig() {
     if (view === 'interior') {
       const c = s.interior;
       const seat = sceneRefs.coachEye ?? { eye: COACH_EYE, yawDeg: COACH_DEFAULT_YAW_DEG };
-      if (input.reset) Object.assign(c, { yaw: seat.yawDeg * DEG, pitch: 0, zoom: 1 });
+      // a different seat (classic ↔ the owner's model) starts looking out of its own window
+      if (input.reset || c.seatYawDeg !== seat.yawDeg) Object.assign(c, { yaw: seat.yawDeg * DEG, pitch: 0, zoom: 1, seatYawDeg: seat.yawDeg });
       c.yaw = clamp(c.yaw - input.dx * 0.004, -150 * DEG, 150 * DEG);
       c.pitch = clamp(c.pitch - input.dy * 0.004, -35 * DEG, 32 * DEG);
       c.zoom = clamp(c.zoom * (1 + input.wheel * 0.001), 0.5, 1);
@@ -197,11 +215,84 @@ export default function CameraRig() {
       return;
     }
 
+    // The drone: Fly (W A S D, Q / Z, Shift, wheel), Hover, Follow — see drone.js
+    if (view === 'drone') {
+      const d = game.drone;
+      const w = droneWorld();
+      if (!w) return;
+      // what the drone watches: just behind the loco's nose
+      v.tmp.set(-6, 2.6, 0);
+      loco.localToWorld(v.tmp);
+      if (!d.ready || input.reset) {
+        if (input.reset || (!d.ready && ['cab', 'interior', 'door', 'rear'].includes(prevView))) {
+          // behind and above the train, looking at it (double-click brings it back here)
+          v.eye.set(-38, 16, 22);
+          loco.localToWorld(v.eye);
+          Object.assign(d, { x: v.eye.x, y: v.eye.y, z: v.eye.z }, aimAt({ x: v.eye.x, y: v.eye.y, z: v.eye.z }, v.tmp.x, v.tmp.y, v.tmp.z));
+        } else {
+          // take off from wherever the camera is now
+          camera.getWorldDirection(v.look);
+          Object.assign(d, { x: camera.position.x, y: camera.position.y, z: camera.position.z });
+          d.yaw = Math.atan2(v.look.z, v.look.x);
+          d.pitch = Math.asin(clamp(v.look.y, -1, 1));
+        }
+        Object.assign(d, { vx: 0, vy: 0, vz: 0, roll: 0, s: game.renderDistance, follow: null, ready: true });
+        confine(d, w, v.p);
+      }
+      if (d.mode === 'fly') {
+        const k = droneKeys;
+        fly(
+          d,
+          { fwd: k.KeyW, back: k.KeyS, left: k.KeyA, right: k.KeyD, up: k.KeyQ || k.PageUp, down: k.KeyZ || k.PageDown, boost: k.ShiftLeft || k.ShiftRight, wheel: input.wheel },
+          dt,
+          w,
+          v.p,
+        );
+      } else if (d.mode === 'hover') {
+        if (input.wheel) d.y -= input.wheel * DRONE.wheelClimb;
+        settle(d, dt, w, v.p);
+      } else {
+        followTrain(d, game.renderDistance, dt, w, input.wheel ? 1 + input.wheel * 0.001 : 1, v.p);
+      }
+      // looking: dragging always means "I want to look myself"
+      // (a real drag of a few pixels, not a stray nudge)
+      s.droneDrag = d.look === 'train' ? (s.droneDrag ?? 0) + Math.abs(input.dx) + Math.abs(input.dy) : 0;
+      if (s.droneDrag > 6 && d.look === 'train') toggleDroneLook('free');
+      if (d.look === 'train') {
+        const a = aimAt(d, v.tmp.x, v.tmp.y, v.tmp.z);
+        turnTowards(d, a.yaw, a.pitch, snap ? 1 : damp(4, dt));
+      } else {
+        d.yaw += input.dx * 0.004;
+        d.pitch = clamp(d.pitch - input.dy * 0.004, -88 * DEG, 60 * DEG);
+      }
+      d.distance = Math.hypot(d.x - v.tmp.x, d.y - v.tmp.y, d.z - v.tmp.z);
+      // a real drone never hangs perfectly still: a slight drift while hovering
+      const t = state.clock.elapsedTime;
+      const drift = d.mode === 'fly' ? 0 : 1 / (1 + d.speed);
+      camera.position.set(d.x + Math.sin(t * 0.63) * 0.09 * drift, d.y + Math.sin(t * 0.91 + 1) * 0.06 * drift, d.z + Math.sin(t * 0.47 + 2) * 0.09 * drift);
+      const cp = Math.cos(d.pitch);
+      v.look.set(d.x + Math.cos(d.yaw) * cp, d.y + Math.sin(d.pitch), d.z + Math.sin(d.yaw) * cp);
+      camera.lookAt(v.look);
+      camera.rotateZ(d.roll);
+      setFov(camera, fovSetting);
+      return;
+    }
+
     // Photo mode: orbit a free pivot (starts at the loco); drag to orbit, wheel
     // to zoom, W/A/S/D to move the pivot, Q/E down/up, Shift = faster
     if (view === 'photo') {
       const o = s.photo;
-      if (snap || !o.ready) {
+      if ((snap || !o.ready) && prevView === 'drone' && game.drone.ready) {
+        // from the drone: start exactly where it is, looking where it looks
+        const d = game.drone;
+        const cp = Math.cos(d.pitch);
+        const F = [Math.cos(d.yaw) * cp, Math.sin(d.pitch), Math.sin(d.yaw) * cp];
+        o.dist = 40;
+        o.pivot.set(d.x + F[0] * o.dist, d.y + F[1] * o.dist, d.z + F[2] * o.dist);
+        o.yaw = Math.atan2(-F[2], -F[0]);
+        o.pitch = clamp(Math.asin(-F[1]), -20 * DEG, 89 * DEG);
+        o.ready = true;
+      } else if (snap || !o.ready) {
         o.pivot.set(0, 2.4, 0);
         loco.localToWorld(o.pivot);
         o.ready = true;

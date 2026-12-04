@@ -1,0 +1,97 @@
+{
+  "tiers": {
+    "low": {
+      "description": "Budget phones: Mali-G52, Adreno 610, Helio G85, Dimensity 6000",
+      "resolution_scale": 0.7,
+      "max_resolution": [1280, 720],
+      "shadows": "off",
+      "view_distance_m": 800,
+      "scenery_density": 0.3,
+      "crowd_density": 0.3,
+      "detail_distance_m": 200,
+      "coach_lod_m": 60,
+      "material_type": "SimpleLit",
+      "msaa": 1,
+      "post_processing": false,
+      "max_draw_calls": 80,
+      "max_triangles": 300000,
+      "max_texture_memory_mb": 128,
+      "fps_target": 60,
+      "fps_floor": 30,
+      "dynamic_resolution": true,
+      "dynamic_resolution_min": 0.5
+    },
+    "medium": {
+      "description": "Mid-range: Dimensity 7000, Snapdragon 7-series, Mali-G78",
+      "resolution_scale": 0.85,
+      "max_resolution": [1920, 1080],
+      "shadows": "train_only",
+      "shadow_map_size": 1024,
+      "view_distance_m": 1200,
+      "scenery_density": 0.6,
+      "crowd_density": 0.6,
+      "detail_distance_m": 400,
+      "coach_lod_m": 100,
+      "material_type": "Lit",
+      "msaa": 2,
+      "post_processing": false,
+      "max_draw_calls": 150,
+      "max_triangles": 800000,
+      "max_texture_memory_mb": 256,
+      "fps_target": 60,
+      "fps_floor": 45,
+      "dynamic_resolution": true,
+      "dynamic_resolution_min": 0.65
+    },
+    "high": {
+      "description": "Flagships: Snapdragon 8-series, Dimensity 9000+, Apple A-series",
+      "resolution_scale": 1.0,
+      "max_resolution": [2560, 1440],
+      "shadows": "pcf",
+      "shadow_map_size": 2048,
+      "view_distance_m": 1500,
+      "scenery_density": 1.0,
+      "crowd_density": 1.0,
+      "detail_distance_m": 600,
+      "coach_lod_m": 150,
+      "material_type": "Lit",
+      "msaa": 4,
+      "post_processing": true,
+      "max_draw_calls": 250,
+      "max_triangles": 2000000,
+      "max_texture_memory_mb": 512,
+      "fps_target": 60,
+      "fps_floor": 50,
+      "dynamic_resolution": true,
+      "dynamic_resolution_min": 0.75
+    }
+  },
+  "gpu_detection": {
+    "low": [
+      "Mali-G52", "Mali-G57", "Mali-G31",
+      "Adreno 610", "Adreno 612", "Adreno 618",
+      "PowerVR GE8"
+    ],
+    "medium": [
+      "Mali-G68", "Mali-G76", "Mali-G78",
+      "Adreno 619", "Adreno 620", "Adreno 642",
+      "Adreno 650", "Adreno 660"
+    ],
+    "high": [
+      "Mali-G710", "Mali-G715", "Mali-G720",
+      "Adreno 730", "Adreno 740", "Adreno 750",
+      "Apple"
+    ]
+  },
+  "thermal_thresholds": {
+    "warning": {
+      "action": "reduce_resolution_by_10_percent"
+    },
+    "throttling": {
+      "action": "drop_one_tier"
+    },
+    "critical": {
+      "action": "force_low_plus_30fps_cap"
+    }
+  }
+}

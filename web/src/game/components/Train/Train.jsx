@@ -18,7 +18,8 @@ import { lines, mainLine, downLine } from '../../world/trackLayout.js';
 import { buildLocomotive, buildBogieFrame, buildWheelset, buildCoachExtras, buildRearEndIndicators, tailLampPosition } from '../../world/models/trainModels.js';
 import { getCoachVariants, coachVariantKey } from '../../world/models/coaches.js';
 import { buildCabInterior, buildCabMoving } from './CabInterior.jsx';
-import { buildCoachInterior, createInteriorMaterials, coachEye, COACH_LAYOUTS, INTERIOR_FLOOR, buildDoorway, doorEye } from './CoachInterior.jsx';
+import { buildCoachInterior, createInteriorMaterials, coachEye, COACH_LAYOUTS, INTERIOR_FLOOR, buildDoorway, doorEye, MODEL_LAYOUTS, modelCoachEye, modelDoorEye, modelSeats } from './CoachInterior.jsx';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM } from '../../world/models/people.js';
 import { seededRandom } from '../../world/geometry.js';
 import { loadMergedModel, measureLampAnchors } from '../../world/models/loadGlbModel.js';
@@ -203,10 +204,76 @@ function makeMaterials() {
   };
 }
 
+
+/**
+ * The coach you are in, on the owner's model (plan I1/I2): drawn on its own in the
+ * coach and door views. `fixed` = everything except the front-left door, merged by
+ * material, with the middle berths FOLDED DOWN as backrests (as in the daytime on a
+ * real 3-tier coach); `door` = the front-left door (it swings open in the door view);
+ * its bounds and centre. Built once per model file; null without separate parts.
+ */
+const soloCoachCache = new WeakMap();
+function soloCoachGeometry(m) {
+  if (soloCoachCache.has(m)) return soloCoachCache.get(m);
+  if (!m.nodes?.Door_FL || !m.rest) return null;
+  const byMat = new Map();
+  const add = (material, geometry) => {
+    if (!byMat.has(material)) byMat.set(material, []);
+    byMat.get(material).push(geometry);
+  };
+  for (const p of m.rest) add(p.material, p.geometry);
+  for (const n of ['Door_FR', 'Door_RL', 'Door_RR']) for (const p of m.nodes[n] ?? []) add(p.material, p.geometry);
+  for (const [name, parts] of Object.entries(m.nodes)) {
+    if (!name.startsWith('Berth_M_')) continue;
+    for (const p of parts) add(p.material, foldBerth(p.geometry, name.endsWith('_a')));
+  }
+  const fixed = [...byMat].map(([material, geos]) => {
+    const geometry = mergeGeometries(geos, false);
+    geometry.computeBoundingSphere();
+    return { geometry, material };
+  });
+  const box = new THREE.Box3();
+  for (const p of m.nodes.Door_FL) box.union((p.geometry.computeBoundingBox(), p.geometry.boundingBox));
+  const out = { fixed, door: m.nodes.Door_FL, box, doorX: (box.min.x + box.max.x) / 2 };
+  soloCoachCache.set(m, out);
+  m.rest = null; // merged into `fixed`: don't keep a second copy of the coach
+  return out;
+}
+
+/**
+ * A middle berth folded down against its bay partition: it turns 90° about its
+ * partition-side bottom edge (a = the front berth of a bay, its partition ahead).
+ * The hangers above the slab (LHB) are left out: they hang loose on a real coach.
+ */
+function foldBerth(geo, front) {
+  geo.computeBoundingBox();
+  const b = geo.boundingBox;
+  const src = geo.attributes;
+  const keep = [];
+  for (let t = 0; t < src.position.count; t += 3) {
+    if (Math.max(src.position.getY(t), src.position.getY(t + 1), src.position.getY(t + 2)) < b.min.y + 0.12) keep.push(t);
+  }
+  const out = new THREE.BufferGeometry();
+  for (const [name, attr] of Object.entries(src)) {
+    const n = attr.itemSize;
+    const a = new Float32Array(keep.length * 3 * n);
+    keep.forEach((t, i) => {
+      for (let v = 0; v < 3; v++) for (let c = 0; c < n; c++) a[(i * 3 + v) * n + c] = attr.getComponent(t + v, c);
+    });
+    out.setAttribute(name, new THREE.BufferAttribute(a, n));
+  }
+  const xh = front ? b.max.x : b.min.x;
+  const yh = b.min.y;
+  out.applyMatrix4(new THREE.Matrix4().makeTranslation(xh, yh, 0).multiply(new THREE.Matrix4().makeRotationZ(front ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(-xh, -yh, 0)));
+  return out;
+}
+
 export default function Train() {
   const coachLivery = useGameValue((s) => s.settings.coachLivery);
   const playerLoco = useGameValue((s) => s.settings.locomotive) ?? 'wap7';
   const routeId = useGameValue((s) => s.routeId);
+  const cameraMode = useGameValue((s) => s.cameraMode);
+  const interiorSetting = useGameValue((s) => s.settings.interior) ?? 'classic';
   const vehicles = useMemo(() => buildVehicleList(coachLivery, playerLoco), [coachLivery, playerLoco, routeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const assets = useMemo(() => {
@@ -362,10 +429,10 @@ export default function Train() {
     const disposables = [];
     const lit = new Set(); // materials already following the lamps (two liveries share one model)
     for (const [variant, spec] of Object.entries(COACH_MODELS)) {
-      loadMergedModel(`${import.meta.env.BASE_URL}assets/models/stock/${spec.file}`, { forwardAxis: 'z' })
+      loadMergedModel(`${import.meta.env.BASE_URL}assets/models/stock/${spec.file}`, { forwardAxis: 'z', separate: /^(Door_|Berth_M_)/ })
         .then((m) => {
           if (!alive) return;
-          for (const p of m.parts) {
+          for (const p of [...m.parts, ...(m.rest ?? []), ...Object.values(m.nodes ?? {}).flat()]) {
             // the loader sits the lowest point (the wheel flanges) on the rail; the treads belong
             // there, `treadDrop` higher (measured per model). Once only: the loader caches the parts.
             if (!p.geometry.userData.onTread) {
@@ -393,12 +460,24 @@ export default function Train() {
           }
           // repaint chosen source colours (livery by position, or plain swaps) on every
           // opaque palette part; everything else keeps the model's own colours
+          const matMap = new Map(); // the model's material → this livery's
           const parts = m.parts.map((p) => {
             if (!(spec.recolour || spec.swap) || !p.material.map || p.material.transparent) return p;
             const material = makeLiveryMaterial(p.material, spec);
             disposables.push(material);
+            matMap.set(p.material, material);
             return { ...p, material };
           });
+          // the coach you are in (coach and door views), drawn on its own (plan I1/I2)
+          const dc = soloCoachGeometry(m);
+          const inside = dc && {
+            fixed: dc.fixed.map((p) => ({ ...p, material: matMap.get(p.material) ?? p.material })),
+            door: dc.door.map((p) => ({ ...p, material: matMap.get(p.material) ?? p.material })),
+            // hinged on the edge towards the middle of the coach: on the outer face for an
+            // outward-swinging LHB door, the inner face for an inward ICF door
+            hinge: [dc.box.min.x, 0, MODEL_LAYOUTS[spec.file.startsWith('icf') ? 'icf' : 'lhb'].hinge === 'outer' ? dc.box.min.z : dc.box.max.z],
+            doorX: dc.doorX,
+          };
           // the detailed body casts no shadow; an invisible coach-sized box casts it (last part)
           const box = new THREE.Box3();
           m.parts.forEach((p) => box.union(p.geometry.boundingBox));
@@ -406,7 +485,7 @@ export default function Train() {
           shadowBox.translate((box.max.x + box.min.x) / 2, (box.max.y + 0.95) / 2, 0);
           disposables.push(shadowBox);
           const shadowOnly = { geometry: shadowBox, material: SHADOW_ONLY_MAT, shadowOnly: true };
-          setCoachModels((prev) => ({ ...prev, [variant]: { ...m, parts: [...parts, shadowOnly] } }));
+          setCoachModels((prev) => ({ ...prev, [variant]: { ...m, parts: [...parts, shadowOnly], inside, shadowOnly } }));
         })
         .catch((err) => console.warn(`${variant} coach model failed to load, using the procedural coach:`, err));
     }
@@ -452,14 +531,37 @@ export default function Train() {
     return mesh;
   }, [playerCoachType, assets]);
   useEffect(() => () => passengers.geometry.dispose(), [passengers]);
+  // the same, sitting on the owner's model's 9 bays (setting interior: 'model')
+  const modelPassengers = useMemo(() => {
+    const rand = seededRandom(playerCoachType === 'icf' ? 73 : 74);
+    const floor = MODEL_LAYOUTS[playerCoachType].floor;
+    const people = modelSeats(playerCoachType, rand).map(({ x, z, yaw }) => {
+      const person = randomPerson(rand, rand() < 0.45 ? 'woman' : rand() < 0.15 ? 'child' : 'man');
+      person.headLoad = 0;
+      person.bag = 0;
+      return { x, y: floor, z, yaw, person, anim: ANIM.sit, phase: rand() };
+    });
+    return makeCrowdMesh(people, assets.personGeo, assets.personMat);
+  }, [playerCoachType, assets]);
+  useEffect(() => () => modelPassengers.geometry.dispose(), [modelPassengers]);
+  // the owner's model for the first coach (coach view) and the second (door view), once loaded
+  const modelOf = (v) => (interiorSetting === 'model' && v && coachModels[v.variantKey]?.inside ? coachModels[v.variantKey] : null);
+  const insideCoach = modelOf(vehicles[1]);
+  const doorCoach = modelOf(vehicles[2]);
+  const soloModel = cameraMode === 'interior' ? insideCoach : cameraMode === 'door' ? doorCoach : null;
+  const modelView = useRef({ interior: false, door: false, doorOpen: 0 });
+  modelView.current.interior = !!insideCoach;
+  modelView.current.door = !!doorCoach;
+  const soloCoachGroup = useRef();
+  const doorPivot = useRef();
   useLayoutEffect(() => {
-    sceneRefs.coachEye = coachEye(playerCoachType);
-    sceneRefs.doorEye = doorEye(playerCoachType);
+    sceneRefs.coachEye = insideCoach ? modelCoachEye(playerCoachType) : coachEye(playerCoachType);
+    sceneRefs.doorEye = doorCoach ? modelDoorEye(playerCoachType, doorCoach.inside.doorX) : doorEye(playerCoachType);
     const [tx, ty, tz] = tailLampPosition(lastVehicleType);
     setGlow(lamps.tail, 0, tx - 0.05, ty, tz, 1.1, '#ff2a1a');
     lamps.tail.instanceMatrix.needsUpdate = true;
     if (tailLampRef.current) tailLampRef.current.position.set(tx + 0.03, ty, tz);
-  }, [playerCoachType, lastVehicleType, lamps]);
+  }, [playerCoachType, lastVehicleType, lamps, insideCoach, doorCoach]);
 
   // Parts to draw for each locomotive model: GLB parts if loaded, else procedural groups
   const partsByModel = useMemo(() => {
@@ -535,6 +637,7 @@ export default function Train() {
     sceneRefs.coachInterior = coachInteriorGroup.current;
     sceneRefs.rearEnd = rearEndGroup.current;
     sceneRefs.doorway = doorGroup.current;
+    sceneRefs.soloCoach = soloCoachGroup.current; // the coach you are in, on the owner's model (dev checks)
     light.current.target = lightTarget;
     return () => {
       sceneRefs.locomotive = null;
@@ -618,6 +721,11 @@ export default function Train() {
     let parkedFlip = false; // a parked coach crossed the GLB detail distance
     const glbSlots = {}; // near coaches packed into the first instances of each GLB mesh
     const lit = envState.lamps > 0.02;
+    const playing = game.screen !== 'title' && game.screen !== 'loading' && game.screen !== 'photo';
+    // on the owner's model, the coach you are in is drawn on its own (soloCoachGroup): the first in
+    // the coach view (berths folded), the second in the door view (its door open)
+    const mv = modelView.current;
+    const soloV = !playing ? null : game.cameraMode === 'interior' && mv.interior ? vehicles[1] : game.cameraMode === 'door' && mv.door ? vehicles[2] : null;
 
     for (const v of vehicles) {
       const isLoco = v.kind === 'locomotive';
@@ -686,11 +794,19 @@ export default function Train() {
         let near = false;
         if (glbBody) {
           v.lodPos = (v.lodPos ?? new THREE.Vector3()).copy(_p);
-          // in the saloon view the game's own interior (inside the procedural shell, as before) is the first coach
-          const saloon = v.isPlayer && v === vehicles[1] && game.cameraMode === 'interior';
-          near = !saloon && camera.position.distanceTo(_p) < lodLimit(v);
+          // in the saloon view the game's own interior (inside the procedural shell, as before) is the first
+          // coach, unless the owner's model is shown inside (setting interior: 'model')
+          const saloon = v.isPlayer && v === vehicles[1] && game.cameraMode === 'interior' && !modelView.current.interior;
+          const solo = v === soloV;
+          near = !saloon && (solo || camera.position.distanceTo(_p) < lodLimit(v));
           v.lodNear = near;
-          if (near) {
+          if (solo) {
+            const g = soloCoachGroup.current;
+            if (g) {
+              g.matrix.copy(_m);
+              g.matrixWorldNeedsUpdate = true;
+            }
+          } else if (near) {
             // only near coaches are instances at all: a zero-scaled instance still costs every vertex
             const slot = glbSlots[v.variant] ?? 0;
             glbSlots[v.variant] = slot + 1;
@@ -787,8 +903,20 @@ export default function Train() {
 
     exteriorGroup.current.visible = !isCab;
     cabGroup.current.visible = isCab;
+    const mv = modelView.current;
     if (coachInteriorGroup.current) coachInteriorGroup.current.visible = isInterior;
-    if (doorGroup.current) doorGroup.current.visible = mode === 'door' && isPlaying;
+    const isDoor = mode === 'door' && isPlaying;
+    if (doorGroup.current) doorGroup.current.visible = isDoor && !mv.door; // classic doorway frame
+    if (soloCoachGroup.current) soloCoachGroup.current.visible = (isDoor && mv.door) || (isInterior && mv.interior);
+    // the door you stand in swings open when you get there (LHB outward, ICF inward)
+    mv.doorOpen = isDoor && mv.door ? Math.min(1, mv.doorOpen + delta / 1.4) : 0;
+    if (doorPivot.current) doorPivot.current.rotation.y = MODEL_LAYOUTS[playerCoachType].swingDeg * (Math.PI / 180) * (1 - (1 - mv.doorOpen) ** 3);
+    // from inside the owner's model, the tinted glass reads lighter (as through the real windows)
+    const glass = insideCoach?.parts.find((p) => p.material.transparent)?.material;
+    if (glass) {
+      glass.userData.baseOpacity ??= glass.opacity;
+      glass.opacity = glass.userData.baseOpacity * (isInterior && mv.interior ? 0.45 : 1);
+    }
     // retro-reflective X and LV board light up in headlights / station lights at night
     assets.reflectMat.emissiveIntensity = 0.12 + 0.55 * envState.lamps * envState.night;
     if (isInterior) {
@@ -877,16 +1005,34 @@ export default function Train() {
 
       {/* Passenger Coach Interior (visible in 'interior' camera mode) */}
       <group ref={coachInteriorGroup} visible={false}>
-        {Object.entries(assets.interiors[playerCoachType]).map(([key, geo]) => (
-          <mesh
-            key={`${playerCoachType}${key}`}
-            geometry={geo}
-            material={assets.interiorMaterials[key] ?? assets.interiorMaterials.body}
-            castShadow={key === 'body'}
-            receiveShadow={key === 'body'}
-          />
-        ))}
-        <primitive object={passengers} />
+        {!insideCoach &&
+          Object.entries(assets.interiors[playerCoachType]).map(([key, geo]) => (
+            <mesh
+              key={`${playerCoachType}${key}`}
+              geometry={geo}
+              material={assets.interiorMaterials[key] ?? assets.interiorMaterials.body}
+              castShadow={key === 'body'}
+              receiveShadow={key === 'body'}
+            />
+          ))}
+        <primitive object={insideCoach ? modelPassengers : passengers} />
+      </group>
+
+      {/* The coach you are in, on the owner's model (coach + door views): berths folded, the door view's door swings open */}
+      <group ref={soloCoachGroup} visible={false} matrixAutoUpdate={false}>
+        {soloModel && (
+          <>
+            {soloModel.inside.fixed.map((p, k) => (
+              <mesh key={`f${k}`} geometry={p.geometry} material={p.material} receiveShadow />
+            ))}
+            <mesh geometry={soloModel.shadowOnly.geometry} material={soloModel.shadowOnly.material} castShadow />
+            <group ref={doorPivot} position={soloModel.inside.hinge}>
+              {soloModel.inside.door.map((p, k) => (
+                <mesh key={`d${k}`} geometry={p.geometry} material={p.material} position={soloModel.inside.hinge.map((v) => -v)} receiveShadow />
+              ))}
+            </group>
+          </>
+        )}
       </group>
 
       {/* Player train rear: iconic yellow 'LV' board & flashing red tail LED */}

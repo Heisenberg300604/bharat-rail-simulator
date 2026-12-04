@@ -20,6 +20,7 @@ import { computeFormation } from '../simulation/routeMath.js';
 import { setActiveRoute, routeId as activeRouteId } from '../routes/activeRoute.js';
 import { isRouteId, DEFAULT_ROUTE_ID } from '../routes/index.js';
 import { createAiTrains } from '../simulation/aiTraffic.js';
+import { createDrone, nextDroneMode, DRONE_MODE_LABELS } from '../components/Cameras/drone.js';
 import {
   createTrainState,
   trainMass,
@@ -145,6 +146,7 @@ function loadSettings() {
     incidents: 'off', // B5: 'off' | 'occasional' | 'always' (caution orders, failed signals, alarm chain)
     spokenAnnouncements: false, // D1: speak a route-specific station announcement (browser speech) at halts
     scenery: 'rich', // 'rich' (dense Indian towns, villages, trees, animals) | 'classic' (the original sparse lineside)
+    interior: 'classic', // coach + door views: 'model' (the owner's Blender coach inside, plan I1/I2) | 'classic' (the original)
   };
   try {
     const saved = JSON.parse(localStorage.getItem('brs-settings') || '{}');
@@ -160,6 +162,7 @@ function loadSettings() {
     if (!INCIDENT_MODES.includes(merged.incidents)) merged.incidents = defaults.incidents;
     merged.spokenAnnouncements = merged.spokenAnnouncements === true;
     if (!['rich', 'classic'].includes(merged.scenery)) merged.scenery = defaults.scenery;
+    if (!['model', 'classic'].includes(merged.interior)) merged.interior = defaults.interior;
     return merged;
   } catch {
     return defaults;
@@ -192,7 +195,9 @@ export const game = {
   kavach: createKavach(), // ATP state (simulation/kavach.js)
   vcd: createVcd(), // vigilance control device (simulation/vcd.js)
   vcdAck: false, // set by the VCD button (V); consumed by the frame loop
-  cameraMode: 'cab', // 'cab' | 'chase' | 'orbit' | 'trackside'
+  cameraMode: 'cab', // CAMERA_ORDER (cab, interior, door, rear, orbit, trackside) + EXTRA_CAMERAS (drone, chase)
+  drone: createDrone(), // the drone camera's state (components/Cameras/drone.js); moved by CameraRig
+  cameraPicker: false, // the camera picker panel is open
   headlight: true,
   cabLight: false, // the cab's ceiling lamp (K) — for night running
   settings: initialSettings,
@@ -334,6 +339,11 @@ function buildSnapshot() {
     result: game.journey.result,
     elapsed: game.journey.elapsed,
     cameraMode: game.cameraMode,
+    cameraPicker: game.cameraPicker && game.screen === 'playing',
+    drone:
+      game.cameraMode === 'drone'
+        ? { mode: game.drone.mode, look: game.drone.look, height: game.drone.height, distance: game.drone.distance, speed: game.drone.speed }
+        : null,
     headlight: game.headlight,
     horn: game.input.horn,
     toast: game.toast && game.toast.until > now ? game.toast.text : null,
@@ -448,6 +458,8 @@ export function endLesson() {
 }
 
 export function resetJourney() {
+  game.drone.ready = false; // the drone starts again from the camera on the next frame
+  game.drone.follow = null;
   game.trainCfg = trainCfgWithBanker(game.settings.locomotive, game.settings.coachLivery);
   game.banker = bankerFor(game.trainCfg, game.settings.coachLivery);
   game.newBest = false;
@@ -585,7 +597,9 @@ export function exitPhotoMode() {
   if (game.screen === 'photo') setScreen('playing');
 }
 
-const CAMERA_ORDER = ['cab', 'interior', 'door', 'rear', 'orbit', 'trackside'];
+const CAMERA_ORDER = ['cab', 'interior', 'door', 'rear', 'orbit', 'trackside']; // C cycles these
+/** Cameras chosen by their own key or the camera picker, outside the C cycle. */
+export const EXTRA_CAMERAS = ['drone', 'chase'];
 /** Cameras available with the current consist (no coach interior/doorway on a freight train). */
 function cameraAvailable(mode) {
   return consistFor(game.settings.coachLivery).passenger || (mode !== 'interior' && mode !== 'door');
@@ -598,10 +612,51 @@ export function toggleCamera() {
   publish();
 }
 export function setCamera(mode) {
-  if (CAMERA_ORDER.includes(mode) && cameraAvailable(mode)) {
+  if ((CAMERA_ORDER.includes(mode) || EXTRA_CAMERAS.includes(mode)) && cameraAvailable(mode)) {
     game.cameraMode = mode;
     publish();
   }
+}
+
+/** Drone (G): Fly → Hover → Follow. Following starts from where the drone is now. */
+export function cycleDroneMode() {
+  if (game.cameraMode !== 'drone') return;
+  const d = game.drone;
+  d.mode = nextDroneMode(d.mode);
+  d.follow = null;
+  showToast(
+    d.mode === 'fly'
+      ? 'Drone: Fly — W A S D move · Q / Z up / down · Shift fast · ↑ / ↓ still drive'
+      : d.mode === 'hover'
+        ? 'Drone: Hover — parked here · all keys drive the train'
+        : 'Drone: Follow — travels with the train · wheel: nearer / farther',
+    3200,
+  );
+  publish();
+}
+
+/** Drone (T): keep the train in frame, or look freely with the mouse. */
+export function toggleDroneLook(to) {
+  if (game.cameraMode !== 'drone') return;
+  const d = game.drone;
+  const next = to ?? (d.look === 'train' ? 'free' : 'train');
+  if (next === d.look) return;
+  d.look = next;
+  showToast(next === 'train' ? 'Drone: watching the train (T: free look)' : 'Drone: free look — drag to look (T: watch the train)', 2200);
+  publish();
+}
+export { DRONE_MODE_LABELS };
+
+/** Camera picker panel (Tab, or click "Camera" in the HUD). */
+export function toggleCameraPicker(open) {
+  const next = typeof open === 'boolean' ? open : !game.cameraPicker;
+  if (next && game.screen !== 'playing') return;
+  game.cameraPicker = next;
+  publish();
+}
+/** Cameras the picker offers now (no coach views on a freight train). */
+export function availableCameras() {
+  return [...CAMERA_ORDER, ...EXTRA_CAMERAS].filter(cameraAvailable);
 }
 
 /** VCD acknowledge button (V): resets the vigilance timer, or the device after a penalty. */

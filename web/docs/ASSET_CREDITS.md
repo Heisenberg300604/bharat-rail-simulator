@@ -324,6 +324,7 @@ Found through the Freesound API (search plus geotag filter for India), shortlist
   - Glass: `KHR_materials_transmission` dropped (it makes three.js render the scene twice). It is now plain alpha glass.
   - Length: scaled ×0.9883 to 22.037 m, the game's ICF pitch (21.337 m + 0.7 m gap), so the buffers meet instead of overlapping.
   - Materials: palette-merged into 3 (opaque, glass, saloon lights). Welded, then simplified with a 1 cm error limit to **76.5k triangles**, then meshopt-compressed. The result is 0.84 MB.
+  - **Reprocessed 2026-12-04 (camera plan I1/I2):** run `process-icf.mjs` with ratio argument `0` (otherwise ~100k triangles). Doors and middle berths kept as separate nodes: `Door_B_R/B_L/A_R/A_L` → `Door_FL/FR/RL/RR`, `MiddleBerth_<bay>_<a|b>` → `Berth_M_<bay>_<a|b>`; other names cleared. Now **77.3k triangles**. Without these names the game can't fold the berths, and they cut through the seated passengers.
 - In game: replaces the procedural `icf-blue` body via `COACH_MODELS` within 100 m of the camera (`lodM`; it was 150 m until 2026-11-21, when a station view measured 2.9 M triangles / 51 fps, now 2.67 M / 60 fps). Further away, and as the fallback, the procedural coach is drawn.
   - The model's own bogies, wheels, buffers and couplers are used (they don't turn).
   - An invisible box casts its shadow.
@@ -340,6 +341,7 @@ Found through the Freesound API (search plus geotag filter for India), shortlist
   - Removed: the 34 decals exported without their images (alpha 0, invisible) and the unused second UV set.
   - Clearcoat and transmission dropped (both costly in three.js).
   - Materials palette-merged into 3. Simplified with a ~1.2 cm error limit to **63.6k triangles**, then meshopt-compressed (0.71 MB). No scaling was needed.
+  - **Reprocessed 2026-12-04 (camera plan I1/I2):** the 4 doors and 18 middle berths are kept as separate nodes before `join({ keepNamed: true })`: `LHB_Door_RB/LB/RA/LA` → `Door_FL/FR/RL/RR`, `LHB_Berth_Middle_<bay><a|b>` → `Berth_M_<bay>_<a|b>`; every other node name is cleared so the rest still joins. Now **63.9k triangles**. The game merges them back for normal coaches; the coach you are in opens `Door_FL` and folds the middle berths down as backrests.
 - In game (`COACH_MODELS`, `lodM` 100 m):
   - `lhb-red`: drawn in its own colours.
   - `lhb-blue` (Shatabdi/Gatimaan, player and AI): its red `#c4222b` is swapped for sky blue.

@@ -18,8 +18,12 @@ import {
   publish,
   enterPhotoMode,
   exitPhotoMode,
+  cycleDroneMode,
+  toggleDroneLook,
+  toggleCameraPicker,
 } from '../state/gameStore.js';
 import { photoKeys } from '../components/Cameras/photoInput.js';
+import { droneKeys, releaseDroneKeys } from '../components/Cameras/droneInput.js';
 
 // e.code is the physical key, so this works on non-QWERTY layouts too.
 const HELD_KEYS = {
@@ -48,7 +52,15 @@ const PRESS_KEYS = {
   Digit4: () => setCamera('rear'),
   Digit5: () => setCamera('orbit'),
   Digit6: () => setCamera('trackside'),
+  Digit7: () => setCamera('drone'),
+  Digit9: () => setCamera('chase'),
+  Tab: toggleCameraPicker,
+  KeyG: cycleDroneMode, // drone only
+  KeyT: () => toggleDroneLook(), // drone only
 };
+
+/** True while the drone is flying: W A S D Q Z, Page Up/Down and Shift steer it. */
+const droneFlying = () => game.cameraMode === 'drone' && game.drone.mode === 'fly';
 
 export function useKeyboardControls() {
   useEffect(() => {
@@ -76,7 +88,8 @@ export function useKeyboardControls() {
       }
 
       if (e.code === 'Escape') {
-        if (game.screen === 'confirmRestart') cancelRestart();
+        if (game.cameraPicker && game.screen === 'playing') toggleCameraPicker(false);
+        else if (game.screen === 'confirmRestart') cancelRestart();
         else togglePause();
         e.preventDefault();
         return;
@@ -94,6 +107,15 @@ export function useKeyboardControls() {
       }
 
       if (game.screen !== 'playing' || inForm) return;
+
+      if (droneFlying() && e.code in droneKeys) {
+        e.preventDefault();
+        droneKeys[e.code] = true;
+        // W / S were the lever: make sure it is not left moving
+        if (e.code === 'KeyW' && game.input.leverUp) game.input.leverUp = false;
+        if (e.code === 'KeyS' && game.input.leverDown) game.input.leverDown = false;
+        return;
+      }
 
       const held = HELD_KEYS[e.code];
       if (held) {
@@ -113,6 +135,7 @@ export function useKeyboardControls() {
 
     function onKeyUp(e) {
       if (e.code in photoKeys) photoKeys[e.code] = false;
+      if (e.code in droneKeys) droneKeys[e.code] = false;
       const held = HELD_KEYS[e.code];
       if (held && game.input[held]) {
         game.input[held] = false;
@@ -124,6 +147,7 @@ export function useKeyboardControls() {
     // (otherwise the horn or throttle could get "stuck").
     function onBlur() {
       releaseAllInputs();
+      releaseDroneKeys();
       publish();
     }
     function onVisibility() {

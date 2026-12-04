@@ -1,0 +1,509 @@
+# CLAUDE.md — Bharat Rail Simulator Mobile (Unity 6)
+
+Read this first. It is the full context for the mobile app project.
+Updated: 2026-12-04.
+
+---
+
+## 1. What this is
+
+A native Android/iOS train driving simulator built in **Unity 6 (C#, URP,
+IL2CPP)**. Same railway as the web version (`../web/`), same physics, same
+models, same sounds — rendered natively for phones with touch-first UI.
+
+**The web game is the single source of truth** for physics, rules, route data,
+assets and sourced railway facts. This project renders them with native
+performance. Changes flow web -> shared -> mobile, never the other way.
+
+**The mobile app implements the Bharat Network** (`../web/docs/NETWORK_PLAN.md`):
+pick any two cities on India's main lines, drive condensed legs between them.
+The six classic routes from the web game are not ported individually — the
+network subsumes them (the same corridors appear as network legs).
+
+```
+Stack:  Unity 6 LTS, URP, C#, IL2CPP (AOT), Burst for hot loops
+Target: Android API 36+ (Play Store), iOS later
+UI:     Unity UI Toolkit, touch-first, thumb-zone design
+Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
+```
+
+---
+
+## 2. Hard rules
+
+1. **C#, Unity 6, URP only.** No experimental packages without asking.
+2. **Web is the source of truth.** If physics, a rule or a route number differs
+   between web and mobile, web is correct. Fix mobile.
+3. **Golden tests must pass.** `Tests/EditMode/GoldenTestRunner.cs` loads
+   `shared/golden-tests/*.json` and asserts the C# simulation matches the JS
+   output. A failing golden test means the port is wrong.
+4. **Shared data, not duplicated data.** Route JSON, config JSON and assets come
+   from `../shared/`. Never hand-edit route data in the Unity project. Run
+   `export-shared.mjs` in the web repo to regenerate.
+5. **Additive only.** Don't change or remove a working feature to add a new one.
+6. **Licence discipline.** All assets are sourced and credited in
+   `../web/docs/ASSET_CREDITS.md`. No new assets without recording the source.
+7. **Performance is a constraint.** Low tier must hold 30+ FPS on a budget Mali
+   phone; 60 FPS is the goal. State the draw-call and triangle cost of anything
+   new.
+8. **Ask before each feature.** Describe what you plan, wait for yes/no.
+9. **No ads, no analytics, no tracking, no paid services.** The app is free.
+10. **Bharat Network, not classic routes.** The mobile app's main mode is the
+    network trip planner. Classic fixed routes exist only as "quick play" entries
+    that are actually pre-planned network legs.
+11. **Best mobile UI.** Every screen is designed for one-handed thumb reach on a
+    5.5–6.7" phone. No desktop patterns ported to touch. See §6 for the UI
+    design system.
+
+---
+
+## 3. Architecture
+
+### 3.1 Data flow
+
+```
+web/simulation/*.js  -->  export-shared.mjs  -->  shared/
+       (source)              (generates)         (JSON + assets)
+                                                      |
+                                                      v
+                                              mobile/Assets/_Game/Data/
+                                                      |
+                                                      v
+                                              C# simulation (must match JS)
+```
+
+### 3.2 Runtime architecture
+
+- **`GameState`** is a plain mutable C# object — the single source of truth at
+  runtime. The frame loop writes it directly. No scattered MonoBehaviour state.
+- **`SimulationDriver`** runs in `FixedUpdate` (1/60 s): physics -> journey ->
+  signals -> Kavach -> VCD -> incidents -> audio -> HUD snapshot.
+- **`NetworkTripManager`** manages the Bharat Network trip: current leg, leg
+  transitions, interludes, save/resume, the continuous clock.
+- **`LegGenerator`** builds a playable route from corridor data + seed. Pure C#,
+  deterministic, unit-tested. Output matches `buildRoute` from the web game.
+- **`RouteLoader`** reads `Data/Routes/*.json` or accepts a generated leg.
+  `route.Sample(s)` returns position + heading, identical to the web version.
+- **Touch controls** map to the same throttle/brake/horn/reverser inputs. The
+  simulation doesn't know whether input comes from touch or keyboard.
+- **Quality tiers** (Low/Medium/High) are URP render pipeline assets. Auto-
+  detected from the GPU, with dynamic resolution as a fallback.
+- **Audio** uses `AudioSource.PlayScheduled` for sample-accurate rail joints.
+
+### 3.3 Key differences from web
+
+| Aspect | Web (Three.js/React) | Mobile (Unity 6/URP) |
+| :-- | :-- | :-- |
+| Rendering | WebGL2, log depth buffer | URP, reversed-Z, Vulkan/GLES3 |
+| Materials | MeshStandardMaterial (PBR) | URP Lit (High), SimpleLit (Low) |
+| Textures | PNG/WebP (uncompressed on GPU) | ASTC (compressed on GPU, 4-8x less) |
+| Instancing | InstancedMesh + ChunkedInstances | GPU Instancing + SRP Batcher |
+| Physics loop | requestAnimationFrame + fixed step | FixedUpdate (1/60 s) |
+| UI | React DOM + CSS | UI Toolkit + USS, touch-first |
+| Audio | Web Audio API graph | Unity AudioSource + Mixer |
+| State | Plain JS object (`game`) | Plain C# object (`GameState`) |
+| Persistence | localStorage | Android SharedPreferences / iOS NSUserDefaults |
+| Main mode | 6 classic routes | Bharat Network (pick From -> To) |
+
+---
+
+## 4. File map
+
+| Path | What lives there |
+| --- | --- |
+| `Assets/_Game/Scenes/` | Boot (splash/title), Driving (the 3D scene), NetworkMap (the India map) |
+| `Assets/_Game/Scripts/Simulation/` | C# ports of `web/simulation/*.js` — pure, no Unity imports except `Mathf` |
+| `Assets/_Game/Scripts/Core/` | GameState, SimulationDriver, RouteLoader, ConfigLoader, QualityTier, ThermalManager |
+| `Assets/_Game/Scripts/Network/` | IndiaNetwork (graph), TripPlanner (shortest path), LegGenerator, NetworkTripManager, NetworkSaveData |
+| `Assets/_Game/Scripts/Audio/` | AudioEngine, RailAcoustics (axle scheduling), AudioManifest |
+| `Assets/_Game/Scripts/World/` | TerrainGenerator, SceneryBuilder, TrackBuilder, StationBuilder, RoadBuilder |
+| `Assets/_Game/Scripts/Train/` | TrainController, CabInterior, CoachInterior, CoachLiveries |
+| `Assets/_Game/Scripts/Cameras/` | CameraRig (cab, coach, door, last coach, orbit, trackside, drone) |
+| `Assets/_Game/Scripts/UI/` | All UI controllers — see §6 |
+| `Assets/_Game/Data/Routes/` | Route JSON from `shared/routes/` |
+| `Assets/_Game/Data/Config/` | Config JSON from `shared/config/` |
+| `Assets/_Game/Data/Network/` | Network graph JSON from `shared/network/` |
+| `Assets/_Game/Models/` | Imported GLBs (locos, coaches, station) |
+| `Assets/_Game/Audio/` | Imported clips (rail, horns, ambience) |
+| `Assets/_Game/Materials/` | URP materials, livery shaders, terrain shader |
+| `Assets/_Game/Prefabs/` | Locomotives, coaches, environment, stations |
+| `Assets/_Game/Shaders/` | CoachLivery, Crowd (GPU-animated), Terrain |
+| `Assets/_Game/UI/` | UXML layouts, USS stylesheets, UI assets (icons, fonts) |
+| `Assets/Plugins/` | glTFast, Adaptive Performance |
+| `Assets/Tests/EditMode/` | Golden tests, unit tests |
+| `Assets/Tests/PlayMode/` | Integration tests |
+| `Assets/Editor/` | GlbImportSettings, RouteDataValidator, BuildTools |
+
+---
+
+## 5. The simulation port
+
+Every `simulation/*.js` module from the web game is ported to C#, one file at a
+time. The golden test system ensures they produce identical results.
+
+| JS source | C# target | Golden test |
+| :-- | :-- | :-- |
+| `trainSimulation.js` | `TrainSimulation.cs` | `physics-cases.json` |
+| `routeMath.js` | `RouteMath.cs` | via physics cases |
+| `journeyManager.js` | `JourneyManager.cs` | `journey-cases.json` |
+| `signalling.js` | `Signalling.cs` | `signalling-cases.json` |
+| `kavach.js` | `Kavach.cs` | `kavach-cases.json` |
+| `vcd.js` | `Vcd.cs` | `vcd-cases.json` |
+| `aiTraffic.js` | `AiTraffic.cs` | manual |
+| `incidents.js` | `Incidents.cs` | manual |
+| `hornCodes.js` | `HornCodes.cs` | manual |
+| `runStats.js` | `RunStats.cs` | manual |
+| `roadTraffic.js` | `RoadTraffic.cs` | manual |
+
+**Porting rules:**
+- Keep the same function signatures (adapted to C# conventions).
+- Use `float` not `double` (matches Unity and GPU precision).
+- No Unity-specific imports in simulation files except `Mathf`.
+- Every public method gets a `[Test]` with golden test data.
+- If in doubt, the JS version is correct.
+
+---
+
+## 6. Mobile UI design system
+
+### 6.1 Design principles
+
+The UI is designed for the **Indian mobile gamer** on a 5.5–6.7" phone, often
+on a budget device with a notch or punch-hole. Every screen follows these rules:
+
+1. **Thumb-zone first.** Primary actions in the bottom 40% of the screen (the
+   natural thumb arc). Secondary actions in the middle. Display-only info at top.
+2. **One-handed play.** The driving HUD works with the right thumb only (or left,
+   configurable). No action requires two hands simultaneously.
+3. **Large touch targets.** Minimum 48dp, recommended 56dp. No tiny buttons.
+4. **Minimal text, maximum clarity.** Use icons with labels. Hindi and English
+   from day one.
+5. **Dark theme default.** Saves battery on AMOLED (most Indian phones). Light
+   theme available.
+6. **Respect the notch.** Safe area insets on all screens.
+7. **60 FPS UI.** No layout recalculation during gameplay. The HUD updates via
+   a snapshot, like the web game's `publish()`.
+8. **Swipe navigation.** Swipe between screens, swipe to dismiss panels. No
+   deep navigation stacks.
+
+### 6.2 Screen inventory
+
+#### Home / Title Screen
+```
++------------------------------------------+
+|  [logo]  BHARAT RAIL SIMULATOR           |
+|                                          |
+|  +------------------------------------+  |
+|  |     [schematic India map]          |  |
+|  |     glowing network lines          |  |
+|  |     tap a city to select From      |  |
+|  +------------------------------------+  |
+|                                          |
+|  [From: ___________] [To: ___________]   |
+|                                          |
+|  +------------------+ +---------------+  |
+|  |  PLAN TRIP       | | QUICK PLAY    |  |
+|  |  (Bharat Network)| | (single leg)  |  |
+|  +------------------+ +---------------+  |
+|                                          |
+|  [Driver School] [Records] [Settings]    |
++------------------------------------------+
+```
+
+- The **schematic India map** is the centrepiece — glowing rail lines on dark,
+  cities as bright nodes. Tap a city to set From, tap another for To.
+- **Quick Play**: pick a corridor leg for a single 15–20 min drive (replaces
+  the web game's route list).
+- Bottom bar: Driver School, Records, Settings — always reachable.
+
+#### Trip Planner (after From + To)
+```
++------------------------------------------+
+|  NDLS -> MAS  (Grand Trunk)              |
+|  10 legs - ~3 hours - save & resume      |
+|                                          |
+|  Leg 1  NDLS -> AGC   160 corridor  15m  |
+|  Leg 2  AGC -> JHS    Chambal       18m  |
+|  Leg 3  JHS -> BPL    Bundelkhand   16m  |
+|  ...                                     |
+|                                          |
+|  [ HIGHLIGHTS (3 best legs) ]            |
+|  [ DRIVE ALL ]                           |
+|  [ RIDE AS PASSENGER ]                   |
+|                                          |
+|  Loco: WAP-7  |  Rake: LHB Rajdhani     |
+|  Difficulty: Pilot  |  Time: 06:30       |
++------------------------------------------+
+```
+
+- **Highlights mode**: drive only the 3 most scenic legs, ride the rest.
+- Loco/rake/difficulty pickers are horizontal scrollers with 3D previews.
+- Each leg shows terrain icon, distance, estimated time, signature moment.
+
+#### Driving HUD (landscape)
+```
++----------------------------------------------------------+
+| 🟢G  120 km/h   NDLS->AGC  Leg 1/10        14:32  [cam] |
+|                                                          |
+|                    [3D viewport]                          |
+|                                                          |
+|                                                          |
+|  [map]                                        [TE]  [A9] |
+|  [hint]              [HORN]                   [==]  [==] |
+|  [sig]                                        [==]  [==] |
+|  [BP 5.0]            [VCD]     [REV] [EMG]    [==]  [==] |
++----------------------------------------------------------+
+```
+
+**Driving controls layout:**
+- **Right thumb zone**: TE slider (up = more power) and A9 brake slider
+  (down = more brake). Vertical sliders, 120dp wide, bottom-right.
+- **Left thumb zone**: Mini route map, next signal, BP gauge, speed hint.
+- **Centre bottom**: Large horn button (hold for long), VCD acknowledge.
+- **Top bar**: Signal aspect, speed, route progress, clock, camera switch.
+- **Reverser + Emergency**: small buttons near the sliders, confirmable.
+
+**Trainee mode**: single combined power/brake slider (like Trainz Mobile).
+**Pilot/Realistic**: separate TE and A9 sliders.
+
+#### Leg Interlude (between legs)
+```
++------------------------------------------+
+|  Leg 1 complete!                         |
+|                                          |
+|  [animated map showing progress]         |
+|  NDLS ====*==== AGC -------- JHS ...     |
+|                                          |
+|  Score: 92/100                           |
+|  On time: +0:42                          |
+|  Energy: 234 kWh                         |
+|                                          |
+|  [ NEXT LEG: Agra -> Jhansi ]            |
+|  [ SKIP (ride as passenger)  ]           |
+|  [ SAVE & QUIT ]                         |
++------------------------------------------+
+```
+
+- The map animates the train moving to the next hub.
+- Time of day advances: "Night falls around Itarsi."
+- Save & quit stores progress for later.
+
+#### Camera Picker (overlay)
+```
++------------------------------------------+
+|  [tap to dismiss]                        |
+|                                          |
+|  TRAIN        CINEMATIC      DRONE       |
+|  [cab]        [chase]        [fly]       |
+|  [coach]      [helicopter]   [hover]     |
+|  [door]       [telephoto]    [follow]    |
+|  [last]       [low flyby]               |
+|  [orbit]      [bridge]                   |
+|  [trackside]  [tunnel]                   |
+|               [director]                 |
++------------------------------------------+
+```
+
+#### Settings
+```
++------------------------------------------+
+|  SETTINGS                                |
+|                                          |
+|  Difficulty     [Trainee|Pilot|Realistic]|
+|  Kavach         [Auto|On|Off]            |
+|  Quality        [Auto|Low|Medium|High]   |
+|  FPS Target     [60|30]                  |
+|  Scenery        [Rich|Classic]           |
+|  Language       [English|Hindi]          |
+|  Controls       [Right|Left hand]        |
+|  Horn           [Kerala|Rajasthan]       |
+|  Incidents      [Off|Occasional|Always]  |
+|  Announcements  [On|Off]                 |
+|  Haptics        [On|Off]                 |
+|  Dark Mode      [On|Off]                 |
++------------------------------------------+
+```
+
+### 6.3 Touch gestures
+
+| Gesture | Where | Action |
+| :-- | :-- | :-- |
+| Drag up/down on TE slider | Driving | Throttle control |
+| Drag up/down on A9 slider | Driving | Brake control |
+| Tap + hold horn button | Driving | Horn (release = stop) |
+| Tap VCD button | Driving | Acknowledge vigilance |
+| Double-tap brake slider | Driving | Emergency brake |
+| Swipe left/right on viewport | Driving | Cycle cameras |
+| Pinch on viewport | Driving | Zoom (orbit/trackside) |
+| Two-finger drag on viewport | Driving | Pan camera |
+| Tap top-right camera icon | Driving | Open camera picker |
+| Swipe down from top | Driving | Show full HUD info |
+| Tap on map minimap | Home | Select city |
+| Swipe between legs | Trip planner | Browse legs |
+| Long-press a leg | Trip planner | See leg details |
+
+### 6.4 Haptic feedback
+
+| Event | Pattern | Intensity |
+| :-- | :-- | :-- |
+| Rail joint (per axle) | Single tick | Light |
+| Turnout / points | Double tick | Medium |
+| Horn press | Single bump | Medium |
+| Wheel slip | Rapid vibration | Strong |
+| Emergency brake | Long rumble | Strong |
+| Station stop (within zone) | Success pattern | Medium |
+| Overspeed warning | Pulsing | Medium |
+| SPAD (signal passed at danger) | Strong burst | Strong |
+| Kavach brake intervention | Continuous rumble | Strong |
+
+---
+
+## 7. Bharat Network on mobile
+
+The mobile app's main mode. The web game's classic routes are not ported as
+separate items — the same corridors appear as network legs.
+
+### 7.1 Network data
+
+Stored in `Data/Network/india-network.json` (from `shared/network/`):
+
+```json
+{
+  "hubs": [
+    { "code": "NDLS", "name": "New Delhi", "lat": 28.64, "lng": 77.22,
+      "zone": "NR", "class": "NSG1", "style": "delhi-sandstone" }
+  ],
+  "corridors": [
+    { "from": "NDLS", "to": "AGC", "distance_km": 195,
+      "game_km": 20, "terrain": "yamuna-plains",
+      "speed_limit": 160, "line": "double", "electrified": true,
+      "stations": ["NDLS", "GZB", "ALJN", "MTJ", "AGC"],
+      "signature": "160 km/h corridor",
+      "biome": "north-plains" }
+  ],
+  "trips": {
+    "NDLS-MAS": {
+      "name": "Grand Trunk",
+      "service": "12622 Tamil Nadu Express",
+      "legs": ["NDLS-AGC", "AGC-JHS", "JHS-BPL", ...],
+      "highlights": [0, 4, 9]
+    }
+  }
+}
+```
+
+### 7.2 Quick Play
+
+For players who want a single 15-min drive without committing to a trip:
+- Shows a grid of corridor cards (sorted by popularity/signature).
+- Each card: terrain image, corridor name, distance, estimated time.
+- Tap -> pick loco/rake/difficulty -> drive.
+
+### 7.3 Save & Resume
+
+```json
+{
+  "tripId": "NDLS-MAS",
+  "currentLeg": 3,
+  "legsCompleted": [0, 1, 2],
+  "scores": [92, 88, 95],
+  "gameClock": "21:45",
+  "locoId": "wap7",
+  "rakeId": "lhb-rajdhani",
+  "difficulty": "pilot",
+  "timestamp": "2026-12-04T14:30:00Z"
+}
+```
+
+Stored in Android SharedPreferences (encrypted) / iOS Keychain.
+Export/import as a shareable code (base64 of the JSON).
+
+---
+
+## 8. Performance targets
+
+### 8.1 Per-tier budgets
+
+| Budget | Low (budget Mali) | Medium (mid-range) | High (flagship) |
+| :-- | :-: | :-: | :-: |
+| Draw calls | <80 | <150 | <250 |
+| Triangles/frame | <300k | <800k | <2M |
+| Texture memory | <128 MB | <256 MB | <512 MB |
+| Audio memory | <40 MB | <60 MB | <80 MB |
+| FPS target | 60 (30 floor) | 60 | 60 |
+| Resolution | 720p, DPR 0.7 | 1080p, DPR 0.85 | Native |
+| Shadows | Off | Train only | PCF |
+| View distance | 800 m | 1.2 km | 1.5 km |
+| Scenery density | 0.3x | 0.6x | 1.0x |
+
+### 8.2 What Unity gives us over the browser
+
+- **ASTC textures**: 4-8x less GPU memory
+- **SRP Batcher**: fewer draw calls per material
+- **IL2CPP**: no GC pauses from JS, AOT compiled
+- **Burst**: SIMD math for physics hot loops
+- **Vulkan**: lower driver overhead
+- **Adaptive Performance**: Samsung thermal API
+- **Reversed-Z by default**: early-Z works (no log depth buffer cost)
+- **Addressables**: stream assets, smaller APK
+
+### 8.3 APK size targets
+
+| Component | Target |
+| :-- | :-- |
+| Base APK (code + essential UI) | <50 MB |
+| Initial asset pack (1 corridor) | <30 MB |
+| Full asset pack (all corridors) | <150 MB |
+| Total (Play Asset Delivery) | <200 MB |
+
+---
+
+## 9. Development phases
+
+| Phase | Work | Duration |
+| :-- | :-- | :-- |
+| **M0** | Unity project setup, import WAP-7 + 8 LHB, port `stepTrain`, one test track, touch throttle. **Measure on a budget Mali phone.** | 2 weeks |
+| **M1** | Core sim in C# with golden tests (all simulation modules) | 3-4 weeks |
+| **M2** | Network data (N0) + trip planner (N1) + leg generator (N3) in C# | 3-4 weeks |
+| **M3** | First network trip: NDLS -> AGC end to end, terrain, stations, signals, audio | 4-6 weeks |
+| **M4** | Touch controls + mobile UI (all screens in §6) | 3-4 weeks |
+| **M5** | Quality tiers + thermal management + dynamic resolution | 2 weeks |
+| **M6** | Remaining corridors, all locos/liveries, driver school, run cards | 4-6 weeks |
+| **M7** | Play Store: AAB, privacy policy, screenshots, internal testing | 1-2 weeks |
+| **M8** | Full NDLS -> MAS trip (10 legs), highlights mode, save/resume | 3-4 weeks |
+| **M9** | Remaining network corridors, regional biomes, station variety | ongoing |
+| **M10** | iOS (needs Apple Developer $99/year) | 3-4 weeks |
+
+---
+
+## 10. Keeping in sync with the web game
+
+When the web game changes:
+1. `cd ../web && node scripts/export-shared.mjs`
+2. Copy `../shared/` outputs to `Assets/_Game/Data/`
+3. Run golden tests — all must pass
+4. If a golden test fails, update the C# sim to match
+
+When adding a new corridor to the network:
+1. Add it in the web game's network data first
+2. Export -> JSON appears in `shared/network/`
+3. The mobile app's `IndiaNetwork` picks it up
+
+**Rule:** a change to physics, rules or route data is made in the web repo
+first, then the golden tests are regenerated, then mobile is updated. Never
+the other way.
+
+---
+
+## 11. What NOT to do
+
+- Don't duplicate route data, physics constants or rules in C#. Load from JSON.
+- Don't use `Update()` for physics. Use `FixedUpdate` at 1/60 s.
+- Don't scatter state across MonoBehaviours. Mutate `GameState`, let the HUD
+  subscribe.
+- Don't add analytics, ads, tracking or telemetry.
+- Don't use paid Unity packages or assets.
+- Don't port the web game's 6 classic routes as separate items. Use the network.
+- Don't design desktop-first UI and add touch later. Design touch-first.
+- Don't hardcode screen sizes. Use safe areas and flexible layouts.
+- Don't block the main thread during leg transitions. Use async loading.

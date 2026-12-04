@@ -450,6 +450,7 @@ export default function SimulationDriver() {
       passingAiTrain,
       aiTrains: game.aiTrains,
       cameraMode: game.cameraMode,
+      listenerHintS: game.cameraMode === 'drone' && game.drone.ready ? game.drone.s : null, // the drone can be km from the train
       coachType: consistFor(game.settings.coachLivery).type,
       coachCount: consistFor(game.settings.coachLivery).count,
       coachEyeX: sceneRefs.coachEye?.eye[0] ?? 0,
