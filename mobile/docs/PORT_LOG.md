@@ -5,14 +5,14 @@ Track the porting status of each web simulation module to C#.
 | # | JS source | C# target | Status | Golden tests | Notes |
 | :-: | :-- | :-- | :-: | :-: | :-- |
 | 1 | `simulation/routeMath.js` | `Simulation/RouteMath.cs` | DONE | -- | Vertical profile, route sampling, formation |
-| 2 | `simulation/trainSimulation.js` | `Simulation/TrainSimulation.cs` | DONE | -- | TE curves, Davis, air brake, adhesion |
+| 2 | `simulation/trainSimulation.js` | `Simulation/TrainSimulation.cs` | DONE | 5 | TE curves, Davis, air brake, adhesion |
 | 3 | `simulation/journeyManager.js` | `Simulation/JourneyManager.cs` | DONE | -- | Multi-stop, dwell, right-away, scoring |
 | 4 | `simulation/signalling.js` | `Simulation/Signalling.cs` | DONE | -- | MACLS aspects, chain, starters, SPAD |
-| 5 | `simulation/kavach.js` | `Simulation/Kavach.cs` | DONE | -- | ATP braking curves, escalation |
-| 6 | `simulation/vcd.js` | `Simulation/Vcd.cs` | DONE | -- | 60s/8s/penalty/160s reset |
+| 5 | `simulation/kavach.js` | `Simulation/Kavach.cs` | DONE | 4 | ATP braking curves, escalation |
+| 6 | `simulation/vcd.js` | `Simulation/Vcd.cs` | DONE | 4 | 60s/8s/penalty/160s reset |
 | 7 | `simulation/aiTraffic.js` | `Simulation/AiTraffic.cs` | DONE | -- | AI trains, halts, IDM-like braking |
 | 8 | `simulation/incidents.js` | `Simulation/Incidents.cs` | DONE | -- | Caution orders, failed signals, ACP, derailment |
-| 9 | `simulation/hornCodes.js` | `Simulation/HornCodes.cs` | DONE | -- | IRFCA horn press patterns |
+| 9 | `simulation/hornCodes.js` | `Simulation/HornCodes.cs` | DONE | 5 | IRFCA horn press patterns |
 | 10 | `simulation/runStats.js` | `Simulation/RunStats.cs` | DONE | -- | Energy, regen, comfort, safety |
 | 11 | `simulation/roadTraffic.js` | `Simulation/RoadTraffic.cs` | DONE | -- | IDM for road vehicles at level crossings |
 | 12 | `simulation/driverSchool.js` | `Simulation/DriverSchool.cs` | DONE | -- | 4 lessons with step checks |
@@ -27,11 +27,11 @@ Track the porting status of each web simulation module to C#.
 
 | Web module | Mobile equivalent | Status | Notes |
 | :-- | :-- | :-: | :-- |
-| `state/gameStore.js` | `Core/GameState.cs` | -- | Same structure, C# conventions |
-| `game/SimulationDriver.jsx` | `Core/SimulationDriver.cs` | -- | FixedUpdate, same order of ops |
-| `game/config/gameConfig.js` | `Data/Config/*.json` | -- | Loaded from shared JSON |
-| `game/routes/*.js` | `Data/Routes/*.json` | -- | Loaded from shared JSON |
-| `audio/audioEngine.js` | `Audio/AudioEngine.cs` | -- | Unity AudioSource graph |
+| `state/gameStore.js` | `Core/GameState.cs` | DONE | Same structure, C# conventions |
+| `game/SimulationDriver.jsx` | `Core/SimulationDriver.cs` | DONE | FixedUpdate, same order of ops |
+| `game/config/gameConfig.js` | `Core/ConfigLoader.cs` | DONE | Loaded from shared JSON |
+| `game/routes/*.js` | `Core/RouteLoader.cs` | DONE | Loaded from shared JSON |
+| `audio/audioEngine.js` | `Audio/AudioEngine.cs` | DONE | Unity AudioSource stub |
 | `world/terrain.js` | `World/TerrainGenerator.cs` | -- | Rebuilt for Unity mesh API |
 | `world/richScenery.js` | `World/SceneryBuilder.cs` | -- | Same seeds, Unity mesh generation |
 | `components/Train/Train.jsx` | `Train/TrainController.cs` | -- | Same chord-on-bogies logic |
