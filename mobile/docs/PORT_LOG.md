@@ -32,11 +32,18 @@ Track the porting status of each web simulation module to C#.
 | `game/config/gameConfig.js` | `Core/ConfigLoader.cs` | DONE | Loaded from shared JSON |
 | `game/routes/*.js` | `Core/RouteLoader.cs` | DONE | Loaded from shared JSON |
 | `audio/audioEngine.js` | `Audio/AudioEngine.cs` | DONE | Unity AudioSource stub |
-| `world/terrain.js` | `World/TerrainGenerator.cs` | -- | Rebuilt for Unity mesh API |
+| `world/terrain.js` | `World/TerrainGenerator.cs` | DONE | Chunked corridor, biome procedural height |
+| `world/trackLayout.js` | `World/TrackBuilder.cs` | DONE | Rails, sleepers, ballast, OHE via GPU instancing |
+| `components/Stations/Station.jsx` | `World/StationBuilder.cs` | DONE | Platform meshes, name boards, shelters |
+| `components/Environment/Signals.jsx` | `World/SignalRenderer.cs` | DONE | Live MACLS lamp colours |
 | `world/richScenery.js` | `World/SceneryBuilder.cs` | -- | Same seeds, Unity mesh generation |
-| `components/Train/Train.jsx` | `Train/TrainController.cs` | -- | Same chord-on-bogies logic |
-| `components/Cameras/CameraRig.jsx` | `Cameras/CameraRig.cs` | -- | Same 7 modes |
-| `ui/*` | `UI/*` | -- | Rebuilt for touch (UI Toolkit) |
+| `components/Train/Train.jsx` | `Train/TrainController.cs` | DONE | Chord-on-bogies, LOD |
+| `components/Cameras/CameraRig.jsx` | `Cameras/CameraRig.cs` | DONE | 7 camera modes |
+| `ui/*` | `UI/*` | DONE | DrivingHUD, TitleScreen, LegInterlude, PauseMenu (UI Toolkit) |
+| -- | `Core/GameManager.cs` | DONE | Screen flow, scene loading, settings |
+| -- | `Core/DrivingScene.cs` | DONE | Wires route/terrain/track/train/camera |
+| -- | `Core/TouchInput.cs` | DONE | Thumb-zone sliders, horn, VCD, emergency |
+| -- | `Core/HapticFeedback.cs` | DONE | Android VibrationEffect per §6.4 |
 
 ---
 
