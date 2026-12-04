@@ -16,8 +16,8 @@ Track the porting status of each web simulation module to C#.
 | 10 | `simulation/runStats.js` | `Simulation/RunStats.cs` | DONE | -- | Energy, regen, comfort, safety |
 | 11 | `simulation/roadTraffic.js` | `Simulation/RoadTraffic.cs` | DONE | -- | IDM for road vehicles at level crossings |
 | 12 | `simulation/driverSchool.js` | `Simulation/DriverSchool.cs` | DONE | -- | 4 lessons with step checks |
-| 13 | `audio/railAcoustics.js` | `Audio/RailAcoustics.cs` | -- | -- | Axle positions, joint scheduling |
-| 14 | `audio/announcements.js` | `Audio/Announcements.cs` | -- | -- | Hindi + English text builder |
+| 13 | `audio/railAcoustics.js` | `Audio/RailAcoustics.cs` | DONE | -- | Axle positions, joints, inverter tone, Doppler |
+| 14 | `audio/announcements.js` | `Audio/Announcements.cs` | DONE | -- | Hindi + English text builder (pure) |
 
 **Status key:** `--` not started, `WIP` in progress, `DONE` ported and golden tests pass, `SKIP` not needed on mobile.
 
