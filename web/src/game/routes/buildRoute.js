@@ -142,6 +142,42 @@ export function yardTrackSpans(route) {
   return spans;
 }
 
+/** Junction branch (Bharat Network N5): radius of its first curve, steepest divergence, length (game values). */
+export const BRANCH = { radius: 700, maxSlope: 0.3, length: 800 };
+
+/** How far (m) the branch has moved away from its yard track `d` metres after the split. */
+export function branchOffset(d) {
+  if (d <= 0) return 0;
+  const d1 = BRANCH.radius * BRANCH.maxSlope; // end of the curve: from here it runs straight
+  return d <= d1 ? (d * d) / (2 * BRANCH.radius) : (d1 * d1) / (2 * BRANCH.radius) + (d - d1) * BRANCH.maxSlope;
+}
+
+/**
+ * Junction branch lines: at a station with `junction`, the outermost yard track splits where it
+ * would merge back into the running line; one leg merges as usual, the other curves away from
+ * the line (always on the right, away from the station building — a game simplification). It
+ * runs beyond the platforms at the route's first station and comes in before them at any other.
+ * Scenery only: the player never runs onto it.
+ * → [{ station, from, to, split, dir, base }] with offset(s) = base − branchOffset(dir · (s − split))
+ */
+export function junctionBranchSpans(route) {
+  const spans = [];
+  const yard = yardTrackSpans(route);
+  route.stations.forEach((st, i) => {
+    if (!st.junction) return;
+    const mine = yard.filter((y) => y.station === st);
+    if (!mine.length) return;
+    const outer = mine.reduce((a, b) => (b.track.offset < a.track.offset ? b : a));
+    const dir = i === 0 ? 1 : -1;
+    const split = dir > 0 ? outer.fanEnd - YARD_TRANSITION : outer.fanStart + YARD_TRANSITION;
+    const from = dir > 0 ? split : split - BRANCH.length;
+    const to = dir > 0 ? split + BRANCH.length : split;
+    if (from < 0 || to > route.length) return;
+    spans.push({ station: st, from, to, split, dir, base: outer.track.offset });
+  });
+  return spans;
+}
+
 /**
  * Colour-light signals for the player's direction (left of the line, lat 3.8)
  * and a few for the opposite direction. Aspects are static: the line ahead is

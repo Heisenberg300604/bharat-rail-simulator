@@ -88,6 +88,9 @@ function boardNames(st) {
   return out;
 }
 
+/** How far beyond a junction's platforms its branch line runs (m), incl. the yard throat. */
+export const JUNCTION_REACH_M = 1150;
+
 /** Leg id: net-<from>-<to> in lower case, e.g. net-ndls-agc. */
 export const legId = (from, to) => `net-${from}-${to}`.toLowerCase();
 
@@ -114,8 +117,9 @@ export function orientLeg(leg, from) {
  *         features: [{ type: 'bridge', name, km, lengthM } | { type: 'ghat', name, fromKm, toKm, riseM? } | { type: 'tunnel', name, km, lengthM }] }
  * hubs = { CODE: { code, name, hindi, regional, state, elevationM, category } }
  * corridor = { id, name, color } (for the route card)
+ * opts.links = { CODE: [neighbour codes] } (planner hubLinks): a hub with 3+ lines is drawn as a junction
  */
-export function generateLeg(leg, hubs, corridor = {}) {
+export function generateLeg(leg, hubs, corridor = {}, { links = null } = {}) {
   const A = hubs[leg.from];
   const B = hubs[leg.to];
   if (!A || !B) throw new Error(`generateLeg: unknown hub ${A ? leg.to : leg.from}`);
@@ -221,6 +225,21 @@ export function generateLeg(leg, hubs, corridor = {}) {
   }
   tunnels.sort((a, b) => a.from - b.from);
   bridges.sort((a, b) => a.from - b.from);
+
+  // ---- junctions (N5): a hub IR names "Junction", or one with 3+ lines in the game, gets a
+  // branch line curving away beyond its platforms (buildRoute junctionBranchSpans). Left out
+  // if a ghat, tunnel or river is where it would run.
+  const junctionOf = (hub, other, [a, b]) => {
+    const ls = links?.[hub.code] ?? [];
+    if (ls.length < 3 && !/\bJunction\b/.test(hub.name)) return null;
+    const clash = (from, to, m) => from - m < b && to + m > a;
+    if (ghats.some((g) => clash(g.from, g.to, 800)) || tunnels.some((t) => clash(t.from, t.to, 600)) || bridges.some((x) => clash(x.from, x.to, 250))) return null;
+    return { toward: ls.filter((c) => c !== other.code).map((c) => hubs[c]?.short ?? hubs[c]?.name ?? c) };
+  };
+  const jA = junctionOf(A, B, [originPf[1], originPf[1] + JUNCTION_REACH_M]);
+  const jB = junctionOf(B, A, [destPf[0] - JUNCTION_REACH_M, destPf[0]]);
+  if (jA) stations[0].junction = jA;
+  if (jB) stations.at(-1).junction = jB;
 
   // ---- vertical profile: level at every platform, real heights where known
   const zA = A.elevationM ?? B.elevationM ?? 150;

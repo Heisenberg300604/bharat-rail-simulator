@@ -111,5 +111,22 @@ export function legRouteDef(network, id) {
   const p = parseLegId(id);
   if (!p) return null;
   const found = findLeg(network, p.from, p.to);
-  return found ? generateLeg(found.leg, network.hubs, found.corridor) : null;
+  return found ? generateLeg(found.leg, network.hubs, found.corridor, { links: hubLinks(network) }) : null;
+}
+
+const linkCache = new WeakMap();
+/** { CODE: [neighbour hub codes] }: which hubs each hub has a line to (3+ = a junction). */
+export function hubLinks(network) {
+  let m = linkCache.get(network);
+  if (!m) {
+    m = {};
+    for (const c of network.corridors) {
+      for (const l of c.legs) {
+        (m[l.from] ??= []).includes(l.to) || m[l.from].push(l.to);
+        (m[l.to] ??= []).includes(l.from) || m[l.to].push(l.from);
+      }
+    }
+    linkCache.set(network, m);
+  }
+  return m;
 }

@@ -8,7 +8,7 @@ import { TRACK, JOURNEY, STATIONS, LEVEL_CROSSINGS, DOUBLE_LINE } from '../../co
 import { tunnelAt } from '../../routes/activeRoute.js';
 import { buildRibbonGeometry, mergeGeometries } from '../../world/geometry.js';
 import { makeBallastTexture } from '../../world/textures.js';
-import { lines, mainLine } from '../../world/trackLayout.js';
+import { lines, mainLine, branchLines } from '../../world/trackLayout.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { useQuality } from '../../state/gameStore.js';
 
@@ -150,16 +150,35 @@ export default function TrackRoute() {
       if (tunnelAt(s, 6)) continue;
       const zone = zones.find((z) => s >= z.from && s <= z.to);
       if (zone) {
-        const span = zone.nearLat - zone.farLat;
+        // a junction branch leaving the yard: widen the portal so its far post stands clear of it
+        let farLat = zone.farLat;
+        for (const l of branchLines) {
+          if (s < l.from || s > l.to) continue;
+          const o = l.offsetAt(s);
+          if (o > farLat - 4.5 && o < farLat + 4.5) farLat = o - 4.5;
+        }
+        const span = zone.nearLat - farLat;
         items.push(at(s, zone.nearLat, 4.6, 0.45, 9.2, 0.45));
-        items.push(at(s, zone.farLat, 4.6, 0.45, 9.2, 0.45));
-        items.push(at(s, (zone.nearLat + zone.farLat) / 2, MESSENGER_HEIGHT + 0.9, 0.35, 0.6, span));
+        items.push(at(s, farLat, 4.6, 0.45, 9.2, 0.45));
+        items.push(at(s, (zone.nearLat + farLat) / 2, MESSENGER_HEIGHT + 0.9, 0.35, 0.6, span));
       } else {
         for (const [mast, track] of sides) {
           items.push(at(s, mast, 4.15, 0.32, 8.3, 0.32));
           items.push(at(s, (mast + track) / 2, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, Math.abs(mast - track) + 0.6));
           items.push(at(s, track, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
         }
+      }
+    }
+    // junction branch lines: a cantilever mast on the outer side every 60 m once clear of the yard portals
+    for (const l of branchLines) {
+      for (let s = l.from + 30; s < l.to; s += OHE_SPACING) {
+        const z = zones.find((zz) => s >= zz.from && s <= zz.to);
+        if (z && l.offsetAt(s) > z.farLat - 4.5) continue; // still under the yard's portal frames
+        l.sample(s, p);
+        const put = (lat, y, sx, sy, sz) => ({ x: p.x + p.lx * lat, y: y + p.y, z: p.z + p.lz * lat, yaw: -p.heading, sx, sy, sz });
+        items.push(put(-3.6, 4.15, 0.32, 8.3, 0.32));
+        items.push(put(-1.8, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, 4.2));
+        items.push(put(0, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
       }
     }
     return items;

@@ -5,7 +5,8 @@
 // sample() API as the route (incl. elevation y), so every geometry helper
 // works on both. Rebuilt whenever the active route changes.
 import { route, onRouteChange } from '../routes/activeRoute.js';
-import { yardTrackSpans, YARD_TRANSITION } from '../routes/buildRoute.js';
+import { yardTrackSpans, junctionBranchSpans, branchOffset, YARD_TRANSITION } from '../routes/buildRoute.js';
+import { terrain } from './terrain.js';
 import { DOWN_LINE_OFFSET } from '../routes/stationLayouts.js';
 
 const smoothstep = (a, b, x) => {
@@ -13,7 +14,7 @@ const smoothstep = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
-export function createLine(id, offsetFn, from, to, geo = route) {
+export function createLine(id, offsetFn, from, to, geo = route, yFn = null) {
   const base = {};
   function sample(s, out = {}) {
     geo.sample(s, base);
@@ -23,7 +24,7 @@ export function createLine(id, offsetFn, from, to, geo = route) {
     out.heading = base.heading - Math.atan(slope);
     out.x = base.x + base.lx * o;
     out.z = base.z + base.lz * o;
-    out.y = base.y;
+    out.y = yFn ? yFn(s, o, base.y) : base.y;
     out.lx = Math.sin(out.heading);
     out.lz = -Math.cos(out.heading);
     return out;
@@ -48,10 +49,23 @@ function buildLines(r) {
     };
     list.push(createLine(`${sp.station.id}-${track.id}`, offsetFn, sp.atStart ? 0 : Math.max(0, fanStart), sp.atEnd ? end : Math.min(end, fanEnd), geo));
   }
+  // junction branch lines (Bharat Network): level with the yard near the split, then on the ground
+  for (const b of junctionBranchSpans(r)) {
+    const offsetFn = (s) => b.base - branchOffset(b.dir * (s - b.split));
+    const yFn = (s, o, baseY) => {
+      const w = smoothstep(20, 60, b.base - o);
+      return w > 0 ? baseY + w * (terrain.groundY(s, o) - baseY) : baseY;
+    };
+    const line = createLine(`branch-${b.station.id}`, offsetFn, b.from, b.to, geo, yFn);
+    line.branch = true;
+    list.push(line);
+  }
   return list;
 }
 
 export let lines = [];
+/** Junction branch lines only (scenery keeps clear of them: placement.inStationYard). */
+export let branchLines = [];
 export let mainLine = null;
 export let downLine = null; // null on single-line routes
 
@@ -59,4 +73,5 @@ onRouteChange((r) => {
   lines = buildLines(r);
   mainLine = lines[0];
   downLine = lines.find((l) => l.id === 'down') ?? null;
+  branchLines = lines.filter((l) => l.branch);
 });

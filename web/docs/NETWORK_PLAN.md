@@ -21,8 +21,8 @@
 > **Built (2026-12-04), owner's decisions:** ~25 km legs (14–28 km), schematic map, first trip Delhi → Chennai, legs only inside Bharat Network.
 > **N0** 49 hubs, 52 legs on 7 corridors, 187 sources ([NETWORK_SOURCES.md](NETWORK_SOURCES.md); raw research in `network-data/`, rebuilt with `scripts/build-network.mjs`).
 > **N1** planner · **N2** map modal on the title screen · **N3** leg generator (every leg in both directions passes `validateRoute`) · **N4** trips with save/resume, skip ("ride as passenger"), a running clock that sets the lighting, "Next leg" on the run card.
-> **N5 (part)** Telugu, Odia, Kannada, Gujarati boards; termini end at the buffers; regional station colours; height above mean sea level on hub name boards. **N6 (part)** seven regional biomes. **N7 (part)** Highlights mode: drive only the ★ legs (first, last, ghats, tunnels, bridges ≥ 1 km; game rule), ride the rest, same arrival time.
-> Platform life (chai stall, water booth, red-shirt porters, benches, clock) was already in every station. Not yet: junction layouts, regional-language announcements, AI traffic per corridor. Real data finding: Jhansi is now **VGLJ** (renamed 2022); the Bhubaneswar Rajdhani leaves the Grand Chord at Gomoh and runs via Adra and Hijli.
+> **N5 (part)** Telugu, Odia, Kannada, Gujarati boards; termini end at the buffers; regional station colours; height above mean sea level on hub name boards; **junctions**: at the 38 hubs IR names "Junction" (or where 3+ network lines meet) a branch line splits off the outer yard track and curves away (scenery only, always on the right — a simplification). **N6 (part)** seven regional biomes. **N7 (part)** Highlights mode: drive only the ★ legs (first, last, ghats, tunnels, bridges ≥ 1 km; game rule), ride the rest, same arrival time.
+> Platform life (chai stall, water booth, red-shirt porters, benches, clock) was already in every station. Not yet: regional-language announcements, AI traffic per corridor. Real data finding: Jhansi is now **VGLJ** (renamed 2022); the Bhubaneswar Rajdhani leaves the Grand Chord at Gomoh and runs via Adra and Hijli.
 
 [The idea](#idea) •
 [Scale](#scale) •

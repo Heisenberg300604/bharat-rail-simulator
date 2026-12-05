@@ -2,10 +2,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NETWORK } from './indiaNetwork.js';
 import { generateLeg, orientLeg, legId, rngFor, TERRAIN_KINDS, MAX_LEG_M, MIN_LEG_M } from './generateLeg.js';
-import { planTrip, shortestPath, allLegs, findLeg, legRouteDef, parseLegId, legLengthM, legHighlight } from './planner.js';
+import { planTrip, shortestPath, allLegs, findLeg, legRouteDef, parseLegId, legLengthM, legHighlight, hubLinks } from './planner.js';
 import { createTrips, timeOfDayAt, formatClock, DEPART_MIN } from './trip.js';
 import { hubXY } from './mapLayout.js';
-import { buildRoute } from '../routes/buildRoute.js';
+import { buildRoute, junctionBranchSpans, branchOffset, BRANCH } from '../routes/buildRoute.js';
 import { validateRoute } from '../routes/validateRoute.js';
 import { getRouteDef, isRouteId } from '../routes/index.js';
 import { BIOMES } from '../world/biomes.js';
@@ -31,7 +31,7 @@ test('network data: every leg joins two known hubs, with a real distance and a k
 test('every leg, in both directions, builds into a valid route (validateRoute)', () => {
   for (const { leg, corridor } of legs) {
     for (const l of [leg, orientLeg(leg, leg.to)]) {
-      const r = buildRoute(generateLeg(l, NETWORK.hubs, corridor));
+      const r = buildRoute(generateLeg(l, NETWORK.hubs, corridor, { links: hubLinks(NETWORK) }));
       assert.deepEqual(validateRoute(r), [], `${r.id}`);
       assert.ok(r.length >= MIN_LEG_M && r.length <= MAX_LEG_M);
       assert.ok(BIOMES[r.scenery.biome], `${r.id}: biome ${r.scenery.biome}`);
@@ -168,6 +168,34 @@ test('highlights mode: drive the first and last legs and the ghats; ride the res
   // a leg with no ghat, tunnel or long bridge is not a highlight on its own
   assert.equal(legHighlight({ features: [{ type: 'bridge', name: 'nala', lengthM: 200 }] }), null);
   assert.equal(legHighlight({ features: [{ type: 'bridge', name: 'Nehru Setu', lengthM: 3064 }] }), 'Nehru Setu');
+});
+
+test('junctions: a branch line curves away beyond the platforms, clear of rivers, tunnels and ghats', () => {
+  // shape: starts on the yard track, curves gently, never diverges faster than the cap
+  assert.equal(branchOffset(0), 0);
+  let prev = 0;
+  for (let d = 10; d <= BRANCH.length; d += 10) {
+    const o = branchOffset(d);
+    assert.ok(o > prev && o - prev <= BRANCH.maxSlope * 10 + 1e-9, `d ${d}`);
+    prev = o;
+  }
+  let count = 0;
+  for (const { leg } of legs) {
+    for (const l of [leg, orientLeg(leg, leg.to)]) {
+      const r = buildRoute(legRouteDef(NETWORK, legId(l.from, l.to)));
+      for (const b of junctionBranchSpans(r)) {
+        count += 1;
+        assert.ok(b.from >= 0 && b.to <= r.length, `${r.id}: inside the route`);
+        for (const x of [...r.bridges, ...r.tunnels]) assert.ok(x.to < b.from - 200 || x.from > b.to + 200, `${r.id}: branch over ${x.name ?? 'a structure'}`);
+      }
+    }
+  }
+  assert.ok(count > 50, `${count} branches`);
+  // Itarsi Jn has one; Agra Cantt (a through station on the network, not named Junction) has none
+  const et = buildRoute(legRouteDef(NETWORK, 'net-et-ngp'));
+  assert.ok(junctionBranchSpans(et).some((b) => b.station.code === 'ET'));
+  const agc = buildRoute(legRouteDef(NETWORK, 'net-agc-vglj'));
+  assert.ok(!junctionBranchSpans(agc).some((b) => b.station.code === 'AGC'));
 });
 
 test('trip clock picks the lighting', () => {
