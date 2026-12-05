@@ -1,0 +1,128 @@
+/* TitleScreen styles — dark theme, thumb-zone design */
+
+.title-root {
+    flex-grow: 1;
+    background-color: rgba(10, 12, 20, 0.95);
+    padding: 20px;
+    justify-content: space-between;
+}
+
+.header {
+    align-items: center;
+    padding-top: 40px;
+}
+
+.title-text {
+    font-size: 32px;
+    color: rgb(240, 240, 240);
+    -unity-font-style: bold;
+    letter-spacing: 2px;
+}
+
+.subtitle-text {
+    font-size: 16px;
+    color: rgb(160, 160, 180);
+    margin-top: 4px;
+}
+
+.map-area {
+    flex-grow: 1;
+    margin: 20px 0;
+    background-color: rgba(20, 25, 40, 0.8);
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: rgba(100, 120, 200, 0.3);
+    justify-content: center;
+    align-items: center;
+    min-height: 200px;
+}
+
+.map-placeholder {
+    font-size: 18px;
+    color: rgba(100, 120, 200, 0.5);
+}
+
+.route-select {
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    padding: 10px 0;
+}
+
+.hub-dropdown {
+    min-width: 160px;
+    margin: 0 8px;
+}
+
+.arrow-label {
+    font-size: 24px;
+    color: rgb(0, 204, 102);
+}
+
+.actions {
+    flex-direction: row;
+    justify-content: center;
+    padding: 16px 0;
+}
+
+.action-btn {
+    min-width: 160px;
+    min-height: 56px;
+    margin: 0 8px;
+    border-radius: 12px;
+    font-size: 18px;
+    -unity-font-style: bold;
+}
+
+.primary-btn {
+    background-color: rgb(0, 153, 76);
+    color: white;
+    border-width: 0;
+}
+
+.primary-btn:hover {
+    background-color: rgb(0, 180, 90);
+}
+
+.secondary-btn {
+    background-color: rgba(60, 70, 100, 0.8);
+    color: rgb(200, 210, 240);
+    border-width: 1px;
+    border-color: rgba(100, 120, 200, 0.5);
+}
+
+.settings-row {
+    flex-direction: row;
+    justify-content: center;
+    padding: 8px 0;
+}
+
+.setting-dropdown {
+    min-width: 140px;
+    margin: 0 8px;
+}
+
+.bottom-bar {
+    flex-direction: row;
+    justify-content: center;
+    padding: 12px 0;
+    border-top-width: 1px;
+    border-top-color: rgba(100, 100, 120, 0.3);
+}
+
+.nav-btn {
+    min-width: 100px;
+    min-height: 44px;
+    margin: 0 6px;
+    background-color: transparent;
+    color: rgb(140, 150, 180);
+    font-size: 14px;
+    border-width: 1px;
+    border-color: rgba(100, 100, 120, 0.3);
+    border-radius: 8px;
+}
+
+.nav-btn:hover {
+    color: white;
+    border-color: rgba(100, 120, 200, 0.6);
+}

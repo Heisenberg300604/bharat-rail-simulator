@@ -1,77 +1,114 @@
 # Bharat Rail Simulator — Mobile (Unity 6)
 
-Native Android/iOS port of the Bharat Rail Simulator. Same physics, models and
-sounds as the web game, rendered with Unity 6 URP for native mobile performance.
+Native Android/iOS train driving simulator. Same physics, models and sounds as
+the web game, rendered with Unity 6 URP for native mobile performance.
 
 **Main mode: Bharat Network** — pick any two cities on India's main lines, drive
 condensed legs between them.
 
 ## Status
 
-Planning phase. Nothing is built yet. See `CLAUDE.md` for the full project
-context.
+**M1-M3 code complete.** All 14 simulation modules ported with golden tests.
+Network, world builders, camera rig, touch UI, audio engine — all done in C#.
+Ready for Unity Editor setup.
 
-## Setup (once the Unity project is created)
+## Quick Start
 
-1. Install Unity 6 LTS with Android Build Support
-2. Open `mobile/` as a Unity project
-3. Sync shared data: `./scripts/sync-shared.sh`
-4. Open `Scenes/Boot.unity`
-5. Build to Android device
+### 1. Prerequisites
+- Unity 6 LTS (2024.x) with Android Build Support + URP
+- Android SDK (API 28+)
 
-## Folder structure
+### 2. Import assets from the web project
+
+```bash
+cd mobile
+bash scripts/import-web-assets.sh
+```
+
+This copies GLB models, audio clips, and shared JSON data from `web/public/assets/`.
+
+### 3. Open in Unity
+
+Open `mobile/` as a Unity project. On first open:
+
+1. **Bharat Rail > Setup Project (Full)** — creates all materials, procedural
+   prefabs, Boot and Driving scenes with everything wired. One click.
+2. **Bharat Rail > Configure Android Build** — creates URP pipeline assets
+   (Low/Medium/High) and sets Android player settings (IL2CPP, ARM64, Vulkan, ASTC).
+
+### 4. Play
+
+Open `Assets/_Game/Scenes/Boot.unity` and press Play.
+
+### 5. Build for Android
+
+File > Build Settings > Android > Build And Run
+
+## Project Structure
 
 ```
-mobile/
-  CLAUDE.md                 # Agent context (read this first)
-  README.md                 # This file
-  docs/
-    UI_DESIGN_SYSTEM.md     # Colours, typography, components, accessibility
-    TOUCH_CONTROLS.md       # Driving layout, gestures, gamepad, handedness
-    PORT_LOG.md             # JS -> C# module status tracker
-    PERFORMANCE_LOG.md      # Benchmark results per phase per device
-    BUILD_CHECKLIST.md      # Pre-release checklist
-  prompts/
-    SIMULATION_PORT.md      # Agent prompt: porting simulation JS -> C#
-    NETWORK_BUILD.md        # Agent prompt: Bharat Network implementation
-    UI_BUILD.md             # Agent prompt: mobile UI with Unity UI Toolkit
-    PERFORMANCE_OPT.md      # Agent prompt: performance optimization
-    WORLD_BUILD.md          # Agent prompt: terrain, scenery, stations
-  scripts/
-    sync-shared.sh          # Copies shared/ data into Unity project
-  configs/
-    quality-tiers.json      # Low/Medium/High settings, GPU detection, thermal
-  Assets/                   # (Unity project, created in M0)
-    _Game/
-      Scenes/
-      Scripts/
-      Data/
-      Models/
-      Audio/
-      Materials/
-      Prefabs/
-      Shaders/
-      UI/
-    Plugins/
-    Tests/
-    Editor/
+Assets/
+  _Game/
+    Scenes/        Boot.unity, Driving.unity
+    Scripts/
+      Simulation/  Pure C# physics (14 modules, golden-tested)
+      Core/        GameState, SimulationDriver, GameManager, AudioEngine,
+                   BootScene, TouchInput, HapticFeedback, QualityTier
+      Network/     IndiaNetwork, TripPlanner, LegGenerator, NetworkTripManager
+      World/       TerrainGenerator, TrackBuilder, StationBuilder,
+                   SignalRenderer, SceneryBuilder, ProceduralMeshFactory
+      Train/       TrainController (chord-on-bogies, wheel rotation, LOD)
+      Cameras/     CameraRig (7 modes, cab sway, orbit pivot)
+      UI/          DrivingHUD, TitleScreen, Settings, PauseMenu, LegInterlude
+      Audio/       RailAcoustics, Announcements
+      Debug/       FPSCounter
+    UI/            UXML layouts + USS stylesheets (dark theme, thumb-zone)
+    Models/        Imported GLBs (locomotive, stock, station)
+    Audio/         Imported clips (rail, horns, ambience)
+    Materials/     Auto-generated URP materials (30+)
+    Prefabs/       Auto-generated procedural prefabs (train, track, scenery)
+    Meshes/        Auto-generated mesh assets (sleeper, rail, OHE mast)
+    Data/          Shared JSON (config, network, golden tests)
+  Editor/          ProjectSetup, AndroidBuildConfig, GlbImportSettings
+  Settings/        URP pipeline assets (Low/Medium/High)
+  Tests/EditMode/  Golden tests (15 NUnit tests)
+```
+
+## Architecture
+
+- **GameState** — single mutable runtime state, no scattered MonoBehaviour state
+- **SimulationDriver** — FixedUpdate at 1/60s: physics -> journey -> signals -> protection -> audio -> HUD
+- **NetworkTripManager** — Bharat Network trip flow: pick cities, generate legs, drive
+- **LegGenerator** — builds playable 20km routes from corridor data + seed
+- **DrivingScene** — wires everything: terrain, track, stations, signals, scenery, train, camera
+- **ProceduralMeshFactory** — generates all meshes at editor time (until GLBs replace them)
+- **Golden tests** — C# simulation must match JS output (shared JSON test cases)
+
+## Keeping in Sync
+
+```bash
+# In the web project — regenerate shared data:
+cd ../web && node scripts/export-shared.mjs
+
+# Copy to mobile:
+cd ../mobile && bash ../scripts/sync-shared.sh
+
+# Run golden tests in Unity Test Runner (Edit Mode)
 ```
 
 ## Development phases
 
-| Phase | What | Duration |
-| :-- | :-- | :-- |
-| M0 | Unity setup, WAP-7 + coaches, stepTrain, touch throttle, **benchmark** | 2 weeks |
-| M1 | Full simulation port with golden tests | 3-4 weeks |
-| M2 | Network data + trip planner + leg generator | 3-4 weeks |
-| M3 | First corridor (NDLS-AGC) end to end | 4-6 weeks |
-| M4 | Touch controls + all UI screens | 3-4 weeks |
-| M5 | Quality tiers + thermal management | 2 weeks |
-| M6 | All corridors, locos, features | 4-6 weeks |
-| M7 | Play Store release | 1-2 weeks |
-| M8 | Full NDLS-MAS trip (10 legs) | 3-4 weeks |
+| Phase | What | Status |
+| :-- | :-- | :-: |
+| M1 | Full simulation port with golden tests | DONE |
+| M2 | Network data + trip planner + leg generator | DONE |
+| M3 | First corridor (NDLS-AGC) end to end | DONE (code) |
+| M4 | Touch controls + all UI screens | DONE (code) |
+| M5 | Quality tiers + thermal management | DONE (code) |
+| M6 | All corridors, locos, features | -- |
+| M7 | Play Store release | -- |
 
-## Key principle
+## Key Principle
 
 The web game (`../web/`) is the **single source of truth**. Physics, rules,
 route data and assets live there. This project renders them natively. The

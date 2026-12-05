@@ -1,0 +1,24 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements">
+    <ui:Style src="Settings.uss" />
+    <ui:VisualElement name="root" class="settings-root">
+        <ui:VisualElement name="panel" class="settings-panel">
+            <ui:Label text="SETTINGS" class="settings-title" />
+
+            <ui:ScrollView name="scroll" class="settings-scroll">
+                <ui:DropdownField name="difficulty" label="Difficulty" class="setting-field" />
+                <ui:DropdownField name="kavach" label="Kavach" class="setting-field" />
+                <ui:DropdownField name="quality" label="Quality" class="setting-field" />
+                <ui:DropdownField name="fps-target" label="FPS Target" class="setting-field" />
+                <ui:DropdownField name="scenery" label="Scenery" class="setting-field" />
+                <ui:DropdownField name="language" label="Language" class="setting-field" />
+                <ui:DropdownField name="controls" label="Controls" class="setting-field" />
+                <ui:DropdownField name="horn" label="Horn" class="setting-field" />
+                <ui:DropdownField name="incidents" label="Incidents" class="setting-field" />
+                <ui:Toggle name="announcements" label="Announcements" class="setting-toggle" />
+                <ui:Toggle name="haptics" label="Haptics" class="setting-toggle" />
+            </ui:ScrollView>
+
+            <ui:Button name="close" text="CLOSE" class="close-btn" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>
