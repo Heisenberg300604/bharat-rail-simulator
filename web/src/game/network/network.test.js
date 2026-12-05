@@ -1,0 +1,180 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { NETWORK } from './indiaNetwork.js';
+import { generateLeg, orientLeg, legId, rngFor, TERRAIN_KINDS, MAX_LEG_M, MIN_LEG_M } from './generateLeg.js';
+import { planTrip, shortestPath, allLegs, findLeg, legRouteDef, parseLegId, legLengthM, legHighlight } from './planner.js';
+import { createTrips, timeOfDayAt, formatClock, DEPART_MIN } from './trip.js';
+import { hubXY } from './mapLayout.js';
+import { buildRoute } from '../routes/buildRoute.js';
+import { validateRoute } from '../routes/validateRoute.js';
+import { getRouteDef, isRouteId } from '../routes/index.js';
+import { BIOMES } from '../world/biomes.js';
+import { STATION_STYLES } from '../routes/stationLayouts.js';
+
+const legs = allLegs(NETWORK);
+
+test('network data: every leg joins two known hubs, with a real distance and a known terrain', () => {
+  assert.ok(legs.length >= 10, `only ${legs.length} legs`);
+  for (const { leg, corridor } of legs) {
+    const where = `${corridor.id} ${leg.from}→${leg.to}`;
+    assert.ok(NETWORK.hubs[leg.from] && NETWORK.hubs[leg.to], `${where}: unknown hub`);
+    assert.ok(leg.realKm > 20 && leg.realKm < 700, `${where}: realKm ${leg.realKm}`);
+    assert.ok(TERRAIN_KINDS[leg.terrain], `${where}: terrain ${leg.terrain}`);
+    for (const st of leg.stations ?? []) assert.ok(st.km > 0 && st.km < leg.realKm, `${where}: ${st.code} at ${st.km} km`);
+  }
+  for (const h of Object.values(NETWORK.hubs)) {
+    assert.ok(h.name && h.hindi && h.code, `${h.code}: name/hindi/code`);
+    assert.ok(hubXY(h.code), `${h.code}: no map position`);
+  }
+});
+
+test('every leg, in both directions, builds into a valid route (validateRoute)', () => {
+  for (const { leg, corridor } of legs) {
+    for (const l of [leg, orientLeg(leg, leg.to)]) {
+      const r = buildRoute(generateLeg(l, NETWORK.hubs, corridor));
+      assert.deepEqual(validateRoute(r), [], `${r.id}`);
+      assert.ok(r.length >= MIN_LEG_M && r.length <= MAX_LEG_M);
+      assert.ok(BIOMES[r.scenery.biome], `${r.id}: biome ${r.scenery.biome}`);
+      assert.ok(STATION_STYLES[r.theme.stationStyle], `${r.id}: style ${r.theme.stationStyle}`);
+    }
+  }
+});
+
+test('a leg is generated the same way every time (seeded), and differs from another leg', () => {
+  const { leg, corridor } = legs[0];
+  const a = generateLeg(leg, NETWORK.hubs, corridor);
+  const b = generateLeg(leg, NETWORK.hubs, corridor);
+  assert.deepEqual(a, b);
+  const other = generateLeg(legs[1].leg, NETWORK.hubs, legs[1].corridor);
+  assert.notDeepEqual(a.segments, other.segments);
+  const r1 = rngFor('x');
+  const r2 = rngFor('x');
+  for (let i = 0; i < 5; i++) assert.equal(r1(), r2());
+});
+
+test('stations keep the real order; driving a leg backwards reverses them', () => {
+  for (const { leg, corridor } of legs) {
+    const fwd = generateLeg(leg, NETWORK.hubs, corridor);
+    const back = generateLeg(orientLeg(leg, leg.to), NETWORK.hubs, corridor);
+    assert.equal(fwd.stations[0].code, NETWORK.hubs[leg.from].code);
+    assert.equal(fwd.stations.at(-1).code, NETWORK.hubs[leg.to].code);
+    const real = (leg.stations ?? []).map((s) => s.code);
+    const mids = fwd.stations.slice(1, -1).map((s) => s.code);
+    assert.deepEqual(mids, real.filter((c) => mids.includes(c)), `${fwd.id}: order`);
+    assert.equal(back.stations[0].code, fwd.stations.at(-1).code);
+  }
+});
+
+test('line speed: never above the cited maximum, and the game caps loco-hauled trains at 130', () => {
+  for (const { leg, corridor } of legs) {
+    const r = generateLeg(leg, NETWORK.hubs, corridor);
+    const top = Math.max(...r.speedLimits.map((l) => l.kmh));
+    assert.ok(top <= Math.min(130, leg.maxKmh ?? 130), `${r.id}: ${top}`);
+  }
+});
+
+test('ghats climb steeply but never beyond 1 in 37; plains legs stay gentle', () => {
+  for (const { leg, corridor } of legs) {
+    const r = buildRoute(generateLeg(leg, NETWORK.hubs, corridor));
+    let max = 0;
+    for (let s = 0; s <= r.length; s += 25) max = Math.max(max, Math.abs(r.geometry.gradeAt(s)));
+    const ghat = (leg.features ?? []).some((f) => f.type === 'ghat');
+    assert.ok(max <= 1 / 37 + 1e-4, `${r.id}: 1 in ${Math.round(1 / max)}`);
+    if (!ghat) assert.ok(max <= 1 / 100, `${r.id}: 1 in ${Math.round(1 / max)} without a ghat`);
+  }
+});
+
+test('trip planner: the first trip, New Delhi → Chennai Central, goes down the Grand Trunk route', () => {
+  const p = planTrip(NETWORK, 'NDLS', 'MAS');
+  assert.ok(p, 'no path');
+  assert.equal(p.hubs[0], 'NDLS');
+  assert.equal(p.hubs.at(-1), 'MAS');
+  for (const hub of ['BPL', 'NGP', 'BZA']) assert.ok(p.hubs.includes(hub), `via ${hub}`);
+  assert.ok(p.realKm > 2000 && p.realKm < 2300, `${p.realKm} km`);
+  assert.equal(p.legs.length, p.hubs.length - 1);
+  for (const l of p.legs) {
+    assert.ok(isRouteId(l.id), l.id);
+    assert.equal(getRouteDef(l.id).id, l.id);
+  }
+  // reversed trip, same distance
+  assert.equal(planTrip(NETWORK, 'MAS', 'NDLS').realKm, p.realKm);
+});
+
+test('trip planner: shortest path, unknown hubs and leg ids', () => {
+  assert.equal(planTrip(NETWORK, 'NDLS', 'NDLS'), null);
+  assert.equal(shortestPath(NETWORK, 'NDLS', 'XXXX'), null);
+  assert.deepEqual(parseLegId('net-ndls-agc'), { from: 'NDLS', to: 'AGC' });
+  assert.equal(parseLegId('gatimaan'), null);
+  assert.equal(legRouteDef(NETWORK, 'net-ndls-xxxx'), null);
+  assert.equal(isRouteId('net-ndls-xxxx'), false);
+  assert.equal(isRouteId('gatimaan'), true);
+  const { leg } = legs[0];
+  assert.equal(findLeg(NETWORK, leg.to, leg.from).leg.from, leg.to);
+  assert.equal(legId('NDLS', 'AGC'), 'net-ndls-agc');
+  assert.equal(legLengthM(10), MIN_LEG_M);
+  assert.equal(legLengthM(5000), MAX_LEG_M);
+  assert.equal(legLengthM(195), 19500);
+});
+
+function memoryStorage() {
+  const m = new Map();
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, String(v)) };
+}
+
+test('trips: drive, skip, the clock carries over, and it survives a reload', () => {
+  const storage = memoryStorage();
+  const trips = createTrips(storage);
+  const plan = planTrip(NETWORK, 'NDLS', 'MAS');
+  trips.start(plan);
+  assert.equal(trips.currentLeg.id, plan.legs[0].id);
+  assert.equal(trips.trip.clockMin, DEPART_MIN);
+  assert.equal(trips.completeLeg('net-wrong-leg'), null); // only the current leg counts
+  trips.completeLeg(plan.legs[0].id);
+  assert.equal(trips.currentLeg.id, plan.legs[1].id);
+  assert.ok(trips.trip.clockMin > DEPART_MIN);
+  assert.ok(trips.drivenEither(plan.legs[0].to, plan.legs[0].from));
+  trips.skipLeg();
+  assert.equal(trips.trip.done[1], 'skipped');
+  assert.ok(!trips.drivenEither(plan.legs[1].from, plan.legs[1].to));
+  const again = createTrips(storage); // reload
+  assert.equal(again.currentLeg.id, plan.legs[2].id);
+  while (again.currentLeg) again.skipLeg();
+  assert.ok(again.finished);
+  // ~2,180 km at ~62 km/h: arrives on day 2
+  assert.match(formatClock(again.trip.clockMin), /^Day 2 · /);
+  again.abandon();
+  assert.equal(createTrips(storage).trip, null);
+});
+
+test('highlights mode: drive the first and last legs and the ghats; ride the rest, the clock still runs', () => {
+  const plan = planTrip(NETWORK, 'NDLS', 'MAS');
+  const hl = plan.legs.filter((l) => l.highlight).map((l) => `${l.from}-${l.to}`);
+  assert.ok(plan.legs[0].highlight && plan.legs.at(-1).highlight);
+  for (const leg of ['BPL-ET', 'ET-NGP']) assert.ok(hl.includes(leg), `${leg} (ghat) is a highlight`);
+  assert.ok(hl.length < plan.legs.length, 'some legs are plain');
+  const trips = createTrips(memoryStorage());
+  trips.start(plan, { highlights: true });
+  const full = createTrips(memoryStorage());
+  full.start(plan);
+  let driven = 0;
+  while (trips.currentLeg) {
+    assert.ok(trips.currentLeg.highlight, `${trips.currentLeg.id} is a highlight`);
+    trips.completeLeg(trips.currentLeg.id);
+    driven += 1;
+  }
+  while (full.currentLeg) full.completeLeg(full.currentLeg.id);
+  assert.equal(driven, hl.length);
+  assert.equal(Math.round(trips.trip.clockMin), Math.round(full.trip.clockMin), 'same arrival time');
+  // a leg with no ghat, tunnel or long bridge is not a highlight on its own
+  assert.equal(legHighlight({ features: [{ type: 'bridge', name: 'nala', lengthM: 200 }] }), null);
+  assert.equal(legHighlight({ features: [{ type: 'bridge', name: 'Nehru Setu', lengthM: 3064 }] }), 'Nehru Setu');
+});
+
+test('trip clock picks the lighting', () => {
+  assert.equal(timeOfDayAt(6 * 60), 'morning');
+  assert.equal(timeOfDayAt(13 * 60), 'noon');
+  assert.equal(timeOfDayAt(18 * 60), 'evening');
+  assert.equal(timeOfDayAt(23 * 60), 'night');
+  assert.equal(timeOfDayAt(24 * 60 + 3 * 60), 'night');
+  assert.equal(formatClock(DEPART_MIN), 'Day 1 · 06:00');
+});

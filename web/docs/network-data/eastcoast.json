@@ -1,0 +1,181 @@
+{
+  "corridor": "eastcoast",
+  "title": "Howrah -> Chennai Central via Kharagpur, Balasore, Cuttack, Bhubaneswar, Visakhapatnam, Vijayawada, Gudur",
+  "chainageTrain": "12841 Howrah-Chennai Coromandel Express (km from HWH, erail schedule)",
+  "conventions": {
+    "km": "Cumulative km from Howrah (HWH) on the 12841 Coromandel chainage (E1). Coromandel stops at HWH, SRC, KGP, BLS, BHC, JJKR, CTC, BBS, KUR, BAM, VSKP, RJY, TDD, EE, BZA, MAS. It PASSES Gudur without stopping. GDR km comes from the 12711 Pinakini (E4) spacing: BZA 1232 + 292. Intermediate km come from 18645 East Coast Express (E3), which matches E1 exactly at every common stop, or from E4 between BZA and MAS (BZA-MAS = 430 in both E1 and E4).",
+    "kmApprox": "Feature km marked approx place a river between the two adjacent stations given in the Wikipedia route diagrams. Diagram km were converted to HWH km only where a diagram station also appears in E3 and the offset checks out.",
+    "names": "Hub Hindi and regional names are Wikipedia language-link article titles with 'railway station' removed, except where namesVerified=false. Intermediate-station Hindi and regional names are standard transliterations, NOT checked against nameboards.",
+    "maxKmh": "Cited per leg. The Coromandel's own maximum is 130 km/h (E2)."
+  },
+  "sources": [
+    {"id": "E1", "title": "erail.in - 12841 Howrah-Chennai Coromandel Express schedule (station order, km)", "url": "https://erail.in/train-enquiry/12841"},
+    {"id": "E2", "title": "Wikipedia - Coromandel Express (1,659 km, max 130 km/h, avg 69 km/h)", "url": "https://en.wikipedia.org/wiki/Coromandel_Express"},
+    {"id": "E3", "title": "erail.in - 18645 Howrah-Hyderabad East Coast Express (all major stations, km from HWH)", "url": "https://erail.in/train-enquiry/18645"},
+    {"id": "E4", "title": "erail.in - 12711 Vijayawada-Chennai Pinakini Express (km from BZA incl. Gudur)", "url": "https://erail.in/train-enquiry/12711"},
+    {"id": "E5", "title": "Wikipedia - Howrah-Chennai main line (1,661 km, double, electrified by 2005; Kharagpur-Vijayawada Group B 130 km/h)", "url": "https://en.wikipedia.org/wiki/Howrah%E2%80%93Chennai_main_line"},
+    {"id": "E6", "title": "Wikipedia - Howrah-Kharagpur line (115 km, 3 lines, 130 km/h main line, Rupnarayan bridge opened 19 Apr 1900)", "url": "https://en.wikipedia.org/wiki/Howrah%E2%80%93Kharagpur_line"},
+    {"id": "E7", "title": "Wikipedia - Kharagpur-Puri line (2 tracks, up to 130 km/h, river crossings, Mahanadi bridge 1901)", "url": "https://en.wikipedia.org/wiki/Kharagpur%E2%80%93Puri_line"},
+    {"id": "E8", "title": "Wikipedia - Khurda Road-Visakhapatnam section (424 km, 2 tracks, Group B 130 km/h, river crossings)", "url": "https://en.wikipedia.org/wiki/Khurda_Road%E2%80%93Visakhapatnam_section"},
+    {"id": "E9", "title": "Wikipedia - Duvvada-Vijayawada section (350 km, 2 tracks, up to 130 km/h, Godavari bridges)", "url": "https://en.wikipedia.org/wiki/Duvvada%E2%80%93Vijayawada_section"},
+    {"id": "E10", "title": "Wikipedia - Vijayawada-Gudur section (2 tracks, up to 130 km/h, Krishna and Penner crossings)", "url": "https://en.wikipedia.org/wiki/Vijayawada%E2%80%93Gudur_section"},
+    {"id": "E11", "title": "Wikipedia - Godavari Arch Bridge (2,745 m, opened 12 Mar 1997, single rail line)", "url": "https://en.wikipedia.org/wiki/Godavari_Arch_Bridge"},
+    {"id": "E12", "title": "Railway Board (2024) - Review of outcome of third-party audit of railway bridges: Bridge No 57 DN across Rupnarayan, spans 2x30.5 m + 7x91.4 m + 2x30.5 m [seen via search snippet; PDF not opened]", "url": "https://indianrailways.gov.in/railwayboard/uploads/directorate/civil_engg/2024/05_08_2024_Review%20of%20Outcome%20of%20Third%20Party%20Audit%20of%20Railway%20Bridge-ROBs-FOBs.pdf"},
+    {"id": "E13", "title": "Wikipedia - Second Mahanadi Rail Bridge (2,100 m, 2008; first bridge 1 Jan 1899, 64 spans of 100 ft)", "url": "https://en.wikipedia.org/wiki/Second_Mahanadi_Rail_Bridge"},
+    {"id": "E14", "title": "ixigo News (28 Aug 2020) - SER raises sectional speed Andul-Kharagpur from 110 to 130 km/h w.e.f. 28.08.2020", "url": "https://www.ixigo.com/south-eastern-railways-increases-sectional-speed-limit-to-130-kmh-story-1154552"},
+    {"id": "E15", "title": "DT Next (11 Oct 2022) - MPS Chennai Central-Gudur raised from 110 to 130 km/h for 86 trains", "url": "https://www.dtnext.in/amp/story/news/tamilnadu/speed-limited-augmented-for-86-trains-on-chennai-gudur-section"},
+    {"id": "E16", "title": "RailPost (20 May 2020) - Mission Raftaar 130 km/h section-wise targets (Bhadrak-Kharagpur, Khurda-Bhadrak, Khurda-Palasa, Palasa-Duvvada, Chennai-Gudur)", "url": "https://railpost.in/mission-raftaar-speed-upgrades-to-130-km-h-coming-to-many-routes-in-2020-and-2021-section-wise-targets-inside"},
+    {"id": "E17", "title": "Wikipedia - Howrah railway station", "url": "https://en.wikipedia.org/wiki/Howrah_railway_station"},
+    {"id": "E18", "title": "Wikipedia - Kharagpur Junction railway station", "url": "https://en.wikipedia.org/wiki/Kharagpur_Junction_railway_station"},
+    {"id": "E19", "title": "Wikipedia - Balasore railway station", "url": "https://en.wikipedia.org/wiki/Balasore_railway_station"},
+    {"id": "E20", "title": "Wikipedia - Cuttack railway station", "url": "https://en.wikipedia.org/wiki/Cuttack_railway_station"},
+    {"id": "E21", "title": "Wikipedia - Bhubaneswar railway station", "url": "https://en.wikipedia.org/wiki/Bhubaneswar_railway_station"},
+    {"id": "E22", "title": "Wikipedia - Visakhapatnam railway station", "url": "https://en.wikipedia.org/wiki/Visakhapatnam_railway_station"},
+    {"id": "E23", "title": "Wikipedia - Vijayawada Junction railway station", "url": "https://en.wikipedia.org/wiki/Vijayawada_Junction_railway_station"},
+    {"id": "E24", "title": "Wikipedia - Gudur Junction railway station", "url": "https://en.wikipedia.org/wiki/Gudur_Junction_railway_station"},
+    {"id": "E25", "title": "Wikipedia - Chennai Central railway station", "url": "https://en.wikipedia.org/wiki/Chennai_Central_railway_station"}
+  ],
+  "hubs": [
+    {"code": "HWH", "name": "Howrah Junction", "hindi": "हावड़ा जंक्शन", "regional": {"script": "bengali", "text": "হাওড়া জংশন"}, "state": "West Bengal", "zone": "Eastern Railway (ER); South Eastern Railway (SER) side for this corridor", "division": "Howrah (ER); Kharagpur (SER)", "km": 0, "elevationM": 12, "category": null, "src": ["E1", "E17"], "notes": "Coromandel departs from the SER side of Howrah. No category found."},
+    {"code": "KGP", "name": "Kharagpur Junction", "hindi": "खड़गपुर जंक्शन", "regional": {"script": "bengali", "text": "খড়গপুর জংশন"}, "state": "West Bengal", "zone": "South Eastern Railway (SER)", "division": "Kharagpur", "km": 116, "elevationM": 29, "category": null, "src": ["E1", "E18"], "notes": "Wikipedia says 'A-1 category'; no NSG grade stated."},
+    {"code": "BLS", "name": "Balasore (Baleshwar)", "hindi": "बालेश्वर", "regional": {"script": "odia", "text": "ବାଲେଶ୍ୱର"}, "state": "Odisha", "zone": "South Eastern Railway (SER)", "division": "Kharagpur", "km": 234, "elevationM": 16, "category": null, "namesVerified": false, "src": ["E1", "E19"], "notes": "Odia is from the or-wiki title. Wikipedia gives no Hindi; the Devanagari is a transliteration. Wikipedia says 'A-grade'; no NSG grade stated."},
+    {"code": "CTC", "name": "Cuttack Junction", "hindi": "कटक जंक्शन", "regional": {"script": "odia", "text": "କଟକ"}, "state": "Odisha", "zone": "East Coast Railway (ECoR)", "division": "Khurda Road", "km": 412, "elevationM": 36, "category": null, "namesVerified": false, "src": ["E1", "E20"], "notes": "Hindi is from the hi-wiki title. Wikipedia has no Odia link; the Odia is a transliteration (unverified)."},
+    {"code": "BBS", "name": "Bhubaneswar", "hindi": "भुवनेश्वर", "regional": {"script": "odia", "text": "ଭୁବନେଶ୍ୱର"}, "state": "Odisha", "zone": "East Coast Railway (ECoR)", "division": "Khurda Road", "km": 439, "elevationM": 33.22, "category": "NSG-2", "src": ["E1", "E21"]},
+    {"code": "VSKP", "name": "Visakhapatnam Junction", "hindi": "विशाखपटनम", "regional": {"script": "telugu", "text": "విశాఖపట్నం జంక్షన్"}, "state": "Andhra Pradesh", "zone": "South Coast Railway (SCoR)", "division": "Visakhapatnam (formerly Waltair, ECoR)", "km": 882, "elevationM": 5.97, "category": "NSG-1", "src": ["E1", "E22"], "notes": "Coromandel has a 20 min halt here (04:20-04:40, E1)."},
+    {"code": "BZA", "name": "Vijayawada Junction", "hindi": "विजयवाड़ा जंक्शन", "regional": {"script": "telugu", "text": "విజయవాడ జంక్షన్"}, "state": "Andhra Pradesh", "zone": "South Coast Railway (SCoR)", "division": "Vijayawada", "km": 1232, "elevationM": 19.354, "category": "NSG-1", "src": ["E1", "E23"]},
+    {"code": "GDR", "name": "Gudur Junction", "hindi": "गूडूर जंक्शन", "regional": {"script": "telugu", "text": "గూడూరు జంక్షన్"}, "state": "Andhra Pradesh", "zone": "South Coast Railway (SCoR)", "division": "Vijayawada", "km": 1524, "elevationM": null, "category": "NSG-3", "namesVerified": false, "src": ["E4", "E24"], "notes": "Not a Coromandel stop; km derived from BZA 1232 + 292 (E4). Elevation not stated. Wikipedia gives no Hindi; the Devanagari is a transliteration. The Wikipedia infobox says SCoR while the body text says SCR; SCoR is current."},
+    {"code": "MAS", "name": "Puratchi Thalaivar Dr. M.G. Ramachandran Central (Chennai Central)", "hindi": "चेन्नई सेंट्रल", "regional": {"script": "tamil", "text": "சென்னை மத்திய"}, "state": "Tamil Nadu", "zone": "Southern Railway (SR)", "division": "Chennai", "km": 1662, "elevationM": 3.465, "category": "NSG-1", "src": ["E1", "E25"], "notes": "Tamil and Hindi are from the wiki titles. The station's official Tamil board wording (MGR name) was not verified. Wikipedia gives the train as 1,659 km and the line as 1,661 km; erail gives 1662."}
+  ],
+  "legs": [
+    {
+      "from": "HWH", "to": "KGP", "realKm": 116,
+      "stations": [
+        {"code": "SRC", "name": "Santragachi Junction", "hindi": "सांतरागाछी जंक्शन", "regional": {"script": "bengali", "text": "সাঁতরাগাছি জংশন"}, "km": 8, "namesVerified": false},
+        {"code": "MCA", "name": "Mecheda", "hindi": "मेचेदा", "regional": {"script": "bengali", "text": "মেচেদা"}, "km": 59, "namesVerified": false},
+        {"code": "PKU", "name": "Panskura", "hindi": "पांसकुड़ा", "regional": {"script": "bengali", "text": "পাঁশকুড়া"}, "km": 71, "namesVerified": false}
+      ],
+      "double": true, "tracks": 3, "electrified": true, "maxKmh": 130,
+      "terrain": "Flat, low-lying deltaic Bengal plain: paddy fields, ponds, dense suburban stations near Howrah",
+      "features": [
+        {"type": "bridge", "name": "Rupnarayan bridge (Bridge No. 57) between Deulti and Kolaghat; opened 19 Apr 1900; open-web steel girders; replacement under construction", "km": 54, "kmApprox": true, "lengthM": 762, "src": ["E6", "E12"]},
+        {"type": "bridge", "name": "Kangsabati (Kasai) river crossing between Panskura and Khirai", "km": 74, "kmApprox": true, "lengthM": null, "src": ["E6"]}
+      ],
+      "src": ["E1", "E3", "E6", "E14"],
+      "notes": "Three lines throughout (E6). Electrified 1967-69 (E6). The Andul-Kharagpur MPS was raised from 110 to 130 km/h w.e.f. 28.08.2020 (E14). The E6 diagram km run from Kharagpur (Panskura 44 there, 71 from HWH in E3: offset 115-116), so Kolaghat 60 / Deulti 64 put the bridge at about HWH km 52-56. Rupnarayan lengthM 762 is the SUM of the span arrangement in E12 (2x30.5 + 7x91.4 + 2x30.5 = 761.8 m), not a quoted total. E12 was seen only as a search snippet."
+    },
+    {
+      "from": "KGP", "to": "BLS", "realKm": 118,
+      "stations": [
+        {"code": "BLDA", "name": "Belda", "hindi": "बेलदा", "regional": {"script": "bengali", "text": "বেলদা"}, "km": 154, "namesVerified": false},
+        {"code": "JER", "name": "Jaleswar", "hindi": "जलेश्वर", "regional": {"script": "odia", "text": "ଜଳେଶ୍ୱର"}, "km": 187, "namesVerified": false},
+        {"code": "ROP", "name": "Rupsa Junction", "hindi": "रूपसा जंक्शन", "regional": {"script": "odia", "text": "ରୂପସା ଜଙ୍କସନ"}, "km": 216, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Coastal plain crossing from West Bengal into north Odisha; laterite patches near Kharagpur, then paddy",
+      "features": [
+        {"type": "bridge", "name": "Subarnarekha river bridge between Jaleswar and Rajghat (WB-Odisha border area)", "km": 191, "kmApprox": true, "lengthM": null, "src": ["E7"]},
+        {"type": "bridge", "name": "Budhabalanga river bridge between Tikirapal and Balasore", "km": 231, "kmApprox": true, "lengthM": null, "src": ["E7"]}
+      ],
+      "src": ["E1", "E3", "E7", "E5", "E16"],
+      "notes": "E7 infobox: 2 tracks, up to 130 km/h. E5: Kharagpur-Vijayawada is a Group B line (up to 130). E16 (2020) listed Bhadrak-Kharagpur for 110->130 by Mar 2022; completion not separately confirmed. Feature km: the E7 diagram counts Jaleswar 338 and Balasore 291, a 47 km gap matching E3 (187/234), so Rajghat (330) is about HWH 195 and Tikirapal (296) about HWH 229."
+    },
+    {
+      "from": "BLS", "to": "CTC", "realKm": 178,
+      "stations": [
+        {"code": "SORO", "name": "Soro", "hindi": "सोरो", "regional": {"script": "odia", "text": "ସୋର"}, "km": 267, "namesVerified": false},
+        {"code": "BHC", "name": "Bhadrak", "hindi": "भद्रक", "regional": {"script": "odia", "text": "ଭଦ୍ରକ"}, "km": 296, "namesVerified": false},
+        {"code": "JJKR", "name": "Jajpur Keonjhar Road", "hindi": "जाजपुर क्योंझर रोड", "regional": {"script": "odia", "text": "ଯାଜପୁର କେନ୍ଦୁଝର ରୋଡ"}, "km": 340, "namesVerified": false},
+        {"code": "DNM", "name": "Dhanmandal", "hindi": "धानमंडल", "regional": {"script": "odia", "text": "ଧାନମଣ୍ଡଳ"}, "km": 376, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Flat Odisha coastal plain and the northern Mahanadi delta; series of large river crossings",
+      "features": [
+        {"type": "bridge", "name": "Baitarani river bridge (near Baitarani Road station, km 328)", "km": null, "lengthM": null, "src": ["E7"]},
+        {"type": "bridge", "name": "Brahmani river bridge between Brahmani and Jenapur stations (built 1893-96)", "km": null, "lengthM": null, "src": ["E7"]},
+        {"type": "bridge", "name": "Birupa river bridge (built 1893-96)", "km": null, "lengthM": null, "src": ["E7"]},
+        {"type": "bridge", "name": "Mahanadi rail bridges just north of Cuttack: original 1899-1901 (64 x 100 ft spans) and Second Mahanadi Rail Bridge (2008)", "km": null, "lengthM": 2100, "src": ["E7", "E13"]}
+      ],
+      "src": ["E1", "E3", "E7", "E5", "E16"],
+      "notes": "Feature km are null because the E7 route-diagram numbering restarts after Balasore and could not be reconciled with E3 km. Placement: Baitarani near BTV (km 328); Brahmani between JJKR (340) and DNM (376); Mahanadi and Birupa between DNM (376) and CTC (412), with the Mahanadi immediately before Cuttack (E13 coordinates 20.485N 85.910E). lengthM 2100 is the 2008 second bridge; the original bridge length was not found. The first-bridge date conflicts: E13 says opened 1 Jan 1899, E7 says the line fully opened after the bridge was completed in 1901."
+    },
+    {
+      "from": "CTC", "to": "BBS", "realKm": 27,
+      "stations": [
+        {"code": "BRAG", "name": "Barang", "hindi": "बारंग", "regional": {"script": "odia", "text": "ବାରଙ୍ଗ"}, "km": 423, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Mahanadi delta between the twin cities; river crossings then the Bhubaneswar laterite upland",
+      "features": [
+        {"type": "bridge", "name": "Kathajodi river bridge just south of Cuttack (built 1893-96)", "km": null, "lengthM": null, "src": ["E7"]},
+        {"type": "bridge", "name": "Kuakhai river bridge (built 1893-96)", "km": null, "lengthM": null, "src": ["E7"]}
+      ],
+      "src": ["E1", "E3", "E7"],
+      "notes": "E7 names Kathajodi and Kuakhai among the major 1893-96 bridges but gives no km or length for the main-line crossings; its diagram's 'Kathajodi' entry is on the Paradip branch. Both crossings lie between CTC (412) and BBS (439); exact positions are unverified."
+    },
+    {
+      "from": "BBS", "to": "VSKP", "realKm": 443,
+      "stations": [
+        {"code": "KUR", "name": "Khurda Road Junction", "hindi": "खुर्दा रोड जंक्शन", "regional": {"script": "odia", "text": "ଖୋର୍ଦ୍ଧା ରୋଡ ଜଙ୍କସନ"}, "km": 458, "namesVerified": false},
+        {"code": "BALU", "name": "Balugaon", "hindi": "बालुगांव", "regional": {"script": "odia", "text": "ବାଲୁଗାଁ"}, "km": 529, "namesVerified": false},
+        {"code": "BAM", "name": "Brahmapur (Berhampur)", "hindi": "ब्रह्मपुर", "regional": {"script": "odia", "text": "ବ୍ରହ୍ମପୁର"}, "km": 605, "namesVerified": false},
+        {"code": "VZM", "name": "Vizianagaram Junction", "hindi": "विजयनगरम जंक्शन", "regional": {"script": "telugu", "text": "విజయనగరం జంక్షన్"}, "km": 821, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Runs along the western shore of Chilika Lake (Balugaon-Chilka, km 529-536), with Eastern Ghats spurs close inland. Then the coastal plain of south Odisha and north Andhra (Northern Circars).",
+      "features": [
+        {"type": "bridge", "name": "Rushikulya river crossing between Ganjam and Chatrapur Court", "km": 578, "kmApprox": true, "lengthM": null, "src": ["E8"]},
+        {"type": "bridge", "name": "Vamsadhara river crossing between Urlam and Srikakulam Road", "km": 745, "kmApprox": true, "lengthM": null, "src": ["E8"]},
+        {"type": "bridge", "name": "Nagavali river crossing between Dusi and Ponduru", "km": 761, "kmApprox": true, "lengthM": null, "src": ["E8"]},
+        {"type": "bridge", "name": "Gosthani river crossing between Korukonda and Alamanda", "km": 835, "kmApprox": true, "lengthM": null, "src": ["E8"]}
+      ],
+      "src": ["E1", "E3", "E8", "E16"],
+      "notes": "Station km are from E3. The E8 diagram counts from Khurda Road (KUR = HWH 458); check values are Chilka 78 -> 536 (E3: 536) and Srikakulam Road 292 -> 750 (E3: 752). Feature km = 458 + the diagram midpoint. E8: Group B, 130 km/h, 2 tracks, electrified by 2002. E16 (2020) listed Khurda-Palasa and Palasa-Duvvada for 110->130 by Mar 2021. No tunnels on this section per E8. This leg is 443 km and would need heavy condensing; Brahmapur (605) is a natural extra hub if wanted."
+    },
+    {
+      "from": "VSKP", "to": "BZA", "realKm": 350,
+      "stations": [
+        {"code": "AKP", "name": "Anakapalle", "hindi": "अनकापल्ली", "regional": {"script": "telugu", "text": "అనకాపల్లి"}, "km": 915, "namesVerified": false},
+        {"code": "SLO", "name": "Samalkot Junction", "hindi": "सामलकोट जंक्शन", "regional": {"script": "telugu", "text": "సామర్లకోట జంక్షన్"}, "km": 1032, "namesVerified": false},
+        {"code": "RJY", "name": "Rajahmundry", "hindi": "राजमुंदरी", "regional": {"script": "telugu", "text": "రాజమండ్రి"}, "km": 1083, "namesVerified": false},
+        {"code": "EE", "name": "Eluru", "hindi": "एलुरु", "regional": {"script": "telugu", "text": "ఏలూరు"}, "km": 1172, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Coastal plain with low Eastern Ghats hills near Visakhapatnam/Anakapalle, then the fertile Godavari delta (paddy, canals) to Eluru and Vijayawada",
+      "features": [
+        {"type": "bridge", "name": "Godavari Arch Bridge (rail, single line, opened 12 Mar 1997) between Godavari station (Rajahmundry) and Kovvur", "km": 1086, "kmApprox": true, "lengthM": 2745, "src": ["E9", "E11"]},
+        {"type": "bridge", "name": "Godavari Bridge (road-cum-rail, 'built in the 1960s' per E11) alongside, between Godavari station and Kovvur", "km": 1086, "kmApprox": true, "lengthM": null, "src": ["E9", "E11"]}
+      ],
+      "src": ["E1", "E3", "E9", "E11"],
+      "notes": "Station km are from E3. The Godavari bridges are just south of Rajahmundry (RJY 1083), between Godavari station and Kovvur (E9 diagram). The km is approximate: RJY + about 3, because the E9 diagram origin could not be reconciled. E9: 2 tracks, up to 130 km/h. E5 calls it Group B. Which Godavari bridge carries which direction was not verified. The older Havelock Bridge was not checked. The 'Godavari Bridge' year is given only as '1960s' in E11 and its length is not stated."
+    },
+    {
+      "from": "BZA", "to": "GDR", "realKm": 292,
+      "stations": [
+        {"code": "TEL", "name": "Tenali Junction", "hindi": "तेनाली जंक्शन", "regional": {"script": "telugu", "text": "తెనాలి జంక్షన్"}, "km": 1263, "namesVerified": false},
+        {"code": "OGL", "name": "Ongole", "hindi": "ओंगोल", "regional": {"script": "telugu", "text": "ఒంగోలు"}, "km": 1370, "namesVerified": false},
+        {"code": "KVZ", "name": "Kavali", "hindi": "कावली", "regional": {"script": "telugu", "text": "కావలి"}, "km": 1435, "namesVerified": false},
+        {"code": "NLR", "name": "Nellore", "hindi": "नेल्लोर", "regional": {"script": "telugu", "text": "నెల్లూరు"}, "km": 1486, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Coromandel coastal plain between the Eastern Ghats and the Bay of Bengal; Krishna delta at the start; flat and straight",
+      "features": [
+        {"type": "bridge", "name": "Krishna river bridge immediately south of Vijayawada (between Vijayawada Jn and Krishna Canal Jn)", "km": 1234, "kmApprox": true, "lengthM": null, "src": ["E10"]},
+        {"type": "bridge", "name": "Penner (Penna) river bridge between Padugupadu and Nellore", "km": 1484, "kmApprox": true, "lengthM": null, "src": ["E10"]}
+      ],
+      "src": ["E4", "E10", "E5"],
+      "notes": "Station km = 1232 + the 12711 km from BZA (E4: TEL 31, OGL 138, KVZ 203, NLR 254, GDR 292). E10: 2 tracks, up to 130 km/h, Group A upgrade planned. Krishna-bridge km: the crossing is within the first 5 km out of BZA (E10). Penner-bridge km: placed about 2 km north of NLR. No lengths found. E10's electrification dates are internally inconsistent; the corridor has been fully electrified since 2005 (E5)."
+    },
+    {
+      "from": "GDR", "to": "MAS", "realKm": 138,
+      "stations": [
+        {"code": "NYP", "name": "Nayudupeta", "hindi": "नायडूपेटा", "regional": {"script": "telugu", "text": "నాయుడుపేట"}, "km": 1552, "namesVerified": false},
+        {"code": "SPE", "name": "Sullurupeta", "hindi": "सुल्लुरुपेटा", "regional": {"script": "telugu", "text": "సూళ్లూరుపేట"}, "km": 1579, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Flat coastal plain crossing from Andhra Pradesh into Tamil Nadu, then Chennai's northern suburbs",
+      "features": [],
+      "src": ["E4", "E15", "E5"],
+      "notes": "Station km = 1232 + E4 (NYP 320, SPE 347). The Chennai Central-Gudur MPS was raised from 110 to 130 km/h in Oct 2022 for 86 trains (E15). No river bridge on this leg was verified. GDR-MAS = 138 km (E1/E4)."
+    }
+  ]
+}

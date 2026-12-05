@@ -3,7 +3,9 @@
 // passenger comfort and energy — compared with the player's own records
 // (kept in localStorage). "Save card" downloads it as a PNG with a snapshot
 // of the scene, ready to share.
-import { confirmRestart, returnToTitle, destination } from '../game/state/gameStore.js';
+import { confirmRestart, returnToTitle, destination, trips, driveNetworkLeg } from '../game/state/gameStore.js';
+import { NETWORK } from '../game/network/indiaNetwork.js';
+import { formatClock } from '../game/network/trip.js';
 import { ROUTE, LOCOMOTIVES, CONSISTS, difficultyFor } from '../game/config/gameConfig.js';
 import { sceneRefs } from '../game/state/sceneRefs.js';
 
@@ -83,6 +85,10 @@ function saveCard(result, stats, meta) {
 
 export default function JourneyComplete({ result, stats, record, settings }) {
   if (!result) return null;
+  // Bharat Network: the trip this leg belongs to (completeJourney has already moved it on)
+  const netTrip = ROUTE.meta?.network && trips.trip?.legs.some((l) => l.id === ROUTE.id) ? trips.trip : null;
+  const next = netTrip ? trips.currentLeg : null;
+  const hub = (code) => NETWORK.hubs[code]?.short ?? NETWORK.hubs[code]?.name ?? code;
   const st = stats ?? { energyKWh: 0, regenKWh: 0, regenShare: 0, peakDecel: 0, peakJerk: 0, comfort: '—', spads: 0, emergencies: 0, vcdPenalties: 0, kavachInterventions: 0, slipSeconds: 0, distanceM: 0 };
   const off = result.stopOffset;
   const where = Math.abs(off) < 0.05 ? 'right on the marker' : `${cm(off)} ${off > 0 ? 'past' : 'short of'} the marker`;
@@ -218,8 +224,26 @@ export default function JourneyComplete({ result, stats, record, settings }) {
           </section>
         </div>
 
+        {netTrip && (
+          <p className="run-card__trip">
+            {next ? (
+              <>
+                Bharat Network · {hub(netTrip.from)} → {hub(netTrip.to)} · next: <strong>{hub(next.from)} → {hub(next.to)}</strong> (leg {netTrip.index + 1} of {netTrip.legs.length}) · {formatClock(netTrip.clockMin)}
+              </>
+            ) : (
+              <>
+                🎉 Trip complete: <strong>{hub(netTrip.from)} → {hub(netTrip.to)}</strong>, {netTrip.legs.length} legs · arrived {formatClock(netTrip.clockMin)}
+              </>
+            )}
+          </p>
+        )}
         <div className="menu-buttons menu-buttons--row">
-          <button className="btn btn--primary" onClick={confirmRestart} autoFocus>
+          {next && !result.failed && (
+            <button className="btn btn--primary" onClick={() => driveNetworkLeg(next.id)} autoFocus>
+              Next leg ▶
+            </button>
+          )}
+          <button className={next && !result.failed ? 'btn' : 'btn btn--primary'} onClick={confirmRestart} autoFocus={!(next && !result.failed)}>
             Drive again
           </button>
           <button className="btn" onClick={() => saveCard(result, st, { title, sub: `${ROUTE.meta.name} · ${loco} · ${diff}`, reason: result.reason ?? '' })}>

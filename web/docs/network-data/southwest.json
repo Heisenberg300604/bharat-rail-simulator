@@ -1,0 +1,1004 @@
+{
+ "corridor": "southwest",
+ "title": "Mumbai CSMT → Chennai Central (MAS), plus branch Chennai Central → KSR Bengaluru (SBC)",
+ "chainageTrain": "22159 CSMT–Chennai Express (S1); branch 12639 Brindavan Express (S5)",
+ "sources": [
+  {
+   "id": "S1",
+   "title": "etrain.info schedule: 22159 CSMT–Chennai Express (CSMT→MAS, 1284 km) — main chainage",
+   "url": "https://etrain.info/train/Csmt-Chennai-Ex-22159/schedule"
+  },
+  {
+   "id": "S2",
+   "title": "etrain.info schedule: 12163 Chennai Express (LTT→MAS) — cross-check",
+   "url": "https://etrain.info/train/Chennai-Express-12163/schedule"
+  },
+  {
+   "id": "S3",
+   "title": "etrain.info schedule: 12701 Husainsagar Express (CSMT→HYB) — Ganagapur Road/Shahabad km",
+   "url": "https://etrain.info/train/Husainsagar-Exp-12701/schedule"
+  },
+  {
+   "id": "S4",
+   "title": "etrain.info schedule: 11027 Dadar–Satara Express — Bhigwan km (Dadar-based)",
+   "url": "https://etrain.info/train/Dr-Satara-Exp-11027/schedule"
+  },
+  {
+   "id": "S5",
+   "title": "etrain.info schedule: 12639 Brindavan Express (MAS→SBC, 362 km) — branch chainage",
+   "url": "https://etrain.info/train/Brindavan-Exp-12639/schedule"
+  },
+  {
+   "id": "S6",
+   "title": "etrain.info schedule: 16021 Kaveri Express (MAS→Mysuru) — Tiruvallur/Whitefield km",
+   "url": "https://etrain.info/train/Kaveri-Express-16021/schedule"
+  },
+  {
+   "id": "S7",
+   "title": "etrain.info schedule: 12007 Shatabdi Express (MAS→MYS) — cross-check KPD 130, SBC 362",
+   "url": "https://etrain.info/train/Shatabdi-Exp-12007/schedule"
+  },
+  {
+   "id": "S8",
+   "title": "Wikipedia: Mumbai–Chennai line (25 kV AC; fully electrified; CSMT–Kalyan 'Group A' running 110 km/h due to density; Kalyan–Pune–Daund–Wadi and Wadi–Arakkonam–Chennai 'Group B' up to 130 km/h; Bhor Ghat history: summit 2,027 ft, max gradient 1 in 37, 25 tunnels as built)",
+   "url": "https://en.wikipedia.org/wiki/Mumbai%E2%80%93Chennai_line"
+  },
+  {
+   "id": "S9",
+   "title": "Wikipedia: Dadar–Solapur section (Bhor Ghat incline Palasdari–Khandala completed 1862; 1 in 37; Bhigwan–Kalaburagi electrified 2022; entire Mumbai–Chennai doubled Sept 2022)",
+   "url": "https://en.wikipedia.org/wiki/Dadar%E2%80%93Solapur_section"
+  },
+  {
+   "id": "S10",
+   "title": "Wikipedia: Bhor Ghat (railway: 21 km between Khandala and Palasdari, 28 tunnels [tagged citation needed]; opened 1863)",
+   "url": "https://en.wikipedia.org/wiki/Bhor_Ghat"
+  },
+  {
+   "id": "S11",
+   "title": "Wikipedia: Solapur–Guntakal section (doubled Sept 2022; Group B 130 km/h)",
+   "url": "https://en.wikipedia.org/wiki/Solapur%E2%80%93Guntakal_section"
+  },
+  {
+   "id": "S12",
+   "title": "Wikipedia: Guntakal–Renigunta section (309.5 km; doubling+electrification completed 2022, 130 km/h MPS)",
+   "url": "https://en.wikipedia.org/wiki/Guntakal%E2%80%93Renigunta_section"
+  },
+  {
+   "id": "S13",
+   "title": "Wikipedia: Chennai Central–Bangalore City line (electrified double line; Group B, up to 130 km/h)",
+   "url": "https://en.wikipedia.org/wiki/Chennai_Central%E2%80%93Bangalore_City_line"
+  },
+  {
+   "id": "S14",
+   "title": "FIBIS wiki: Kistna Viaduct, Raichur (GIPR) — opened May 1871; 3,854 ft; originally 36 girders of 107 ft; regirdered 1934–35 as 36 spans of 103 ft; line reached Krishna on the north bank in 1870",
+   "url": "https://wiki.fibis.org/w/Kistna_Viaduct,_Raichur(GIPR)"
+  },
+  {
+   "id": "S15",
+   "title": "IRFCA photo gallery, Bridges: caption 'Bridge 1017, The Tungabhadra Crossing' (Mantralayam Rd, 6 Apr 2005) — seen via search-result snippet only; page returned 403 to the fetcher",
+   "url": "https://irfca.org/gallery/GeneralScenes/Bridges"
+  },
+  {
+   "id": "S16",
+   "title": "SuperKalam current-affairs note on Ujjani Dam (26 Mar 2026): 33 km Bhigwan–Pophlaj diversion; Bhima river bridge longest, 23 spans of 60 ft — secondary/aggregator source, low confidence",
+   "url": "https://superkalam.com/current-affairs/26-03-2026/ujjani-dam-pg7-c2241d43-14e8-4faf-a741-95346725938f"
+  },
+  {
+   "id": "S17",
+   "title": "Wikipedia: Chhatrapati Shivaji Terminus (CR, Mumbai CR div)",
+   "url": "https://en.wikipedia.org/wiki/Chhatrapati_Shivaji_Terminus"
+  },
+  {
+   "id": "S18",
+   "title": "Wikipedia: Pune Junction railway station (elev 560 m, CR, Pune div)",
+   "url": "https://en.wikipedia.org/wiki/Pune_Junction_railway_station"
+  },
+  {
+   "id": "S19",
+   "title": "Wikipedia: Solapur railway station (elev 455 m, CR, Solapur div, NSG-2)",
+   "url": "https://en.wikipedia.org/wiki/Solapur_railway_station"
+  },
+  {
+   "id": "S20",
+   "title": "Wikipedia: Wadi Junction railway station (elev 428 m, CR, Solapur div)",
+   "url": "https://en.wikipedia.org/wiki/Wadi_Junction_railway_station"
+  },
+  {
+   "id": "S21",
+   "title": "Wikipedia: Guntakal Junction railway station (elev 453 m, South Coast Railway, Guntakal div)",
+   "url": "https://en.wikipedia.org/wiki/Guntakal_Junction_railway_station"
+  },
+  {
+   "id": "S22",
+   "title": "Wikipedia: Renigunta Junction railway station (elev 113 m, South Coast Railway, Guntakal div)",
+   "url": "https://en.wikipedia.org/wiki/Renigunta_Junction_railway_station"
+  },
+  {
+   "id": "S23",
+   "title": "Wikipedia: Chennai Central railway station (elev 3.465 m, SR, Chennai div, NSG-1)",
+   "url": "https://en.wikipedia.org/wiki/Chennai_Central_railway_station"
+  },
+  {
+   "id": "S24",
+   "title": "Wikipedia: Katpadi Junction railway station (elev 213 m, SR, Chennai div, NSG-2)",
+   "url": "https://en.wikipedia.org/wiki/Katpadi_Junction_railway_station"
+  },
+  {
+   "id": "S25",
+   "title": "Wikipedia: Jolarpettai Junction railway station (elev 417 m, SR, Chennai div, NSG-3)",
+   "url": "https://en.wikipedia.org/wiki/Jolarpettai_Junction_railway_station"
+  },
+  {
+   "id": "S26",
+   "title": "Wikipedia: Bangarapet Junction railway station (elev 815 m, SWR, Bangalore div)",
+   "url": "https://en.wikipedia.org/wiki/Bangarapet_Junction_railway_station"
+  },
+  {
+   "id": "S27",
+   "title": "Wikipedia: Bengaluru City railway station / KSR Bengaluru (elev 920 m, SWR, Bangalore div, NSG-1)",
+   "url": "https://en.wikipedia.org/wiki/Bengaluru_City_railway_station"
+  },
+  {
+   "id": "S28",
+   "title": "Wikipedia: Khandala railway station (elev 545 m; Khandala ghat begins after this station towards Mumbai)",
+   "url": "https://en.wikipedia.org/wiki/Khandala_railway_station"
+  },
+  {
+   "id": "S_WD",
+   "title": "Wikidata SPARQL: station items by Indian Railways station code (P5696) — en/hi/mr/gu/kn/te/ta/or/bn labels",
+   "url": "https://query.wikidata.org/"
+  }
+ ],
+ "hubs": [
+  {
+   "code": "CSMT",
+   "name": "Chhatrapati Shivaji Maharaj Terminus",
+   "hindi": "छत्रपति शिवाजी महाराज टर्मिनस",
+   "regional": {
+    "script": "marathi",
+    "text": "छत्रपती शिवाजी महाराज टर्मिनस"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Mumbai CR",
+   "km": 0,
+   "elevationM": null,
+   "category": null,
+   "src": [
+    "S1",
+    "S17",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "PUNE",
+   "name": "Pune Junction",
+   "hindi": "पुणे जंक्शन",
+   "regional": {
+    "script": "marathi",
+    "text": "पुणे"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Pune",
+   "km": 192,
+   "elevationM": 560,
+   "category": null,
+   "src": [
+    "S1",
+    "S18",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "SUR",
+   "name": "Solapur",
+   "hindi": "सोलापुर",
+   "regional": {
+    "script": "marathi",
+    "text": "सोलापूर"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Solapur",
+   "km": 455,
+   "elevationM": 455,
+   "category": "NSG-2",
+   "src": [
+    "S1",
+    "S19",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "WADI",
+   "name": "Wadi Junction",
+   "hindi": "वाडी जंक्शन",
+   "regional": {
+    "script": "kannada",
+    "text": "ವಾಡಿ ಜಂಕ್ಷನ್"
+   },
+   "state": "Karnataka",
+   "zone": "Central Railway",
+   "division": "Solapur",
+   "km": 605,
+   "elevationM": 428,
+   "category": null,
+   "src": [
+    "S1",
+    "S20",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "GTL",
+   "name": "Guntakal Junction",
+   "hindi": "गुंतकुल",
+   "regional": {
+    "script": "telugu",
+    "text": "గుంతకల్లు జంక్షన్"
+   },
+   "state": "Andhra Pradesh",
+   "zone": "South Coast Railway",
+   "division": "Guntakal",
+   "km": 833,
+   "elevationM": 453,
+   "category": null,
+   "src": [
+    "S1",
+    "S21",
+    "S_WD"
+   ],
+   "zoneNote": "Wikipedia shows South Coast Railway (Guntakal division moved from South Central Railway); confirm current operational status",
+   "hindiNote": "Wikidata label गुंतकुल differs from common गुंतकल — verify"
+  },
+  {
+   "code": "RU",
+   "name": "Renigunta Junction",
+   "hindi": "रेणिगुंटा जंक्शन",
+   "regional": {
+    "script": "telugu",
+    "text": "రేణిగుంట జంక్షన్"
+   },
+   "state": "Andhra Pradesh",
+   "zone": "South Coast Railway",
+   "division": "Guntakal",
+   "km": 1143,
+   "elevationM": 113,
+   "category": null,
+   "src": [
+    "S1",
+    "S22",
+    "S_WD"
+   ],
+   "zoneNote": "as GTL"
+  },
+  {
+   "code": "MAS",
+   "name": "Chennai Central",
+   "hindi": "चेन्नई सेंट्रल",
+   "regional": {
+    "script": "tamil",
+    "text": "சென்னை சென்ட்ரல்"
+   },
+   "state": "Tamil Nadu",
+   "zone": "Southern Railway",
+   "division": "Chennai",
+   "km": 1284,
+   "elevationM": 3.465,
+   "category": "NSG-1",
+   "src": [
+    "S1",
+    "S23",
+    "S_WD"
+   ],
+   "branchKm": 0
+  },
+  {
+   "code": "KPD",
+   "name": "Katpadi Junction",
+   "hindi": "काटपाड़ी जंक्शन",
+   "regional": {
+    "script": "tamil",
+    "text": "காட்பாடி சந்திப்பு"
+   },
+   "state": "Tamil Nadu",
+   "zone": "Southern Railway",
+   "division": "Chennai",
+   "km": null,
+   "elevationM": 213,
+   "category": "NSG-2",
+   "src": [
+    "S5",
+    "S24",
+    "S_WD"
+   ],
+   "branch": "MAS-SBC",
+   "branchKm": 130
+  },
+  {
+   "code": "JTJ",
+   "name": "Jolarpettai Junction",
+   "hindi": "जोलारपेट्टै जंक्शन",
+   "regional": {
+    "script": "tamil",
+    "text": "ஜோலார்பேட்டை சந்திப்பு"
+   },
+   "state": "Tamil Nadu",
+   "zone": "Southern Railway",
+   "division": "Chennai",
+   "km": null,
+   "elevationM": 417,
+   "category": "NSG-3",
+   "src": [
+    "S5",
+    "S25",
+    "S_WD"
+   ],
+   "branch": "MAS-SBC",
+   "branchKm": 214
+  },
+  {
+   "code": "BWT",
+   "name": "Bangarapet Junction",
+   "hindi": "बंगारपेट",
+   "regional": null,
+   "state": "Karnataka",
+   "zone": "South Western Railway",
+   "division": "Bangalore",
+   "km": null,
+   "elevationM": 815,
+   "category": null,
+   "src": [
+    "S5",
+    "S26",
+    "S_WD"
+   ],
+   "branch": "MAS-SBC",
+   "branchKm": 292
+  },
+  {
+   "code": "SBC",
+   "name": "KSR Bengaluru City Junction",
+   "hindi": "क्रांतिवीर संगोली रायण्णा",
+   "regional": {
+    "script": "kannada",
+    "text": "ಬೆಂಗಳೂರು ನಗರ"
+   },
+   "state": "Karnataka",
+   "zone": "South Western Railway",
+   "division": "Bangalore",
+   "km": null,
+   "elevationM": 920,
+   "category": "NSG-1",
+   "src": [
+    "S5",
+    "S7",
+    "S27",
+    "S_WD"
+   ],
+   "branch": "MAS-SBC",
+   "branchKm": 362,
+   "altName": "Krantivira Sangolli Rayanna Bengaluru"
+  }
+ ],
+ "legs": [
+  {
+   "from": "CSMT",
+   "to": "PUNE",
+   "realKm": 192,
+   "stations": [
+    {
+     "code": "TNA",
+     "name": "Thane",
+     "hindi": "ठाणे",
+     "regional": {
+      "script": "marathi",
+      "text": "ठाणे"
+     },
+     "km": 34,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "KYN",
+     "name": "Kalyan Junction",
+     "hindi": "कल्याण जंक्शन",
+     "regional": {
+      "script": "marathi",
+      "text": "कल्याण"
+     },
+     "km": 54,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "KJT",
+     "name": "Karjat",
+     "hindi": "करजत",
+     "regional": {
+      "script": "marathi",
+      "text": "कर्जत"
+     },
+     "km": 100,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "LNL",
+     "name": "Lonavala",
+     "hindi": "लोनावला",
+     "regional": {
+      "script": "marathi",
+      "text": "लोणावळा"
+     },
+     "km": 128,
+     "state": "Maharashtra"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Mumbai suburban flats to Karjat at the foot of the Western Ghats, steep Bhor Ghat climb to the Lonavala/Khandala crest (~545 m at Khandala), then the Deccan plateau to Pune (560 m)",
+   "features": [
+    {
+     "type": "ghat",
+     "name": "Bhor Ghat incline (Palasdhari–Khandala)",
+     "km": null,
+     "kmRange": [
+      100,
+      128
+     ],
+     "between": [
+      "KJT",
+      "LNL"
+     ],
+     "lengthM": 21000,
+     "src": [
+      "S8",
+      "S9",
+      "S10",
+      "S28"
+     ],
+     "gradient": "1 in 37",
+     "tunnels": 28,
+     "tunnelsAsBuilt": 25,
+     "summitFt": 2027,
+     "opened": 1863
+    }
+   ],
+   "src": [
+    "S1",
+    "S2",
+    "S8",
+    "S9",
+    "S10",
+    "S28"
+   ],
+   "notes": "Bhor Ghat: S10 says the railway ghat runs 21 km between Khandala and Palasdari with 28 tunnels (that count is tagged 'citation needed' on Wikipedia); S8/S9 quote the historical works as 25 tunnels (~4,000 yd total; longest 435 yd and 341 yd), summit 2,027 ft, max gradient 1 in 37. Palasdhari is just beyond Karjat and Khandala just before Lonavala; exact ghat chainage is not published in the sources, so kmRange is KJT–LNL. Speed: CSMT–Kalyan is 'Group A' but S8 says trains run at 110 km/h there because of train density and curves (S9 says 160 km/h — conflict). Kalyan–Pune–Daund–Wadi and Wadi–Arakkonam–Chennai are 'Group B', up to 130 km/h (S8, S11). The ghat itself has much lower restrictions, but no published figure was found, so it is not given."
+  },
+  {
+   "from": "PUNE",
+   "to": "SUR",
+   "realKm": 263,
+   "stations": [
+    {
+     "code": "DD",
+     "name": "Daund Junction",
+     "hindi": "दौण्ड जंक्शन",
+     "regional": {
+      "script": "marathi",
+      "text": "दौंड"
+     },
+     "km": 267,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "BGVN",
+     "name": "Bhigwan",
+     "hindi": "भिगवन",
+     "regional": {
+      "script": "marathi",
+      "text": "भिगवण"
+     },
+     "km": 295,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "KWV",
+     "name": "Kurduvadi Junction",
+     "hindi": "कुर्डुवाडी जंक्शन",
+     "regional": {
+      "script": "marathi",
+      "text": "कुर्डुवाडी"
+     },
+     "km": 376,
+     "state": "Maharashtra"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Semi-arid Deccan plateau, black-soil farmland; Ujjani reservoir (Bhima) backwaters near Bhigwan",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Bhima river bridge on the Bhigwan–Pophlaj (Ujjani) diversion",
+     "km": null,
+     "kmRange": [
+      295,
+      376
+     ],
+     "between": [
+      "BGVN",
+      "KWV"
+     ],
+     "lengthM": null,
+     "src": [
+      "S16"
+     ],
+     "spans": 23,
+     "spanFt": 60,
+     "confidence": "low"
+    }
+   ],
+   "src": [
+    "S1",
+    "S4",
+    "S8",
+    "S9",
+    "S11"
+   ],
+   "notes": "BGVN km is derived from S4 (Dadar-based 287) + 8 (S4 DD 259 vs S1 DD 267) → 295, ±1. Electrification: Pune–Daund–Bhigwan 2017, Bhigwan–Kalaburagi 2022 (S9). Doubled Sept 2022 (S9, S11). Kalyan–Pune–Daund–Wadi and Wadi–Arakkonam–Chennai are 'Group B', up to 130 km/h (S8, S11). Bhima bridge details come only from an aggregator (S16) — treat as low confidence."
+  },
+  {
+   "from": "SUR",
+   "to": "WADI",
+   "realKm": 150,
+   "stations": [
+    {
+     "code": "GUR",
+     "name": "Ganagapur Road",
+     "hindi": "गंगापुर रोड़",
+     "regional": null,
+     "km": 542,
+     "state": "Karnataka",
+     "regionalMissing": true
+    },
+    {
+     "code": "KLBG",
+     "name": "Kalaburagi Junction",
+     "hindi": null,
+     "regional": null,
+     "km": 568,
+     "state": "Karnataka",
+     "regionalMissing": true
+    },
+    {
+     "code": "SDB",
+     "name": "Shahabad",
+     "hindi": null,
+     "regional": {
+      "script": "kannada",
+      "text": "ಶಹಬಾದ್"
+     },
+     "km": 595,
+     "state": "Karnataka"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Deccan plateau; flat-to-undulating dry farmland and limestone country (Shahabad/Wadi)",
+   "features": [],
+   "src": [
+    "S1",
+    "S3",
+    "S8",
+    "S11"
+   ],
+   "notes": "GUR and SDB km from S3 (CSMT-based; S3 KLBG 568 and WADI 605 equal S1). KLBG Hindi left null: Wikidata item still carries the pre-rename label 'गुलबर्गा' (code GR). A Bhima crossing between Solapur and Wadi was not verified — none modelled. Kalyan–Pune–Daund–Wadi and Wadi–Arakkonam–Chennai are 'Group B', up to 130 km/h (S8, S11)."
+  },
+  {
+   "from": "WADI",
+   "to": "GTL",
+   "realKm": 228,
+   "stations": [
+    {
+     "code": "YG",
+     "name": "Yadgir",
+     "hindi": null,
+     "regional": {
+      "script": "kannada",
+      "text": "ಯಾದಗಿರಿ"
+     },
+     "km": 644,
+     "state": "Karnataka"
+    },
+    {
+     "code": "KSN",
+     "name": "Krishna",
+     "hindi": "कृष्णा",
+     "regional": null,
+     "km": 687,
+     "state": "Telangana",
+     "regionalMissing": true
+    },
+    {
+     "code": "RC",
+     "name": "Raichur",
+     "hindi": "रायचूर",
+     "regional": null,
+     "km": 712,
+     "state": "Karnataka",
+     "regionalMissing": true
+    },
+    {
+     "code": "AD",
+     "name": "Adoni",
+     "hindi": "आदोनी",
+     "regional": {
+      "script": "telugu",
+      "text": "ఆదోని"
+     },
+     "km": 781,
+     "state": "Andhra Pradesh"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Raichur Doab between the Krishna and Tungabhadra rivers: flat, dry, boulder-strewn granite country",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Kistna (Krishna) Viaduct near Raichur",
+     "km": null,
+     "kmRange": [
+      687,
+      712
+     ],
+     "between": [
+      "KSN",
+      "RC"
+     ],
+     "lengthM": 1175,
+     "src": [
+      "S14"
+     ],
+     "spans": 36,
+     "spanFt": 103,
+     "opened": 1871
+    },
+    {
+     "type": "bridge",
+     "name": "Tungabhadra crossing ('Bridge 1017') near Mantralayam Road",
+     "km": null,
+     "kmRange": [
+      712,
+      781
+     ],
+     "between": [
+      "RC",
+      "AD"
+     ],
+     "lengthM": null,
+     "src": [
+      "S15"
+     ],
+     "nearStation": {
+      "code": "MALM",
+      "name": "Mantralayam Road",
+      "km": 740
+     }
+    }
+   ],
+   "src": [
+    "S1",
+    "S8",
+    "S11",
+    "S14",
+    "S15"
+   ],
+   "notes": "Kistna Viaduct length 3,854 ft (S14) = 1,175 m (S14's own '(443 m)' conversion is wrong). S14 says the line reached Krishna on the north bank in 1870, hence placement between KSN and RC. Tungabhadra: only an IRFCA photo caption (S15) places 'Bridge 1017, The Tungabhadra Crossing' at Mantralayam Rd (MALM, km 740); exact side of MALM unknown. KSN is in Telangana — no Telugu label on Wikidata (regionalMissing). Kalyan–Pune–Daund–Wadi and Wadi–Arakkonam–Chennai are 'Group B', up to 130 km/h (S8, S11)."
+  },
+  {
+   "from": "GTL",
+   "to": "RU",
+   "realKm": 310,
+   "stations": [
+    {
+     "code": "GY",
+     "name": "Gooty Junction",
+     "hindi": "गुति जंक्शन",
+     "regional": null,
+     "km": 862,
+     "state": "Andhra Pradesh",
+     "regionalMissing": true
+    },
+    {
+     "code": "YA",
+     "name": "Yerraguntla Junction",
+     "hindi": "यर्रागुंटला जंक्शन",
+     "regional": {
+      "script": "telugu",
+      "text": "యర్రగుంట్ల జంక్షన్"
+     },
+     "km": 979,
+     "state": "Andhra Pradesh"
+    },
+    {
+     "code": "HX",
+     "name": "Kadapa",
+     "hindi": "कडपा जंक्शन",
+     "regional": null,
+     "km": 1018,
+     "state": "Andhra Pradesh",
+     "regionalMissing": true
+    },
+    {
+     "code": "RJP",
+     "name": "Razampeta",
+     "hindi": "राजमपेटा",
+     "regional": null,
+     "km": 1069,
+     "state": "Andhra Pradesh",
+     "regionalMissing": true
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Semi-arid Rayalaseema uplands with rocky hills (Gooty fort area), descending towards the Tirupati basin (453 m at GTL → 113 m at RU)",
+   "features": [],
+   "src": [
+    "S1",
+    "S12"
+   ],
+   "notes": "S12: Guntakal–Renigunta route length 309.5 km; doubling and electrification completed 2022, 130 km/h max permissible speed. Penna river crossing not verified — none modelled."
+  },
+  {
+   "from": "RU",
+   "to": "MAS",
+   "realKm": 141,
+   "stations": [
+    {
+     "code": "PUT",
+     "name": "Puttur",
+     "hindi": "पुत्तुर",
+     "regional": {
+      "script": "telugu",
+      "text": "పుత్తూరు"
+     },
+     "km": 1169,
+     "state": "Andhra Pradesh"
+    },
+    {
+     "code": "TRT",
+     "name": "Tiruttani",
+     "hindi": "तिरूतणि",
+     "regional": {
+      "script": "tamil",
+      "text": "திருத்தணி"
+     },
+     "km": 1201,
+     "state": "Tamil Nadu"
+    },
+    {
+     "code": "AJJ",
+     "name": "Arakkonam Junction",
+     "hindi": "अरक्कोणम जंक्शन",
+     "regional": {
+      "script": "tamil",
+      "text": "அரக்கோணம்"
+     },
+     "km": 1215,
+     "state": "Tamil Nadu"
+    },
+    {
+     "code": "TRL",
+     "name": "Tiruvallur",
+     "hindi": "तिरूवल्लुर",
+     "regional": {
+      "script": "tamil",
+      "text": "திருவள்ளூர்"
+     },
+     "km": 1242,
+     "state": "Tamil Nadu"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Eastern Ghats foothills around Renigunta/Puttur, then the flat Tamil Nadu coastal plain into Chennai's suburban network from Arakkonam",
+   "features": [],
+   "src": [
+    "S1",
+    "S8"
+   ],
+   "notes": "Electrified: Chennai–Tiruvallur 1979–80, Tiruvallur–Arakkonam 1982–83, Arakkonam–Tiruttani 1983–84, Tiruttani–Renigunta 1984–85 (S8). Kalyan–Pune–Daund–Wadi and Wadi–Arakkonam–Chennai are 'Group B', up to 130 km/h (S8, S11)."
+  },
+  {
+   "from": "MAS",
+   "to": "KPD",
+   "branch": "MAS-SBC",
+   "realKm": 130,
+   "stations": [
+    {
+     "code": "TRL",
+     "name": "Tiruvallur",
+     "hindi": "तिरूवल्लुर",
+     "regional": {
+      "script": "tamil",
+      "text": "திருவள்ளூர்"
+     },
+     "km": 42,
+     "state": "Tamil Nadu"
+    },
+    {
+     "code": "AJJ",
+     "name": "Arakkonam Junction",
+     "hindi": "अरक्कोणम जंक्शन",
+     "regional": {
+      "script": "tamil",
+      "text": "அரக்கோணம்"
+     },
+     "km": 69,
+     "state": "Tamil Nadu"
+    },
+    {
+     "code": "SHU",
+     "name": "Sholinghur",
+     "hindi": "शोलिंगुर",
+     "regional": null,
+     "km": 90,
+     "state": "Tamil Nadu",
+     "regionalMissing": true
+    },
+    {
+     "code": "WJR",
+     "name": "Walajah Road Junction",
+     "hindi": "वालाजाह रोड़ जंक्शन",
+     "regional": null,
+     "km": 105,
+     "state": "Tamil Nadu",
+     "regionalMissing": true
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Flat coastal plain to Arakkonam, then the Palar valley towards Vellore/Katpadi",
+   "features": [],
+   "src": [
+    "S5",
+    "S6",
+    "S7",
+    "S13"
+   ],
+   "notes": "Branch chainage: km from MAS (not from CSMT). TRL km from S6; rest from S5. MAS→AJJ is shared with the main corridor (AJJ = 1215 on CSMT chainage). S13: Chennai Central–Arakkonam–Jolarpettai–KSR Bengaluru is Group B, up to 130 km/h."
+  },
+  {
+   "from": "KPD",
+   "to": "JTJ",
+   "branch": "MAS-SBC",
+   "realKm": 84,
+   "stations": [
+    {
+     "code": "AB",
+     "name": "Ambur",
+     "hindi": "आम्बुर",
+     "regional": {
+      "script": "tamil",
+      "text": "ஆம்பூர்"
+     },
+     "km": 182,
+     "state": "Tamil Nadu"
+    },
+    {
+     "code": "VN",
+     "name": "Vaniyambadi",
+     "hindi": "वाणियंबाडि",
+     "regional": {
+      "script": "tamil",
+      "text": "வாணியம்பாடி"
+     },
+     "km": 198,
+     "state": "Tamil Nadu"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Palar valley between the Javadhu hills and low Eastern Ghats ranges; gentle climb (213 m at KPD → 417 m at JTJ)",
+   "features": [],
+   "src": [
+    "S5",
+    "S13",
+    "S24",
+    "S25"
+   ],
+   "notes": "Branch km from MAS. Katpadi–Jolarpet electrified 1985–86 (S13)."
+  },
+  {
+   "from": "JTJ",
+   "to": "BWT",
+   "branch": "MAS-SBC",
+   "realKm": 78,
+   "stations": [
+    {
+     "code": "KPN",
+     "name": "Kuppam",
+     "hindi": "कुप्पम",
+     "regional": {
+      "script": "telugu",
+      "text": "కుప్పం"
+     },
+     "km": 257,
+     "state": "Andhra Pradesh"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Climb from the Tamil Nadu plain onto the Mysore/Kolar plateau through the Eastern Ghats edge (417 m at JTJ → 815 m at BWT)",
+   "features": [],
+   "src": [
+    "S5",
+    "S6",
+    "S13",
+    "S25",
+    "S26"
+   ],
+   "notes": "Only one intermediate stop (Kuppam) with published km in the schedules used (S5, S6). Jolarpettai–Bengaluru double line since 1925; Jolarpettai–Mulanur electrified 1990–91, Mulanur–Bangarpet–Bengaluru 1991–92 (S13). No published ghat name/gradient found for this climb."
+  },
+  {
+   "from": "BWT",
+   "to": "SBC",
+   "branch": "MAS-SBC",
+   "realKm": 70,
+   "stations": [
+    {
+     "code": "WFD",
+     "name": "Whitefield",
+     "hindi": "वाईटफिल्ड",
+     "regional": null,
+     "km": 338,
+     "state": "Karnataka",
+     "regionalMissing": true
+    },
+    {
+     "code": "KJM",
+     "name": "Krishnarajapuram",
+     "hindi": "कृष्णराजपुरम",
+     "regional": {
+      "script": "kannada",
+      "text": "ಕೃಷ್ಣರಾಜಪುರಂ"
+     },
+     "km": 348,
+     "state": "Karnataka"
+    },
+    {
+     "code": "BNC",
+     "name": "Bengaluru Cantonment",
+     "hindi": "बेंगलुरु छावनी",
+     "regional": null,
+     "km": 358,
+     "state": "Karnataka",
+     "regionalMissing": true
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Kolar–Bengaluru plateau (~800–920 m): undulating, then dense Bengaluru urban area",
+   "features": [],
+   "src": [
+    "S5",
+    "S6",
+    "S13",
+    "S26",
+    "S27"
+   ],
+   "notes": "Branch km from MAS. WFD km from S6."
+  }
+ ],
+ "notes": "Hindi/regional names: Wikidata rdfs:labels (S_WD) for the station item matched by IR station code (P5696), with the generic suffix 'railway station' stripped; where Wikidata had none, the English Wikipedia station page's interlanguage-link title or infobox was used. These are Wikipedia/Wikidata spellings, NOT verified against physical station boards; some small-station Hindi labels on Wikidata are machine-like transliterations and should be eyeballed before shipping. regional=null where the state language is Hindi (Delhi, UP, Rajasthan, MP, Chhattisgarh, Jharkhand) or where no label exists (flagged regionalMissing:true). Hubs KPD/JTJ/BWT/SBC are on the branch: km=null on the main chainage, branchKm = km from MAS. Branch legs carry branch:'MAS-SBC' and station km from MAS. 12163 (S2) runs from LTT, so S1 (22159 from CSMT) is used for chainage; S2 agrees on all differences between hubs (PUNE→SUR 264 vs 263, ±1)."
+}

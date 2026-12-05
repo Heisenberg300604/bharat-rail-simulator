@@ -1,0 +1,131 @@
+{
+  "corridor": "odisha",
+  "title": "New Delhi -> Bhubaneswar as the Bhubaneswar Rajdhani actually runs (22812 via Adra; alt 22824 via Bokaro-Tatanagar)",
+  "chainageTrain": "22812 New Delhi-Bhubaneswar Rajdhani via Adra (km from NDLS, erail schedule)",
+  "routingFindings": {
+    "summary": "Neither Rajdhani variant runs via Dhanbad or Asansol, and neither goes through Kharagpur Jn. Both share the Grand Chord with the howrah corridor from NDLS to Gomoh (same chainage: CNB 441, PRYJ 636, DDU 788, GAYA 991, GMO 1161). At Gomoh they leave the Grand Chord, 29 km before Dhanbad. 22811/22812 then runs Gomoh -> Adra -> Bankura -> Midnapore -> Hijli. 22823/22824 runs Gomoh -> Bokaro Steel City -> Muri -> Tatanagar -> Hijli. From Hijli (about 5 km from Kharagpur) both join the eastcoast corridor: Balasore -> Bhadrak -> Cuttack -> Bhubaneswar.",
+    "kharagpurBypass": "From 15/16 April 2018, 22811/22812 was rerouted via Bhadrak-Hijli-Nimpura Yard-Gokulpur-Midnapur, with the stop at Hijli instead of Kharagpur (O6). Current erail schedules for both variants list Hijli (HIJ), not KGP (O1, O2). One Travelkhana listing still shows a KGP halt; treated as stale.",
+    "sharedWithHowrah": ["NDLS", "CNB", "PRYJ", "DDU", "GAYA", "GMO (intermediate station on howrah leg GAYA-DHN, same km 1161)"],
+    "sharedWithEastcoast": ["BLS (eastcoast km 234)", "CTC (eastcoast km 412)", "BBS (eastcoast km 439)"],
+    "notShared": ["DHN", "ASN", "KGP (bypassed via Hijli)", "ADRA", "HIJ"]
+  },
+  "conventions": {
+    "km": "Cumulative km from NDLS on the 22812 erail chainage (O1). Intermediate-station km are derived from other trains' erail spacings, as explained in each leg's notes.",
+    "names": "Same rules as howrah.json/eastcoast.json. namesVerified=false means the name is a transliteration.",
+    "sameAsLeg": "Legs identical to a leg in another corridor file reference it. Their station and feature lists live in that file."
+  },
+  "sources": [
+    {"id": "O1", "title": "erail.in - 22812 New Delhi-Bhubaneswar Rajdhani (via Adra) schedule, km", "url": "https://erail.in/train-enquiry/22812"},
+    {"id": "O2", "title": "erail.in - 22824 New Delhi-Bhubaneswar Rajdhani (via Bokaro/Tatanagar) schedule, km", "url": "https://erail.in/train-enquiry/22824"},
+    {"id": "O3", "title": "Wikipedia - Bhubaneswar Rajdhani Express (22811/12 via Adra 1,730 km; 22823/24 via Tatanagar 1,801 km)", "url": "https://en.wikipedia.org/wiki/Bhubaneswar_Rajdhani_Express"},
+    {"id": "O4", "title": "erail.in - 12883 Santragachi-Purulia Rupasi Bangla Express (KGP-MDN-VSU-BQA-ADRA km)", "url": "https://erail.in/train-enquiry/12883"},
+    {"id": "O5", "title": "erail.in - 12816 Anand Vihar-Puri Nandankanan Express via Bhaga-Bhojudih-Adra-Midnapore-Hijli", "url": "https://erail.in/train-enquiry/12816"},
+    {"id": "O6", "title": "Sambad English - New Delhi-bound trains from Bhubaneswar/Puri to run on diverted route (Rajdhani via Hijli-Nimpura-Gokulpur-Midnapur from Apr 2018) [quoted via search snippet]", "url": "https://sambadenglish.com/new-delhi-bound-trains-from-bhubaneswar-puri-to-run-on-diverted-route-heres-detail"},
+    {"id": "O7", "title": "Wikipedia - Kharagpur-Bankura-Adra line (168 km, electrified, up to 110 km/h, river crossings)", "url": "https://en.wikipedia.org/wiki/Kharagpur%E2%80%93Bankura%E2%80%93Adra_line"},
+    {"id": "O8", "title": "Wikipedia - Asansol-Tatanagar-Kharagpur line (covers Adra-Gomoh branch; BNR reached Gomoh 1907; Damodar river on map)", "url": "https://en.wikipedia.org/wiki/Asansol%E2%80%93Tatanagar%E2%80%93Kharagpur_line"},
+    {"id": "O9", "title": "Wikipedia - Netaji Subhas Chandra Bose Gomoh railway station", "url": "https://en.wikipedia.org/wiki/Netaji_Subhas_Chandra_Bose_Gomoh_railway_station"},
+    {"id": "O10", "title": "Wikipedia - Adra Junction railway station", "url": "https://en.wikipedia.org/wiki/Adra_Junction_railway_station"},
+    {"id": "O11", "title": "Wikipedia - Hijli railway station (alternate station to Kharagpur; route table KGP 407 / HIJ 402)", "url": "https://en.wikipedia.org/wiki/Hijli_railway_station"},
+    {"id": "O12", "title": "erail.in - 18645 Howrah-Hyderabad East Coast Express (Jaleswar-Balasore spacing)", "url": "https://erail.in/train-enquiry/18645"},
+    {"id": "O13", "title": "erail.in - 13305 Dhanbad-Sasaram Intercity (Gurpa/Gujhandi km)", "url": "https://erail.in/train-enquiry/13305"},
+    {"id": "O14", "title": "Wikipedia - Kharagpur-Puri line (2 tracks, up to 130 km/h)", "url": "https://en.wikipedia.org/wiki/Kharagpur%E2%80%93Puri_line"},
+    {"id": "O15", "title": "Wikipedia - Asansol-Gaya section (130 km/h, Gurpa-Gujhandi ghat)", "url": "https://en.wikipedia.org/wiki/Asansol%E2%80%93Gaya_section"}
+  ],
+  "hubs": [
+    {"code": "NDLS", "name": "New Delhi", "hindi": "नई दिल्ली", "regional": null, "state": "Delhi", "zone": "Northern Railway (NR)", "division": "Delhi", "km": 0, "elevationM": 214.42, "category": "NSG-1", "sharedWith": {"howrah": 0}, "src": ["O1"], "notes": "Full details in howrah.json."},
+    {"code": "CNB", "name": "Kanpur Central", "hindi": "कानपुर सेंट्रल", "regional": null, "state": "Uttar Pradesh", "zone": "North Central Railway (NCR)", "division": "Prayagraj", "km": 441, "elevationM": 126.63, "category": "NSG-2", "sharedWith": {"howrah": 441}, "src": ["O1"]},
+    {"code": "PRYJ", "name": "Prayagraj Junction", "hindi": "प्रयागराज जंक्शन", "regional": null, "state": "Uttar Pradesh", "zone": "North Central Railway (NCR)", "division": "Prayagraj", "km": 636, "elevationM": null, "category": null, "sharedWith": {"howrah": 636}, "src": ["O1"], "notes": "Elevation null; see howrah.json."},
+    {"code": "DDU", "name": "Pt. Deen Dayal Upadhyaya Junction", "hindi": "पं॰ दीनदयाल उपाध्याय जंक्शन", "regional": null, "state": "Uttar Pradesh", "zone": "East Central Railway (ECR)", "division": "Pt. Deen Dayal Upadhyaya", "km": 788, "elevationM": 79.273, "category": null, "sharedWith": {"howrah": 788}, "src": ["O1"]},
+    {"code": "GAYA", "name": "Gaya Junction", "hindi": "गया जंक्शन", "regional": null, "state": "Bihar", "zone": "East Central Railway (ECR)", "division": "Pt. Deen Dayal Upadhyaya", "km": 991, "elevationM": 117, "category": null, "sharedWith": {"howrah": 991}, "src": ["O1"]},
+    {"code": "GMO", "name": "Netaji Subhas Chandra Bose Gomoh Junction", "hindi": "नेताजी सुभाष चंद्र बोस गोमो जंक्शन", "regional": null, "state": "Jharkhand", "zone": "East Central Railway (ECR)", "division": "Dhanbad", "km": 1161, "elevationM": 239, "category": null, "namesVerified": false, "sharedWith": {"howrah": 1161}, "src": ["O1", "O9"], "notes": "An intermediate station (not a hub) on howrah leg GAYA-DHN. Diverging point from the Grand Chord. Wikipedia has no Hindi link, so the Devanagari is a transliteration. No category stated."},
+    {"code": "ADRA", "name": "Adra Junction", "hindi": "आद्रा जंक्शन", "regional": {"script": "bengali", "text": "আদ্রা জংশন"}, "state": "West Bengal", "zone": "South Eastern Railway (SER)", "division": "Adra", "km": 1234, "elevationM": 185, "category": null, "namesVerified": false, "src": ["O1", "O10"], "notes": "Bengali is from the Wikipedia infobox. No Hindi link, so the Devanagari is a transliteration. Category not found. 22812 has a 5-min halt (loco/crew change not verified)."},
+    {"code": "HIJ", "name": "Hijli (Kharagpur)", "hindi": "हिजली", "regional": {"script": "bengali", "text": "হিজলি"}, "state": "West Bengal", "zone": "South Eastern Railway (SER)", "division": "Kharagpur", "km": 1408, "elevationM": 48, "category": null, "namesVerified": false, "src": ["O1", "O11", "O6"], "notes": "Bengali is from the bn-wiki title. The Hindi is a transliteration. About 5 km from Kharagpur Jn (O11 route table: KGP 407 / HIJ 402). Joins the eastcoast corridor between KGP (eastcoast km 116) and Balasore."},
+    {"code": "BLS", "name": "Balasore (Baleshwar)", "hindi": "बालेश्वर", "regional": {"script": "odia", "text": "ବାଲେଶ୍ୱର"}, "state": "Odisha", "zone": "South Eastern Railway (SER)", "division": "Kharagpur", "km": 1520, "elevationM": 16, "category": null, "namesVerified": false, "sharedWith": {"eastcoast": 234}, "src": ["O1"]},
+    {"code": "CTC", "name": "Cuttack Junction", "hindi": "कटक जंक्शन", "regional": {"script": "odia", "text": "କଟକ"}, "state": "Odisha", "zone": "East Coast Railway (ECoR)", "division": "Khurda Road", "km": 1698, "elevationM": 36, "category": null, "namesVerified": false, "sharedWith": {"eastcoast": 412}, "src": ["O1"]},
+    {"code": "BBS", "name": "Bhubaneswar", "hindi": "भुवनेश्वर", "regional": {"script": "odia", "text": "ଭୁବନେଶ୍ୱର"}, "state": "Odisha", "zone": "East Coast Railway (ECoR)", "division": "Khurda Road", "km": 1725, "elevationM": 33.22, "category": "NSG-2", "sharedWith": {"eastcoast": 439}, "src": ["O1", "O3"], "notes": "erail gives 1725 km; Wikipedia gives 1,730 km."}
+  ],
+  "legs": [
+    {"from": "NDLS", "to": "CNB", "realKm": 441, "sameAsLeg": "howrah:NDLS-CNB", "stations": [], "double": true, "electrified": true, "maxKmh": 130, "terrain": "See howrah.json", "features": [], "src": ["O1"], "notes": "Identical track and chainage to the howrah corridor."},
+    {"from": "CNB", "to": "PRYJ", "realKm": 195, "sameAsLeg": "howrah:CNB-PRYJ", "stations": [], "double": true, "electrified": true, "maxKmh": 130, "terrain": "See howrah.json", "features": [], "src": ["O1"], "notes": "Identical to howrah."},
+    {"from": "PRYJ", "to": "DDU", "realKm": 152, "sameAsLeg": "howrah:PRYJ-DDU", "stations": [], "double": true, "electrified": true, "maxKmh": 130, "terrain": "See howrah.json", "features": [], "src": ["O1"], "notes": "Identical to howrah (includes Old Naini Bridge over the Yamuna)."},
+    {"from": "DDU", "to": "GAYA", "realKm": 203, "sameAsLeg": "howrah:DDU-GAYA", "stations": [], "double": true, "electrified": true, "maxKmh": 130, "terrain": "See howrah.json", "features": [], "src": ["O1"], "notes": "Identical to howrah (includes the Son bridge at Dehri-on-Sone)."},
+    {
+      "from": "GAYA", "to": "GMO", "realKm": 170,
+      "stations": [
+        {"code": "GAP", "name": "Gurpa", "hindi": "गुरपा", "regional": null, "km": 1035, "namesVerified": false},
+        {"code": "GJD", "name": "Gujhandi", "hindi": "गझंडी", "regional": null, "km": 1057, "namesVerified": false},
+        {"code": "KQR", "name": "Koderma Junction", "hindi": "कोडरमा जंक्शन", "regional": null, "km": 1067, "namesVerified": false},
+        {"code": "PNME", "name": "Parasnath", "hindi": "पारसनाथ", "regional": null, "km": 1143, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Gurpa-Gujhandi ghat up onto the Koderma plateau, then Chota Nagpur plateau past Parasnath Hill",
+      "features": [
+        {"type": "ghat", "name": "Gurpa-Gujhandi ghat (1 in 80, banked) - see howrah.json", "km": 1035, "kmEnd": 1057, "lengthM": 22000, "src": ["O15", "O13"]},
+        {"type": "tunnel", "name": "Gurpa-Gujhandi ghat tunnels (three) - see howrah.json", "km": null, "lengthM": null, "src": ["O15"]}
+      ],
+      "src": ["O1", "O13", "O15"],
+      "notes": "This is the first 170 km of howrah leg GAYA-DHN; the train turns off at Gomoh, 29 km short of Dhanbad. KQR 1067 is from O1; GAP and GJD are derived from O13 as in howrah.json. The Hindi 'गझंडी' for Gujhandi is especially uncertain."
+    },
+    {
+      "from": "GMO", "to": "ADRA", "realKm": 73,
+      "stations": [
+        {"code": "BJE", "name": "Bhojudih Junction", "hindi": "भोजूडीह जंक्शन", "regional": {"script": "bengali", "text": "ভোজুডি জংশন"}, "km": null, "namesVerified": false}
+      ],
+      "double": null, "electrified": true, "maxKmh": null,
+      "terrain": "Chota Nagpur plateau fringe and the Damodar valley coal belt (Jharkhand into Purulia district, West Bengal); undulating, forested patches",
+      "features": [
+        {"type": "bridge", "name": "Damodar river crossing (route map marks the Damodar near Damodar station on the Adra-Gomoh branch)", "km": null, "lengthM": null, "src": ["O8"]}
+      ],
+      "src": ["O1", "O5", "O8"],
+      "notes": "UNCERTAIN LEG. O1 gives GMO 1161 -> ADRA 1234 (73 km). 12816 (O5) runs GMO -> Bhaga -> Bhojudih -> ADRA in 81 km, so the Rajdhani's 73 km path probably differs near Gomoh. The exact intermediate path was not verified. Bhojudih is listed because both trains very probably pass it, but its Rajdhani km is null. 12816 puts it 30 km before Adra (about km 1204 if the approach is shared). The Bhojudih Bengali spelling is a guess. Track doubling status was not found. Electrified per the O8 line-wide infobox (1961-63), which is not specific to this branch. No sectional speed was found."
+    },
+    {
+      "from": "ADRA", "to": "HIJ", "realKm": 174,
+      "stations": [
+        {"code": "BQA", "name": "Bankura Junction", "hindi": "बांकुड़ा जंक्शन", "regional": {"script": "bengali", "text": "বাঁকুড়া জংশন"}, "km": 1287, "namesVerified": false},
+        {"code": "VSU", "name": "Bishnupur", "hindi": "बिष्णुपुर", "regional": {"script": "bengali", "text": "বিষ্ণুপুর"}, "km": 1317, "namesVerified": false},
+        {"code": "GBA", "name": "Garbeta", "hindi": "गड़बेता", "regional": {"script": "bengali", "text": "গড়বেতা"}, "km": 1342, "namesVerified": false},
+        {"code": "MDN", "name": "Midnapore (Medinipur)", "hindi": "मेदिनीपुर", "regional": {"script": "bengali", "text": "মেদিনীপুর"}, "km": 1389, "namesVerified": false}
+      ],
+      "double": null, "electrified": true, "maxKmh": 110,
+      "terrain": "Red laterite uplands and sal forest of Bankura and West Midnapore, descending to the coastal plain near Kharagpur. Bishnupur is the terracotta-temple town.",
+      "features": [
+        {"type": "bridge", "name": "Dwarakeswar river crossing between Supur and Bheduasol (Bankura district)", "km": null, "lengthM": null, "src": ["O7"]},
+        {"type": "bridge", "name": "Shilabati river crossing between Bogri Road and Garbeta", "km": null, "lengthM": null, "src": ["O7"]},
+        {"type": "bridge", "name": "Kangsabati river crossing between Midnapore and Cossye Halt", "km": null, "lengthM": null, "src": ["O7"]}
+      ],
+      "src": ["O1", "O4", "O5", "O7", "O6"],
+      "notes": "BQA 1287 is from O1. VSU, GBA and MDN = ADRA 1234 + the 12883 spacings from Adra (O4: VSU 83, GBA 108, MDN 155). That leaves MDN -> HIJ = 19 km, but 12816 gives 23 km (O5) for the Midnapore-Gokulpur-Nimpura-Hijli bypass of Kharagpur (O6), so the derived km may be off by up to 4. maxKmh 110 is the Kharagpur-Bankura-Adra line infobox value (O7). Electrified Adra-Bheduasol 1997-98 and Bheduasol-Salboni 1998-99 (O7). Track count not stated. River km are null: the bracketing stations (Supur, Bheduasol, Bogri Road, Cossye) have no sourced km. The Shilabati crossing is just before Garbeta (about 1342) and the Kangsabati just after Midnapore (about 1389)."
+    },
+    {
+      "from": "HIJ", "to": "BLS", "realKm": 112,
+      "stations": [
+        {"code": "JER", "name": "Jaleswar", "hindi": "जलेश्वर", "regional": {"script": "odia", "text": "ଜଳେଶ୍ୱର"}, "km": 1473, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Coastal plain from West Bengal into north Odisha (same track as eastcoast KGP-BLS south of Kharagpur)",
+      "features": [
+        {"type": "bridge", "name": "Subarnarekha river bridge between Jaleswar and Rajghat (see eastcoast.json)", "km": 1477, "kmApprox": true, "lengthM": null, "src": ["O14"]},
+        {"type": "bridge", "name": "Budhabalanga river bridge between Tikirapal and Balasore (see eastcoast.json)", "km": 1517, "kmApprox": true, "lengthM": null, "src": ["O14"]}
+      ],
+      "src": ["O1", "O12", "O14"],
+      "notes": "Shares track with eastcoast leg KGP-BLS from just south of Kharagpur. JER = BLS 1520 - 47 (the JER-BLS spacing in O12). Feature km = the eastcoast km offsets mapped onto this chainage (approx)."
+    },
+    {"from": "BLS", "to": "CTC", "realKm": 178, "sameAsLeg": "eastcoast:BLS-CTC", "stations": [
+        {"code": "BHC", "name": "Bhadrak", "hindi": "भद्रक", "regional": {"script": "odia", "text": "ଭଦ୍ରକ"}, "km": 1582, "namesVerified": false},
+        {"code": "JJKR", "name": "Jajpur Keonjhar Road", "hindi": "जाजपुर क्योंझर रोड", "regional": {"script": "odia", "text": "ଯାଜପୁର କେନ୍ଦୁଝର ରୋଡ"}, "km": 1626, "namesVerified": false}
+      ], "double": true, "electrified": true, "maxKmh": 130, "terrain": "See eastcoast.json", "features": [], "src": ["O1"], "notes": "Identical track to eastcoast BLS-CTC (178 km in both). BHC and JJKR are 22812 stops (O1). Bridges (Baitarani, Brahmani, Birupa, Mahanadi) are in eastcoast.json."},
+    {"from": "CTC", "to": "BBS", "realKm": 27, "sameAsLeg": "eastcoast:CTC-BBS", "stations": [], "double": true, "electrified": true, "maxKmh": 130, "terrain": "See eastcoast.json", "features": [], "src": ["O1"], "notes": "Identical to eastcoast."}
+  ],
+  "alternateRoute": {
+    "train": "22823/22824 Bhubaneswar-New Delhi Rajdhani via Bokaro / Tatanagar",
+    "totalKm": 1801,
+    "hubsInOrder": [
+      {"code": "NDLS", "km": 0}, {"code": "CNB", "km": 441}, {"code": "PRYJ", "km": 636}, {"code": "DDU", "km": 788}, {"code": "GAYA", "km": 991}, {"code": "KQR", "km": 1067},
+      {"code": "GMO", "km": 1161}, {"code": "BKSC", "name": "Bokaro Steel City", "km": 1193}, {"code": "MURI", "name": "Muri", "km": 1245}, {"code": "TATA", "name": "Tatanagar Junction", "km": 1349},
+      {"code": "HIJ", "km": 1484}, {"code": "BLS", "km": 1596}, {"code": "BHC", "km": 1658}, {"code": "CTC", "km": 1773}, {"code": "BBS", "km": 1801}
+    ],
+    "src": ["O2", "O3"],
+    "notes": "erail (O2) lists these 15 stops. It shares NDLS-GMO with howrah and HIJ-BBS with eastcoast, and also avoids Dhanbad, Asansol and Kharagpur Jn. No leg detail (speeds, bridges) was researched for Gomoh-Bokaro-Muri-Tatanagar-Hijli. Note O2's BLS-CTC distance is 177 km vs 178 on 22812. 12802 Purushottam (not a Rajdhani) uses a Gomoh-Bokaro-Purulia-Tatanagar variant."
+  }
+}

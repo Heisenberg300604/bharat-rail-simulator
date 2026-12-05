@@ -1,0 +1,158 @@
+{
+  "corridor": "howrah",
+  "title": "New Delhi -> Howrah via Kanpur, Prayagraj, DDU, Gaya (Grand Chord), Dhanbad, Asansol",
+  "chainageTrain": "12302 New Delhi-Howrah Rajdhani (km from NDLS, erail schedule)",
+  "conventions": {
+    "km": "Cumulative km from New Delhi (NDLS) along the 12301/12302 Rajdhani path. Hub km come straight from the erail schedule of 12302 (S1). Intermediate-station km are DERIVED: hub km +/- the difference between two stations in another train's erail schedule on the same track (S3, S4, S5, S6, S7, S8). Each leg's notes say how. Expect +/-2 km mismatch between trains.",
+    "kmApprox": "Feature km values marked approx are placed between the two adjacent stations named in the source route diagram. They are not chainage-board values.",
+    "names": "Hub Hindi and regional names are the hi/bn Wikipedia article titles for the station (language links), with the words 'railway station' removed. Intermediate-station Hindi and regional spellings are standard transliterations. They were NOT checked against station nameboards (namesVerified=false).",
+    "maxKmh": "Unless notes cite a section-specific source, 130 is the train's maximum speed from the Howrah Rajdhani Wikipedia infobox (S2) plus the section infobox. It is not a formal sectional-speed order."
+  },
+  "sources": [
+    {"id": "S1", "title": "erail.in - 12302 New Delhi-Howrah Rajdhani schedule (station order, km)", "url": "https://erail.in/train-enquiry/12302"},
+    {"id": "S2", "title": "Wikipedia - Howrah Rajdhani Express (route, 1,452 km, max 130 km/h, WAP-7)", "url": "https://en.wikipedia.org/wiki/Howrah_Rajdhani_Express"},
+    {"id": "S3", "title": "erail.in - 12321 Howrah-Mumbai CSMT Mail via Gaya (km from HWH via Bardhaman chord)", "url": "https://erail.in/train-enquiry/12321"},
+    {"id": "S4", "title": "erail.in - 13305 Dhanbad-Sasaram Intercity (all-stations km: Gurpa, Gujhandi, Son Nagar)", "url": "https://erail.in/train-enquiry/13305"},
+    {"id": "S5", "title": "erail.in - 12417 Prayagraj Express (PRYJ-FTP-CNB-ALJN-GZB-NDLS km)", "url": "https://erail.in/train-enquiry/12417"},
+    {"id": "S6", "title": "erail.in - 12033 Kanpur-New Delhi Shatabdi (CNB-ETW-ALJN-GZB-NDLS km)", "url": "https://erail.in/train-enquiry/12033"},
+    {"id": "S7", "title": "erail.in - 12398 New Delhi-Gaya Mahabodhi Express (km from NDLS incl. Vindhyachal, Sasaram, Dehri)", "url": "https://erail.in/train-enquiry/12398"},
+    {"id": "S8", "title": "erail.in - 12816 Anand Vihar-Puri Nandankanan Express (Aligarh-Tundla spacing, Mirzapur)", "url": "https://erail.in/train-enquiry/12816"},
+    {"id": "S9", "title": "Wikipedia - Howrah-Gaya-Delhi line (sections, electrification years, 'A' class)", "url": "https://en.wikipedia.org/wiki/Howrah%E2%80%93Gaya%E2%80%93Delhi_line"},
+    {"id": "S10", "title": "Wikipedia - Kanpur-Delhi section", "url": "https://en.wikipedia.org/wiki/Kanpur%E2%80%93Delhi_section"},
+    {"id": "S11", "title": "Wikipedia - Mughalsarai-Kanpur section (130 km/h MPS, Yamuna at Naini, main line south of Ganges)", "url": "https://en.wikipedia.org/wiki/Mughalsarai%E2%80%93Kanpur_section"},
+    {"id": "S12", "title": "North Central Railway - DPR of KAVACH works in CNB-DDU section, Mission Raftaar 160 kmph (2021) [cited by S11; not fetched directly]", "url": "https://ncr.indianrailways.gov.in/uploads/files/1646892992969-Kavach-B.pdf"},
+    {"id": "S13", "title": "Wikipedia - Gaya-Pandit Deen Dayal Upadhyaya Junction section (197 km, 130 km/h, Upper Sone Bridge 3,064 m, opened 27 Feb 1900)", "url": "https://en.wikipedia.org/wiki/Gaya%E2%80%93Pandit_Deen_Dayal_Upadhyaya_Junction_section"},
+    {"id": "S14", "title": "Wikipedia - Asansol-Gaya section (267 km, 2 tracks, 130 km/h, 22 km Gurpa-Gujhandi ghat, Gujhandi 370 m / Gurpa 193 m)", "url": "https://en.wikipedia.org/wiki/Asansol%E2%80%93Gaya_section"},
+    {"id": "S15", "title": "Wikipedia - Grand Chord (450.7 km; Nehru Setu across Son between Dehri-on-Sone and Son Nagar)", "url": "https://en.wikipedia.org/wiki/Grand_Chord"},
+    {"id": "S16", "title": "Wikipedia - Bardhaman-Asansol section (106 km, 4 tracks, up to 130 km/h, Raniganj Coalfield)", "url": "https://en.wikipedia.org/wiki/Bardhaman%E2%80%93Asansol_section"},
+    {"id": "S17", "title": "Wikipedia - Old Naini Bridge (Yamuna, 1,006 m, completed 1865)", "url": "https://en.wikipedia.org/wiki/Old_Naini_Bridge"},
+    {"id": "S18", "title": "RailPost - History of Gurpa Gujhandi Ghat section (R. Rao, 9 May 2026): 13.62 miles, 1 in 80 banking, opened 6 Dec 1906", "url": "https://www.railpost.in/history-of-gurpa-gujhandi-ghat-section/"},
+    {"id": "S19", "title": "Patna Press (22 Aug 2026) - height of three tunnels on Gurpa-Gajhandi ghat raised", "url": "https://patnapress.com/gurpa-gajhandi-tunnel-ntpc-coal-supply/"},
+    {"id": "S20", "title": "Indian Express (26 Mar 2026) - train reaches 180 kmph on Grand Chord section (trial run, not the sectional speed)", "url": "https://indianexpress.com/article/india/indian-railways-hits-new-milestone-train-reaches-180-kmph-speed-on-grand-chord-section-10602633/"},
+    {"id": "S21", "title": "Wikipedia - New Delhi railway station", "url": "https://en.wikipedia.org/wiki/New_Delhi_railway_station"},
+    {"id": "S22", "title": "Wikipedia - Kanpur Central railway station", "url": "https://en.wikipedia.org/wiki/Kanpur_Central_railway_station"},
+    {"id": "S23", "title": "Wikipedia - Prayagraj Junction railway station", "url": "https://en.wikipedia.org/wiki/Prayagraj_Junction_railway_station"},
+    {"id": "S24", "title": "Wikipedia - Pandit Deen Dayal Upadhyaya Junction railway station", "url": "https://en.wikipedia.org/wiki/Pandit_Deen_Dayal_Upadhyaya_Junction_railway_station"},
+    {"id": "S25", "title": "Wikipedia - Gaya Junction railway station", "url": "https://en.wikipedia.org/wiki/Gaya_Junction_railway_station"},
+    {"id": "S26", "title": "Wikipedia - Dhanbad Junction railway station", "url": "https://en.wikipedia.org/wiki/Dhanbad_Junction_railway_station"},
+    {"id": "S27", "title": "Wikipedia - Asansol Junction railway station", "url": "https://en.wikipedia.org/wiki/Asansol_Junction_railway_station"},
+    {"id": "S28", "title": "Wikipedia - Howrah railway station", "url": "https://en.wikipedia.org/wiki/Howrah_railway_station"},
+    {"id": "S29", "title": "L.S.S. O'Malley, Bihar and Orissa Gazetteers: Shahabad, p.166 (Son bridge) [cited by S13; not fetched directly]", "url": "https://books.google.com/books?id=iftaR6DVxIAC&q=Son+Bridge+Dehri&pg=PA166"}
+  ],
+  "hubs": [
+    {"code": "NDLS", "name": "New Delhi", "hindi": "नई दिल्ली", "regional": null, "state": "Delhi", "zone": "Northern Railway (NR)", "division": "Delhi", "km": 0, "elevationM": 214.42, "category": "NSG-1", "src": ["S1", "S21"], "notes": "Hindi from the hi-wiki article title. No separate regional script; Delhi boards also carry Urdu and Punjabi, not recorded here."},
+    {"code": "CNB", "name": "Kanpur Central", "hindi": "कानपुर सेंट्रल", "regional": null, "state": "Uttar Pradesh", "zone": "North Central Railway (NCR)", "division": "Prayagraj", "km": 441, "elevationM": 126.63, "category": "NSG-2", "src": ["S1", "S22"]},
+    {"code": "PRYJ", "name": "Prayagraj Junction", "hindi": "प्रयागराज जंक्शन", "regional": null, "state": "Uttar Pradesh", "zone": "North Central Railway (NCR)", "division": "Prayagraj", "km": 636, "elevationM": null, "category": null, "src": ["S1", "S23"], "notes": "The Wikipedia infobox gives elevation '316.804 metres (1,039.38 ft)'. That is implausible for Prayagraj on the Gangetic plain and is probably a feet value entered as metres, so it is set to null. Wikipedia says only 'A' grade; no NSG category found. Formerly Allahabad Junction (ALD)."},
+    {"code": "DDU", "name": "Pt. Deen Dayal Upadhyaya Junction", "hindi": "पं॰ दीनदयाल उपाध्याय जंक्शन", "regional": null, "state": "Uttar Pradesh", "zone": "East Central Railway (ECR)", "division": "Pt. Deen Dayal Upadhyaya", "km": 788, "elevationM": 79.273, "category": null, "src": ["S1", "S24"], "notes": "Formerly Mughalsarai Junction (MGS). Wikipedia only lists it in 'A1 category'; no NSG grade stated."},
+    {"code": "GAYA", "name": "Gaya Junction", "hindi": "गया जंक्शन", "regional": null, "state": "Bihar", "zone": "East Central Railway (ECR)", "division": "Pt. Deen Dayal Upadhyaya", "km": 991, "elevationM": 117, "category": null, "src": ["S1", "S25"], "notes": "Wikipedia lists it in 'A1 category'; no NSG grade stated."},
+    {"code": "DHN", "name": "Dhanbad Junction", "hindi": "धनबाद जंक्शन", "regional": null, "state": "Jharkhand", "zone": "East Central Railway (ECR)", "division": "Dhanbad", "km": 1190, "elevationM": 235.0, "category": "NSG-2", "src": ["S1", "S26"]},
+    {"code": "ASN", "name": "Asansol Junction", "hindi": "आसनसोल जंक्शन", "regional": {"script": "bengali", "text": "আসানসোল জংশন"}, "state": "West Bengal", "zone": "Eastern Railway (ER)", "division": "Asansol", "km": 1249, "elevationM": 96, "category": "NSG-2", "src": ["S1", "S27"]},
+    {"code": "HWH", "name": "Howrah Junction", "hindi": "हावड़ा जंक्शन", "regional": {"script": "bengali", "text": "হাওড়া জংশন"}, "state": "West Bengal", "zone": "Eastern Railway (ER); SER also uses the station", "division": "Howrah (ER); Kharagpur (SER)", "km": 1449, "elevationM": 12, "category": null, "src": ["S1", "S28"], "notes": "erail gives 1449 km; Wikipedia gives 1,452 km for the train and 1,451 km for the line. No category found in the part of the Wikipedia page that was read."}
+  ],
+  "legs": [
+    {
+      "from": "NDLS", "to": "CNB", "realKm": 441,
+      "stations": [
+        {"code": "GZB", "name": "Ghaziabad", "hindi": "गाज़ियाबाद", "regional": null, "km": 26, "namesVerified": false},
+        {"code": "ALJN", "name": "Aligarh Junction", "hindi": "अलीगढ़ जंक्शन", "regional": null, "km": 132, "namesVerified": false},
+        {"code": "TDL", "name": "Tundla Junction", "hindi": "टूंडला जंक्शन", "regional": null, "km": 210, "namesVerified": false},
+        {"code": "ETW", "name": "Etawah", "hindi": "इटावा", "regional": null, "km": 301, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Flat Indo-Gangetic alluvial plain (Ganga-Yamuna Doab), long straights, farmland",
+      "features": [],
+      "src": ["S1", "S5", "S6", "S8", "S9", "S10", "S2"],
+      "notes": "GZB 26 and ALJN 132 come from 12417 (S5): NDLS 636 minus GZB 610 and ALJN 504. TDL is ALJN + 78, the ALJN-TDL spacing in 12816 (S8). ETW is CNB 441 - 140, the CNB-ETW spacing in the Shatabdi (S6). The Kanpur-Delhi section article says 'up to 160 km/h' (Group A design) but gives no track count (S10). 130 is the Rajdhani maximum (S2). The line leaving NDLS crosses the Yamuna, but neither the exact bridge used by NDLS-originating trains nor its km was verified, so it is not listed. Electrified 1966-77 (S9)."
+    },
+    {
+      "from": "CNB", "to": "PRYJ", "realKm": 195,
+      "stations": [
+        {"code": "FTP", "name": "Fatehpur", "hindi": "फ़तेहपुर", "regional": null, "km": 519, "namesVerified": false},
+        {"code": "BRE", "name": "Bharwari", "hindi": "भरवारी", "regional": null, "km": 599, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Flat Gangetic plain south of the Ganges, running down the Doab toward the Ganga-Yamuna confluence",
+      "features": [],
+      "src": ["S1", "S5", "S7", "S11", "S12"],
+      "notes": "FTP = 636 - 117 (S5). BRE = 599 from NDLS, read straight from 12398 (S7). maxKmh 130 is the actual MPS for Rajdhani/Shatabdi/Duronto on the Mughalsarai-Kanpur section (S11, citing the NCR Kavach DPR S12). Electrified 1968 (S11). S11 does not state the track count; double is from S9 ('2' tracks line-wide)."
+    },
+    {
+      "from": "PRYJ", "to": "DDU", "realKm": 152,
+      "stations": [
+        {"code": "BDL", "name": "Vindhyachal", "hindi": "विंध्याचल", "regional": null, "km": 718, "namesVerified": false},
+        {"code": "MZP", "name": "Mirzapur", "hindi": "मिर्ज़ापुर", "regional": null, "km": 725, "namesVerified": false},
+        {"code": "CAR", "name": "Chunar Junction", "hindi": "चुनार जंक्शन", "regional": null, "km": 756, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Gangetic plain on the south bank of the Ganges. The route crosses the Yamuna at Naini immediately east of Prayagraj.",
+      "features": [
+        {"type": "bridge", "name": "Old Naini Bridge over the Yamuna (rail upper deck, road lower deck; completed 1865)", "km": 638, "kmApprox": true, "lengthM": 1006, "src": ["S17", "S11"]}
+      ],
+      "src": ["S1", "S3", "S7", "S11", "S12"],
+      "notes": "BDL 718 is read straight from 12398 (S7). MZP and CAR are DDU 788 minus the DDU-MZP (63) and DDU-CAR (32) spacings in 12321 (S3). The Naini bridge lies between Prayagraj Jn and Naini (S11, S17); its km is approximate (PRYJ 636 + ~2). The line stays south of the Ganges, so there is NO Ganga crossing on this corridor (S11)."
+    },
+    {
+      "from": "DDU", "to": "GAYA", "realKm": 203,
+      "stations": [
+        {"code": "BBU", "name": "Bhabua Road", "hindi": "भभुआ रोड", "regional": null, "km": 841, "namesVerified": false},
+        {"code": "SSM", "name": "Sasaram", "hindi": "सासाराम", "regional": null, "km": 888, "namesVerified": false},
+        {"code": "DOS", "name": "Dehri-on-Sone", "hindi": "डेहरी ऑन सोन", "regional": null, "km": 906, "namesVerified": false},
+        {"code": "AUBR", "name": "Anugrah Narayan Road", "hindi": "अनुग्रह नारायण रोड", "regional": null, "km": 923, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Plain (Grand Chord). The Kaimur hills lie to the south near Sasaram. Wide Son river crossing at Dehri.",
+      "features": [
+        {"type": "bridge", "name": "Upper Sone Bridge / Nehru Setu over the Son river, between Dehri-on-Sone and Son Nagar (opened 27 Feb 1900)", "km": 908, "kmApprox": true, "lengthM": 3064, "src": ["S13", "S15", "S29", "S4"]},
+        {"type": "bridge", "name": "Karmanasa river crossing (UP-Bihar border) near Karamnasa station", "km": null, "lengthM": null, "src": ["S13"]}
+      ],
+      "src": ["S1", "S7", "S3", "S13"],
+      "notes": "All station km are read straight from 12398 (S7) and agree with 12321 (S3). The Son bridge lies between DOS (906) and Son Nagar SEB (911 = DHN 1190 - 279 per S4). S13 gives 3,064 m 'over abutments'. S15 labels the bridge 'Nehru Setu', and S13 says 'Upper Sone Bridge'; whether these are the same structure was not fully reconciled. The Karmanasa crossing has no km in the source. 130 is from the S13 infobox (IRFCA track classes). Electrified 1962."
+    },
+    {
+      "from": "GAYA", "to": "DHN", "realKm": 199,
+      "stations": [
+        {"code": "GAP", "name": "Gurpa", "hindi": "गुरपा", "regional": null, "km": 1035, "namesVerified": false},
+        {"code": "KQR", "name": "Koderma Junction", "hindi": "कोडरमा जंक्शन", "regional": null, "km": 1067, "namesVerified": false},
+        {"code": "PNME", "name": "Parasnath", "hindi": "पारसनाथ", "regional": null, "km": 1143, "namesVerified": false},
+        {"code": "GMO", "name": "Netaji Subhas Chandra Bose Gomoh Junction", "hindi": "नेताजी सुभाष चंद्र बोस गोमो जंक्शन", "regional": null, "km": 1161, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Climbs from the Gaya plain onto the Koderma plateau (Chota Nagpur) through the Gurpa-Gujhandi ghat. Then rolling plateau, forest and hills, passing below Parasnath Hill (1,350 m), the highest peak in Jharkhand.",
+      "features": [
+        {"type": "bridge", "name": "Falgu river crossing just east of Gaya Jn", "km": 993, "kmApprox": true, "lengthM": null, "src": ["S14"]},
+        {"type": "ghat", "name": "Gurpa-Gujhandi ghat: 1 in 80 banking section with banker locos; Gurpa 193 m to Gujhandi 370 m; opened 6 Dec 1906, doubled 11 Mar 1907", "km": 1035, "kmEnd": 1057, "lengthM": 22000, "src": ["S14", "S18", "S4"]},
+        {"type": "tunnel", "name": "Gurpa-Gujhandi ghat tunnels (three; height raised in 2026 for BOBR coal wagons)", "km": null, "lengthM": null, "src": ["S19", "S14"]},
+        {"type": "bridge", "name": "Barakar river crossing between Parsabad and Chaube", "km": 1099, "kmApprox": true, "lengthM": null, "src": ["S14", "S4"]}
+      ],
+      "src": ["S1", "S4", "S3", "S14", "S15"],
+      "notes": "Station km are DHN 1190 minus the 13305 spacings from Dhanbad (S4): Gurpa 155 gives 1035, Gujhandi 133 gives 1057, Parsabad 97 gives 1093, Chaube 85 gives 1105. KQR, PNME and GMO match S1 and the 22812 erail schedule. The ghat length of 22 km is from S14's text and agrees with the Gurpa-Gujhandi km difference; S18 gives 13.62 miles (about 21.9 km). The tunnel count of 3 comes from a news report (S19); the tunnel lengths were not verified (an indiarailinfo post cited in search results says the longest is about 238 m but could not be opened). The S14 diagram km are internally inconsistent, so only the station-bracket placement is used. maxKmh 130 per the S14 infobox; S20 is a 180 km/h TRIAL run in 2026, not the line speed. S15 gives the Grand Chord as '2/3' tracks."
+    },
+    {
+      "from": "DHN", "to": "ASN", "realKm": 59,
+      "stations": [
+        {"code": "BRR", "name": "Barakar", "hindi": "बराकर", "regional": {"script": "bengali", "text": "বরাকর"}, "km": 1231, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Jharia/Raniganj coal belt: mines, slag heaps, industrial towns. Crosses from Jharkhand into West Bengal at the Barakar river.",
+      "features": [
+        {"type": "bridge", "name": "Barakar river bridge between Kumardubi and Barakar (Jharkhand-West Bengal border)", "km": 1229, "kmApprox": true, "lengthM": null, "src": ["S14"]}
+      ],
+      "src": ["S1", "S3", "S14"],
+      "notes": "BRR = HWH-end 1449 - 218 (S3). Kumardubi km not sourced. Only one intermediate station was verified."
+    },
+    {
+      "from": "ASN", "to": "HWH", "realKm": 200,
+      "stations": [
+        {"code": "RNG", "name": "Raniganj", "hindi": "रानीगंज", "regional": {"script": "bengali", "text": "রানিগঞ্জ"}, "km": 1267, "namesVerified": false},
+        {"code": "DGR", "name": "Durgapur", "hindi": "दुर्गापुर", "regional": {"script": "bengali", "text": "দুর্গাপুর"}, "km": 1291, "namesVerified": false},
+        {"code": "PAN", "name": "Panagarh", "hindi": "पानागढ़", "regional": {"script": "bengali", "text": "পানাগড়"}, "km": 1306, "namesVerified": false},
+        {"code": "BWN", "name": "Barddhaman Junction", "hindi": "बर्धमान जंक्शन", "regional": {"script": "bengali", "text": "বর্ধমান জংশন"}, "km": 1354, "namesVerified": false}
+      ],
+      "double": true, "electrified": true, "maxKmh": 130,
+      "terrain": "Raniganj coalfield and Durgapur steel/industrial belt, then the flat, rice-growing Bengal alluvial plain into Howrah. Uses the Howrah-Bardhaman chord.",
+      "features": [],
+      "src": ["S1", "S3", "S16", "S9", "S2"],
+      "notes": "Station km = 1449 - the 12321 km from Howrah (S3: BWN 95, PAN 143, DGR 158, RNG 182, ASN 200). The ASN-HWH distance is identical in S1 and S3, so 12321 also uses the Bardhaman chord. Bardhaman-Asansol has 4 tracks and runs at up to 130 km/h (S16). The chord's track count was not checked separately. No major river bridge on this leg was verified; the Damodar runs south of the line and is NOT listed as a crossing."
+    }
+  ]
+}

@@ -8,6 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, trainConfigFor, difficultyFor, locoLength } from '../config/gameConfig.js';
 import { createRunStats, summarizeRunStats } from '../simulation/runStats.js';
 import { createRecords } from './records.js';
+import { createTrips, timeOfDayAt } from '../network/trip.js';
 import { createLessonState, lessonById } from '../simulation/driverSchool.js';
 import { createSignalling, nextSignal as findNextSignal } from '../simulation/signalling.js';
 import { createKavach } from '../simulation/kavach.js';
@@ -83,6 +84,8 @@ export function kavachActive(settings = game.settings) {
 }
 
 export const records = createRecords();
+/** Bharat Network trip in progress (localStorage brs-network). */
+export const trips = createTrips();
 
 function lengthOfAiTrain(def) {
   const ct = COACH_TYPES[def.type] || COACH_TYPES.lhb;
@@ -540,7 +543,32 @@ export function completeJourney() {
   game.newBest = score !== undefined && !result.failed && saveBest(game.routeId, score);
   if (result) result.incidents = summarizeIncidents(game.incidents);
   if (result) game.runRecord = { ...records.recordRun(recordKey(), result, game.stats), entry: records.entry(recordKey()) };
+  // Bharat Network: arriving on the trip's current leg moves the trip (and its clock) on
+  if (result && !result.failed && ROUTE.meta?.network && trips.currentLeg?.id === game.routeId) trips.completeLeg(game.routeId);
   setScreen('completed');
+}
+
+/**
+ * Bharat Network: load a leg (route id net-<from>-<to>) with the light of the
+ * trip's clock. The title screen then shows it, ready to start.
+ */
+export function driveNetworkLeg(id) {
+  if (!isRouteId(id)) return false;
+  const t = trips.trip;
+  if (t && trips.currentLeg?.id === id) updateSettings({ timeOfDay: timeOfDayAt(t.clockMin) });
+  if (id === game.routeId) {
+    if (game.screen !== 'title') returnToTitle();
+    return true;
+  }
+  selectRoute(id);
+  return true;
+}
+
+/** Ride the current leg as a passenger: the clock moves on and the next leg loads. */
+export function skipNetworkLeg() {
+  trips.skipLeg();
+  const next = trips.currentLeg;
+  if (next) driveNetworkLeg(next.id);
 }
 
 /**

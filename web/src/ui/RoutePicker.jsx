@@ -99,6 +99,7 @@ export function RouteDetail({ r, settings, best }) {
     <div className="route-detail" style={{ '--route-accent': m.accent ?? '#f2a93b' }}>
       <div className="route-detail__head">
         <span className={`diff diff--${m.difficulty.toLowerCase()}`}>{m.difficulty}</span>
+        {m.network && <span className="route-detail__net">Bharat Network · {Math.round(m.network.realKm)} km real</span>}
         <h2>{m.shortName}</h2>
         <p className="route-detail__ends">
           <span>

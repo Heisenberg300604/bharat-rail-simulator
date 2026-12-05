@@ -60,6 +60,11 @@ export const REGIONAL_FONTS = {
   beng: "'Kohinoor Bangla', 'Bangla MN', 'Bangla Sangam MN', 'Nirmala UI', 'Vrinda', 'Noto Sans Bengali', sans-serif",
   taml: "'Tamil MN', 'Tamil Sangam MN', 'Nirmala UI', 'Latha', 'Noto Sans Tamil', sans-serif",
   deva: null, // Marathi/Konkani use Devanagari
+  // Bharat Network (N5): system fonts on macOS / Windows, Noto where installed — nothing downloaded
+  telu: "'Telugu Sangam MN', 'Telugu MN', 'Kohinoor Telugu', 'Nirmala UI', 'Gautami', 'Noto Sans Telugu', sans-serif",
+  orya: "'Oriya Sangam MN', 'Oriya MN', 'Nirmala UI', 'Kalinga', 'Noto Sans Oriya', sans-serif",
+  knda: "'Kannada Sangam MN', 'Kannada MN', 'Nirmala UI', 'Tunga', 'Noto Sans Kannada', sans-serif",
+  gujr: "'Gujarati Sangam MN', 'Gujarati MT', 'Nirmala UI', 'Shruti', 'Noto Sans Gujarati', sans-serif",
 };
 
 /**
@@ -67,11 +72,14 @@ export const REGIONAL_FONTS = {
  * has three lines, as on the real thing: regional language, Hindi, English.
  * Returns the texture; `tex.userData.aspect` is width / height.
  */
-export function makeStationBoardTexture(hindi, english, regional = null, script = 'deva') {
+export function makeStationBoardTexture(hindi, english, regional = null, script = 'deva', msl = null) {
   const three = !!regional && regional !== hindi;
+  // Bharat Network hubs: a strip with the height above mean sea level, as on IR boards
+  // (IRFCA FAQ misc.; the exact wording here is a game assumption)
+  const mslStrip = Number.isFinite(msl) ? 84 : 0;
   const c = document.createElement('canvas');
   c.width = 1024;
-  c.height = three ? 440 : 320;
+  c.height = (three ? 440 : 320) + mslStrip;
   const g = c.getContext('2d');
   g.fillStyle = '#f5c518';
   g.fillRect(0, 0, c.width, c.height);
@@ -97,6 +105,12 @@ export function makeStationBoardTexture(hindi, english, regional = null, script 
   } else {
     fit(hindi, DEVANAGARI, 100, 105);
     fit(english.toUpperCase(), 'Helvetica, Arial, sans-serif', 96, 225);
+  }
+  if (mslStrip) {
+    const y0 = c.height - mslStrip - 14;
+    g.fillRect(24, y0, c.width - 48, 6);
+    const m = String(Math.round(msl * 100) / 100);
+    fit(`समुद्र तल से ऊँचाई ${m} मी.  ·  MSL ${m} M`, DEVANAGARI, 46, y0 + 6 + (mslStrip - 6) / 2);
   }
   const tex = canvasTexture(c);
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;

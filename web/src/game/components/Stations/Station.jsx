@@ -255,7 +255,7 @@ export default function Station({ station }) {
     ];
     const glows = makeGlowMesh(glowItems, glowMat);
     const pools = makeGlowMesh(poolItems, poolMat, { ground: true });
-    const boardTex = makeStationBoardTexture(station.hindi, station.name, station.regional, station.regionalScript);
+    const boardTex = makeStationBoardTexture(station.hindi, station.name, station.regional, station.regionalScript, station.msl);
     const pfTextures = PLATFORMS.map((pf) =>
       makePlateTexture(pf.id.replace(' ', ' | '), { bg: '#123c7a', fg: '#ffffff', width: 256, height: 128, font: 'bold 80px Helvetica, Arial, sans-serif' }),
     );

@@ -1,0 +1,1066 @@
+{
+ "corridor": "nagpur",
+ "title": "Mumbai CSMT → Howrah (HWH) via Nagpur",
+ "chainageTrain": "12809 CSMT–Howrah Mail (S1); 12859 Gitanjali gives identical hub km (S2)",
+ "sources": [
+  {
+   "id": "S1",
+   "title": "etrain.info schedule: 12809 CSMT–Howrah Mail via Nagpur (CSMT→HWH, 1968 km) — main chainage",
+   "url": "https://etrain.info/train/Howrah-Mail-12809/schedule"
+  },
+  {
+   "id": "S2",
+   "title": "etrain.info schedule: 12859 Gitanjali Express (CSMT→HWH) — cross-check (identical hub km)",
+   "url": "https://etrain.info/train/Gitanjali-Exp-12859/schedule"
+  },
+  {
+   "id": "S3",
+   "title": "etrain.info schedule: 12117 LTT–Manmad Express — Niphad/Lasalgaon km (LTT-based)",
+   "url": "https://etrain.info/train/Ltt-Manmad-Exp-12117/schedule"
+  },
+  {
+   "id": "S4",
+   "title": "etrain.info schedule: 11057 CSMT–Amritsar Express — Pachora km (CSMT-based)",
+   "url": "https://etrain.info/train/Csmt-Asr-Exp-11057/schedule"
+  },
+  {
+   "id": "S5",
+   "title": "etrain.info schedule: 12834 Howrah–Ahmedabad SF Express — Tilda, Bamra, Raj Gangpur, Mecheda km (HWH-based)",
+   "url": "https://etrain.info/train/Hwh-Adi-Suf-Exp-12834/schedule"
+  },
+  {
+   "id": "S6",
+   "title": "etrain.info schedule: 12814 Steel Express (TATA→HWH) — Rakha Mines, Ghatsila, Chakulia, Jhargram km",
+   "url": "https://etrain.info/train/Steel-Exp-12814/schedule"
+  },
+  {
+   "id": "S7",
+   "title": "etrain.info schedule: 12021 Barbil Jan Shatabdi (HWH→BBN) — cross-check Jhargram/Ghatsila",
+   "url": "https://etrain.info/train/Bbn-Janshatabdi-12021/schedule"
+  },
+  {
+   "id": "S8",
+   "title": "Wikipedia: Mumbai–Chennai line (CSMT–Kalyan 'Group A' but run at 110 km/h due to density/curves)",
+   "url": "https://en.wikipedia.org/wiki/Mumbai%E2%80%93Chennai_line"
+  },
+  {
+   "id": "S9",
+   "title": "Wikipedia: Bhusawal–Kalyan section (main line 2 tracks, up to 130 km/h; Thul Ghat: Kasara–Igatpuri 9.5 mi, 1:37)",
+   "url": "https://en.wikipedia.org/wiki/Bhusawal%E2%80%93Kalyan_section"
+  },
+  {
+   "id": "S10",
+   "title": "Wikipedia: Thal Ghat (Thul/Kasara Ghat): steepest rail gradient in India 1 in 37; Kasara–Igatpuri 9.5 mi rising 948 ft → 1,918 ft; opened 1 Jan 1865",
+   "url": "https://en.wikipedia.org/wiki/Thal_Ghat"
+  },
+  {
+   "id": "S11",
+   "title": "Wikipedia: Kalyan Junction railway station — route diagram Kalyan→Kasara listing Ulhas, Kalu and Bhatsa river crossings",
+   "url": "https://en.wikipedia.org/wiki/Kalyan_Junction_railway_station"
+  },
+  {
+   "id": "S12",
+   "title": "Wikipedia: Nagpur–Bhusawal section (main line 2 tracks; up to 130 km/h; Group A planned 160)",
+   "url": "https://en.wikipedia.org/wiki/Nagpur%E2%80%93Bhusawal_section"
+  },
+  {
+   "id": "S13",
+   "title": "Wikipedia: Bilaspur–Nagpur section (main line 414 km; 3 tracks Bilaspur–Rajnandgaon, 2 Rajnandgaon–Nagpur; up to 130 km/h)",
+   "url": "https://en.wikipedia.org/wiki/Bilaspur%E2%80%93Nagpur_section"
+  },
+  {
+   "id": "S14",
+   "title": "Wikipedia: Tatanagar–Bilaspur section (electrified 1961–70; Saranda Tunnel completed 1 Oct 1892; Group A, 130 km/h)",
+   "url": "https://en.wikipedia.org/wiki/Tatanagar%E2%80%93Bilaspur_section"
+  },
+  {
+   "id": "S15",
+   "title": "Wikipedia: Chakradharpur railway division (two Saranda tunnels on the main line between Mahadevsal and Posoita) — via search snippet",
+   "url": "https://en.wikipedia.org/wiki/Chakradharpur_railway_division"
+  },
+  {
+   "id": "S16",
+   "title": "Wikipedia: Asansol–Tatanagar–Kharagpur line (Tatanagar–Kharagpur electrified 1962–63)",
+   "url": "https://en.wikipedia.org/wiki/Asansol%E2%80%93Tatanagar%E2%80%93Kharagpur_line"
+  },
+  {
+   "id": "S17",
+   "title": "Wikipedia: Howrah–Kharagpur line (3 tracks; infobox 130 km/h; Group A capable of 160; Rupnarayan bridge opened 19 Apr 1900)",
+   "url": "https://en.wikipedia.org/wiki/Howrah%E2%80%93Kharagpur_line"
+  },
+  {
+   "id": "S18",
+   "title": "Wikipedia: Howrah–Nagpur–Mumbai line (tracks 2/3/4; fully electrified by 1992; current speed restricted to 130 km/h, Group A 160 planned)",
+   "url": "https://en.wikipedia.org/wiki/Howrah%E2%80%93Nagpur%E2%80%93Mumbai_line"
+  },
+  {
+   "id": "S19",
+   "title": "MoEFCC forest-clearance approval FC-II/MH-142/2021-NGP: ~34 ha forest land for third line at Darekasa–Salekasa (Gondia), SECR",
+   "url": "https://forestsclearance.nic.in/writereaddata/RO_Approved/08292022110229=FC-II-MH-142-2021-NGP_compressed.pdf"
+  },
+  {
+   "id": "S20",
+   "title": "Wikipedia: Kalyan Junction railway station (elev 8.84 m, CR, Mumbai CR div)",
+   "url": "https://en.wikipedia.org/wiki/Kalyan_Junction_railway_station"
+  },
+  {
+   "id": "S21",
+   "title": "Wikipedia: Igatpuri railway station (elev 599.4 m, CR, Mumbai div)",
+   "url": "https://en.wikipedia.org/wiki/Igatpuri_railway_station"
+  },
+  {
+   "id": "S22",
+   "title": "Wikipedia: Manmad Junction railway station (elev 557.84 m, CR, Bhusawal div)",
+   "url": "https://en.wikipedia.org/wiki/Manmad_Junction_railway_station"
+  },
+  {
+   "id": "S23",
+   "title": "Wikipedia: Bhusaval Junction railway station (elev 205.03 m, CR, Bhusawal div)",
+   "url": "https://en.wikipedia.org/wiki/Bhusaval_Junction_railway_station"
+  },
+  {
+   "id": "S24",
+   "title": "Wikipedia: Nagpur Junction railway station (elev 308.66 m, CR; Nagpur CR & Nagpur SEC divs)",
+   "url": "https://en.wikipedia.org/wiki/Nagpur_Junction_railway_station"
+  },
+  {
+   "id": "S25",
+   "title": "Wikipedia: Raipur Junction railway station (elev 314.35 m, SECR, Raipur div)",
+   "url": "https://en.wikipedia.org/wiki/Raipur_Junction_railway_station"
+  },
+  {
+   "id": "S26",
+   "title": "Wikipedia: Bilaspur Junction railway station (elev 292.3 m, SECR, Bilaspur div)",
+   "url": "https://en.wikipedia.org/wiki/Bilaspur_Junction_railway_station"
+  },
+  {
+   "id": "S27",
+   "title": "Wikipedia: Jharsuguda Junction railway station (elev 218 m, SER, Chakradharpur div)",
+   "url": "https://en.wikipedia.org/wiki/Jharsuguda_Junction_railway_station"
+  },
+  {
+   "id": "S28",
+   "title": "Wikipedia: Tatanagar Junction railway station (SER, Chakradharpur div, NSG-2)",
+   "url": "https://en.wikipedia.org/wiki/Tatanagar_Junction_railway_station"
+  },
+  {
+   "id": "S29",
+   "title": "Wikipedia: Kharagpur Junction railway station (elev 29 m, SER, Kharagpur div)",
+   "url": "https://en.wikipedia.org/wiki/Kharagpur_Junction_railway_station"
+  },
+  {
+   "id": "S30",
+   "title": "Wikipedia: Howrah railway station (elev 12 m; ER Howrah div + SER Kharagpur div)",
+   "url": "https://en.wikipedia.org/wiki/Howrah_railway_station"
+  },
+  {
+   "id": "S31",
+   "title": "Wikipedia: Kasara railway station (elev 308.42 m)",
+   "url": "https://en.wikipedia.org/wiki/Kasara_railway_station"
+  },
+  {
+   "id": "S17b",
+   "title": "Wikipedia: Chhatrapati Shivaji Terminus (CR, Mumbai CR div)",
+   "url": "https://en.wikipedia.org/wiki/Chhatrapati_Shivaji_Terminus"
+  },
+  {
+   "id": "S_WD",
+   "title": "Wikidata SPARQL: station items by Indian Railways station code (P5696) — en/hi/mr/gu/kn/te/ta/or/bn labels",
+   "url": "https://query.wikidata.org/"
+  }
+ ],
+ "hubs": [
+  {
+   "code": "CSMT",
+   "name": "Chhatrapati Shivaji Maharaj Terminus",
+   "hindi": "छत्रपति शिवाजी महाराज टर्मिनस",
+   "regional": {
+    "script": "marathi",
+    "text": "छत्रपती शिवाजी महाराज टर्मिनस"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Mumbai CR",
+   "km": 0,
+   "elevationM": null,
+   "category": null,
+   "src": [
+    "S1",
+    "S17b",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "KYN",
+   "name": "Kalyan Junction",
+   "hindi": "कल्याण जंक्शन",
+   "regional": {
+    "script": "marathi",
+    "text": "कल्याण"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Mumbai CR",
+   "km": 54,
+   "elevationM": 8.84,
+   "category": null,
+   "src": [
+    "S1",
+    "S20",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "IGP",
+   "name": "Igatpuri",
+   "hindi": "इगतपुरी",
+   "regional": {
+    "script": "marathi",
+    "text": "इगतपुरी"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Mumbai CR",
+   "km": 137,
+   "elevationM": 599.4,
+   "category": null,
+   "src": [
+    "S1",
+    "S21",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "MMR",
+   "name": "Manmad Junction",
+   "hindi": "मनमाड जंक्शन",
+   "regional": {
+    "script": "marathi",
+    "text": "मनमाड"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Bhusawal",
+   "km": 261,
+   "elevationM": 557.84,
+   "category": null,
+   "src": [
+    "S1",
+    "S22",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "BSL",
+   "name": "Bhusaval Junction",
+   "hindi": "भुसावल जंक्शन",
+   "regional": {
+    "script": "marathi",
+    "text": "भुसावळ"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Bhusawal",
+   "km": 445,
+   "elevationM": 205.03,
+   "category": null,
+   "src": [
+    "S1",
+    "S23",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "NGP",
+   "name": "Nagpur Junction",
+   "hindi": "नागपुर",
+   "regional": {
+    "script": "marathi",
+    "text": "नागपूर"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Nagpur CR",
+   "km": 837,
+   "elevationM": 308.66,
+   "category": null,
+   "src": [
+    "S1",
+    "S24",
+    "S_WD"
+   ],
+   "divisionNote": "also served by SECR Nagpur division (S24)"
+  },
+  {
+   "code": "R",
+   "name": "Raipur Junction",
+   "hindi": "रायपुर जंक्शन",
+   "regional": null,
+   "state": "Chhattisgarh",
+   "zone": "South East Central Railway",
+   "division": "Raipur",
+   "km": 1139,
+   "elevationM": 314.35,
+   "category": null,
+   "src": [
+    "S1",
+    "S25",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "BSP",
+   "name": "Bilaspur Junction",
+   "hindi": "बिलासपुर जंक्शन",
+   "regional": null,
+   "state": "Chhattisgarh",
+   "zone": "South East Central Railway",
+   "division": "Bilaspur",
+   "km": 1250,
+   "elevationM": 292.3,
+   "category": null,
+   "src": [
+    "S1",
+    "S26",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "JSG",
+   "name": "Jharsuguda Junction",
+   "hindi": "झारसुगुड़ा",
+   "regional": {
+    "script": "odia",
+    "text": "ଝାରସୁଗୁଡା"
+   },
+   "state": "Odisha",
+   "zone": "South Eastern Railway",
+   "division": "Chakradharpur",
+   "km": 1454,
+   "elevationM": 218,
+   "category": null,
+   "src": [
+    "S1",
+    "S27",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "TATA",
+   "name": "Tatanagar Junction",
+   "hindi": "टाटानगर जंक्शन",
+   "regional": null,
+   "state": "Jharkhand",
+   "zone": "South Eastern Railway",
+   "division": "Chakradharpur",
+   "km": 1719,
+   "elevationM": null,
+   "category": "NSG-2",
+   "src": [
+    "S1",
+    "S28",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "KGP",
+   "name": "Kharagpur Junction",
+   "hindi": "खड़गपुर जंक्शन",
+   "regional": {
+    "script": "bengali",
+    "text": "খড়গপুর জংশন"
+   },
+   "state": "West Bengal",
+   "zone": "South Eastern Railway",
+   "division": "Kharagpur",
+   "km": 1853,
+   "elevationM": 29,
+   "category": null,
+   "src": [
+    "S1",
+    "S29",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "HWH",
+   "name": "Howrah Junction",
+   "hindi": "हावड़ा जंक्शन",
+   "regional": {
+    "script": "bengali",
+    "text": "হাওড়া জংশন"
+   },
+   "state": "West Bengal",
+   "zone": "Eastern Railway",
+   "division": "Howrah",
+   "km": 1968,
+   "elevationM": 12,
+   "category": null,
+   "src": [
+    "S1",
+    "S30",
+    "S_WD"
+   ],
+   "zoneNote": "Howrah is shared by ER (Howrah div) and SER (Kharagpur div); trains from Kharagpur use the SER side (S30)"
+  }
+ ],
+ "legs": [
+  {
+   "from": "CSMT",
+   "to": "KYN",
+   "realKm": 54,
+   "stations": [
+    {
+     "code": "DR",
+     "name": "Dadar",
+     "hindi": "दादर",
+     "regional": {
+      "script": "marathi",
+      "text": "दादर"
+     },
+     "km": 9,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "TNA",
+     "name": "Thane",
+     "hindi": "ठाणे",
+     "regional": {
+      "script": "marathi",
+      "text": "ठाणे"
+     },
+     "km": 34,
+     "state": "Maharashtra"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 110,
+   "terrain": "Dense Mumbai suburban corridor (multi-track) along Thane creek and the Ulhas valley",
+   "features": [],
+   "src": [
+    "S1",
+    "S8"
+   ],
+   "notes": "Quadruple+ track in reality. S8 says CSMT–Kalyan is Group A but trains run at 110 km/h because of density and curves; the Dadar–Solapur section article says 160 (conflict) — 110 used."
+  },
+  {
+   "from": "KYN",
+   "to": "IGP",
+   "realKm": 83,
+   "stations": [
+    {
+     "code": "KSRA",
+     "name": "Kasara",
+     "hindi": "कसारा",
+     "regional": {
+      "script": "marathi",
+      "text": "कसारा"
+     },
+     "km": 121,
+     "state": "Maharashtra"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Ulhas/Bhatsa river plains with paddy fields, then the Thal (Kasara) Ghat climb up the Western Ghats scarp: ~289–308 m at Kasara to ~585–599 m at Igatpuri",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Ulhas River bridge (Shahad–Ambivli)",
+     "km": null,
+     "kmRange": [
+      54,
+      121
+     ],
+     "between": [
+      "KYN",
+      "KSRA"
+     ],
+     "lengthM": null,
+     "src": [
+      "S11"
+     ]
+    },
+    {
+     "type": "bridge",
+     "name": "Kalu River bridge (Titwala–Khadavli)",
+     "km": null,
+     "kmRange": [
+      54,
+      121
+     ],
+     "between": [
+      "KYN",
+      "KSRA"
+     ],
+     "lengthM": null,
+     "src": [
+      "S11"
+     ]
+    },
+    {
+     "type": "bridge",
+     "name": "Bhatsa River bridge (Khadavli–Vasind)",
+     "km": null,
+     "kmRange": [
+      54,
+      121
+     ],
+     "between": [
+      "KYN",
+      "KSRA"
+     ],
+     "lengthM": null,
+     "src": [
+      "S11"
+     ]
+    },
+    {
+     "type": "ghat",
+     "name": "Thal Ghat / Thul Ghat / Kasara Ghat",
+     "km": null,
+     "kmRange": [
+      121,
+      137
+     ],
+     "between": [
+      "KSRA",
+      "IGP"
+     ],
+     "lengthM": 15289,
+     "src": [
+      "S9",
+      "S10",
+      "S31",
+      "S21"
+     ],
+     "gradient": "1 in 37",
+     "riseFt": [
+      948,
+      1918
+     ],
+     "opened": 1865,
+     "tunnels": null
+    }
+   ],
+   "src": [
+    "S1",
+    "S9",
+    "S10",
+    "S11"
+   ],
+   "notes": "Only Kasara has published km in the schedules used (Titwala, Asangaon, Vasind etc. appear in S11's route diagram but without km). River bridges come from S11's route diagram order (Shahad → Ulhas → Ambivli → Titwala → Kalu → Khadavli → Bhatsa → Vasind); no lengths/km published. Thal Ghat: Kasara–Igatpuri 9.5 mi (=15.3 km; S9/S10) vs 16 km by timetable (121→137). S10 gives the start altitude as 948 ft; S9's ghat paragraph gives 289 ft in one place (likely a typo); Kasara station infobox says 308.42 m (S31). Tunnel count for Thal Ghat not found in a citable source → null. S9: main line up to 130 km/h; ghat restrictions not published."
+  },
+  {
+   "from": "IGP",
+   "to": "MMR",
+   "realKm": 124,
+   "stations": [
+    {
+     "code": "DVL",
+     "name": "Devlali",
+     "hindi": "देवलाली",
+     "regional": null,
+     "km": 182,
+     "state": "Maharashtra",
+     "regionalMissing": true
+    },
+    {
+     "code": "NK",
+     "name": "Nasik Road",
+     "hindi": "नासिक रोड",
+     "regional": {
+      "script": "marathi",
+      "text": "नाशिक रोड"
+     },
+     "km": 188,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "NR",
+     "name": "Niphad",
+     "hindi": "निफाड",
+     "regional": null,
+     "km": 219,
+     "state": "Maharashtra",
+     "regionalMissing": true
+    },
+    {
+     "code": "LS",
+     "name": "Lasalgaon",
+     "hindi": "लासलगांव",
+     "regional": null,
+     "km": 236,
+     "state": "Maharashtra",
+     "regionalMissing": true
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Deccan plateau (Nashik region): vineyards and onion country, rolling with isolated basalt hills",
+   "features": [],
+   "src": [
+    "S1",
+    "S3",
+    "S9"
+   ],
+   "notes": "NR/LS km = S3 (LTT-based) + 16 (S3 IGP 121 vs S1 137; S3 MMR 245+16 = 261 = S1). Igatpuri–Manmad electrified 25 kV AC 1967–69 (S9). Godavari crossing near Nashik not verified — none modelled."
+  },
+  {
+   "from": "MMR",
+   "to": "BSL",
+   "realKm": 184,
+   "stations": [
+    {
+     "code": "CSN",
+     "name": "Chalisgaon Junction",
+     "hindi": "चालीसगांव जंक्शन",
+     "regional": {
+      "script": "marathi",
+      "text": "चाळीसगाव जंक्शन"
+     },
+     "km": 328,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "PC",
+     "name": "Pachora Junction",
+     "hindi": "पाचोरा जंक्शन",
+     "regional": null,
+     "km": 373,
+     "state": "Maharashtra",
+     "regionalMissing": true
+    },
+    {
+     "code": "JL",
+     "name": "Jalgaon Junction",
+     "hindi": "जलगांव",
+     "regional": {
+      "script": "marathi",
+      "text": "जळगाव"
+     },
+     "km": 420,
+     "state": "Maharashtra"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Khandesh plains of the Tapi basin; flat cotton and banana country",
+   "features": [],
+   "src": [
+    "S1",
+    "S4",
+    "S9"
+   ],
+   "notes": "PC km from S4 (CSMT-based, same chainage as S1). Manmad–Bhusawal electrified 1968–69 (S9)."
+  },
+  {
+   "from": "BSL",
+   "to": "NGP",
+   "realKm": 392,
+   "stations": [
+    {
+     "code": "MKU",
+     "name": "Malkapur",
+     "hindi": "मलकापुर",
+     "regional": null,
+     "km": 495,
+     "state": "Maharashtra",
+     "regionalMissing": true
+    },
+    {
+     "code": "AK",
+     "name": "Akola Junction",
+     "hindi": "अकोला जंक्शन",
+     "regional": {
+      "script": "marathi",
+      "text": "अकोला"
+     },
+     "km": 584,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "BD",
+     "name": "Badnera Junction",
+     "hindi": "बडनेरा जंक्शन",
+     "regional": {
+      "script": "marathi",
+      "text": "बडनेरा जंक्शन"
+     },
+     "km": 663,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "WR",
+     "name": "Wardha Junction",
+     "hindi": "वर्धा जंक्शन",
+     "regional": {
+      "script": "marathi",
+      "text": "वर्धा"
+     },
+     "km": 758,
+     "state": "Maharashtra"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Purna valley and Vidarbha black-cotton-soil plains, gently rising towards Nagpur",
+   "features": [],
+   "src": [
+    "S1",
+    "S12"
+   ],
+   "notes": "S12: main line 2 tracks, up to 130 km/h; Group A planned for 160. River crossings (Purna, Wardha) not verified with location — none modelled."
+  },
+  {
+   "from": "NGP",
+   "to": "R",
+   "realKm": 302,
+   "stations": [
+    {
+     "code": "BRD",
+     "name": "Bhandara Road",
+     "hindi": "भंडारा रोड",
+     "regional": {
+      "script": "marathi",
+      "text": "भंडारा रोड"
+     },
+     "km": 899,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "G",
+     "name": "Gondia Junction",
+     "hindi": "गोंडिया",
+     "regional": {
+      "script": "marathi",
+      "text": "गोंदिया"
+     },
+     "km": 967,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "DGG",
+     "name": "Dongargarh",
+     "hindi": "दोनगारगढ़",
+     "regional": null,
+     "km": 1040,
+     "state": "Chhattisgarh",
+     "hindiNote": "Wikidata label looks mistransliterated (Dongargarh is usually written डोंगरगढ़) — verify against station board"
+    },
+    {
+     "code": "DURG",
+     "name": "Durg Junction",
+     "hindi": "दुर्ग जंक्शन",
+     "regional": null,
+     "km": 1102,
+     "state": "Chhattisgarh"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Wainganga plains (Bhandara/Gondia), forested hills around Salekasa–Darekasa–Dongargarh on the Maharashtra–Chhattisgarh border, then the flat Chhattisgarh plain from Rajnandgaon/Durg",
+   "features": [],
+   "src": [
+    "S1",
+    "S13",
+    "S19"
+   ],
+   "notes": "S13: 2 tracks Nagpur–Rajnandgaon, 3 tracks Rajnandgaon–Bilaspur; up to 130 km/h. Forest at Darekasa–Salekasa is confirmed by S19 (forest land diverted for the third line), but NO source found for tunnels on the existing Darekasa line — do not model 'Darekasa tunnels' as fact. Wainganga crossing not verified."
+  },
+  {
+   "from": "R",
+   "to": "BSP",
+   "realKm": 111,
+   "stations": [
+    {
+     "code": "TLD",
+     "name": "Tilda Neora",
+     "hindi": "तिलदा",
+     "regional": null,
+     "km": 1177,
+     "state": "Chhattisgarh"
+    },
+    {
+     "code": "BYT",
+     "name": "Bhatapara",
+     "hindi": "भाटापारा",
+     "regional": null,
+     "km": 1203,
+     "state": "Chhattisgarh"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Flat Chhattisgarh plain (rice bowl), Mahanadi–Shivnath basin",
+   "features": [],
+   "src": [
+    "S1",
+    "S5",
+    "S13"
+   ],
+   "notes": "TLD km = 1139 + (829 − 791) from S5 (HWH-based); BYT 1203 in both S1 and S5-derived. 3 tracks on this stretch (S13)."
+  },
+  {
+   "from": "BSP",
+   "to": "JSG",
+   "realKm": 204,
+   "stations": [
+    {
+     "code": "CPH",
+     "name": "Champa Junction",
+     "hindi": "चम्पा जंक्शन",
+     "regional": null,
+     "km": 1303,
+     "state": "Chhattisgarh"
+    },
+    {
+     "code": "KHS",
+     "name": "Kharsia",
+     "hindi": "खारसिया",
+     "regional": null,
+     "km": 1348,
+     "state": "Chhattisgarh"
+    },
+    {
+     "code": "RIG",
+     "name": "Raigarh",
+     "hindi": "रायगढ़",
+     "regional": null,
+     "km": 1382,
+     "state": "Chhattisgarh"
+    },
+    {
+     "code": "BRJN",
+     "name": "Brajrajnagar",
+     "hindi": "ब्रजराज नगर",
+     "regional": {
+      "script": "odia",
+      "text": "ବ୍ରଜରାଜନଗର"
+     },
+     "km": 1442,
+     "state": "Odisha"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Coal-belt plains of eastern Chhattisgarh (Korba/Raigarh) into the Ib valley of western Odisha",
+   "features": [],
+   "src": [
+    "S1",
+    "S14",
+    "S18"
+   ],
+   "notes": "Raigarh–Bilaspur and Jharsuguda–Raigarh electrified 1969–70 (S14). S14 names the area rivers (Hasdeo, Mand, Ib…) but gives no crossing locations, so no bridges modelled. Tracks 2/3/4 along the HNM line (S18)."
+  },
+  {
+   "from": "JSG",
+   "to": "TATA",
+   "realKm": 265,
+   "stations": [
+    {
+     "code": "BMB",
+     "name": "Bamra",
+     "hindi": "बामरा",
+     "regional": {
+      "script": "odia",
+      "text": "ବାମରା"
+     },
+     "km": 1491,
+     "state": "Odisha"
+    },
+    {
+     "code": "GP",
+     "name": "Raj Gangpur",
+     "hindi": "राज गंगपुर",
+     "regional": {
+      "script": "odia",
+      "text": "ରାଜଗାଙ୍ଗପୁର"
+     },
+     "km": 1526,
+     "state": "Odisha"
+    },
+    {
+     "code": "ROU",
+     "name": "Rourkela Junction",
+     "hindi": "राउरकेला",
+     "regional": {
+      "script": "odia",
+      "text": "ରାଉରକେଲା ଜଙ୍କସନ"
+     },
+     "km": 1555,
+     "state": "Odisha"
+    },
+    {
+     "code": "CKP",
+     "name": "Chakradharpur",
+     "hindi": "चक्रधरपुर",
+     "regional": null,
+     "km": 1656,
+     "state": "Jharkhand"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Hilly, forested Chota Nagpur plateau: Brahmani valley at Rourkela, then the dense Saranda forest between Rourkela and Chakradharpur",
+   "features": [
+    {
+     "type": "tunnel",
+     "name": "Saranda tunnels (two, main line, Mahadevsal–Posoita)",
+     "km": null,
+     "kmRange": [
+      1555,
+      1656
+     ],
+     "between": [
+      "ROU",
+      "CKP"
+     ],
+     "lengthM": null,
+     "src": [
+      "S14",
+      "S15"
+     ],
+     "count": 2,
+     "completed": "1 Oct 1892"
+    }
+   ],
+   "src": [
+    "S1",
+    "S5",
+    "S14",
+    "S15",
+    "S18"
+   ],
+   "notes": "BMB/GP km = 1454 + (515 − S5 km) (S5 JSG 515). S5-derived ROU is 1556 vs S1 1555 (±1). Saranda tunnel: S14 says completed 1 Oct 1892, piercing the Subarnarekha–Brahmani divide; S15 (snippet) says two tunnels between Mahadevsal and Posoita. Exact km and lengths not found. S14: Group A, 130 km/h."
+  },
+  {
+   "from": "TATA",
+   "to": "KGP",
+   "realKm": 134,
+   "stations": [
+    {
+     "code": "RHE",
+     "name": "Rakha Mines",
+     "hindi": "राखा माइन्स",
+     "regional": null,
+     "km": 1739,
+     "state": "Jharkhand"
+    },
+    {
+     "code": "GTS",
+     "name": "Ghatsila",
+     "hindi": "घाटशिला",
+     "regional": null,
+     "km": 1756,
+     "state": "Jharkhand"
+    },
+    {
+     "code": "CKU",
+     "name": "Chakulia",
+     "hindi": "चाकुलिया",
+     "regional": null,
+     "km": 1786,
+     "state": "Jharkhand"
+    },
+    {
+     "code": "JGM",
+     "name": "Jhargram",
+     "hindi": "झाडग्राम",
+     "regional": {
+      "script": "bengali",
+      "text": "ঝাড়গ্রাম"
+     },
+     "km": 1815,
+     "state": "West Bengal",
+     "hindiNote": "Wikidata label झाडग्राम (nukta missing?) — verify"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Subarnarekha valley with low forested hills (Ghatsila), easing into the laterite plains of western Bengal (Jhargram)",
+   "features": [],
+   "src": [
+    "S1",
+    "S6",
+    "S7",
+    "S16",
+    "S18"
+   ],
+   "notes": "km = 1719 + S6 km (S6 TATA→KGP 135 vs S1 134, ±1); S7 cross-check JGM 38 km from KGP → 1815. Electrified 1962–63 (S16). Speed: HNM line restricted to 130 km/h (S18). Subarnarekha crossing not verified — none modelled."
+  },
+  {
+   "from": "KGP",
+   "to": "HWH",
+   "realKm": 115,
+   "stations": [
+    {
+     "code": "MCA",
+     "name": "Mecheda",
+     "hindi": "मेचेदा",
+     "regional": {
+      "script": "bengali",
+      "text": "মেছেদা"
+     },
+     "km": 1909,
+     "state": "West Bengal"
+    },
+    {
+     "code": "SRC",
+     "name": "Santragachi Junction",
+     "hindi": "सांतरागाछी जंक्शन",
+     "regional": {
+      "script": "bengali",
+      "text": "সাঁতরাগাছি জংশন"
+     },
+     "km": 1961,
+     "state": "West Bengal"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Flat, wet Gangetic delta plains (Rupnarayan, Damodar, Kangsabati basins) into the Howrah urban area",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Rupnarayan River bridge at Kolaghat",
+     "km": null,
+     "kmRange": [
+      1909,
+      1961
+     ],
+     "between": [
+      "MCA",
+      "SRC"
+     ],
+     "lengthM": null,
+     "src": [
+      "S17",
+      "S18",
+      "S29"
+     ],
+     "opened": "19 Apr 1900"
+    }
+   ],
+   "src": [
+    "S1",
+    "S5",
+    "S17",
+    "S18"
+   ],
+   "notes": "MCA km = 1968 − 59 (S5 HWH→MCA 59). S5 has HWH–KGP 116 vs S1 115 (±1). S17: 3 tracks; infobox 130 km/h while text says the main line is Group A capable of 160 — 130 used. Kolaghat lies between Mecheda and Santragachi; bridge length not found."
+  }
+ ],
+ "notes": "Hindi/regional names: Wikidata rdfs:labels (S_WD) for the station item matched by IR station code (P5696), with the generic suffix 'railway station' stripped; where Wikidata had none, the English Wikipedia station page's interlanguage-link title or infobox was used. These are Wikipedia/Wikidata spellings, NOT verified against physical station boards; some small-station Hindi labels on Wikidata are machine-like transliterations and should be eyeballed before shipping. regional=null where the state language is Hindi (Delhi, UP, Rajasthan, MP, Chhattisgarh, Jharkhand) or where no label exists (flagged regionalMissing:true). Categories: only TATA (NSG-2) found in cited sources; others null. CSMT/TATA elevations not in the Wikipedia infoboxes → null."
+}

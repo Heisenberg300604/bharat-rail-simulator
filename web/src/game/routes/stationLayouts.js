@@ -81,4 +81,9 @@ export const STATION_STYLES = {
   coastal: { building: '#e7c66b', trim: '#fbf4dc', canopy: '#2d6f8c', roof: '#8d9894', dome: '#fbf4dc' },
   agra: { building: '#c9785a', trim: '#f2ead8', canopy: '#8a2f2a', roof: '#8d9894', dome: '#f6f2ea' },
   bengal: { building: '#a8432f', trim: '#efe2c4', canopy: '#2e5a3a', roof: '#7d8a86', dome: '#efe2c4' },
+  // Bharat Network (N5): regional colours, procedural — not copies of real buildings
+  odisha: { building: '#c08a5c', trim: '#f3e6cc', canopy: '#7d3326', roof: '#8a7e72', dome: '#e9d6b4' },
+  gujarat: { building: '#d2a878', trim: '#f6ecd8', canopy: '#2f5f74', roof: '#8d9894', dome: '#f6ecd8' },
+  deccan: { building: '#9b9489', trim: '#efe8da', canopy: '#2f5d7c', roof: '#7f8a8c', dome: '#efe8da' },
+  chennai: { building: '#b4452f', trim: '#f6efe0', canopy: '#7b2c22', roof: '#8a8f8c', dome: '#f6efe0' },
 };

@@ -4,9 +4,9 @@
 
 <br>
 
-![Status](https://img.shields.io/badge/status-planning-f59e0b?style=for-the-badge)
+![Status](https://img.shields.io/badge/status-building-3b82f6?style=for-the-badge)
 ![Phases](https://img.shields.io/badge/phases-N0%E2%86%92N7-3b82f6?style=for-the-badge)
-![Built](https://img.shields.io/badge/built-nothing%20yet-64748b?style=for-the-badge)
+![Built](https://img.shields.io/badge/built-N0%E2%80%93N4%20%2B%20part%20N5%2FN6-16a34a?style=for-the-badge)
 ![Approval](https://img.shields.io/badge/each%20phase-needs%20a%20yes-16a34a?style=for-the-badge)
 
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
@@ -16,6 +16,13 @@
 ![No backend](https://img.shields.io/badge/backend-none-0f172a?style=flat-square)
 
 ### Pick a city. Pick another. Drive the line between them.
+
+> [!NOTE]
+> **Built (2026-12-04), owner's decisions:** ~25 km legs (14–28 km), schematic map, first trip Delhi → Chennai, legs only inside Bharat Network.
+> **N0** 49 hubs, 52 legs on 7 corridors, 187 sources ([NETWORK_SOURCES.md](NETWORK_SOURCES.md); raw research in `network-data/`, rebuilt with `scripts/build-network.mjs`).
+> **N1** planner · **N2** map modal on the title screen · **N3** leg generator (every leg in both directions passes `validateRoute`) · **N4** trips with save/resume, skip ("ride as passenger"), a running clock that sets the lighting, "Next leg" on the run card.
+> **N5 (part)** Telugu, Odia, Kannada, Gujarati boards; termini end at the buffers; regional station colours; height above mean sea level on hub name boards. **N6 (part)** seven regional biomes. **N7 (part)** Highlights mode: drive only the ★ legs (first, last, ghats, tunnels, bridges ≥ 1 km; game rule), ride the rest, same arrival time.
+> Platform life (chai stall, water booth, red-shirt porters, benches, clock) was already in every station. Not yet: junction layouts, regional-language announcements, AI traffic per corridor. Real data finding: Jhansi is now **VGLJ** (renamed 2022); the Bhubaneswar Rajdhani leaves the Grand Chord at Gomoh and runs via Adra and Hijli.
 
 [The idea](#idea) •
 [Scale](#scale) •
@@ -31,8 +38,7 @@
 ---
 
 > [!NOTE]
-> **Plan only. Nothing is built yet** (drafted 2026-11-21). Every phase below
-> needs the owner's yes/no before it starts ([CLAUDE.md](../CLAUDE.md) §2 rule 9).
+> Drafted 2026-11-21; the owner approved the whole plan on 2026-12-04. Status of each phase is in the [roadmap](#roadmap) table.
 
 <a id="idea"></a>
 
@@ -249,18 +255,18 @@ flowchart LR
     class N3,N7 l
 ```
 
-<sub>🟢 small · 🟡 medium · 🔴 large</sub>
+<sub>🟢 small · 🟡 medium · 🔴 large · ✅ built · 🟨 partly built · ⬜ not started</sub>
 
 | | Phase | Size | What the owner sees at the end |
 | :-: | :-- | :-: | :-- |
-| ⬜ | **N0 · Network data + sources**: hubs, corridors, real distances, station order, zones, speeds, signature features, all cited | 🟢 S | A data file and a sources section here. No game change. |
-| ⬜ | **N1 · Trip planner** (pure): shortest path, leg list, real km → game km, play-time estimate, tests | 🟢 S | Tests pass; `__BRS__.planTrip('NDLS','MAS')` prints the legs |
-| ⬜ | **N2 · Network map screen**: schematic map, pick From/To, see the path and legs, start leg 1 | 🟡 M | A new title-screen entry with the map |
-| ⬜ | **N3 · Leg generator**: Delhi → Agra generated and drivable end to end, then measured | 🔴 L | Drive a generated leg; screenshots + FPS/draw-call numbers |
-| ⬜ | **N4 · Trip chaining**: arrive → interlude → next leg; skip; save/resume; clock carries over | 🟡 M | Drive Delhi → Agra → Jhansi, quit, resume |
-| ⬜ | **N5 · Station variety**: classes, terminus/junction layouts, regional styles, new scripts, platform life | 🟡 M | Screenshots of 4–5 visibly different stations |
-| ⬜ | **N6 · Regional biomes**, one region per approval | 🟡 M each | Screenshots per region |
-| ⬜ | **N7 · Fill the network**: all starter corridors, Highlights mode, AI traffic per corridor, links to Daily Working (B2) and Loco Link (B3) | 🔴 ongoing | Delhi → Chennai and Delhi → Bhubaneswar fully playable |
+| ✅ | **N0 · Network data + sources**: hubs, corridors, real distances, station order, zones, speeds, signature features, all cited | 🟢 S | A data file and a sources section here. No game change. |
+| ✅ | **N1 · Trip planner** (pure): shortest path, leg list, real km → game km, play-time estimate, tests | 🟢 S | Tests pass; `__BRS__.planTrip('NDLS','MAS')` prints the legs |
+| ✅ | **N2 · Network map screen**: schematic map, pick From/To, see the path and legs, start leg 1 | 🟡 M | A new title-screen entry with the map |
+| ✅ | **N3 · Leg generator**: Delhi → Agra generated and drivable end to end, then measured | 🔴 L | Drive a generated leg; screenshots + FPS/draw-call numbers |
+| ✅ | **N4 · Trip chaining**: arrive → interlude → next leg; skip; save/resume; clock carries over | 🟡 M | Drive Delhi → Agra → Jhansi, quit, resume |
+| 🟨 | **N5 · Station variety**: classes, terminus/junction layouts, regional styles, new scripts, platform life | 🟡 M | Screenshots of 4–5 visibly different stations |
+| 🟨 | **N6 · Regional biomes**, one region per approval | 🟡 M each | Screenshots per region |
+| 🟨 | **N7 · Fill the network**: all starter corridors, Highlights mode, AI traffic per corridor, links to Daily Working (B2) and Loco Link (B3) | 🔴 ongoing | Delhi → Chennai and Delhi → Bhubaneswar fully playable |
 
 > [!TIP]
 > 🎯 **First complete trip to aim for: New Delhi → Chennai Central.**
@@ -270,10 +276,10 @@ flowchart LR
 
 ## ❓ Open questions
 
-- [ ] **Leg length:** about 15–20 min per leg (≈ 25 km), or shorter?
-- [ ] **Map style:** schematic *(recommended)* or a geographic-looking map?
-- [ ] **First trip to finish:** Delhi → Chennai *(recommended)*, Delhi → Bhubaneswar, Delhi → Mumbai, or Mumbai → Bengaluru → Chennai?
-- [ ] **Where legs appear:** also as standalone routes in the Classic list, or only inside Bharat Network?
+- [x] **Leg length:** ≈ 25 km (built as 14–28 km, 1 : 10)
+- [x] **Map style:** schematic
+- [x] **First trip to finish:** Delhi → Chennai
+- [x] **Where legs appear:** only inside Bharat Network
 
 ---
 

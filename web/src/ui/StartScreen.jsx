@@ -2,15 +2,16 @@
 // start. How to play, settings and credits live behind buttons in the footer
 // so the screen stays clean; the 3D scene behind shows the chosen route.
 import { useEffect, useState } from 'react';
-import { startJourney, updateSettings, records, startLesson } from '../game/state/gameStore.js';
+import { startJourney, updateSettings, records, startLesson, trips } from '../game/state/gameStore.js';
 import { LESSONS } from '../game/simulation/driverSchool.js';
 import { QUALITY_PRESETS, LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE, DIFFICULTY, difficultyFor } from '../game/config/gameConfig.js';
 import { routeSummaries } from '../game/routes/activeRoute.js';
 import ControlsTable from './ControlsTable.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
 import { RouteList, RouteDetail } from './RoutePicker.jsx';
+import NetworkMap from './NetworkMap.jsx';
 
-function Modal({ title, onClose, children, wide }) {
+function Modal({ title, onClose, children, wide, className = '' }) {
   useEffect(() => {
     const onKey = (e) => {
       if (e.key === 'Escape') {
@@ -23,7 +24,7 @@ function Modal({ title, onClose, children, wide }) {
   }, [onClose]);
   return (
     <div className="modal" role="dialog" aria-label={title} onClick={onClose}>
-      <div className={`modal__card ${wide ? 'modal__card--wide' : ''}`} onClick={(e) => e.stopPropagation()}>
+      <div className={`modal__card ${wide ? 'modal__card--wide' : ''} ${className}`} onClick={(e) => e.stopPropagation()}>
         <div className="modal__head">
           <h2>{title}</h2>
           <button className="icon-btn" onClick={onClose} aria-label="Close" autoFocus>
@@ -311,6 +312,10 @@ export default function StartScreen({ settings, bests, routeId, schoolDone = [],
 
         <div className="title-grid">
           <section className="title-col">
+            <button className="network-entry" onClick={() => setModal('network')}>
+              <span className="network-entry__title">🗺️ Bharat Network</span>
+              <span className="network-entry__sub">{trips.currentLeg ? `Continue your trip · leg ${trips.trip.index + 1} of ${trips.trip.legs.length}` : 'Pick two cities, drive the line between them'}</span>
+            </button>
             <h3>Choose a route</h3>
             <RouteList bests={bests} current={routeId} />
           </section>
@@ -403,6 +408,11 @@ export default function StartScreen({ settings, bests, routeId, schoolDone = [],
       {modal === 'records' && (
         <Modal title="Records & driving log" onClose={() => setModal(null)}>
           <Records />
+        </Modal>
+      )}
+      {modal === 'network' && (
+        <Modal title="Bharat Network" onClose={() => setModal(null)} className="modal__card--network">
+          <NetworkMap onClose={() => setModal(null)} />
         </Modal>
       )}
       {modal === 'about' && (

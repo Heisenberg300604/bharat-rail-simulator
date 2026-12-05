@@ -1525,3 +1525,156 @@ input[type='range'] {
     padding: 10px 18px;
   }
 }
+
+/* ---- Bharat Network map (NetworkMap.jsx) ---- */
+.modal__card--network {
+  width: min(1060px, 100%);
+}
+.network {
+  display: grid;
+  gap: 12px;
+}
+.network__trip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: rgba(242, 169, 59, 0.08);
+  font-size: 0.88rem;
+}
+.network__trip-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.network__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(260px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.network__map {
+  width: 100%;
+  height: auto;
+  max-height: 68vh;
+  background: radial-gradient(ellipse at 40% 40%, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.01));
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.network__hub {
+  cursor: pointer;
+}
+.network__hub:hover circle {
+  fill: var(--accent);
+}
+.network__label {
+  font: 600 15px var(--font);
+  fill: var(--ink-dim);
+  paint-order: stroke;
+  stroke: rgba(10, 12, 16, 0.85);
+  stroke-width: 4px;
+  pointer-events: none;
+}
+.network__label--metro {
+  font-size: 19px;
+  fill: var(--ink);
+}
+.network__star {
+  color: var(--accent, #f2a93b);
+}
+.network__legs li.is-ridden {
+  opacity: 0.45;
+}
+.network__highlights {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  margin: 4px 0 12px;
+  cursor: pointer;
+  line-height: 1.35;
+}
+.network__highlights input {
+  margin-top: 3px;
+  accent-color: var(--accent, #f2a93b);
+}
+.network__side {
+  display: grid;
+  gap: 10px;
+}
+.network__side .setup__row {
+  grid-template-columns: 1fr auto 1fr;
+  align-items: end;
+}
+.network__swap {
+  margin-bottom: 4px;
+}
+.network__summary {
+  margin: 0;
+  font-size: 0.9rem;
+}
+.network__legs {
+  margin: 0;
+  padding: 0 0 0 1.4em;
+  display: grid;
+  gap: 3px;
+  max-height: 38vh;
+  overflow-y: auto;
+  font-size: 0.84rem;
+}
+.network__legs li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+.network__legs li.is-driven .network__leg-name::after {
+  content: ' ✓';
+  color: var(--green);
+}
+@media (max-width: 760px) {
+  .network__grid {
+    grid-template-columns: 1fr;
+  }
+}
+.network-entry {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  border: 1px solid rgba(242, 169, 59, 0.55);
+  border-radius: 12px;
+  background: linear-gradient(120deg, rgba(242, 169, 59, 0.18), rgba(63, 191, 106, 0.1));
+}
+.network-entry:hover,
+.network-entry:focus-visible {
+  border-color: var(--accent);
+  background: linear-gradient(120deg, rgba(242, 169, 59, 0.28), rgba(63, 191, 106, 0.16));
+}
+.network-entry__title {
+  font-weight: 700;
+  font-size: 1rem;
+}
+.network-entry__sub {
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+}
+.run-card__trip {
+  margin: 4px 0 0;
+  font-size: 0.85rem;
+  color: var(--ink-dim);
+}
+.route-detail__net {
+  margin-left: 6px;
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+}

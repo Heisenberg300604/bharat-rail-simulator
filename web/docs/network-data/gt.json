@@ -1,0 +1,1177 @@
+{
+ "corridor": "gt",
+ "sources": [
+  {
+   "id": "S1",
+   "title": "erail.in schedule, 12616 Grand Trunk Express (New Delhi -> Chennai), station order + cumulative km",
+   "url": "https://erail.in/train-enquiry/12616"
+  },
+  {
+   "id": "S2",
+   "title": "erail.in schedule, 12622 Tamil Nadu Express (New Delhi -> Chennai Central)",
+   "url": "https://erail.in/train-enquiry/12622"
+  },
+  {
+   "id": "S3",
+   "title": "erail.in schedule, 12724 Telangana Express (New Delhi -> Hyderabad) - gives Kazipet chainage",
+   "url": "https://erail.in/train-enquiry/12724"
+  },
+  {
+   "id": "S4",
+   "title": "erail.in schedule, 14212 New Delhi -> Agra Cantt Intercity (all intermediate stops)",
+   "url": "https://erail.in/train-enquiry/14212"
+  },
+  {
+   "id": "S5",
+   "title": "erail.in schedule, 12711 Pinakini Express (Vijayawada -> Chennai Central)",
+   "url": "https://erail.in/train-enquiry/12711"
+  },
+  {
+   "id": "S6",
+   "title": "erail.in Hindi-language schedule page for 12616 (Devanagari station names)",
+   "url": "https://erail.in/hi/train-enquiry/12616"
+  },
+  {
+   "id": "S7",
+   "title": "Wikidata station items looked up by Indian Railways station code (property P5696): hi/mr/te/ta labels and sitelink titles",
+   "url": "https://www.wikidata.org/wiki/Property:P5696"
+  },
+  {
+   "id": "S8",
+   "title": "Wikipedia: New Delhi railway station",
+   "url": "https://en.wikipedia.org/wiki/New_Delhi_railway_station"
+  },
+  {
+   "id": "S9",
+   "title": "Wikipedia: Agra Cantonment railway station",
+   "url": "https://en.wikipedia.org/wiki/Agra_Cantonment_railway_station"
+  },
+  {
+   "id": "S10",
+   "title": "Wikipedia: Jhansi Junction railway station (Virangana Lakshmibai Jhansi)",
+   "url": "https://en.wikipedia.org/wiki/Jhansi_Junction_railway_station"
+  },
+  {
+   "id": "S11",
+   "title": "Wikipedia: Bhopal Junction railway station",
+   "url": "https://en.wikipedia.org/wiki/Bhopal_Junction_railway_station"
+  },
+  {
+   "id": "S12",
+   "title": "Wikipedia: Itarsi Junction railway station",
+   "url": "https://en.wikipedia.org/wiki/Itarsi_Junction_railway_station"
+  },
+  {
+   "id": "S13",
+   "title": "Wikipedia: Nagpur Junction railway station",
+   "url": "https://en.wikipedia.org/wiki/Nagpur_Junction_railway_station"
+  },
+  {
+   "id": "S14",
+   "title": "Wikipedia: Balharshah Junction railway station",
+   "url": "https://en.wikipedia.org/wiki/Balharshah_Junction_railway_station"
+  },
+  {
+   "id": "S15",
+   "title": "Wikipedia: Kazipet Junction railway station",
+   "url": "https://en.wikipedia.org/wiki/Kazipet_Junction_railway_station"
+  },
+  {
+   "id": "S16",
+   "title": "Wikipedia: Vijayawada Junction railway station",
+   "url": "https://en.wikipedia.org/wiki/Vijayawada_Junction_railway_station"
+  },
+  {
+   "id": "S17",
+   "title": "Wikipedia: Gudur Junction railway station",
+   "url": "https://en.wikipedia.org/wiki/Gudur_Junction_railway_station"
+  },
+  {
+   "id": "S18",
+   "title": "Wikipedia: Chennai Central railway station",
+   "url": "https://en.wikipedia.org/wiki/Chennai_Central_railway_station"
+  },
+  {
+   "id": "S19",
+   "title": "Wikipedia: Agra-Delhi chord",
+   "url": "https://en.wikipedia.org/wiki/Agra%E2%80%93Delhi_chord"
+  },
+  {
+   "id": "S20",
+   "title": "Wikipedia: Agra-Bhopal section",
+   "url": "https://en.wikipedia.org/wiki/Agra%E2%80%93Bhopal_section"
+  },
+  {
+   "id": "S21",
+   "title": "Wikipedia: Bhopal-Nagpur section (route diagram with km from Bhopal / from Itarsi)",
+   "url": "https://en.wikipedia.org/wiki/Bhopal%E2%80%93Nagpur_section"
+  },
+  {
+   "id": "S22",
+   "title": "Wikipedia: Nagpur-Hyderabad line (route diagram with km from Nagpur)",
+   "url": "https://en.wikipedia.org/wiki/Nagpur%E2%80%93Hyderabad_line"
+  },
+  {
+   "id": "S23",
+   "title": "Wikipedia: Kazipet-Vijayawada section",
+   "url": "https://en.wikipedia.org/wiki/Kazipet%E2%80%93Vijayawada_section"
+  },
+  {
+   "id": "S24",
+   "title": "Wikipedia: Vijayawada-Chennai section",
+   "url": "https://en.wikipedia.org/wiki/Vijayawada%E2%80%93Chennai_section"
+  },
+  {
+   "id": "S25",
+   "title": "Wikipedia: Gudur-Chennai section",
+   "url": "https://en.wikipedia.org/wiki/Gudur%E2%80%93Chennai_section"
+  },
+  {
+   "id": "S26",
+   "title": "Wikipedia: Gatimaan Express (160 km/h Tughlakabad-Agra; cut to 130 km/h June 2024 pending Kavach)",
+   "url": "https://en.wikipedia.org/wiki/Gatimaan_Express"
+  },
+  {
+   "id": "S27",
+   "title": "Wikipedia: New Delhi-Chennai main line",
+   "url": "https://en.wikipedia.org/wiki/New_Delhi%E2%80%93Chennai_main_line"
+  },
+  {
+   "id": "S28",
+   "title": "Telangana Today, 11 Jan 2021: 130 kmph new speed limit on GQ-GD route over SCR (Ballarshah-Kazipet 234 Rkm, Kazipet-Vijayawada-Gudur 510 Rkm)",
+   "url": "https://telanganatoday.com/130-kmph-new-speed-limit-on-gq-gd-route-over-scr"
+  },
+  {
+   "id": "S29",
+   "title": "Deccan Chronicle, 11 Sep 2022: SCR trains pace up to 130 kmph from today (Secunderabad-Kazipet-Balharshah, Kazipet-Kondapalli, Kondapalli-Vijayawada-Gudur)",
+   "url": "https://www.deccanchronicle.com/nation/in-other-news/110922/scr-trains-pace-up-to-130-kmph-from-today.html"
+  },
+  {
+   "id": "S30",
+   "title": "The Hitavada, 29 May 2021: WCR - Delhi-Chennai trunk (Itarsi-Bina) raised up to 130 km/h, target achieved Dec 2020",
+   "url": "https://www.thehitavada.com/Encyc/2021/5/29/WCR-notches-yet-another-historical-achievement.html"
+  },
+  {
+   "id": "S31",
+   "title": "The Hitavada, 11 Dec 2023: Barkhera-Budhni (third line) track gets nod at 75 kmph; 26.50 km, 7 tunnels, 13 major bridges",
+   "url": "https://www.thehitavada.com/Encyc/2023/12/11/Barkhera-Budhni-track-gets-nod-for-operating-trains-at-75-kmph.html"
+  },
+  {
+   "id": "S32",
+   "title": "Wikipedia: Categorization of Indian Railway stations by commercial importance",
+   "url": "https://en.wikipedia.org/wiki/Categorization_of_Indian_Railway_stations_by_commercial_importance"
+  },
+  {
+   "id": "S33",
+   "title": "Millennium Post (IANS), 28 Dec 2017: Railways revise station categories to improve services",
+   "url": "https://www.millenniumpost.in/nation/railways-revise-station-categories-to-improve-services-277063"
+  },
+  {
+   "id": "S34",
+   "title": "Wikipedia: Agra railway division (legacy A-1/A category table)",
+   "url": "https://en.wikipedia.org/wiki/Agra_railway_division"
+  },
+  {
+   "id": "S35",
+   "title": "Wikipedia: Jhansi railway division (legacy category table)",
+   "url": "https://en.wikipedia.org/wiki/Jhansi_railway_division"
+  },
+  {
+   "id": "S36",
+   "title": "Wikipedia: Bhopal railway division (legacy category table)",
+   "url": "https://en.wikipedia.org/wiki/Bhopal_railway_division"
+  },
+  {
+   "id": "S37",
+   "title": "Wikipedia: Nagpur CR railway division (legacy category table)",
+   "url": "https://en.wikipedia.org/wiki/Nagpur_CR_railway_division"
+  },
+  {
+   "id": "S38",
+   "title": "Wikipedia: North Line, Chennai Suburban (46 km Chennai Central-Gummidipoondi)",
+   "url": "https://en.wikipedia.org/wiki/North_Line,_Chennai_Suburban"
+  }
+ ],
+ "hubs": [
+  {
+   "code": "NDLS",
+   "name": "New Delhi",
+   "hindi": "नई दिल्ली",
+   "regional": null,
+   "state": "Delhi",
+   "zone": "Northern Railway",
+   "division": "Delhi",
+   "km": 0,
+   "elevationM": 214.42,
+   "category": "NSG-1",
+   "src": [
+    "S1",
+    "S8",
+    "S7"
+   ],
+   "notes": "Wikidata gives elevation 215 m; Wikipedia 214.42 m used."
+  },
+  {
+   "code": "AGC",
+   "name": "Agra Cantt",
+   "hindi": "आगरा छावनी",
+   "regional": null,
+   "state": "Uttar Pradesh",
+   "zone": "North Central Railway",
+   "division": "Agra",
+   "km": 195,
+   "elevationM": 174,
+   "category": null,
+   "categoryLegacy": "A-1",
+   "src": [
+    "S1",
+    "S9",
+    "S7",
+    "S34"
+   ],
+   "notes": "NSG category not found in a fetchable source; legacy (pre-2017) A-1 per Agra division article. erail Hindi board-style name: आगरा कैन्ट."
+  },
+  {
+   "code": "VGLJ",
+   "name": "Virangana Lakshmibai Jhansi",
+   "hindi": "वीरांगना लक्ष्मीबाई झांसी",
+   "regional": null,
+   "state": "Uttar Pradesh",
+   "zone": "North Central Railway",
+   "division": "Jhansi",
+   "km": 410,
+   "elevationM": 260,
+   "category": null,
+   "categoryLegacy": "A-1",
+   "src": [
+    "S1",
+    "S10",
+    "S7",
+    "S35"
+   ],
+   "notes": "Renamed from Jhansi Junction on 1 Jan 2022; booking code changed JHS -> VGLJ (corridor brief's 'JHS' is the old code). Wikidata still keys the item on JHS. NSG category not verified; legacy A-1."
+  },
+  {
+   "code": "BPL",
+   "name": "Bhopal Junction",
+   "hindi": "भोपाल जंक्शन",
+   "regional": null,
+   "state": "Madhya Pradesh",
+   "zone": "West Central Railway",
+   "division": "Bhopal",
+   "km": 701,
+   "elevationM": null,
+   "category": null,
+   "categoryLegacy": "A-1",
+   "src": [
+    "S1",
+    "S11",
+    "S7",
+    "S36"
+   ],
+   "notes": "Elevation not published on Wikipedia/Wikidata. NSG category not verified; legacy A-1."
+  },
+  {
+   "code": "ET",
+   "name": "Itarsi Junction",
+   "hindi": "इटारसी जंक्शन",
+   "regional": null,
+   "state": "Madhya Pradesh",
+   "zone": "West Central Railway",
+   "division": "Bhopal",
+   "km": 793,
+   "elevationM": 329.4,
+   "category": null,
+   "categoryLegacy": "A",
+   "src": [
+    "S1",
+    "S12",
+    "S7",
+    "S36"
+   ],
+   "notes": "NSG category not verified; legacy A."
+  },
+  {
+   "code": "NGP",
+   "name": "Nagpur Junction",
+   "hindi": "नागपुर जंक्शन",
+   "regional": {
+    "script": "marathi",
+    "text": "नागपूर जंक्शन"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Nagpur (CR)",
+   "km": 1090,
+   "elevationM": 308.66,
+   "category": null,
+   "categoryLegacy": "A-1",
+   "src": [
+    "S1",
+    "S13",
+    "S7",
+    "S37"
+   ],
+   "notes": "Also HQ of SECR Nagpur division. A secondary listing (search snippet only) gives NSG-2 and an older edit NSG-1 - conflicting, so null. Marathi from mr.wikipedia title (Nagpur Junction railway station)."
+  },
+  {
+   "code": "BPQ",
+   "name": "Balharshah Junction",
+   "hindi": "बल्हारशाह",
+   "regional": {
+    "script": "marathi",
+    "text": "बल्हारशाह जंक्शन"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Nagpur (CR)",
+   "km": 1301,
+   "elevationM": 188,
+   "category": null,
+   "categoryLegacy": "A",
+   "src": [
+    "S1",
+    "S14",
+    "S7",
+    "S37"
+   ],
+   "notes": "Wikipedia infobox 188 m, body text 185 m (conflict). Also spelled Ballarshah. NSG category not verified; legacy A."
+  },
+  {
+   "code": "KZJ",
+   "name": "Kazipet Junction",
+   "hindi": "काजीपेट",
+   "regional": {
+    "script": "telugu",
+    "text": "కాజీపేట"
+   },
+   "state": "Telangana",
+   "zone": "South Central Railway",
+   "division": "Secunderabad",
+   "km": 1536,
+   "elevationM": 292,
+   "category": "NSG-3",
+   "src": [
+    "S3",
+    "S15",
+    "S7"
+   ],
+   "notes": "12616/12622 do not stop at KZJ; km taken from 12724 Telangana Express (same NDLS-BPQ path, BPQ=1301 in both). Wikidata te label spells ఖాజీపేట but te.wikipedia sitelink title is కాజీపేట."
+  },
+  {
+   "code": "BZA",
+   "name": "Vijayawada Junction",
+   "hindi": "विजयवाड़ा जंक्शन",
+   "regional": {
+    "script": "telugu",
+    "text": "విజయవాడ జంక్షన్"
+   },
+   "state": "Andhra Pradesh",
+   "zone": "South Coast Railway",
+   "division": "Vijayawada",
+   "km": 1751,
+   "elevationM": 19.354,
+   "category": "NSG-1",
+   "src": [
+    "S1",
+    "S2",
+    "S16",
+    "S7"
+   ],
+   "notes": "Zone per current Wikipedia infobox (division moved from SCR to new South Coast Railway zone)."
+  },
+  {
+   "code": "GDR",
+   "name": "Gudur Junction",
+   "hindi": "गुडूर जंक्शन",
+   "regional": {
+    "script": "telugu",
+    "text": "గూడూరు జంక్షన్"
+   },
+   "state": "Andhra Pradesh",
+   "zone": "South Coast Railway",
+   "division": "Vijayawada",
+   "km": 2044,
+   "elevationM": null,
+   "category": "NSG-3",
+   "src": [
+    "S1",
+    "S17",
+    "S6",
+    "S7"
+   ],
+   "notes": "Wikipedia infobox says South Coast Railway, body says South Central Railway (inconsistent page). Hindi from erail (Wikidata label has a typo). Elevation not published."
+  },
+  {
+   "code": "MAS",
+   "name": "Puratchi Thalaivar Dr. M.G. Ramachandran Central (Chennai Central)",
+   "hindi": "चेन्नई सेंट्रल",
+   "regional": {
+    "script": "tamil",
+    "text": "சென்னை சென்ட்ரல்"
+   },
+   "state": "Tamil Nadu",
+   "zone": "Southern Railway",
+   "division": "Chennai",
+   "km": 2181,
+   "elevationM": 3.465,
+   "category": "NSG-1",
+   "src": [
+    "S1",
+    "S18",
+    "S7"
+   ],
+   "notes": "Tamil from Wikidata ta label; ta.wikipedia article title uses the pure-Tamil form சென்னை மத்திய. Exact Tamil text of the current (MGR) station board not verified. Wikipedia infobox for Grand Trunk Exp says 2,182 km; erail 12616 gives 2181."
+  }
+ ],
+ "legs": [
+  {
+   "from": "NDLS",
+   "to": "AGC",
+   "realKm": 195,
+   "stations": [
+    {
+     "code": "FDB",
+     "name": "Faridabad",
+     "hindi": "फरीदाबाद",
+     "regional": null,
+     "km": 29,
+     "src": [
+      "S4",
+      "S7"
+     ]
+    },
+    {
+     "code": "PWL",
+     "name": "Palwal",
+     "hindi": "पलवल",
+     "regional": null,
+     "km": 58,
+     "src": [
+      "S4",
+      "S7"
+     ]
+    },
+    {
+     "code": "KSV",
+     "name": "Kosi Kalan",
+     "hindi": "कोसी कलां",
+     "regional": null,
+     "km": 100,
+     "src": [
+      "S4",
+      "S7"
+     ]
+    },
+    {
+     "code": "MTJ",
+     "name": "Mathura Junction",
+     "hindi": "मथुरा जंक्शन",
+     "regional": null,
+     "km": 141,
+     "src": [
+      "S1",
+      "S4",
+      "S7"
+     ]
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 160,
+   "terrain": "Flat Yamuna/Indo-Gangetic plain, Delhi suburbs then Braj farmland",
+   "features": [],
+   "src": [
+    "S1",
+    "S4",
+    "S19",
+    "S26"
+   ],
+   "notes": "160 km/h = Gatimaan Express on Tughlakabad-Agra (S26), section is 'Group A' up to 160 (S19). Since June 2024 Gatimaan/Vande Bharat capped at 130 km/h pending Kavach (S26) - current status unverified. Agra chord article does not state track count; section is multi-tracked near Delhi (not verified per km). No major river bridge on the NDLS-AGC main line found in sources. Terrain text is descriptive, not cited."
+  },
+  {
+   "from": "AGC",
+   "to": "VGLJ",
+   "realKm": 215,
+   "stations": [
+    {
+     "code": "DHO",
+     "name": "Dholpur Junction",
+     "hindi": "धौलपुर जंक्शन",
+     "regional": null,
+     "km": 247,
+     "src": [
+      "S1",
+      "S7"
+     ],
+     "notes": "Rajasthan (Hindi state)."
+    },
+    {
+     "code": "MRA",
+     "name": "Morena",
+     "hindi": "मोरेना",
+     "regional": null,
+     "km": 275,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    },
+    {
+     "code": "GWL",
+     "name": "Gwalior Junction",
+     "hindi": "ग्वालियर जंक्शन",
+     "regional": null,
+     "km": 313,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Chambal ravines (badlands) south of Dholpur, then rocky Gwalior/Bundelkhand upland",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Chambal River bridge",
+     "km": 252,
+     "lengthM": null,
+     "src": [
+      "S20"
+     ],
+     "notes": "Route diagram places Chambal between Dholpur (AGC+53) and Hetampur (AGC+65); km is an approximate midpoint estimate on NDLS chainage."
+    }
+   ],
+   "src": [
+    "S1",
+    "S20",
+    "S26"
+   ],
+   "notes": "Electrified 1984-87 (S20). Speed: S20 infobox says 'up to 160' (Group A trunk); 130 km/h AGC-VGLJ for Gatimaan comes only from an undated secondary page - treat 130 as best estimate, not firmly verified. Third line Jhansi-Dholpur under construction (2025 press, not fetched). Terrain text descriptive, not cited."
+  },
+  {
+   "from": "VGLJ",
+   "to": "BPL",
+   "realKm": 291,
+   "stations": [
+    {
+     "code": "BINA",
+     "name": "Bina Junction",
+     "hindi": "बीना जंक्शन",
+     "regional": null,
+     "km": 563,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    },
+    {
+     "code": "BAQ",
+     "name": "Ganj Basoda",
+     "hindi": "गंज बासौदा",
+     "regional": null,
+     "km": 609,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    },
+    {
+     "code": "BHS",
+     "name": "Vidisha",
+     "hindi": "विदिशा",
+     "regional": null,
+     "km": 648,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Bundelkhand plateau into Malwa plateau; Betwa valley near Vidisha/Sanchi",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Betwa River bridge (Vidisha-Sanchi)",
+     "km": 653,
+     "lengthM": null,
+     "src": [
+      "S20"
+     ],
+     "notes": "Diagram puts Betwa between Vidisha (Jhansi+238) and Sanchi (Jhansi+248); approximate."
+    }
+   ],
+   "src": [
+    "S1",
+    "S20",
+    "S30"
+   ],
+   "notes": "S20: 2 tracks Agra-Bina, 3 tracks Bina-Bhopal. 130 km/h: WCR raised Itarsi-Bina to 130 by Dec 2020 (S30); Jhansi-Bina (NCR) 130 not separately verified. Terrain text descriptive, not cited."
+  },
+  {
+   "from": "BPL",
+   "to": "ET",
+   "realKm": 92,
+   "stations": [
+    {
+     "code": "RKMP",
+     "name": "Rani Kamlapati",
+     "hindi": "रानी कमलापति",
+     "regional": null,
+     "km": 707,
+     "src": [
+      "S1",
+      "S7"
+     ],
+     "notes": "Formerly Habibganj."
+    },
+    {
+     "code": "BNI",
+     "name": "Budhni",
+     "hindi": "बुदनी",
+     "regional": null,
+     "km": 767,
+     "src": [
+      "S21",
+      "S7"
+     ],
+     "notes": "Not a 12616 stop; km = Bhopal 701 + 66 from S21 diagram (derived)."
+    },
+    {
+     "code": "NDPM",
+     "name": "Narmadapuram",
+     "hindi": "नर्मदापुरम",
+     "regional": null,
+     "km": 775,
+     "src": [
+      "S1",
+      "S7"
+     ],
+     "notes": "Formerly Hoshangabad (old code HBD, still used as key in Wikidata)."
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Descends the Vindhyan scarp (Budni ghat) into the Narmada valley",
+   "features": [
+    {
+     "type": "ghat",
+     "name": "Budni ghat (Barkhera-Budhni)",
+     "km": 757,
+     "lengthM": null,
+     "src": [
+      "S21",
+      "S31"
+     ],
+     "notes": "Barkhera (BPL+47 = 748) to Budhni (767). Banked by WAG-5 bankers (S21). New 26.5 km third line Barkhera-Budhni opened 2023 at 75 km/h with 7 tunnels (S31)."
+    },
+    {
+     "type": "tunnel",
+     "name": "Budnighat tunnel (Midghat-Budhni)",
+     "km": 764,
+     "lengthM": null,
+     "src": [
+      "S21"
+     ],
+     "notes": "Between Midghat (BPL+60 = 761) and Budhni (767); length not published in source."
+    },
+    {
+     "type": "bridge",
+     "name": "Narmada River bridge (Narmadapuram-Powarkheda)",
+     "km": 779,
+     "lengthM": null,
+     "src": [
+      "S21"
+     ],
+     "notes": "Between Narmadapuram (775) and Powarkheda (BPL+83 = 784); approximate."
+    }
+   ],
+   "src": [
+    "S1",
+    "S21",
+    "S30",
+    "S31"
+   ],
+   "notes": "Electrified 1988-89 (S21). 130 km/h on Itarsi-Bina per S30; ghat stretch is slower (third line cleared only at 75 km/h, S31). S21 infobox: 2/3 tracks."
+  },
+  {
+   "from": "ET",
+   "to": "NGP",
+   "realKm": 297,
+   "stations": [
+    {
+     "code": "GDYA",
+     "name": "Ghoradongri",
+     "hindi": "घोड़ाडोंगरी",
+     "regional": null,
+     "km": 863,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    },
+    {
+     "code": "BZU",
+     "name": "Betul",
+     "hindi": "बैतूल",
+     "regional": null,
+     "km": 900,
+     "src": [
+      "S1",
+      "S7"
+     ],
+     "notes": "erail Hindi spells बेतुल."
+    },
+    {
+     "code": "AMLA",
+     "name": "Amla Junction",
+     "hindi": "आमला जंक्शन",
+     "regional": null,
+     "km": 923,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    },
+    {
+     "code": "NRKR",
+     "name": "Narkher Junction",
+     "hindi": "नरखेड़ जंक्शन",
+     "regional": null,
+     "km": 1004,
+     "src": [
+      "S1",
+      "S7"
+     ],
+     "notes": "In Maharashtra; Marathi name not found in Wikidata - regional null."
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Satpura Range: forested hills, ghats and tunnels, then Nagpur plain",
+   "features": [
+    {
+     "type": "ghat",
+     "name": "Dharakhoh-Maramjhiri ghat",
+     "km": 884,
+     "lengthM": null,
+     "src": [
+      "S21"
+     ],
+     "notes": "Dharakhoh (ET+85 = 878) to Maramjhiri (ET+98 = 891)."
+    },
+    {
+     "type": "tunnel",
+     "name": "Dharakhoh-Maramjhiri tunnels",
+     "km": 884,
+     "lengthM": null,
+     "src": [
+      "S21"
+     ],
+     "notes": "Plural tunnels marked on diagram; count and lengths not published in source."
+    },
+    {
+     "type": "ghat",
+     "name": "Teegaon-Chichonda ghat",
+     "km": 968,
+     "lengthM": null,
+     "src": [
+      "S21"
+     ],
+     "notes": "Chichonda (ET+167 = 960) to Teegaon (ET+184 = 977)."
+    }
+   ],
+   "src": [
+    "S1",
+    "S21"
+   ],
+   "notes": "Electrified 1990-91 (S21). S21 infobox 'up to 130 km/h'. CRS approval of 130 on Itarsi-Nagpur-Balharshah reported by indiarailinfo (page blocked, not verified directly). Tapti crossing not shown in S21 - omitted. MP/Maharashtra border near Darimeta (ET+202 = 995)."
+  },
+  {
+   "from": "NGP",
+   "to": "BPQ",
+   "realKm": 211,
+   "stations": [
+    {
+     "code": "SEGM",
+     "name": "Sevagram Junction",
+     "hindi": "सेवाग्राम जंक्शन",
+     "regional": {
+      "script": "marathi",
+      "text": "सेवाग्राम"
+     },
+     "km": 1166,
+     "src": [
+      "S1",
+      "S7"
+     ],
+     "notes": "GT route bypasses Wardha Jn via Sevagram."
+    },
+    {
+     "code": "HGT",
+     "name": "Hinganghat",
+     "hindi": "हिंगनघाट",
+     "regional": null,
+     "km": 1203,
+     "src": [
+      "S1",
+      "S7"
+     ],
+     "notes": "Marathi name not in Wikidata - null."
+    },
+    {
+     "code": "CD",
+     "name": "Chandrapur",
+     "hindi": "चन्द्रपुर",
+     "regional": null,
+     "km": 1287,
+     "src": [
+      "S1",
+      "S7"
+     ],
+     "notes": "Marathi name not in Wikidata - null. erail: 'Chandrapur Maharashtra'."
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Vidarbha plains (Wardha valley), cotton fields then coal-mining belt near Chandrapur",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Wardha River bridge (near Bhandak-Tadali)",
+     "km": 1262,
+     "lengthM": null,
+     "src": [
+      "S22"
+     ],
+     "notes": "Diagram labels Wardha River near Bhandak (NGP+168) / Tadali (NGP+177); km very approximate. S22 diagram also labels Wena, Dham, Vena rivers (minor) and a Painganga label near Chandrapur whose position is unclear."
+    }
+   ],
+   "src": [
+    "S1",
+    "S22"
+   ],
+   "notes": "Electrified 1988-89 (S22). S22 infobox 'up to 130 km/h'. Wardha(Sevagram)-Balharshah third line under construction and fourth line sanctioned May 2025 (press search results, not fetched). Terrain text descriptive, not cited."
+  },
+  {
+   "from": "BPQ",
+   "to": "KZJ",
+   "realKm": 235,
+   "stations": [
+    {
+     "code": "SKZR",
+     "name": "Sirpur Kagaznagar",
+     "hindi": "सिरपुर कागजनगर",
+     "regional": null,
+     "km": 1371,
+     "src": [
+      "S3",
+      "S7"
+     ],
+     "notes": "Telugu name not in Wikidata - null."
+    },
+    {
+     "code": "MCI",
+     "name": "Mancherial",
+     "hindi": "मंचिर्याल",
+     "regional": {
+      "script": "telugu",
+      "text": "మంచిర్యాల"
+     },
+     "km": 1429,
+     "src": [
+      "S3",
+      "S7"
+     ]
+    },
+    {
+     "code": "RDM",
+     "name": "Ramagundam",
+     "hindi": "रामगुंडम",
+     "regional": {
+      "script": "telugu",
+      "text": "రామగుండం"
+     },
+     "km": 1443,
+     "src": [
+      "S3",
+      "S7"
+     ]
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Forested Godavari valley and Singareni coal belt on the Telangana plateau",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Godavari River bridge (Mancherial-Peddampet)",
+     "km": 1435,
+     "lengthM": null,
+     "src": [
+      "S22"
+     ],
+     "notes": "Between Mancherial (1429) and Ramagundam (1443); diagram puts it between Mancherial and Peddampet. Approximate."
+    }
+   ],
+   "src": [
+    "S3",
+    "S22",
+    "S28",
+    "S29"
+   ],
+   "notes": "Ballarshah-Kazipet 234 Rkm sanctioned for 130 km/h (S28, Jan 2021); in force from 12 Sep 2022 (S29). Third line Kazipet-Balharshah partly commissioned (e.g. Wirur-Manikgarh) - press only. Terrain text descriptive, not cited."
+  },
+  {
+   "from": "KZJ",
+   "to": "BZA",
+   "realKm": 215,
+   "stations": [
+    {
+     "code": "WL",
+     "name": "Warangal",
+     "hindi": "वारंगल",
+     "regional": {
+      "script": "telugu",
+      "text": "వరంగల్"
+     },
+     "km": 1544,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    },
+    {
+     "code": "DKJ",
+     "name": "Dornakal Junction",
+     "hindi": "डोर्नकल जंक्शन",
+     "regional": {
+      "script": "telugu",
+      "text": "డోర్నకల్ జంక్షన్"
+     },
+     "km": 1631,
+     "src": [
+      "S23",
+      "S7"
+     ],
+     "notes": "Not a 12616 stop; km = Kazipet 1536 + 95 (S23 diagram), derived/approximate."
+    },
+    {
+     "code": "KMT",
+     "name": "Khammam",
+     "hindi": "खम्मम",
+     "regional": {
+      "script": "telugu",
+      "text": "ఖమ్మం"
+     },
+     "km": 1651,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Telangana plateau, rocky granite country, descending to the Krishna plain",
+   "features": [],
+   "src": [
+    "S1",
+    "S3",
+    "S23",
+    "S28",
+    "S29"
+   ],
+   "notes": "erail chainage gives 215 km; Wikipedia gives section length 201.14 km (different reckoning). Electrified 1985-88 (S23). 130 km/h per S28/S29. No named major bridge found in sources (Munneru crossing near Khammam likely but unverified - not included)."
+  },
+  {
+   "from": "BZA",
+   "to": "GDR",
+   "realKm": 293,
+   "stations": [
+    {
+     "code": "TEL",
+     "name": "Tenali Junction",
+     "hindi": "तेनाली जंक्शन",
+     "regional": {
+      "script": "telugu",
+      "text": "తెనాలి"
+     },
+     "km": 1782,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    },
+    {
+     "code": "CLX",
+     "name": "Chirala",
+     "hindi": "चीराला",
+     "regional": {
+      "script": "telugu",
+      "text": "చీరాల"
+     },
+     "km": 1840,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    },
+    {
+     "code": "OGL",
+     "name": "Ongole",
+     "hindi": "ओंगोले",
+     "regional": {
+      "script": "telugu",
+      "text": "ఒంగోలు"
+     },
+     "km": 1889,
+     "src": [
+      "S1",
+      "S7"
+     ]
+    },
+    {
+     "code": "NLR",
+     "name": "Nellore",
+     "hindi": "नेल्लुर",
+     "regional": {
+      "script": "telugu",
+      "text": "నెల్లూరు"
+     },
+     "km": 2005,
+     "src": [
+      "S1",
+      "S7"
+     ],
+     "notes": "Wikidata hi label नेल्लुर; erail नेल्लोर."
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Coromandel coastal plain between the Eastern Ghats and the Bay of Bengal; Krishna delta paddy at the start",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Krishna River bridge (leaving Vijayawada)",
+     "km": 1753,
+     "lengthM": null,
+     "src": [
+      "S24"
+     ],
+     "notes": "'The main line crosses the Krishna immediately after its departure from Vijayawada' (S24); km approximate."
+    },
+    {
+     "type": "bridge",
+     "name": "Penna (Pennar) River bridge (Padugupadu-Nellore)",
+     "km": 2001,
+     "lengthM": null,
+     "src": [
+      "S24"
+     ],
+     "notes": "Diagram shows Penner near Padugupadu, ~4 km before Nellore; approximate."
+    }
+   ],
+   "src": [
+    "S1",
+    "S24",
+    "S28",
+    "S29"
+   ],
+   "notes": "Electrified by 1980 (S24). 130 km/h Kondapalli-Vijayawada-Gudur from 12 Sep 2022 (S29). Terrain partly cited (S24 coastal description)."
+  },
+  {
+   "from": "GDR",
+   "to": "MAS",
+   "realKm": 137,
+   "stations": [
+    {
+     "code": "NYP",
+     "name": "Nayudupeta",
+     "hindi": "नायुडूपेटा",
+     "regional": {
+      "script": "telugu",
+      "text": "నాయుడుపేట"
+     },
+     "km": 2071,
+     "src": [
+      "S5",
+      "S7"
+     ],
+     "notes": "km = Vijayawada 1751 + 320 (12711), derived."
+    },
+    {
+     "code": "SPE",
+     "name": "Sullurupeta",
+     "hindi": "सुलूरुपेटा",
+     "regional": {
+      "script": "telugu",
+      "text": "సూళ్ళూరుపేట"
+     },
+     "km": 2098,
+     "src": [
+      "S5",
+      "S7"
+     ],
+     "notes": "km = 1751 + 347 (12711), derived; = 83 km from MAS."
+    },
+    {
+     "code": "GPD",
+     "name": "Gummidipoondi",
+     "hindi": "गुम्मिडिपूंडी",
+     "regional": {
+      "script": "tamil",
+      "text": "கும்மிடிப்பூண்டி"
+     },
+     "km": 2135,
+     "src": [
+      "S38",
+      "S7"
+     ],
+     "notes": "First Tamil Nadu station of note; km = 2181 - 46 (suburban line length, S38), derived/approximate."
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Flat coastal plain past the Pulicat lagoon area into Chennai's northern suburbs",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Arani River bridge (near Kavaraipettai)",
+     "km": 2140,
+     "lengthM": null,
+     "src": [
+      "S25"
+     ],
+     "notes": "S25 diagram labels Arani River near Kavaraipettai (between Gummidipoondi and Ponneri); km approximate."
+    }
+   ],
+   "src": [
+    "S1",
+    "S5",
+    "S25",
+    "S38"
+   ],
+   "notes": "S25 infobox: 2 tracks, electrified, operating speed 130 km/h. Chennai Central-Gudur listed 136 km in Wikipedia's Southern Railway zone article (search snippet) vs 137 by erail. Pulicat lake not named in S25 - terrain mention is descriptive."
+  }
+ ],
+ "categories": {
+  "src": "https://en.wikipedia.org/wiki/Categorization_of_Indian_Railway_stations_by_commercial_importance (criteria table); corroborated by https://www.millenniumpost.in/nation/railways-revise-station-categories-to-improve-services-277063 (IANS, 28 Dec 2017)",
+  "rule": "Since the Dec-2017 recategorisation (valid 2017-18 to 2022-23, based on 2016-17 data), stations are graded by annual passenger earnings AND outward-passenger footfall: Non-Suburban NSG-1 (>Rs 500 cr, >20 M) ... NSG-6 (<=Rs 1 cr, <=1 M); Suburban SG-1..3; Halts HG-1..3. Thresholds: NSG-2 Rs100-500cr/10-20M, NSG-3 20-100cr/5-10M, NSG-4 10-20cr/2-5M, NSG-5 1-10cr/1-2M; SG-1 >25cr/>30M, SG-2 10-25cr/10-30M, SG-3 <=10cr/<=10M; HG-1 >50 lakh/>3 lakh pax, HG-2 5-50 lakh/1-3 lakh, HG-3 <=5 lakh/<=1 lakh.",
+  "notes": "Replaced the earnings-only A1/A/B/C/D/E/F scheme. 'categoryLegacy' on hubs is the old A1/A grade from Wikipedia division tables, used where the NSG grade could not be verified."
+ },
+ "chainageNotes": "Cumulative km from NDLS per erail 12616 schedule (S1), cross-checked with 12622 (S2): identical hub km. KZJ from 12724 (S3). Hindi names: Wikidata hi labels (S7) with ' रेलवे स्टेशन' stripped, cross-checked against erail Hindi page (S6); these are transliterations, not photographed station boards. Regional names: mr/te/ta Wikidata labels / wiki titles with 'railway station' suffix stripped; null where none exists. Bridge/ghat km are approximate positions interpolated from Wikipedia route diagrams onto erail chainage."
+}

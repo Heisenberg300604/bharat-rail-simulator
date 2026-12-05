@@ -77,7 +77,7 @@ const pick = (rand, a) => a[Math.floor(rand() * a.length)];
  */
 export function buildRichScenery(classic, density = 1) {
   const rand = seededRandom(9001);
-  const biomeKey = ROUTE.scenery?.biome ?? 'plains';
+  const biomeKey = biomeFor(ROUTE).kit ?? ROUTE.scenery?.biome ?? 'plains'; // network biomes borrow an existing kit
   const biome = biomeFor(ROUTE);
   const mix = MIX[biomeKey] ?? MIX.plains;
   const L = route.length;

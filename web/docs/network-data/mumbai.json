@@ -1,0 +1,529 @@
+{
+ "corridor": "mumbai",
+ "title": "New Delhi (NDLS) → Mumbai Central (MMCT)",
+ "chainageTrain": "12951/12952 Mumbai Rajdhani (S1)",
+ "sources": [
+  {
+   "id": "S1",
+   "title": "etrain.info schedule: 12952 Mumbai Rajdhani (NDLS→MMCT) — hub chainage, total 1384 km",
+   "url": "https://etrain.info/train/Mumbai-Rajdhani-12952/schedule"
+  },
+  {
+   "id": "S2",
+   "title": "etrain.info schedule: 12904 Golden Temple Mail (ASR→BDTS via KOTA/RTM/BRC/ST) — intermediate stations NDLS→BRC",
+   "url": "https://etrain.info/train/Goldn-Temple-Ml-12904/schedule"
+  },
+  {
+   "id": "S3",
+   "title": "etrain.info schedule: 19015 Saurashtra Express (DDR→PBR) — intermediate stations BRC→MMCT",
+   "url": "https://etrain.info/train/Saurashtra-Exp-19015/schedule"
+  },
+  {
+   "id": "S4",
+   "title": "etrain.info schedule: 12925 Paschim Express (BDTS→ASR) — cross-check of chainage",
+   "url": "https://etrain.info/train/Paschim-Express-12925/schedule"
+  },
+  {
+   "id": "S5",
+   "title": "etrain.info schedule: 12922 Flying Ranee (ST→MMCT) — cross-check",
+   "url": "https://etrain.info/train/Flying-Ranee-12922/schedule"
+  },
+  {
+   "id": "S6",
+   "title": "Wikipedia: Mumbai Rajdhani Express (max 130 km/h; WAP-7/WAP-5 electric)",
+   "url": "https://en.wikipedia.org/wiki/Mumbai_Rajdhani_Express"
+  },
+  {
+   "id": "S7",
+   "title": "Wikipedia: New Delhi–Mumbai main line (tracks 2/4; 25 kV AC; up to 130 km/h; fully electrified by 1987)",
+   "url": "https://en.wikipedia.org/wiki/New_Delhi%E2%80%93Mumbai_main_line"
+  },
+  {
+   "id": "S8",
+   "title": "Wikipedia: Mumbai–Ahmedabad main line (tracks 2; infobox 'up to 160 km/h')",
+   "url": "https://en.wikipedia.org/wiki/Mumbai%E2%80%93Ahmedabad_main_line"
+  },
+  {
+   "id": "S9",
+   "title": "Free Press Journal, 25 Jun 2026: FPJ interview — '12-hour Mumbai–Delhi journey expected in early 2027', WR GM (Kavach on Nagda–MMCT 80–99%, COCR by RDSO pending before 160 km/h approval)",
+   "url": "https://www.freepressjournal.in/mumbai/fpj-interview-12-hour-mumbaidelhi-journey-expected-in-early-2027-says-western-railway-gm-ramashray-pandey"
+  },
+  {
+   "id": "S10",
+   "title": "Wikipedia: Silver Jubilee Railway Bridge Bharuch (Narmada; 1406.68 m; 17 spans; between Bharuch Jn and Ankleshwar Jn)",
+   "url": "https://en.wikipedia.org/wiki/Silver_Jubilee_Railway_Bridge_Bharuch"
+  },
+  {
+   "id": "S11",
+   "title": "Surat Municipal Corporation Bridge Cell: 'Railway bridge no.452 across river Tapti near Utran' (Surat–Utran line, double track, 1915, 572.30 m, 10 spans × 57 m)",
+   "url": "https://www.suratmunicipal.gov.in/Content/Documents/Departments/BridgeCell/RailwayBridge/1.pdf"
+  },
+  {
+   "id": "S12",
+   "title": "Wikipedia: New Delhi railway station (elev 214.42 m, NR, Delhi div, NSG-1)",
+   "url": "https://en.wikipedia.org/wiki/New_Delhi_railway_station"
+  },
+  {
+   "id": "S13",
+   "title": "Wikipedia: Kota Junction railway station (elev 256 m, WCR, Kota div, NSG-2)",
+   "url": "https://en.wikipedia.org/wiki/Kota_Junction_railway_station"
+  },
+  {
+   "id": "S14",
+   "title": "Wikipedia: Ratlam Junction railway station (elev 493 m, WR, Ratlam div, NSG-3)",
+   "url": "https://en.wikipedia.org/wiki/Ratlam_Junction_railway_station"
+  },
+  {
+   "id": "S15",
+   "title": "Wikipedia: Vadodara Junction railway station (elev 35.348 m, WR, Vadodara div)",
+   "url": "https://en.wikipedia.org/wiki/Vadodara_Junction_railway_station"
+  },
+  {
+   "id": "S16",
+   "title": "Wikipedia: Surat railway station (elev 59.22 m, WR, Mumbai WR div)",
+   "url": "https://en.wikipedia.org/wiki/Surat_railway_station"
+  },
+  {
+   "id": "S17",
+   "title": "Wikipedia: Mumbai Central railway station (elev 6.62 m, WR, Mumbai WR div)",
+   "url": "https://en.wikipedia.org/wiki/Mumbai_Central_railway_station"
+  },
+  {
+   "id": "S_WD",
+   "title": "Wikidata SPARQL: station items by Indian Railways station code (P5696) — en/hi/mr/gu/kn/te/ta/or/bn labels",
+   "url": "https://query.wikidata.org/"
+  }
+ ],
+ "hubs": [
+  {
+   "code": "NDLS",
+   "name": "New Delhi",
+   "hindi": "नई दिल्ली",
+   "regional": null,
+   "state": "Delhi",
+   "zone": "Northern Railway",
+   "division": "Delhi",
+   "km": 0,
+   "elevationM": 214.42,
+   "category": "NSG-1",
+   "src": [
+    "S1",
+    "S12",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "KOTA",
+   "name": "Kota Junction",
+   "hindi": "कोटा जंक्शन",
+   "regional": null,
+   "state": "Rajasthan",
+   "zone": "West Central Railway",
+   "division": "Kota",
+   "km": 465,
+   "elevationM": 256,
+   "category": "NSG-2",
+   "src": [
+    "S1",
+    "S13",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "RTM",
+   "name": "Ratlam Junction",
+   "hindi": "रतलाम जंक्शन",
+   "regional": null,
+   "state": "Madhya Pradesh",
+   "zone": "Western Railway",
+   "division": "Ratlam",
+   "km": 731,
+   "elevationM": 493,
+   "category": "NSG-3",
+   "src": [
+    "S1",
+    "S14",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "BRC",
+   "name": "Vadodara Junction",
+   "hindi": "वडोदरा जंक्शन",
+   "regional": {
+    "script": "gujarati",
+    "text": "વડોદરા"
+   },
+   "state": "Gujarat",
+   "zone": "Western Railway",
+   "division": "Vadodara",
+   "km": 993,
+   "elevationM": 35.348,
+   "category": null,
+   "src": [
+    "S1",
+    "S15",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "ST",
+   "name": "Surat",
+   "hindi": "सूरत",
+   "regional": {
+    "script": "gujarati",
+    "text": "સુરત"
+   },
+   "state": "Gujarat",
+   "zone": "Western Railway",
+   "division": "Mumbai WR",
+   "km": 1122,
+   "elevationM": 59.22,
+   "category": null,
+   "src": [
+    "S1",
+    "S16",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "MMCT",
+   "name": "Mumbai Central",
+   "hindi": "मुंबई सेंट्रल",
+   "regional": {
+    "script": "marathi",
+    "text": "मुंबई सेंट्रल"
+   },
+   "state": "Maharashtra",
+   "zone": "Western Railway",
+   "division": "Mumbai WR",
+   "km": 1384,
+   "elevationM": 6.62,
+   "category": null,
+   "src": [
+    "S1",
+    "S17",
+    "S_WD"
+   ]
+  }
+ ],
+ "legs": [
+  {
+   "from": "NDLS",
+   "to": "KOTA",
+   "realKm": 465,
+   "stations": [
+    {
+     "code": "MTJ",
+     "name": "Mathura Junction",
+     "hindi": "मथुरा जंक्शन",
+     "regional": null,
+     "km": 141,
+     "state": "Uttar Pradesh"
+    },
+    {
+     "code": "BTE",
+     "name": "Bharatpur Junction",
+     "hindi": "भरतपुर जंक्शन",
+     "regional": null,
+     "km": 174,
+     "state": "Rajasthan"
+    },
+    {
+     "code": "GGC",
+     "name": "Gangapur City",
+     "hindi": "गंगापुर सिटी",
+     "regional": null,
+     "km": 294,
+     "state": "Rajasthan"
+    },
+    {
+     "code": "SWM",
+     "name": "Sawai Madhopur Junction",
+     "hindi": "सवाई माधोपुर",
+     "regional": null,
+     "km": 357,
+     "state": "Rajasthan"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Flat Yamuna/Gangetic plain to Mathura, then eastern Rajasthan plains and low hills towards Sawai Madhopur and Kota",
+   "features": [],
+   "src": [
+    "S1",
+    "S2",
+    "S4",
+    "S6",
+    "S7",
+    "S9"
+   ],
+   "notes": "Intermediate km = S2 km − 507 (offset anchored so KOTA=465 as in S1); S4 gives MTJ 140, BTE 174, GGC 293, SWM 356 (±1). maxKmh=130 is the current maximum sectional speed cited for this route (S6, S7). The Mission Raftaar 160 km/h upgrade is NOT yet in service: per S9 (25 Jun 2026) civil works on Nagda–Mumbai Central are complete except a few items on Virar–Surat (target Dec 2026), Kavach on Nagda–MMCT is 80–99% done, and RDSO's Confirmatory Oscillograph Car Run must precede 160 km/h approval; 12-h Delhi–Mumbai expected early 2027. No source found for a railway Chambal bridge at Kota: the well-known 'Kota Chambal Bridge' is a road (NH) cable-stayed bridge. Do not model a Chambal rail crossing on this leg unless verified."
+  },
+  {
+   "from": "KOTA",
+   "to": "RTM",
+   "realKm": 266,
+   "stations": [
+    {
+     "code": "RMA",
+     "name": "Ramganj Mandi",
+     "hindi": "रामगंज मंडी",
+     "regional": null,
+     "km": 537,
+     "state": "Rajasthan"
+    },
+    {
+     "code": "BWM",
+     "name": "Bhawani Mandi",
+     "hindi": "भवानी मंडी",
+     "regional": null,
+     "km": 565,
+     "state": "Rajasthan"
+    },
+    {
+     "code": "SGZ",
+     "name": "Shamgarh",
+     "hindi": "शामगढ़",
+     "regional": null,
+     "km": 598,
+     "state": "Madhya Pradesh"
+    },
+    {
+     "code": "NAD",
+     "name": "Nagda Junction",
+     "hindi": "नागदा जंक्शन",
+     "regional": null,
+     "km": 690,
+     "state": "Madhya Pradesh"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Hadoti/Malwa plateau: gently rolling black-soil uplands",
+   "features": [],
+   "src": [
+    "S1",
+    "S2",
+    "S4",
+    "S6",
+    "S7",
+    "S9"
+   ],
+   "notes": "km = S2 − 507; NAD 690 matches S1 exactly. maxKmh=130 is the current maximum sectional speed cited for this route (S6, S7). The Mission Raftaar 160 km/h upgrade is NOT yet in service: per S9 (25 Jun 2026) civil works on Nagda–Mumbai Central are complete except a few items on Virar–Surat (target Dec 2026), Kavach on Nagda–MMCT is 80–99% done, and RDSO's Confirmatory Oscillograph Car Run must precede 160 km/h approval; 12-h Delhi–Mumbai expected early 2027. No ghat/bridge on this leg was verified from a citable source."
+  },
+  {
+   "from": "RTM",
+   "to": "BRC",
+   "realKm": 262,
+   "stations": [
+    {
+     "code": "MGN",
+     "name": "Meghnagar",
+     "hindi": "मेघनगर",
+     "regional": null,
+     "km": 812,
+     "state": "Madhya Pradesh"
+    },
+    {
+     "code": "DHD",
+     "name": "Dahod",
+     "hindi": "दाहोड़",
+     "regional": null,
+     "km": 845,
+     "state": "Gujarat",
+     "regionalMissing": true
+    },
+    {
+     "code": "GDA",
+     "name": "Godhra Junction",
+     "hindi": "गोधरा जंक्शन",
+     "regional": null,
+     "km": 919,
+     "state": "Gujarat",
+     "regionalMissing": true
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Hilly, partly forested Jhabua–Dahod tribal belt descending to the central Gujarat plain at Godhra/Vadodara (elevation falls from 493 m at RTM to ~35 m at BRC per S14/S15)",
+   "features": [],
+   "src": [
+    "S1",
+    "S2",
+    "S4",
+    "S6",
+    "S7",
+    "S9"
+   ],
+   "notes": "km = S2 − 507; BRC 993 matches S1. maxKmh=130 is the current maximum sectional speed cited for this route (S6, S7). The Mission Raftaar 160 km/h upgrade is NOT yet in service: per S9 (25 Jun 2026) civil works on Nagda–Mumbai Central are complete except a few items on Virar–Surat (target Dec 2026), Kavach on Nagda–MMCT is 80–99% done, and RDSO's Confirmatory Oscillograph Car Run must precede 160 km/h approval; 12-h Delhi–Mumbai expected early 2027. A Mahi river crossing on Godhra–Vadodara could not be verified from any source found (searches returned only the bullet-train Mahi bridge) — left out."
+  },
+  {
+   "from": "BRC",
+   "to": "ST",
+   "realKm": 129,
+   "stations": [
+    {
+     "code": "MYG",
+     "name": "Miyagam Karjan Junction",
+     "hindi": "मियागम करजन जंक्शन",
+     "regional": null,
+     "km": 1023,
+     "state": "Gujarat",
+     "regionalMissing": true
+    },
+    {
+     "code": "BH",
+     "name": "Bharuch Junction",
+     "hindi": "भरुच जंक्शन",
+     "regional": {
+      "script": "gujarati",
+      "text": "ભરુચ જંકશન"
+     },
+     "km": 1063,
+     "state": "Gujarat"
+    },
+    {
+     "code": "AKV",
+     "name": "Ankleshwar Junction",
+     "hindi": "अंकलेश्वर",
+     "regional": null,
+     "km": 1072,
+     "state": "Gujarat",
+     "regionalMissing": true
+    },
+    {
+     "code": "KSB",
+     "name": "Kosamba Junction",
+     "hindi": "कोसंबा जंक्शन",
+     "regional": {
+      "script": "gujarati",
+      "text": "કોસંબા જંકશન"
+     },
+     "km": 1091,
+     "state": "Gujarat"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Flat south-Gujarat coastal plain; broad Narmada estuary at Bharuch and Tapi at Surat",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Silver Jubilee Railway Bridge (Narmada)",
+     "km": null,
+     "kmRange": [
+      1063,
+      1072
+     ],
+     "between": [
+      "BH",
+      "AKV"
+     ],
+     "lengthM": 1406.68,
+     "src": [
+      "S10"
+     ],
+     "spans": 17
+    },
+    {
+     "type": "bridge",
+     "name": "Railway bridge No. 452 over the Tapi near Utran",
+     "km": null,
+     "kmRange": [
+      1108,
+      1122
+     ],
+     "between": [
+      "SYN",
+      "ST"
+     ],
+     "lengthM": 572.3,
+     "src": [
+      "S11",
+      "S3"
+     ],
+     "spans": 10,
+     "year": 1915,
+     "tracks": 2
+    }
+   ],
+   "src": [
+    "S1",
+    "S3",
+    "S8",
+    "S9",
+    "S10",
+    "S11"
+   ],
+   "notes": "Station km = 993 + (386 − S3 km) (S3: BRC 386, ST 257, diff 129 = S1). Tapi bridge sits on the Surat–Utran stretch; Utran lies between Sayan (SYN, S3 km→1108) and Surat. maxKmh=130 is the current maximum sectional speed cited for this route (S6, S7). The Mission Raftaar 160 km/h upgrade is NOT yet in service: per S9 (25 Jun 2026) civil works on Nagda–Mumbai Central are complete except a few items on Virar–Surat (target Dec 2026), Kavach on Nagda–MMCT is 80–99% done, and RDSO's Confirmatory Oscillograph Car Run must precede 160 km/h approval; 12-h Delhi–Mumbai expected early 2027. S8 lists the Mumbai–Ahmedabad line as 'up to 160 km/h' class, but S9 says 160 km/h operation still awaits COCR, so 130 is used."
+  },
+  {
+   "from": "ST",
+   "to": "MMCT",
+   "realKm": 262,
+   "stations": [
+    {
+     "code": "BL",
+     "name": "Valsad",
+     "hindi": "वलसाड",
+     "regional": null,
+     "km": 1190,
+     "state": "Gujarat",
+     "regionalMissing": true
+    },
+    {
+     "code": "VAPI",
+     "name": "Vapi",
+     "hindi": "वापी",
+     "regional": {
+      "script": "gujarati",
+      "text": "વાપી"
+     },
+     "km": 1215,
+     "state": "Gujarat"
+    },
+    {
+     "code": "PLG",
+     "name": "Palghar",
+     "hindi": "पालघर",
+     "regional": {
+      "script": "marathi",
+      "text": "पालघर"
+     },
+     "km": 1298,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "BVI",
+     "name": "Borivali",
+     "hindi": "बोरिवली",
+     "regional": {
+      "script": "marathi",
+      "text": "बोरीवली"
+     },
+     "km": 1355,
+     "state": "Maharashtra"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 130,
+   "terrain": "Coastal plain with creeks and estuaries along the Arabian Sea; dense Mumbai suburban corridor from Virar southwards",
+   "features": [],
+   "src": [
+    "S1",
+    "S3",
+    "S5",
+    "S8",
+    "S9"
+   ],
+   "notes": "Station km = 1122 + (257 − S3 km); BVI 1355 matches S1. S5 (Flying Ranee) gives ST→MMCT 263 km vs 262 in S1 (±1). maxKmh=130 is the current maximum sectional speed cited for this route (S6, S7). The Mission Raftaar 160 km/h upgrade is NOT yet in service: per S9 (25 Jun 2026) civil works on Nagda–Mumbai Central are complete except a few items on Virar–Surat (target Dec 2026), Kavach on Nagda–MMCT is 80–99% done, and RDSO's Confirmatory Oscillograph Car Run must precede 160 km/h approval; 12-h Delhi–Mumbai expected early 2027. S9 says the remaining 160-km/h works include three bridge rehabilitations on Virar–Surat (target Dec 2026); individual river bridges on this leg (e.g. Vaitarna, Purna, Ambika, Auranga, Par, Damanganga) were not verified with lengths/km and are omitted."
+  }
+ ],
+ "notes": "Hindi/regional names: Wikidata rdfs:labels (S_WD) for the station item matched by IR station code (P5696), with the generic suffix 'railway station' stripped; where Wikidata had none, the English Wikipedia station page's interlanguage-link title or infobox was used. These are Wikipedia/Wikidata spellings, NOT verified against physical station boards; some small-station Hindi labels on Wikidata are machine-like transliterations and should be eyeballed before shipping. regional=null where the state language is Hindi (Delhi, UP, Rajasthan, MP, Chhattisgarh, Jharkhand) or where no label exists (flagged regionalMissing:true). Hub categories other than NDLS/KOTA/RTM: not found in cited sources → null. Feature km are given as kmRange between bracketing stations because no source publishes exact chainage."
+}
