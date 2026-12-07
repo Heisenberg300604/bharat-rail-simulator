@@ -73,6 +73,14 @@ export const REGIONAL_FONTS = {
  * Returns the texture; `tex.userData.aspect` is width / height.
  */
 export function makeStationBoardTexture(hindi, english, regional = null, script = 'deva', msl = null) {
+  const tex = canvasTexture(drawStationBoard(hindi, english, regional, script, msl));
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.userData.aspect = tex.image.width / tex.image.height;
+  return tex;
+}
+
+/** The yellow station name board drawn on a canvas (1024 px wide): regional / Hindi / English, optional MSL strip. */
+export function drawStationBoard(hindi, english, regional = null, script = 'deva', msl = null) {
   const three = !!regional && regional !== hindi;
   // Bharat Network hubs: a strip with the height above mean sea level, as on IR boards
   // (IRFCA FAQ misc.; the exact wording here is a game assumption)
@@ -112,10 +120,7 @@ export function makeStationBoardTexture(hindi, english, regional = null, script 
     const m = String(Math.round(msl * 100) / 100);
     fit(`समुद्र तल से ऊँचाई ${m} मी.  ·  MSL ${m} M`, DEVANAGARI, 46, y0 + 6 + (mslStrip - 6) / 2);
   }
-  const tex = canvasTexture(c);
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.userData.aspect = c.width / c.height;
-  return tex;
+  return c;
 }
 
 /** Simple text plate (e.g. the "STOP" board for the locomotive). */

@@ -1,0 +1,1518 @@
+{
+ "meta": {
+  "generated": "2026-12-05",
+  "categoryNote": "NSG per CAG Report 31/2026 Appendix I (sample stations, audit to Mar-2024; reflects RB 2017-18 to 2022-23 categorisation). RB re-categorised again by letter 10.09.2024 but that list could not be retrieved (IR sites returned 404).",
+  "crewChangeNote": "No sourced crew/engine-change data found for any hub; all null."
+ },
+ "hubs": {
+  "NDLS": {
+   "name": "New Delhi",
+   "platforms": 16,
+   "category": "NSG-1",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": "1956 concrete station building; exterior clad in sandstone for 1982 Asian Games, then aluminium for 2010 Commonwealth Games; 3-storey 9,000 m2 Ajmeri Gate building opened 2009",
+   "colour": null,
+   "landmarks": [
+    "Two frontages: Paharganj side and Ajmeri Gate side",
+    "FOB linking station to parking and Airport Express metro line",
+    "Rs 2,469 cr redevelopment of all 16 platforms, target Jan 2029 (new buildings both sides, 7 flyovers, 2 tunnels)"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [
+    "Aloo chaat (IRCTC list)"
+   ],
+   "amritBharat": "Not in ABSS list per CAG (separate RLDA redevelopment)",
+   "src": [
+    "https://en.wikipedia.org/wiki/New_Delhi_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://www.ecatering.irctc.co.in/blog/20-most-popular-railway-stations-famous-for-local-foods-in-india"
+   ],
+   "notes": "Origin of Rajdhani/Shatabdi/Vande Bharat services; through station (not a terminus) although many trains originate."
+  },
+  "AGC": {
+   "name": "Agra Cantonment",
+   "platforms": 6,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Taj Mahal 5.7 km, Agra Fort 5.2 km from station"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (CAG Appendix I)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Agra_Cantonment_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ],
+   "notes": "CAG found no MEA shortfall here."
+  },
+  "GWL": {
+   "name": "Gwalior Junction",
+   "platforms": 6,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": "Heritage station building; redevelopment designed to retain and highlight it",
+   "colour": null,
+   "landmarks": [
+    "Heritage building restoration + new roof plaza in ~40,000 m2 redevelopment, planned completion Dec 2026 (ABSS article)"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Gwalior_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://en.wikipedia.org/wiki/Amrit_Bharat_Station_Scheme"
+   ]
+  },
+  "VGLJ": {
+   "name": "Jhansi Junction",
+   "platforms": 8,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": "Distinctive fort-like station building",
+   "colour": "Maroon and off-white",
+   "landmarks": [
+    "Platform 1 is 2,525 ft (~770 m), can hold two full trains",
+    "Former Indian Midland Railway HQ; loco & carriage workshop adjacent to station",
+    "UP & MP tourism help desks (gateway to Khajuraho, Orchha)"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Jhansi (150+ locos)"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Jhansi_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://en.wikipedia.org/wiki/Electric_Loco_Shed%2C_Jhansi"
+   ]
+  },
+  "BPL": {
+   "name": "Bhopal Junction",
+   "platforms": 6,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": "Station building constructed 1910",
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Bhopal_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "ET": {
+   "name": "Itarsi Junction",
+   "platforms": 7,
+   "category": "NSG-3",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Major cross-country junction (Delhi-Chennai/Mumbai-Howrah routes cross)"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Itarsi",
+    "Diesel Loco Shed, Itarsi"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Itarsi_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://en.wikipedia.org/wiki/Electric_Loco_Shed%2C_Itarsi"
+   ],
+   "unconfirmed": [
+    "landmarks[0] is general knowledge, not from cited page"
+   ]
+  },
+  "NGP": {
+   "name": "Nagpur Junction",
+   "platforms": 8,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": "Heritage Grade II main building, foundation stone laid 1906; IRSDC redevelopment approved by Heritage Conservation Committee to declutter and restore it",
+   "colour": null,
+   "landmarks": [
+    "Heritage Grade II building",
+    "CAG: no MEA shortfall"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Ajni (Nagpur)"
+   ],
+   "crewChange": null,
+   "food": [
+    "Tarri-samosa (The Better India)"
+   ],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Nagpur_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://thebetterindia.com/web-stories/indian-train-station-iconic-foods-ratlam-ernakulam-howrah-mysuru-vijayawada/",
+    "https://en.wikipedia.org/wiki/Electric_Loco_Shed%2C_Ajni"
+   ]
+  },
+  "BPQ": {
+   "name": "Balharshah",
+   "platforms": 5,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Junction of Nagpur-Kazipet main line with Gondia-Chanda Fort-Balharshah line (converted to BG 1999)"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (named in Maharashtra ABSS list, PIB 2023, via search snippet)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Balharshah_railway_station"
+   ],
+   "oldCategory": "A (Nagpur CR division table, Wikipedia)",
+   "unconfirmed": [
+    "amritBharat"
+   ]
+  },
+  "KZJ": {
+   "name": "Kazipet Junction",
+   "platforms": 3,
+   "category": "NSG-3",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [
+    "Diesel Loco Shed, Kazipet (WAG-7/WDG-4)",
+    "Electric Loco Shed, Kazipet"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (one of 21 Telangana ABSS stations)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Kazipet_Junction_railway_station",
+    "https://en.wikipedia.org/wiki/Electric_Loco_Shed%2C_Kazipet",
+    "https://en.wikipedia.org/wiki/Kazipet_Junction_railway_station",
+    "https://www.railyatri.in/stations/kazipet-jn-kzj"
+   ],
+   "unconfirmed": [
+    "platforms (Wikipedia infobox says 3; likely outdated)"
+   ],
+   "notes": "3 platforms, 6 tracks confirmed (Wikipedia infobox, RailYatri), 2026-12-07."
+  },
+  "BZA": {
+   "name": "Vijayawada Junction",
+   "platforms": 10,
+   "category": "NSG-1",
+   "categoryYear": 2024,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "490 m long, 20 ft wide FOB connecting platforms 1-10",
+    "IGBC Platinum rating 2023",
+    "24 tracks"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Vijayawada",
+    "Diesel Loco Shed, Vijayawada",
+    "DEMU shed"
+   ],
+   "crewChange": null,
+   "food": [
+    "Dal vada and idli (IRCTC)",
+    "Aavakai mango pickle with rice (The Better India)"
+   ],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Vijayawada_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://www.ecatering.irctc.co.in/blog/20-most-popular-railway-stations-famous-for-local-foods-in-india",
+    "https://thebetterindia.com/web-stories/indian-train-station-iconic-foods-ratlam-ernakulam-howrah-mysuru-vijayawada/",
+    "https://www.deccanchronicle.com/southern-states/andhra-pradesh/vijayawada-railway-station-in-elite-nsg-1-category-1823141"
+   ],
+   "notes": "Wikipedia lead says NSG-1; CAG Appendix says NSG-2. NSG-1 since FY 2023-24 (Deccan Chronicle; was NSG-2 in 2017-18). Checked 2026-12-07."
+  },
+  "GDR": {
+   "name": "Gudur Junction",
+   "platforms": 5,
+   "category": "NSG-3",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (named in ABSS article)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Gudur_Junction_railway_station"
+   ]
+  },
+  "MAS": {
+   "name": "Chennai Central",
+   "platforms": 17,
+   "category": "NSG-1",
+   "categoryYear": 2018,
+   "terminus": true,
+   "architecture": "Gothic Revival / Romanesque; designed by George Harding, modified by Robert Fellowes Chisholm (completed 1900); 1998 west extension in matching style",
+   "colour": "Brick red (repainted back to original brick-red after a 2005 light-brown repaint drew public protest)",
+   "landmarks": [
+    "Four-faced central clock tower, 136 ft, chimes every quarter hour",
+    "12 main platforms + 5 at Chennai Suburban Terminal (Moore Market Complex)",
+    "Main platforms average ~600 m, take 24 coaches"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Royapuram (Chennai)"
+   ],
+   "crewChange": null,
+   "food": [
+    "Rava dosa / ghee onion rava dosa (IRCTC, Tripoto)"
+   ],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Chennai_Central_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://www.ecatering.irctc.co.in/blog/20-most-popular-railway-stations-famous-for-local-foods-in-india",
+    "https://www.tripoto.com/india/trips/15-railway-stations-you-must-eat-at-if-you-call-yourself-a-foodie-5b8f96cba0ebb",
+    "https://en.wikipedia.org/wiki/Electric_Loco_Shed%2C_Royapuram"
+   ]
+  },
+  "CNB": {
+   "name": "Kanpur Central",
+   "platforms": 10,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": "Indo-Saracenic",
+   "colour": null,
+   "landmarks": [
+    "New footbridge at west end (2010)",
+    "28 tracks"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Kanpur (WAP-4, WAP-7, WAG-7, WAG-9)"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Kanpur_Central_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "PRYJ": {
+   "name": "Prayagraj Junction",
+   "platforms": 10,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Old Naini Bridge over Yamuna (1865)",
+    "Curzon Bridge over Ganges (1902)",
+    "Two entry sides (city side and Civil Lines side)"
+   ],
+   "sheds": [
+    "Railway engineering workshops at station"
+   ],
+   "crewChange": null,
+   "food": [
+    "Tamatar chaat (The Better India)"
+   ],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Prayagraj_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://thebetterindia.com/web-stories/indian-train-station-iconic-foods-ratlam-ernakulam-howrah-mysuru-vijayawada/"
+   ],
+   "unconfirmed": [
+    "landmarks[2] side names"
+   ]
+  },
+  "DDU": {
+   "name": "Pandit Deen Dayal Upadhyaya Junction",
+   "platforms": 8,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Every train including Vande Bharat/Rajdhani halts here",
+    "Wagon ROH shed and 169-bed divisional hospital in town"
+   ],
+   "sheds": [
+    "Electric Loco Shed, DDU (147+ locos)",
+    "Diesel Loco Shed, DDU"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": null,
+   "src": [
+    "https://en.wikipedia.org/wiki/Pandit_Deen_Dayal_Upadhyaya_Junction_railway_station"
+   ],
+   "oldCategory": "A-1 (DDU division table, Wikipedia)"
+  },
+  "GAYA": {
+   "name": "Gaya Junction",
+   "platforms": 11,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Three foot overbridges"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (model station under ABSS)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Gaya_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "DHN": {
+   "name": "Dhanbad Junction",
+   "platforms": 9,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Divisional HQ of ECR Dhanbad division; washing lines",
+    "Coal-belt cuttings with small masonry overbridges on approach"
+   ],
+   "sheds": [
+    "None at Dhanbad (electric shed at Gomoh, diesel at Patratu)"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Dhanbad_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ],
+   "unconfirmed": [
+    "platforms: infobox says '1-8 including 1A'"
+   ]
+  },
+  "ASN": {
+   "name": "Asansol Junction",
+   "platforms": 7,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Platforms ~620 m long",
+    "24x7 food plaza"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Asansol - oldest electric loco shed of IR"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Asansol_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "HWH": {
+   "name": "Howrah",
+   "platforms": 24,
+   "category": "NSG-1",
+   "categoryYear": 2018,
+   "terminus": true,
+   "architecture": "1905 building by Halsey Ricardo; red-brick facade with eight towers (six with wide eaves, two flat-topped); described as Romanesque/Moorish",
+   "colour": "Red brick",
+   "landmarks": [
+    "'Boro Ghori' twin-faced big clock (installed 1926) at old-complex entrance",
+    "Terminal 1 (PF 1-15, ER) and Terminal 2 (PF 17-24, SER)",
+    "PF 8 is 961 m long; PF 21 930 m",
+    "Road carriageways onto platforms 8/9 and 21/22",
+    "Views of Howrah Bridge; ferry terminus subway; Rail Museum Howrah nearby"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Howrah"
+   ],
+   "crewChange": null,
+   "food": [
+    "Chicken cutlet (Better India, Tripoto)",
+    "Sandesh (IRCTC)"
+   ],
+   "amritBharat": "No (per CAG)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Howrah_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://www.ecatering.irctc.co.in/blog/20-most-popular-railway-stations-famous-for-local-foods-in-india",
+    "https://thebetterindia.com/web-stories/indian-train-station-iconic-foods-ratlam-ernakulam-howrah-mysuru-vijayawada/",
+    "https://www.tripoto.com/india/trips/15-railway-stations-you-must-eat-at-if-you-call-yourself-a-foodie-5b8f96cba0ebb",
+    "https://artsandculture.google.com/asset/howrah-station/MAH7IP4ZVvRO6Q",
+    "https://www.millenniumpost.in/bengal/boro-ghori-of-howrah-stn-completes-97-years-of-service-517429",
+    "https://en.wikipedia.org/wiki/Electric_Loco_Shed%2C_Howrah"
+   ],
+   "unconfirmed": [
+    "architecture style label (sources disagree)"
+   ]
+  },
+  "KGP": {
+   "name": "Kharagpur Junction",
+   "platforms": 12,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": "British-era",
+   "colour": null,
+   "landmarks": [
+    "1,072.5 m platform - world's 4th longest (was world's longest until 2013)",
+    "Kharagpur railway workshop (BNR, c.1898-1904), sole SER POH workshop for all rolling stock"
+   ],
+   "sheds": [
+    "Diesel Loco Shed, Kharagpur (holds electric locos)",
+    "Kharagpur Workshop"
+   ],
+   "crewChange": null,
+   "food": [
+    "Aloo khasa (Wikipedia)",
+    "Aloo dum / aloo poori (IRCTC, Tripoto)"
+   ],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Kharagpur_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://www.ecatering.irctc.co.in/blog/20-most-popular-railway-stations-famous-for-local-foods-in-india",
+    "https://www.tripoto.com/india/trips/15-railway-stations-you-must-eat-at-if-you-call-yourself-a-foodie-5b8f96cba0ebb",
+    "https://wiki.fibis.org/w/Kharagpur_Railway_Workshops"
+   ]
+  },
+  "BLS": {
+   "name": "Balasore",
+   "platforms": 4,
+   "category": "NSG-3",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Balasore_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "CTC": {
+   "name": "Cuttack Junction",
+   "platforms": 5,
+   "category": "NSG-3",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Long river bridges on approaches: Mahanadi, Kathajodi, Kuakhai, Birupa",
+    "Redevelopment foundation laid by PM"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Cuttack_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "BBS": {
+   "name": "Bhubaneswar",
+   "platforms": 6,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Bhubaneswar_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "KUR": {
+   "name": "Khurda Road Junction",
+   "platforms": 7,
+   "category": "NSG-3",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "HQ of ECoR Khurda Road division"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Khurda_Road_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "VSKP": {
+   "name": "Visakhapatnam",
+   "platforms": 8,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Named cleanest station by QCI; IGBC platinum",
+    "6 more platforms under construction (to 14)"
+   ],
+   "sheds": [
+    "Diesel Loco Shed, Visakhapatnam - IR's largest (300 locos)",
+    "Electric Loco Shed, Visakhapatnam (297)"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Visakhapatnam_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "KOTA": {
+   "name": "Kota Junction",
+   "platforms": 6,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "CAG: no MEA shortfall"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Kota_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "RTM": {
+   "name": "Ratlam Junction",
+   "platforms": 6,
+   "category": "NSG-3",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [
+    "Diesel Loco Shed, Ratlam"
+   ],
+   "crewChange": null,
+   "food": [
+    "Kanda poha / poha-jalebi (IRCTC, Better India, Tripoto)"
+   ],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Ratlam_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://www.ecatering.irctc.co.in/blog/20-most-popular-railway-stations-famous-for-local-foods-in-india",
+    "https://thebetterindia.com/web-stories/indian-train-station-iconic-foods-ratlam-ernakulam-howrah-mysuru-vijayawada/",
+    "https://www.tripoto.com/india/trips/15-railway-stations-you-must-eat-at-if-you-call-yourself-a-foodie-5b8f96cba0ebb",
+    "https://en.wikipedia.org/wiki/Diesel_Loco_Shed%2C_Ratlam"
+   ]
+  },
+  "BRC": {
+   "name": "Vadodara Junction",
+   "platforms": 6,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": "Building rebuilt 1954 (original demolished)",
+   "colour": null,
+   "landmarks": [
+    "PF 6 longest, 704 m",
+    "Reversal of some trains (Vadodara-Delhi / Ahmedabad lines)"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Vadodara"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Vadodara_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "ST": {
+   "name": "Surat",
+   "platforms": 4,
+   "category": "NSG-1",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": "Above-grade: station level is on the first floor above ground",
+   "colour": null,
+   "landmarks": [
+    "Multi-modal transport hub integration with high-speed rail terminal, target Dec 2026"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Surat_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://en.wikipedia.org/wiki/Amrit_Bharat_Station_Scheme"
+   ]
+  },
+  "MMCT": {
+   "name": "Mumbai Central",
+   "platforms": 9,
+   "category": "NSG-1",
+   "categoryYear": 2018,
+   "terminus": true,
+   "architecture": "1930 building by Claude Batley (built by Shapoorji Pallonji in 21 months); stained-glass windows",
+   "colour": null,
+   "landmarks": [
+    "Historic loco 'Little red horse' displayed in garden",
+    "Adjacent Mumbai Central (local) suburban station via footbridge; Bellasis Bridge to the south"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [
+    "Batata vada, pav bhaji (IRCTC)"
+   ],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Mumbai_Central_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://www.ecatering.irctc.co.in/blog/20-most-popular-railway-stations-famous-for-local-foods-in-india"
+   ],
+   "notes": "Mainline terminus (5 platforms) + 4 suburban through platforms."
+  },
+  "CSMT": {
+   "name": "Chhatrapati Shivaji Terminus",
+   "platforms": 18,
+   "category": "NSG-1",
+   "categoryYear": 2018,
+   "terminus": true,
+   "architecture": "Victorian Gothic Revival / Indo-Saracenic by F.W. Stevens (from Axel Haig design); UNESCO World Heritage Site; central dome",
+   "colour": null,
+   "landmarks": [
+    "UNESCO World Heritage Site",
+    "Former GIPR headquarters with central domed office block",
+    "11 mainline + 7 suburban platforms"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Chhatrapati_Shivaji_Terminus",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://whc.unesco.org/en/list/945/"
+   ]
+  },
+  "KYN": {
+   "name": "Kalyan Junction",
+   "platforms": 8,
+   "category": "NSG-1",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Junction of Kasara (north-east) and Karjat (south-east) lines",
+    "6 more platforms under construction"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Kalyan (NE of station)",
+    "Diesel Loco Shed, Kalyan (SE of station)"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Kalyan_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ],
+   "notes": "NSG-1 owing to suburban footfall.",
+   "unconfirmed": [
+    "landmarks[0] general knowledge"
+   ]
+  },
+  "PUNE": {
+   "name": "Pune Junction",
+   "platforms": 6,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": "Present building built 1925",
+   "colour": null,
+   "landmarks": [
+    "Mahatma Gandhi statue at entrance",
+    "IR's first station food truck"
+   ],
+   "sheds": [
+    "Diesel Loco Shed, Pune"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": null,
+   "src": [
+    "https://en.wikipedia.org/wiki/Pune_Junction_railway_station"
+   ],
+   "oldCategory": "A-1 (Pune division, Wikipedia)"
+  },
+  "SUR": {
+   "name": "Solapur",
+   "platforms": 5,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Solapur_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "WADI": {
+   "name": "Wadi Junction",
+   "platforms": 4,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Junction of Mumbai-Chennai line with Wadi-Secunderabad line"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (named in ABSS article)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Wadi_Junction_railway_station"
+   ],
+   "oldCategory": "B (Solapur division, Wikipedia)",
+   "unconfirmed": [
+    "landmarks[0] general knowledge"
+   ]
+  },
+  "GTL": {
+   "name": "Guntakal Junction",
+   "platforms": 7,
+   "category": "NSG-3",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Divisional HQ (Guntakal division)"
+   ],
+   "sheds": [
+    "Diesel Loco Shed, Guntakal (BG since 1995)",
+    "Electric loco shed, Guntakal (WAG-7/WAG-9)",
+    "Diesel Loco Shed, Gooty (nearby)"
+   ],
+   "crewChange": null,
+   "food": [
+    "Ven pongal and uthappam (IRCTC)"
+   ],
+   "amritBharat": "No (per CAG)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Guntakal_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://www.ecatering.irctc.co.in/blog/20-most-popular-railway-stations-famous-for-local-foods-in-india",
+    "https://en.wikipedia.org/wiki/Diesel_Loco_Shed%2C_Guntakal"
+   ]
+  },
+  "RU": {
+   "name": "Renigunta Junction",
+   "platforms": 5,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Junction for Tirupati"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (named in AP ABSS list)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Renigunta_Junction_railway_station"
+   ],
+   "oldCategory": "A (Guntakal division, Wikipedia)",
+   "unconfirmed": [
+    "landmarks[0] general knowledge",
+    "amritBharat"
+   ]
+  },
+  "AJJ": {
+   "name": "Arakkonam Junction",
+   "platforms": 8,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [
+    "Electric Loco Shed, Arakkonam - oldest electric shed in south India"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (one of 73 TN ABSS stations)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Arakkonam_Junction_railway_station",
+    "https://en.wikipedia.org/wiki/Electric_Loco_Shed%2C_Arakkonam"
+   ]
+  },
+  "KPD": {
+   "name": "Katpadi Junction",
+   "platforms": 5,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Gateway to Vellore (Golden Temple, CMC hospital, VIT)"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Katpadi_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  "JTJ": {
+   "name": "Jolarpettai Junction",
+   "platforms": 5,
+   "category": "NSG-3",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (one of 73 TN ABSS stations)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Jolarpettai_Junction_railway_station"
+   ]
+  },
+  "SBC": {
+   "name": "Bengaluru City",
+   "platforms": 10,
+   "category": "NSG-1",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Only NSG-1 station in South Western Railway",
+    "12-ft movable tunnel aquarium in station"
+   ],
+   "sheds": [
+    "Diesel & Electric Loco Shed, Krishnarajapuram (Bengaluru)"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Bengaluru_City_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://en.wikipedia.org/wiki/Diesel_%26_Electric_Loco_Shed%2C_Krishnarajapuram"
+   ],
+   "notes": "Many trains terminate here, but lines continue west to Mysuru (through station)."
+  },
+  "BSL": {
+   "name": "Bhusaval Junction",
+   "platforms": 9,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Historic GIPR station (bath, refreshment rooms, workshop, gymkhana)"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Bhusawal (GIPR shed est. 1919)",
+    "Electric Locomotive Workshop, Bhusawal (1974) - only IR workshop overhauling 3-phase locos"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (named in ABSS article)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Bhusaval_Junction_railway_station",
+    "https://en.wikipedia.org/wiki/Electric_Loco_Shed%2C_Bhusawal"
+   ],
+   "oldCategory": "A (Bhusawal division, Wikipedia)"
+  },
+  "MMR": {
+   "name": "Manmad Junction",
+   "platforms": 6,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Asia's largest FCI grain warehouse in town"
+   ],
+   "sheds": [
+    "Central Railway Engineering Workshop, Manmad (girder fabrication)"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (named in ABSS article)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Manmad_Junction_railway_station"
+   ],
+   "oldCategory": "A (Bhusawal division, Wikipedia)"
+  },
+  "R": {
+   "name": "Raipur Junction",
+   "platforms": 7,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [
+    "Diesel Loco Shed, Raipur",
+    "Electric Loco Shed, Bhilai (nearby)"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Raipur_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://en.wikipedia.org/wiki/Electric_Loco_Shed%2C_Bhilai"
+   ]
+  },
+  "BSP": {
+   "name": "Bilaspur Junction",
+   "platforms": 8,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": "Station building constructed 1890",
+   "colour": null,
+   "landmarks": [
+    "One of IR's longest platforms (5th longest per Wikipedia)",
+    "SECR zonal HQ city"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Bilaspur (2018)"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Bilaspur_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ],
+   "unconfirmed": [
+    "landmarks[1]"
+   ]
+  },
+  "JSG": {
+   "name": "Jharsuguda Junction",
+   "platforms": 5,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Near Ib river valley coalfield"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (named in ABSS article)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Jharsuguda_Junction_railway_station"
+   ],
+   "oldCategory": "A (Chakradharpur division, Wikipedia)"
+  },
+  "TATA": {
+   "name": "Tatanagar Junction",
+   "platforms": 6,
+   "category": "NSG-2",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Redevelopment: G+6 main building, G+3 second entry, platforms 5->9 (bhoomi poojan 12 Oct 2025)",
+    "CAG: no MEA shortfall"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Tatanagar"
+   ],
+   "crewChange": null,
+   "food": [
+    "Fish curry with rice (IRCTC, Tripoto)"
+   ],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Tatanagar_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://www.ecatering.irctc.co.in/blog/20-most-popular-railway-stations-famous-for-local-foods-in-india",
+    "https://www.tripoto.com/india/trips/15-railway-stations-you-must-eat-at-if-you-call-yourself-a-foodie-5b8f96cba0ebb",
+    "https://en.wikipedia.org/wiki/Electric_Loco_Shed%2C_Tatanagar"
+   ]
+  },
+  "GMO": {
+   "name": "Netaji Subhas Chandra Bose Gomoh",
+   "platforms": 6,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Renamed 2009 for Netaji, who left from Gomoh on the Kalka Mail (now Netaji Express) in 1941",
+    "Grand Chord junction"
+   ],
+   "sheds": [
+    "Electric Loco Shed, Gomoh (125+ locos)"
+   ],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (named in ABSS article)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Netaji_Subhas_Chandra_Bose_Gomoh_railway_station",
+    "https://en.wikipedia.org/wiki/Electric_Loco_Shed%2C_Gomoh"
+   ],
+   "oldCategory": "A (Dhanbad division, Wikipedia)"
+  },
+  "ADRA": {
+   "name": "Adra Junction",
+   "platforms": 4,
+   "category": "NSG-4",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": "New station building",
+   "colour": null,
+   "landmarks": [
+    "Divisional HQ (Adra division)",
+    "Declared Model and Adarsh station",
+    "Platforms 600-700 m"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (named in ABSS article)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Adra_Junction_railway_station"
+   ],
+   "oldCategory": "B (Adra division, Wikipedia)"
+  },
+  "HIJ": {
+   "name": "Hijli",
+   "platforms": 2,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes (named in ABSS article)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Hijli_railway_station"
+   ],
+   "oldCategory": "B (Kharagpur division, Wikipedia)"
+  },
+  "IGP": {
+   "name": "Igatpuri",
+   "platforms": 4,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [
+    "Head of Thal Ghat: banker locos detached from trains leaving Mumbai; trains entering Mumbai test brakes here"
+   ],
+   "sheds": [],
+   "crewChange": null,
+   "food": [
+    "Wada pav, idli and coffee (Wikipedia)"
+   ],
+   "amritBharat": "Yes (named in ABSS article)",
+   "src": [
+    "https://en.wikipedia.org/wiki/Igatpuri_railway_station"
+   ]
+  },
+  "BWT": {
+   "name": "Bangarapet Junction",
+   "platforms": 6,
+   "category": "NSG-3",
+   "categoryYear": 2018,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": "Yes",
+   "src": [
+    "https://en.wikipedia.org/wiki/Bangarapet_Junction_railway_station",
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  }
+ },
+ "signage": [
+  {
+   "fact": "RB booklet 'Standard Signages at Stations on Indian Railways' (March 2023), released 15 May 2023, standardises colours, fonts and pictograms for ABSS stations; ACS No.1 (20.06.2024) amends it.",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf",
+    "https://www.pib.gov.in/PressReleasePage.aspx?PRID=1924203",
+    "https://indianrailways.gov.in/railwayboard/uploads/directorate/GATI-SHAKTI/2024/ACS%20No_%201-%20Signage%20guideline%20for%20Railway%20station%20dt_%2020_06_2024.pdf"
+   ]
+  },
+  {
+   "fact": "Language order: Hindi-speaking (Region A) states: Hindi first, then English (plus state-authorised language). Non-Hindi (Regions B, C): Regional language, Hindi, English, in that order. Spellings as approved by state govt.",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf (para 1.4.4)"
+   ]
+  },
+  {
+   "fact": "Primary Station Name Board: at both ends of each platform, at right angles to the track; name in local language, Hindi and English all in SAME font size; board height 900 mm (may be increased); if platform is narrow and board is parallel to track, name on both faces; a Secondary board at an intermediate point on very long platforms.",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf (p.50)"
+   ]
+  },
+  {
+   "fact": "Tertiary Station Name Board (type F5): 1 m diameter round board in Indian tricolour colour scheme; local language top, Hindi middle, English bottom; centre at 2 m above platform; enough boards that one is visible from every compartment of a standing train; pole/wall/shelter-stanchion mounted.",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf (p.51)"
+   ]
+  },
+  {
+   "fact": "ACS No.1 (20.06.2024) revises station-name character height to 35-75 mm band and, for small/medium stations, sets tertiary board as 60 cm square (type F4).",
+   "src": [
+    "https://indianrailways.gov.in/railwayboard/uploads/directorate/GATI-SHAKTI/2024/ACS%20No_%201-%20Signage%20guideline%20for%20Railway%20station%20dt_%2020_06_2024.pdf"
+   ],
+   "unconfirmed": true,
+   "note": "From search-engine excerpt; PDF returned 404 to fetch tool."
+  },
+  {
+   "fact": "Primary board colour: traditional IR practice is black lettering on (traffic) yellow; the 2023 booklet lists the primary board as type 'Special' without stating colours. Maintenance/Works manual excerpt: names may be shown on structures with black lettering on traffic yellow or white.",
+   "src": [
+    "https://www.business-standard.com/article/economy-policy/railways-to-bring-colourful-disable-friendly-signages-across-1275-stations-123022401082_1.html",
+    "https://www.zeebiz.com/hindi/railways/indian-railways-interesting-facts-why-railway-station-names-written-on-yellow-background-with-black-letters-only-indian-railways-latest-news-108804",
+    "https://www.scribd.com/document/410806914/Indian-Railway-Maintenance-Manual-Works"
+   ],
+   "unconfirmed": true
+  },
+  {
+   "fact": "MSL: height above Mean Sea Level shown on the principal name board, rounded to nearest half metre; lower edge of principal/secondary boards 2 m above platform (manual excerpt). Not mentioned in the 2023 signage booklet; press says newer stations may omit it.",
+   "src": [
+    "https://www.scribd.com/document/410806914/Indian-Railway-Maintenance-Manual-Works",
+    "https://www.dnaindia.com/india/report-why-do-yellow-signages-at-railway-stations-mention-height-above-sea-level-know-here-2907438"
+   ],
+   "unconfirmed": true
+  },
+  {
+   "fact": "Acceptable abbreviations include 'Jn.' for Junction, AC, PRS, ROB, FOB, SM, TTE; avoid '&' (use 'and'); dates as dd mm yyyy.",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf (p.26)"
+   ]
+  },
+  {
+   "fact": "Colour scheme: train-boarding identification/direction (PF no., FOB no., entry, utilities) dark blue (CMYK 100-75-2-18) with white text; Way Out dark blue with yellow text; Emergency Exit green (100-0-91-27) with white; Caution/Warning yellow (0-9-100-0) with black; Safety/Security red (0-100-63-12) with white; room name boards orange (0-60-80-0) with white.",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf (Table 2, pp.18-19)"
+   ]
+  },
+  {
+   "fact": "Fonts: Helvetica for English (non-illuminated), Utsaah Bold for Hindi. Trilingual signs: regional language is main size, other two ~50-60% of it; bilingual: same size.",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf (para 2.3)"
+   ]
+  },
+  {
+   "fact": "Platform Number Board: double-sided, hanging from platform shelter, every 100 m, 25 in x 25 in (type F1).",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf (p.49)"
+   ]
+  },
+  {
+   "fact": "Mounting heights: platform hanging signs 2.5 m clear of finished floor; wall-mounted 2.10 m; concourse hanging 3.3 m; Braille/tactile signs 900-1500 mm (ideal 1050 mm).",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf (para 2.9)"
+   ]
+  },
+  {
+   "fact": "Train Indication Board (multi-line, at entrance/concourse) shows train no., name, expected time, arrival/departure, platform; Coach Indication Board on platforms shows one train at a time incl. Divyang and ladies coach positions (RDSO/SPN/TC/61/2012 Rev 3.0).",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf (para 2.12)"
+   ]
+  },
+  {
+   "fact": "Station gantry name sign at each main entrance to circulating area: type C2, height 750 mm (900 mm with lane identification).",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf (p.41)"
+   ]
+  },
+  {
+   "fact": "Exit staircases highlighted in yellow; universal-accessibility pictograms white on blue, wheelchair figure faces right.",
+   "src": [
+    "https://www.ireps.gov.in/ireps/upload/files/042026/89032192/RBSTANDARD.pdf"
+   ]
+  }
+ ],
+ "amenities": [
+  {
+   "category": "Framework",
+   "items": [
+    "RB circular 9 April 2018: Minimum Essential Amenities (MEA, to be ensured at all stations by 31 Aug 2018), Recommended Amenities (22 items, scaled by footfall/NMax) and Desirable Amenities (36 items), by category NSG-1..NSG-6",
+    "Categories by earnings/footfall: NSG-1 >Rs500 cr or >20 M pax; NSG-2 100-500 cr / 10-20 M; NSG-3 20-100 cr / 5-10 M; NSG-4 10-20 cr / 2-5 M; NSG-5 1-10 cr / 1-2 M; NSG-6 <=1 cr / <=1 M; suburban SG-1..3; halts HG-1..3"
+   ],
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "category": "MEA - all categories",
+   "items": [
+    "Drinking water, waiting hall, seating, platform shelter, urinals, latrines, high-level platform, fans, FOB, dustbins, clock, public address system, lighting, timetable display",
+    "High-level platform (760-840 mm) at all stations irrespective of category"
+   ],
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "category": "MEA scale - NSG-1/NSG-2",
+   "items": [
+    "20 drinking-water taps per platform",
+    "150 seats per platform",
+    "12 urinals, 12 latrines",
+    "500 m2 covered platform shelter",
+    "Covered FOB",
+    "2 water coolers per platform",
+    "Parking/circulating area",
+    "Electronic train indicator board",
+    "Signage",
+    "Fans: 1 row if PF 6-9 m wide, 2 rows if >9 m"
+   ],
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "category": "MEA scale - NSG-3",
+   "items": [
+    "20 taps/PF",
+    "125 seats/PF",
+    "10 urinals, 10 latrines",
+    "400 m2 shelter",
+    "Covered FOB",
+    "2 water coolers/PF",
+    "Electronic train indicator board",
+    "Signage"
+   ],
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "category": "MEA scale - NSG-4",
+   "items": [
+    "20 taps/PF",
+    "100 seats/PF",
+    "6 urinals, 6 latrines",
+    "200 m2 shelter",
+    "FOB with or without cover",
+    "2 water coolers/PF",
+    "Signage"
+   ],
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "category": "MEA scale - NSG-5",
+   "items": [
+    "8 taps/PF",
+    "50 seats/PF",
+    "4 urinals/latrines",
+    "50 m2 shelter",
+    "FOB if more than one platform",
+    "1 water cooler on main PF"
+   ],
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "category": "MEA scale - NSG-6",
+   "items": [
+    "2 taps/PF",
+    "10 seats/PF",
+    "1 urinal, 1 latrine",
+    "50 m2 shelter",
+    "FOB not mandatory (RB corrigendum Feb 2022)"
+   ],
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "category": "Recommended (examples)",
+   "items": [
+    "Coach guidance system: NSG-1..4",
+    "Insect catchers in waiting halls: NSG-1..3",
+    "Infant nursing cubicle: NSG-1..3",
+    "Emergency lighting on platform: NSG-1..5"
+   ],
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "category": "Desirable (examples)",
+   "items": [
+    "Waiting room with bathing: NSG-1",
+    "Upper-class waiting room & separate ladies waiting room: NSG-1..3",
+    "Second-class waiting room: NSG-1..5",
+    "Water vending machine, train coach indication system, AC VIP/executive lounge, medicine stall, CCTV: NSG-1 & 2",
+    "Escalators, bottle crushers: NSG-1..3",
+    "Cloak room, ATM, second entry with booking office: NSG-1..4",
+    "Wi-Fi: NSG-1..5",
+    "Bio/waterless toilets: all",
+    "Retiring rooms, refreshment room, book stalls, enquiry office at important stations"
+   ],
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf",
+    "https://railkaksha.eduomega.com/assets/institute/notes/5/1730816980_Passenger_Amenities_compressed.pdf"
+   ]
+  },
+  {
+   "category": "Divyangjan (RB harmonised guidelines Feb 2020)",
+   "items": [
+    "Ramps with double-height handrails, Divyang-friendly toilet, coach position display: all",
+    "Braille signage, tactile guiding/warning blocks: NSG-1 & 2",
+    "Low-height ticket counters, help booths: NSG-1..3",
+    "One low drinking-water tap per PF: NSG-1..4",
+    "Sign-language announcements on screens: NSG-1"
+   ],
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "category": "Escalator rollout",
+   "items": [
+    "1,673 escalators at 419 stations as of 30 Sep 2025 (MoR reply)"
+   ],
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  }
+ ],
+ "platformStandards": [
+  {
+   "fact": "High-level platform = 760-840 mm above rail; mandated at all stations by RB guidelines (April 2018).",
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "fact": "Tactile guiding pathway to be laid 1,800 mm back from the platform edge (CAG cites prescribed distance, faulting Madurai for laying it at the edge).",
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "fact": "Platform length is set by the longest stopping train; no single sourced metre figure for 24/26 coaches found. Chennai Central's main platforms average ~600 m and take 24 coaches; Asansol 620 m; Adra 600-700 m; Howrah PF8 961 m; Kharagpur 1,072.5 m.",
+   "src": [
+    "https://eparlib.nic.in/bitstream/123456789/540844/1/4391.pdf",
+    "https://en.wikipedia.org/wiki/Chennai_Central_railway_station",
+    "https://en.wikipedia.org/wiki/Asansol_Junction_railway_station",
+    "https://en.wikipedia.org/wiki/Howrah_railway_station",
+    "https://en.wikipedia.org/wiki/Kharagpur_Junction_railway_station"
+   ]
+  },
+  {
+   "fact": "GAME ASSUMPTION: 26-coach LHB rake ~ 26 x 24 m + loco ~ 650 m, so use 650-700 m for 26-coach platforms and ~600 m for 24-coach. Derived, not an official norm.",
+   "src": [],
+   "unconfirmed": true
+  },
+  {
+   "fact": "Platform shelters should cover where general second-class coaches stop (RB Sept 2012); covered walkway between FOB and shelter (RB Oct 1994).",
+   "src": [
+    "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
+   ]
+  },
+  {
+   "fact": "Yellow safety line along platform edge: no official source located in this research.",
+   "src": [],
+   "unconfirmed": true
+  }
+ ]
+}

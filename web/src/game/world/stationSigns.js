@@ -1,0 +1,217 @@
+// Station signage atlas (docs/STATION_REALISM_PLAN.md S1). Every sign of one
+// station — the yellow name boards, the round tricolour tertiary boards, the
+// platform number boards, direction signs, the food-stall board — is drawn into
+// ONE canvas, and every sign is a quad whose UVs point into it. The quads are
+// merged by ModelBuilder (material key 'signs'), so all the signs of a station
+// cost a single draw call (the classic station used ~40 separate board meshes).
+//
+// Sign colours follow the Railway Board signage booklet (March 2023): dark blue
+// with white for train-boarding/direction, dark blue with yellow for Way Out.
+// The Hindi wording of direction signs and the food/brake-test boards is the
+// game's own (labelled in the plan); English in Helvetica, Hindi in the system
+// Devanagari font (nothing downloaded).
+import * as THREE from 'three';
+import { drawStationBoard, DEVANAGARI, REGIONAL_FONTS } from './textures.js';
+import { boardNames } from '../routes/stationRules.js';
+
+const W = 2048;
+const SANS = 'Helvetica, Arial, sans-serif';
+const NAVY = '#0b2a5b';
+
+/** Shelf packer: rects in canvas pixels. */
+function packer() {
+  let x = 0;
+  let y = 0;
+  let rowH = 0;
+  return (w, h) => {
+    if (x + w > W) {
+      x = 0;
+      y += rowH + 4;
+      rowH = 0;
+    }
+    const r = { x, y, w, h };
+    x += w + 4;
+    rowH = Math.max(rowH, h);
+    return r;
+  };
+}
+
+function fitText(g, text, font, size, cx, cy, maxW, weight = 'bold') {
+  let px = size;
+  g.font = `${weight} ${px}px ${font}`;
+  while (g.measureText(text).width > maxW && px > 12) {
+    px -= 2;
+    g.font = `${weight} ${px}px ${font}`;
+  }
+  g.fillText(text, cx, cy);
+}
+
+function drawPlate(g, r, bg, lines) {
+  g.fillStyle = bg;
+  g.fillRect(r.x, r.y, r.w, r.h);
+  g.strokeStyle = '#ffffff';
+  g.lineWidth = 4;
+  g.strokeRect(r.x + 6, r.y + 6, r.w - 12, r.h - 12);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  lines.forEach(([text, font, size, color], i) => {
+    g.fillStyle = color;
+    fitText(g, text, font, size, r.x + r.w / 2, r.y + (r.h * (i + 0.5)) / lines.length + 2, r.w - 30);
+  });
+}
+
+/**
+ * Builds the atlas for one station. `station` is a built station (buildRoute) with name, hindi,
+ * regional, regionalScript, msl, layout, and optional food / signature.
+ * → { texture, rects: { board, disc, clock, pf:{id}, way, wait, book, food?, brake? } }
+ */
+export function buildSignAtlas(station) {
+  const names = boardNames(station.name, station.hindi);
+  const board = drawStationBoard(names.hi, names.en, station.regional, station.regionalScript, station.msl);
+  const pack = packer();
+  const rects = { pf: {} };
+  rects.board = pack(board.width, board.height);
+  rects.disc = pack(512, 512);
+  rects.clock = pack(256, 256);
+  for (const pf of station.layout.platforms) rects.pf[pf.id] = pack(256, 256);
+  rects.way = pack(512, 128);
+  rects.wait = pack(512, 128);
+  rects.book = pack(512, 128);
+  if (station.food) rects.food = pack(1024, 256);
+  if (station.signature === 'igatpuri') rects.brake = pack(512, 256);
+  const H = Math.max(...Object.values(rects).flatMap((r) => (r.w ? [r.y + r.h] : Object.values(r).map((q) => q.y + q.h))));
+  const c = document.createElement('canvas');
+  c.width = W;
+  c.height = Math.ceil(H / 64) * 64;
+  const g = c.getContext('2d');
+
+  g.drawImage(board, rects.board.x, rects.board.y);
+
+  // tertiary board: round, the national flag's colours (RB booklet); name layout in the bands is the game's
+  {
+    const r = rects.disc;
+    const cx = r.x + 256;
+    const cy = r.y + 256;
+    g.save();
+    g.beginPath();
+    g.arc(cx, cy, 250, 0, Math.PI * 2);
+    g.clip();
+    const bands = ['#ff9933', '#ffffff', '#138808'];
+    bands.forEach((col, i) => {
+      g.fillStyle = col;
+      g.fillRect(r.x, r.y + (512 * i) / 3, 512, 512 / 3 + 1);
+    });
+    g.restore();
+    g.lineWidth = 12;
+    g.strokeStyle = NAVY;
+    g.beginPath();
+    g.arc(cx, cy, 244, 0, Math.PI * 2);
+    g.stroke();
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.fillStyle = NAVY;
+    fitText(g, names.hi, DEVANAGARI, 64, cx, r.y + 112, 330);
+    fitText(g, names.en.toUpperCase(), SANS, 62, cx, cy + 4, 440);
+    if (station.regional && station.regional !== station.hindi) {
+      g.fillStyle = '#ffffff';
+      fitText(g, station.regional, REGIONAL_FONTS[station.regionalScript] ?? DEVANAGARI, 58, cx, r.y + 400, 330);
+    }
+  }
+
+  // clock face (platform clocks and the signature towers): Roman-free, plain IR-style dial
+  {
+    const r = rects.clock;
+    const cx = r.x + 128;
+    const cy = r.y + 128;
+    g.fillStyle = '#f8f6ee';
+    g.fillRect(r.x, r.y, 256, 256);
+    g.strokeStyle = '#111';
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2;
+      const r0 = i % 5 === 0 ? 96 : 108;
+      g.lineWidth = i % 5 === 0 ? 8 : 3;
+      g.beginPath();
+      g.moveTo(cx + Math.sin(a) * r0, cy - Math.cos(a) * r0);
+      g.lineTo(cx + Math.sin(a) * 118, cy - Math.cos(a) * 118);
+      g.stroke();
+    }
+    const hand = (a, len, w) => {
+      g.lineWidth = w;
+      g.beginPath();
+      g.moveTo(cx, cy);
+      g.lineTo(cx + Math.sin(a) * len, cy - Math.cos(a) * len);
+      g.stroke();
+    };
+    hand((10.17 / 12) * Math.PI * 2, 62, 10); // 10:10
+    hand((2 / 12) * Math.PI * 2, 92, 6);
+  }
+
+  // platform number boards: 25 × 25 in, white on dark blue
+  for (const pf of station.layout.platforms) {
+    const r = rects.pf[pf.id];
+    const ids = pf.id.split(' ');
+    drawPlate(g, r, NAVY, [[ids.join(' | '), SANS, ids.length > 1 ? 104 : 170, '#ffffff']]);
+  }
+  drawPlate(g, rects.way, NAVY, [['निकास  ·  WAY OUT', DEVANAGARI, 60, '#ffd21f']]);
+  drawPlate(g, rects.wait, NAVY, [['प्रतीक्षालय  ·  WAITING HALL', DEVANAGARI, 56, '#ffffff']]);
+  drawPlate(g, rects.book, NAVY, [['टिकट घर  ·  BOOKING OFFICE', DEVANAGARI, 56, '#ffffff']]);
+  if (rects.food) {
+    const r = rects.food;
+    g.fillStyle = '#fff4dc';
+    g.fillRect(r.x, r.y, r.w, r.h);
+    g.fillStyle = '#9c1c1c';
+    g.fillRect(r.x, r.y, r.w, 18);
+    g.fillRect(r.x, r.y + r.h - 18, r.w, 18);
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    fitText(g, station.food.hi, DEVANAGARI, 96, r.x + r.w / 2, r.y + 88, r.w - 60);
+    g.fillStyle = '#3b2412';
+    fitText(g, station.food.en.toUpperCase(), SANS, 72, r.x + r.w / 2, r.y + 184, r.w - 60);
+  }
+  if (rects.brake) {
+    const r = rects.brake;
+    g.fillStyle = '#f5c518';
+    g.fillRect(r.x, r.y, r.w, r.h);
+    g.strokeStyle = '#111';
+    g.lineWidth = 10;
+    g.strokeRect(r.x + 8, r.y + 8, r.w - 16, r.h - 16);
+    g.fillStyle = '#111';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    fitText(g, 'ब्रेक पावर परीक्षण', DEVANAGARI, 64, r.x + r.w / 2, r.y + 84, r.w - 50);
+    fitText(g, 'BRAKE POWER TEST', SANS, 56, r.x + r.w / 2, r.y + 176, r.w - 50);
+  }
+
+  const texture = new THREE.CanvasTexture(c);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 8;
+  texture.generateMipmaps = true;
+  return { texture, rects, size: [c.width, c.height] };
+}
+
+/** Points the UVs of a PlaneGeometry/CircleGeometry (0..1) at a rect of the atlas. */
+function mapUV(geo, r, [w, h]) {
+  const uv = geo.attributes.uv;
+  const u0 = r.x / w;
+  const u1 = (r.x + r.w) / w;
+  const vTop = 1 - r.y / h;
+  const vBot = 1 - (r.y + r.h) / h;
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + uv.getX(i) * (u1 - u0), vBot + uv.getY(i) * (vTop - vBot));
+  return geo;
+}
+
+/**
+ * Adds a sign to a ModelBuilder: a w × h quad (or a disc of diameter w when `disc`) at `pos`,
+ * turned `rotY` about the vertical (0 = facing +z). `double`: a second face back to back.
+ */
+export function addSign(b, atlas, key, { w, h = w, pos, rotY = 0, double = true, disc = false, gap = 0.02 }) {
+  const r = typeof key === 'string' ? atlas.rects[key] : key;
+  if (!r) return;
+  for (const flip of double ? [0, 1] : [0]) {
+    const geo = disc ? new THREE.CircleGeometry(w / 2, 32) : new THREE.PlaneGeometry(w, h);
+    mapUV(geo, r, atlas.size);
+    const a = rotY + flip * Math.PI;
+    const off = flip ? -gap : gap;
+    b.add(geo, { mat: 'signs', color: '#ffffff', position: [pos[0] + Math.sin(rotY) * off, pos[1], pos[2] + Math.cos(rotY) * off], rotation: [0, a, 0] });
+  }
+}

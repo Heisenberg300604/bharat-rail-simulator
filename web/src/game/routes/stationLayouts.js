@@ -25,6 +25,47 @@ export const STATION_LAYOUTS = {
     building: 'grand',
     fob: true,
   },
+  // Bharat Network hubs by real platform count (STATION_REALISM_PLAN S2; stationRules.hubLayoutFor).
+  // 3 faces: PF1 | UP | DOWN | island 2/3 | T3
+  terminal3: {
+    platforms: [
+      { id: '1', lat: [1.78, 10.78] },
+      { id: '2 3', lat: [-7.08, -16.08] },
+    ],
+    tracks: [{ id: 'T3', offset: -17.86 }],
+    canopy: 220,
+    building: 'grand',
+    fob: true,
+  },
+  // 6 faces (the most drawn): PF1 | UP | DOWN | island 2/3 | T3 | T4 | island 4/5 | T5 | T6 | PF6
+  terminal6: {
+    platforms: [
+      { id: '1', lat: [1.78, 10.78] },
+      { id: '2 3', lat: [-7.08, -16.08] },
+      { id: '4 5', lat: [-24.94, -33.94] },
+      { id: '6', lat: [-42.8, -50.8] },
+    ],
+    tracks: [
+      { id: 'T3', offset: -17.86 },
+      { id: 'T4', offset: -23.16 },
+      { id: 'T5', offset: -35.72 },
+      { id: 'T6', offset: -41.02 },
+    ],
+    canopy: 280,
+    building: 'grand',
+    fob: true,
+  },
+  // Country halt on a double line (S6, game look): two narrow side platforms, tin shelters, no FOB
+  countryHalt: {
+    platforms: [
+      { id: '1', lat: [1.78, 6.28] },
+      { id: '2', lat: [-7.08, -11.58] },
+    ],
+    tracks: [],
+    canopy: 40,
+    building: 'hut',
+    fob: false,
+  },
   // Wayside halt on a double line: a side platform for each direction
   halt: {
     platforms: [
@@ -87,3 +128,15 @@ export const STATION_STYLES = {
   deccan: { building: '#9b9489', trim: '#efe8da', canopy: '#2f5d7c', roof: '#7f8a8c', dome: '#efe8da' },
   chennai: { building: '#b4452f', trim: '#f6efe0', canopy: '#7b2c22', roof: '#8a8f8c', dome: '#f6efe0' },
 };
+
+/**
+ * Station-local x range [x0, x1] (along the track, 0 = platform centre) of platform `i`. Normally the
+ * whole platform length; a station with `longPf1` (Kharagpur) has its other platforms at most
+ * `otherPfLength` long, centred.
+ */
+export function platformSpan(station, i) {
+  const L = station.platformEnd - station.platformStart;
+  if (i === 0 || !station.otherPfLength) return [-L / 2, L / 2];
+  const l = Math.min(L, station.otherPfLength);
+  return [-l / 2, l / 2];
+}

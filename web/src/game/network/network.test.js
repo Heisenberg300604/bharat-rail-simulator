@@ -9,7 +9,8 @@ import { buildRoute, junctionBranchSpans, branchOffset, BRANCH } from '../routes
 import { validateRoute } from '../routes/validateRoute.js';
 import { getRouteDef, isRouteId } from '../routes/index.js';
 import { BIOMES } from '../world/biomes.js';
-import { STATION_STYLES } from '../routes/stationLayouts.js';
+import { STATION_STYLES, STATION_LAYOUTS, platformSpan } from '../routes/stationLayouts.js';
+import { hubLayoutFor, amenitiesFor, boardNames, haltLookFor, MAX_PLATFORM_FACES } from '../routes/stationRules.js';
 
 const legs = allLegs(NETWORK);
 
@@ -205,4 +206,55 @@ test('trip clock picks the lighting', () => {
   assert.equal(timeOfDayAt(23 * 60), 'night');
   assert.equal(timeOfDayAt(24 * 60 + 3 * 60), 'night');
   assert.equal(formatClock(DEPART_MIN), 'Day 1 · 06:00');
+});
+
+test('station realism rules: layouts by platform count, amenities by category, "Jn." boards, halt looks', () => {
+  assert.equal(hubLayoutFor(undefined), 'terminal');
+  assert.equal(hubLayoutFor(2), 'terminal3');
+  assert.equal(hubLayoutFor(4), 'terminal');
+  assert.equal(hubLayoutFor(24), 'terminal6');
+  for (const id of ['terminal3', 'terminal', 'terminal6']) {
+    const faces = STATION_LAYOUTS[id].platforms.reduce((n, p) => n + p.id.split(' ').length, 0);
+    assert.ok(faces <= MAX_PLATFORM_FACES, `${id}: ${faces} faces`);
+  }
+  // classic (unknown category) = the original station
+  assert.deepEqual(
+    { b: amenitiesFor(null).benchEvery, w: amenitiesFor(null).waterBooths, i: amenitiesFor(null).indicators, e: amenitiesFor(null).escalators },
+    { b: 28, w: 1, i: true, e: false },
+  );
+  // busier categories get more seats, and only NSG-1–3 escalators / NSG-1–2 CCTV (RB 2018)
+  const order = ['NSG1', 'NSG3', 'NSG4', 'NSG5', 'NSG6'].map(amenitiesFor);
+  for (let i = 1; i < order.length; i++) assert.ok(order[i].benchEvery >= order[i - 1].benchEvery);
+  assert.deepEqual(order.map((a) => a.escalators), [true, true, false, false, false]);
+  assert.deepEqual(order.map((a) => a.cctv), [true, false, false, false, false]);
+  assert.equal(amenitiesFor('NSG6').fob, 'none');
+  assert.deepEqual(boardNames('Itarsi Junction', 'इटारसी जंक्शन'), { en: 'Itarsi Jn.', hi: 'इटारसी जं.' });
+  assert.deepEqual(boardNames('Agra Cantt', 'आगरा छावनी'), { en: 'Agra Cantt', hi: 'आगरा छावनी' });
+  assert.equal(haltLookFor('BINA', 'Bina Junction'), 'halt');
+  assert.equal(haltLookFor('FDB', 'Faridabad'), 'halt');
+  assert.equal(haltLookFor('BBU', 'Bhabua Road'), 'countryHalt');
+});
+
+test('station facts reach the legs: real platform counts, Kharagpur\'s long platform, Igatpuri bankers, sheds', () => {
+  for (const [code, h] of Object.entries(NETWORK.hubs)) assert.ok(h.station && Number.isFinite(h.station.platforms), `${code}: no station facts`);
+  const kgp = buildRoute(legRouteDef(NETWORK, 'net-kgp-bls')).stations[0];
+  assert.ok(kgp.platformEnd - kgp.platformStart > 1000, 'Kharagpur platform 1 should be over 1 km');
+  assert.equal(platformSpan(kgp, 1)[1] - platformSpan(kgp, 1)[0], 600);
+  assert.equal(buildRoute(legRouteDef(NETWORK, 'net-ndls-agc')).stations[0].layoutId, 'terminal6');
+  assert.equal(buildRoute(legRouteDef(NETWORK, 'net-bpq-kzj')).stations.at(-1).layoutId, 'terminal3');
+  for (const id of ['net-kyn-igp', 'net-igp-kyn']) {
+    const r = buildRoute(legRouteDef(NETWORK, id));
+    const igp = r.stations.find((s) => s.code === 'IGP');
+    const bankers = r.parkedTrains.filter((p) => p.coaches === 0);
+    assert.equal(bankers.length, 2, id);
+    // they wait at the Kalyan (ghat) end of the station
+    const mid = igp.centerS;
+    assert.ok(bankers.every((p) => Math.sign(p.frontS - mid) === igp.ghatEnd), id);
+  }
+  const et = buildRoute(legRouteDef(NETWORK, 'net-et-ngp')).stations[0];
+  assert.deepEqual(et.sheds, ['electric', 'diesel']);
+  assert.ok(et.clearRight >= 100, 'scenery keeps clear of the sheds');
+  const halts = legs.flatMap(({ leg }) => buildRoute(legRouteDef(NETWORK, legId(leg.from, leg.to))).stations.slice(1, -1));
+  const country = halts.filter((s) => s.layoutId === 'countryHalt');
+  assert.ok(country.length > 0 && country.every((s) => / Road$/.test(s.name)), 'country halts are the "Road" stations');
 });

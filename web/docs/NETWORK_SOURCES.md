@@ -210,6 +210,10 @@ Every fact in `src/game/network/indiaNetwork.js` cites one of these by id (`<cor
 - **odisha:O14** — [Wikipedia - Kharagpur-Puri line (2 tracks, up to 130 km/h)](https://en.wikipedia.org/wiki/Kharagpur%E2%80%93Puri_line)
 - **odisha:O15** — [Wikipedia - Asansol-Gaya section (130 km/h, Gurpa-Gujhandi ghat)](https://en.wikipedia.org/wiki/Asansol%E2%80%93Gaya_section)
 
+## Station facts (`hub.station`, hub categories)
+
+Platform counts, NSG categories (where the network research had none), signature stations, loco sheds and station food come from [station-data/stations.json](station-data/stations.json), each with its own URLs (STATION_REALISM_PLAN.md S0). Where both sources grade a hub, the network research is kept. The Hindi dish names on food stalls are the game's wording.
+
 ## Game assumptions in the data
 
 - Station heights not published (no infobox elevation): BPL ≈ 500 m, GDR ≈ 20 m, PRYJ ≈ 98 m, CSMT ≈ 10 m, TATA ≈ 135 m — approximate city heights, so gradients go the right way.

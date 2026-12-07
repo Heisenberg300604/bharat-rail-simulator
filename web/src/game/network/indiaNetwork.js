@@ -30,6 +30,14 @@ export const NETWORK = {
     "gt:S8",
     "gt:S7"
    ],
+   "station": {
+    "platforms": 16,
+    "signature": "newdelhi",
+    "food": {
+     "hi": "आलू चाट",
+     "en": "Aloo Chaat"
+    }
+   },
    "metro": true
   },
   "AGC": {
@@ -41,13 +49,16 @@ export const NETWORK = {
    "zone": "North Central Railway",
    "division": "Agra",
    "elevationM": 174,
-   "category": null,
+   "category": "NSG2",
    "src": [
     "gt:S1",
     "gt:S9",
     "gt:S7",
     "gt:S34"
-   ]
+   ],
+   "station": {
+    "platforms": 6
+   }
   },
   "VGLJ": {
    "code": "VGLJ",
@@ -58,13 +69,22 @@ export const NETWORK = {
    "zone": "North Central Railway",
    "division": "Jhansi",
    "elevationM": 260,
-   "category": null,
+   "category": "NSG2",
    "src": [
     "gt:S1",
     "gt:S10",
     "gt:S7",
     "gt:S35"
-   ]
+   ],
+   "station": {
+    "platforms": 8,
+    "signature": "jhansi",
+    "sheds": [
+     "electric"
+    ],
+    "shedSize": "big",
+    "longestPfM": 770
+   }
   },
   "BPL": {
    "code": "BPL",
@@ -75,13 +95,16 @@ export const NETWORK = {
    "zone": "West Central Railway",
    "division": "Bhopal",
    "elevationM": 500,
-   "category": null,
+   "category": "NSG2",
    "src": [
     "gt:S1",
     "gt:S11",
     "gt:S7",
     "gt:S36"
    ],
+   "station": {
+    "platforms": 6
+   },
    "elevationAssumed": true
   },
   "ET": {
@@ -93,13 +116,21 @@ export const NETWORK = {
    "zone": "West Central Railway",
    "division": "Bhopal",
    "elevationM": 329.4,
-   "category": null,
+   "category": "NSG3",
    "src": [
     "gt:S1",
     "gt:S12",
     "gt:S7",
     "gt:S36"
-   ]
+   ],
+   "station": {
+    "platforms": 7,
+    "sheds": [
+     "electric",
+     "diesel"
+    ],
+    "shedSize": "normal"
+   }
   },
   "NGP": {
    "code": "NGP",
@@ -114,13 +145,24 @@ export const NETWORK = {
    "zone": "Central Railway",
    "division": "Nagpur (CR)",
    "elevationM": 308.66,
-   "category": null,
+   "category": "NSG2",
    "src": [
     "gt:S1",
     "gt:S13",
     "gt:S7",
     "gt:S37"
-   ]
+   ],
+   "station": {
+    "platforms": 8,
+    "sheds": [
+     "electric"
+    ],
+    "shedSize": "normal",
+    "food": {
+     "hi": "तर्री समोसा",
+     "en": "Tarri Samosa"
+    }
+   }
   },
   "BPQ": {
    "code": "BPQ",
@@ -141,7 +183,10 @@ export const NETWORK = {
     "gt:S14",
     "gt:S7",
     "gt:S37"
-   ]
+   ],
+   "station": {
+    "platforms": 5
+   }
   },
   "KZJ": {
    "code": "KZJ",
@@ -161,7 +206,15 @@ export const NETWORK = {
     "gt:S3",
     "gt:S15",
     "gt:S7"
-   ]
+   ],
+   "station": {
+    "platforms": 3,
+    "sheds": [
+     "diesel",
+     "electric"
+    ],
+    "shedSize": "normal"
+   }
   },
   "BZA": {
    "code": "BZA",
@@ -182,7 +235,21 @@ export const NETWORK = {
     "gt:S2",
     "gt:S16",
     "gt:S7"
-   ]
+   ],
+   "station": {
+    "platforms": 10,
+    "signature": "vijayawada",
+    "sheds": [
+     "electric",
+     "diesel",
+     "demu"
+    ],
+    "shedSize": "normal",
+    "food": {
+     "hi": "दाल वड़ा · इडली",
+     "en": "Dal Vada · Idli"
+    }
+   }
   },
   "GDR": {
    "code": "GDR",
@@ -204,6 +271,9 @@ export const NETWORK = {
     "gt:S6",
     "gt:S7"
    ],
+   "station": {
+    "platforms": 5
+   },
    "elevationAssumed": true
   },
   "MAS": {
@@ -225,6 +295,19 @@ export const NETWORK = {
     "gt:S18",
     "gt:S7"
    ],
+   "station": {
+    "platforms": 17,
+    "signature": "chennai",
+    "sheds": [
+     "electric"
+    ],
+    "shedSize": "normal",
+    "food": {
+     "hi": "रवा डोसा",
+     "en": "Rava Dosa"
+    },
+    "longestPfM": 600
+   },
    "terminus": true,
    "metro": true
   },
@@ -241,7 +324,14 @@ export const NETWORK = {
    "src": [
     "howrah:S1",
     "howrah:S22"
-   ]
+   ],
+   "station": {
+    "platforms": 10,
+    "sheds": [
+     "electric"
+    ],
+    "shedSize": "normal"
+   }
   },
   "PRYJ": {
    "code": "PRYJ",
@@ -252,11 +342,22 @@ export const NETWORK = {
    "zone": "North Central Railway (NCR)",
    "division": "Prayagraj",
    "elevationM": 98,
-   "category": null,
+   "category": "NSG2",
    "src": [
     "howrah:S1",
     "howrah:S23"
    ],
+   "station": {
+    "platforms": 10,
+    "sheds": [
+     "workshop"
+    ],
+    "shedSize": "normal",
+    "food": {
+     "hi": "टमाटर चाट",
+     "en": "Tamatar Chaat"
+    }
+   },
    "elevationAssumed": true
   },
   "DDU": {
@@ -272,7 +373,15 @@ export const NETWORK = {
    "src": [
     "howrah:S1",
     "howrah:S24"
-   ]
+   ],
+   "station": {
+    "platforms": 8,
+    "sheds": [
+     "electric",
+     "diesel"
+    ],
+    "shedSize": "big"
+   }
   },
   "GAYA": {
    "code": "GAYA",
@@ -283,11 +392,14 @@ export const NETWORK = {
    "zone": "East Central Railway (ECR)",
    "division": "Pt. Deen Dayal Upadhyaya",
    "elevationM": 117,
-   "category": null,
+   "category": "NSG2",
    "src": [
     "howrah:S1",
     "howrah:S25"
-   ]
+   ],
+   "station": {
+    "platforms": 11
+   }
   },
   "DHN": {
    "code": "DHN",
@@ -302,7 +414,10 @@ export const NETWORK = {
    "src": [
     "howrah:S1",
     "howrah:S26"
-   ]
+   ],
+   "station": {
+    "platforms": 9
+   }
   },
   "ASN": {
    "code": "ASN",
@@ -321,7 +436,14 @@ export const NETWORK = {
    "src": [
     "howrah:S1",
     "howrah:S27"
-   ]
+   ],
+   "station": {
+    "platforms": 7,
+    "sheds": [
+     "electric"
+    ],
+    "shedSize": "big"
+   }
   },
   "HWH": {
    "code": "HWH",
@@ -336,11 +458,24 @@ export const NETWORK = {
    "zone": "Eastern Railway (ER); SER also uses the station",
    "division": "Howrah (ER); Kharagpur (SER)",
    "elevationM": 12,
-   "category": null,
+   "category": "NSG1",
    "src": [
     "howrah:S1",
     "howrah:S28"
    ],
+   "station": {
+    "platforms": 24,
+    "signature": "howrah",
+    "sheds": [
+     "electric"
+    ],
+    "shedSize": "normal",
+    "food": {
+     "hi": "चिकन कटलेट",
+     "en": "Chicken Cutlet"
+    },
+    "longestPfM": 961
+   },
    "terminus": true,
    "metro": true
   },
@@ -357,11 +492,25 @@ export const NETWORK = {
    "zone": "South Eastern Railway (SER)",
    "division": "Kharagpur",
    "elevationM": 29,
-   "category": null,
+   "category": "NSG2",
    "src": [
     "eastcoast:E1",
     "eastcoast:E18"
-   ]
+   ],
+   "station": {
+    "platforms": 12,
+    "signature": "kharagpur",
+    "sheds": [
+     "diesel",
+     "workshop"
+    ],
+    "shedSize": "normal",
+    "food": {
+     "hi": "आलू दम",
+     "en": "Aloo Dum"
+    },
+    "longestPfM": 1072.5
+   }
   },
   "BLS": {
    "code": "BLS",
@@ -376,11 +525,14 @@ export const NETWORK = {
    "zone": "South Eastern Railway (SER)",
    "division": "Kharagpur",
    "elevationM": 16,
-   "category": null,
+   "category": "NSG3",
    "src": [
     "eastcoast:E1",
     "eastcoast:E19"
-   ]
+   ],
+   "station": {
+    "platforms": 4
+   }
   },
   "CTC": {
    "code": "CTC",
@@ -395,11 +547,14 @@ export const NETWORK = {
    "zone": "East Coast Railway (ECoR)",
    "division": "Khurda Road",
    "elevationM": 36,
-   "category": null,
+   "category": "NSG3",
    "src": [
     "eastcoast:E1",
     "eastcoast:E20"
-   ]
+   ],
+   "station": {
+    "platforms": 5
+   }
   },
   "BBS": {
    "code": "BBS",
@@ -419,6 +574,9 @@ export const NETWORK = {
     "eastcoast:E1",
     "eastcoast:E21"
    ],
+   "station": {
+    "platforms": 6
+   },
    "metro": true
   },
   "VSKP": {
@@ -438,7 +596,15 @@ export const NETWORK = {
    "src": [
     "eastcoast:E1",
     "eastcoast:E22"
-   ]
+   ],
+   "station": {
+    "platforms": 8,
+    "sheds": [
+     "diesel",
+     "electric"
+    ],
+    "shedSize": "big"
+   }
   },
   "KOTA": {
    "code": "KOTA",
@@ -454,7 +620,10 @@ export const NETWORK = {
     "mumbai:S1",
     "mumbai:S13",
     "mumbai:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 6
+   }
   },
   "RTM": {
    "code": "RTM",
@@ -470,7 +639,18 @@ export const NETWORK = {
     "mumbai:S1",
     "mumbai:S14",
     "mumbai:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 6,
+    "sheds": [
+     "diesel"
+    ],
+    "shedSize": "normal",
+    "food": {
+     "hi": "पोहा जलेबी",
+     "en": "Poha Jalebi"
+    }
+   }
   },
   "BRC": {
    "code": "BRC",
@@ -485,12 +665,19 @@ export const NETWORK = {
    "zone": "Western Railway",
    "division": "Vadodara",
    "elevationM": 35.348,
-   "category": null,
+   "category": "NSG2",
    "src": [
     "mumbai:S1",
     "mumbai:S15",
     "mumbai:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 6,
+    "sheds": [
+     "electric"
+    ],
+    "shedSize": "normal"
+   }
   },
   "ST": {
    "code": "ST",
@@ -505,12 +692,16 @@ export const NETWORK = {
    "zone": "Western Railway",
    "division": "Mumbai WR",
    "elevationM": 59.22,
-   "category": null,
+   "category": "NSG1",
    "src": [
     "mumbai:S1",
     "mumbai:S16",
     "mumbai:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 4,
+    "signature": "surat"
+   }
   },
   "MMCT": {
    "code": "MMCT",
@@ -525,12 +716,20 @@ export const NETWORK = {
    "zone": "Western Railway",
    "division": "Mumbai WR",
    "elevationM": 6.62,
-   "category": null,
+   "category": "NSG1",
    "src": [
     "mumbai:S1",
     "mumbai:S17",
     "mumbai:S_WD"
    ],
+   "station": {
+    "platforms": 9,
+    "signature": "mumbaicentral",
+    "food": {
+     "hi": "बटाटा वड़ा",
+     "en": "Batata Vada"
+    }
+   },
    "terminus": true,
    "metro": true
   },
@@ -547,12 +746,16 @@ export const NETWORK = {
    "zone": "Central Railway",
    "division": "Mumbai CR",
    "elevationM": 10,
-   "category": null,
+   "category": "NSG1",
    "src": [
     "southwest:S1",
     "southwest:S17",
     "southwest:S_WD"
    ],
+   "station": {
+    "platforms": 18,
+    "signature": "csmt"
+   },
    "elevationAssumed": true,
    "terminus": true,
    "metro": true
@@ -575,7 +778,14 @@ export const NETWORK = {
     "southwest:S1",
     "southwest:S18",
     "southwest:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 6,
+    "sheds": [
+     "diesel"
+    ],
+    "shedSize": "normal"
+   }
   },
   "SUR": {
    "code": "SUR",
@@ -595,7 +805,10 @@ export const NETWORK = {
     "southwest:S1",
     "southwest:S19",
     "southwest:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 5
+   }
   },
   "WADI": {
    "code": "WADI",
@@ -615,7 +828,10 @@ export const NETWORK = {
     "southwest:S1",
     "southwest:S20",
     "southwest:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 4
+   }
   },
   "GTL": {
    "code": "GTL",
@@ -630,12 +846,24 @@ export const NETWORK = {
    "zone": "South Coast Railway",
    "division": "Guntakal",
    "elevationM": 453,
-   "category": null,
+   "category": "NSG3",
    "src": [
     "southwest:S1",
     "southwest:S21",
     "southwest:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 7,
+    "sheds": [
+     "diesel",
+     "electric"
+    ],
+    "shedSize": "normal",
+    "food": {
+     "hi": "वेन पोंगल",
+     "en": "Ven Pongal"
+    }
+   }
   },
   "RU": {
    "code": "RU",
@@ -655,7 +883,10 @@ export const NETWORK = {
     "southwest:S1",
     "southwest:S22",
     "southwest:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 5
+   }
   },
   "KPD": {
    "code": "KPD",
@@ -675,7 +906,10 @@ export const NETWORK = {
     "southwest:S5",
     "southwest:S24",
     "southwest:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 5
+   }
   },
   "JTJ": {
    "code": "JTJ",
@@ -695,7 +929,10 @@ export const NETWORK = {
     "southwest:S5",
     "southwest:S25",
     "southwest:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 5
+   }
   },
   "BWT": {
    "code": "BWT",
@@ -706,12 +943,15 @@ export const NETWORK = {
    "zone": "South Western Railway",
    "division": "Bangalore",
    "elevationM": 815,
-   "category": null,
+   "category": "NSG3",
    "src": [
     "southwest:S5",
     "southwest:S26",
     "southwest:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 6
+   }
   },
   "SBC": {
    "code": "SBC",
@@ -733,6 +973,13 @@ export const NETWORK = {
     "southwest:S27",
     "southwest:S_WD"
    ],
+   "station": {
+    "platforms": 10,
+    "sheds": [
+     "mixed"
+    ],
+    "shedSize": "normal"
+   },
    "metro": true
   },
   "KYN": {
@@ -748,12 +995,20 @@ export const NETWORK = {
    "zone": "Central Railway",
    "division": "Mumbai CR",
    "elevationM": 8.84,
-   "category": null,
+   "category": "NSG1",
    "src": [
     "nagpur:S1",
     "nagpur:S20",
     "nagpur:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 8,
+    "sheds": [
+     "electric",
+     "diesel"
+    ],
+    "shedSize": "normal"
+   }
   },
   "IGP": {
    "code": "IGP",
@@ -773,7 +1028,18 @@ export const NETWORK = {
     "nagpur:S1",
     "nagpur:S21",
     "nagpur:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 4,
+    "signature": "igatpuri",
+    "food": {
+     "hi": "वड़ा पाव",
+     "en": "Wada Pav"
+    },
+    "bankers": {
+     "toward": "KYN"
+    }
+   }
   },
   "MMR": {
    "code": "MMR",
@@ -793,7 +1059,14 @@ export const NETWORK = {
     "nagpur:S1",
     "nagpur:S22",
     "nagpur:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 6,
+    "sheds": [
+     "workshop"
+    ],
+    "shedSize": "normal"
+   }
   },
   "BSL": {
    "code": "BSL",
@@ -813,7 +1086,15 @@ export const NETWORK = {
     "nagpur:S1",
     "nagpur:S23",
     "nagpur:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 9,
+    "sheds": [
+     "electric",
+     "workshop"
+    ],
+    "shedSize": "normal"
+   }
   },
   "R": {
    "code": "R",
@@ -824,12 +1105,19 @@ export const NETWORK = {
    "zone": "South East Central Railway",
    "division": "Raipur",
    "elevationM": 314.35,
-   "category": null,
+   "category": "NSG2",
    "src": [
     "nagpur:S1",
     "nagpur:S25",
     "nagpur:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 7,
+    "sheds": [
+     "diesel"
+    ],
+    "shedSize": "normal"
+   }
   },
   "BSP": {
    "code": "BSP",
@@ -840,12 +1128,19 @@ export const NETWORK = {
    "zone": "South East Central Railway",
    "division": "Bilaspur",
    "elevationM": 292.3,
-   "category": null,
+   "category": "NSG2",
    "src": [
     "nagpur:S1",
     "nagpur:S26",
     "nagpur:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 8,
+    "sheds": [
+     "electric"
+    ],
+    "shedSize": "normal"
+   }
   },
   "JSG": {
    "code": "JSG",
@@ -865,7 +1160,10 @@ export const NETWORK = {
     "nagpur:S1",
     "nagpur:S27",
     "nagpur:S_WD"
-   ]
+   ],
+   "station": {
+    "platforms": 5
+   }
   },
   "TATA": {
    "code": "TATA",
@@ -882,6 +1180,17 @@ export const NETWORK = {
     "nagpur:S28",
     "nagpur:S_WD"
    ],
+   "station": {
+    "platforms": 6,
+    "sheds": [
+     "electric"
+    ],
+    "shedSize": "normal",
+    "food": {
+     "hi": "फिश करी चावल",
+     "en": "Fish Curry Rice"
+    }
+   },
    "elevationAssumed": true
   },
   "GMO": {
@@ -897,7 +1206,15 @@ export const NETWORK = {
    "src": [
     "odisha:O1",
     "odisha:O9"
-   ]
+   ],
+   "station": {
+    "platforms": 6,
+    "signature": "gomoh",
+    "sheds": [
+     "electric"
+    ],
+    "shedSize": "big"
+   }
   },
   "ADRA": {
    "code": "ADRA",
@@ -912,11 +1229,14 @@ export const NETWORK = {
    "zone": "South Eastern Railway (SER)",
    "division": "Adra",
    "elevationM": 185,
-   "category": null,
+   "category": "NSG4",
    "src": [
     "odisha:O1",
     "odisha:O10"
-   ]
+   ],
+   "station": {
+    "platforms": 4
+   }
   },
   "HIJ": {
    "code": "HIJ",
@@ -936,7 +1256,10 @@ export const NETWORK = {
     "odisha:O1",
     "odisha:O11",
     "odisha:O6"
-   ]
+   ],
+   "station": {
+    "platforms": 2
+   }
   }
  },
  "corridors": [

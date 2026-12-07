@@ -9,7 +9,7 @@ import { branchLines } from './trackLayout.js';
 /** Within 14 m of a junction branch line (Bharat Network). */
 const onBranch = (s, lat) => branchLines.some((l) => s > l.from - 10 && s < l.to + 10 && Math.abs(lat - l.offsetAt(s)) < 14);
 
-export const inStationYard = (s, lat) => STATIONS.some((st) => s > st.platformStart - 450 && s < st.platformEnd + 450 && lat < 55 && lat > -60) || (branchLines.length > 0 && onBranch(s, lat));
+export const inStationYard = (s, lat) => STATIONS.some((st) => s > st.platformStart - 450 && s < st.platformEnd + 450 && lat < (st.clearLeft ?? 55) && lat > -(st.clearRight ?? 60)) || (branchLines.length > 0 && onBranch(s, lat));
 
 /** 1 inside a town (around big stations), smaller for halts, 0 in the country. */
 export const townAt = (s) => {

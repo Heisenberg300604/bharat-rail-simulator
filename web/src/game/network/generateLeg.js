@@ -11,6 +11,7 @@
 // curves, the exact gradients, bridge/tunnel lengths, villages, AI traffic.
 //
 // Pure JS (no Three.js / React) so it is unit-tested (network.test.js).
+import { hubLayoutFor, haltLookFor, HALT_CATEGORY } from '../routes/stationRules.js';
 
 /** Real km → game km. A real leg of 150–350 km becomes 15–28 km (validateRoute allows 3–30). */
 export const CONDENSE = 10;
@@ -88,6 +89,28 @@ function boardNames(st) {
   return out;
 }
 
+/** Platform length (m) the game draws at a hub: the cited longest platform (Kharagpur 1,072 m), at least the usual 420 m. */
+export const hubPlatformLength = (hub) => Math.round(clamp(hub.station?.longestPfM ?? 420, 420, 1080));
+
+/**
+ * Station-realism facts of a hub for Station.jsx (STATION_REALISM_PLAN): category, signature look,
+ * sheds, food, and how far scenery keeps clear of the station (m, left/right of the line).
+ */
+function hubFacts(hub, layout) {
+  const f = hub.station ?? {};
+  const wide = layout === 'terminal6';
+  return {
+    category: hub.category ?? null,
+    ...(f.platforms ? { realPlatforms: f.platforms } : {}),
+    ...(f.signature ? { signature: f.signature } : {}),
+    ...(f.sheds ? { sheds: f.sheds, shedSize: f.shedSize } : {}),
+    ...(f.food ? { food: f.food } : {}),
+    ...(hubPlatformLength(hub) > 600 ? { otherPfLength: 600 } : {}),
+    clearLeft: f.signature ? 80 : 55,
+    clearRight: f.sheds || f.signature === 'newdelhi' || f.signature === 'vijayawada' ? 125 : wide ? 70 : 60,
+  };
+}
+
 /** How far beyond a junction's platforms its branch line runs (m), incl. the yard throat. */
 export const JUNCTION_REACH_M = 1150;
 
@@ -132,9 +155,10 @@ export function generateLeg(leg, hubs, corridor = {}, { links = null } = {}) {
 
   // ---- length and the real-km → s mapping
   const L = Math.round(clamp((leg.realKm * 1000) / CONDENSE, MIN_LEG_M, MAX_LEG_M) / 100) * 100;
-  const originPf = [40, 460];
+  const originPf = [40, 40 + hubPlatformLength(A)];
   // a terminus (Chennai Central, Howrah, Mumbai CSMT…) is a dead end: its platforms run up to the buffer stops
-  const destPf = B.terminus ? [L - 560, L - 130] : [L - 900, L - 480];
+  const lenB = hubPlatformLength(B);
+  const destPf = B.terminus ? [L - 130 - lenB, L - 130] : [L - 480 - lenB, L - 480];
   const sOf = (km) => originPf[1] + clamp(km / leg.realKm, 0, 1) * (destPf[0] - originPf[1]);
 
   // ghats first: they are a leg's signature, so a halt inside one is left out (it passes as scenery)
@@ -152,9 +176,11 @@ export function generateLeg(leg, hubs, corridor = {}, { links = null } = {}) {
     if (to - from >= 2500 && !ghats.some((g) => from < g.to + 500 && to > g.from - 500)) ghats.push({ from, to, name: f.name, riseM: f.riseM, grade: f.grade });
   }
   // ---- stations: the two hubs (big) and up to 3 intermediate halts, ≥ 2.5 km apart
-  const hubLayout = double ? 'terminal' : 'terminalSingle';
-  const midLayout = double ? 'halt' : 'crossing';
-  const stations = [{ ...boardNames(A), id: A.code.toLowerCase(), platformStart: originPf[0], platformEnd: originPf[1], layout: hubLayout, crowd: CATEGORY_CROWD[A.category] ?? 1, z: A.elevationM }];
+  // hubs: as many platform faces as the real station has, up to 6 (stationRules.hubLayoutFor)
+  const hubLayout = (hub) => (double ? hubLayoutFor(hub.station?.platforms) : 'terminalSingle');
+  const layoutA = hubLayout(A);
+  const layoutB = hubLayout(B);
+  const stations = [{ ...boardNames(A), ...hubFacts(A, layoutA), id: A.code.toLowerCase(), platformStart: originPf[0], platformEnd: originPf[1], layout: layoutA, crowd: CATEGORY_CROWD[A.category] ?? 1, z: A.elevationM }];
   const maxMid = clamp(Math.floor(L / 7000), 1, 3);
   const mids = [];
   for (const st of leg.stations ?? []) {
@@ -167,12 +193,15 @@ export function generateLeg(leg, hubs, corridor = {}, { links = null } = {}) {
   }
   mids.sort((a, b) => a.c - b.c);
   mids.forEach(({ st, c, half }, i) => {
+    // halts: a wayside station, or a country halt for "… Road" names (game rule, stationRules.haltLookFor)
+    const look = double ? haltLookFor(st.code, st.name) : 'crossing';
     stations.push({
       ...boardNames(st),
       id: st.code.toLowerCase(),
       platformStart: Math.round(c - half),
       platformEnd: Math.round(c + half),
-      layout: midLayout,
+      layout: look,
+      category: st.category ?? HALT_CATEGORY[look],
       stop: st.stop ?? i % 2 === 0,
       dwell: 30,
       crowd: CATEGORY_CROWD[st.category] ?? 0.8,
@@ -180,7 +209,7 @@ export function generateLeg(leg, hubs, corridor = {}, { links = null } = {}) {
       km: st.km,
     });
   });
-  stations.push({ ...boardNames(B), id: B.code.toLowerCase(), platformStart: destPf[0], platformEnd: destPf[1], layout: hubLayout, crowd: CATEGORY_CROWD[B.category] ?? 1, z: B.elevationM });
+  stations.push({ ...boardNames(B), ...hubFacts(B, layoutB), id: B.code.toLowerCase(), platformStart: destPf[0], platformEnd: destPf[1], layout: layoutB, crowd: CATEGORY_CROWD[B.category] ?? 1, z: B.elevationM });
   // the same station code twice (a leg's own hub listed as a halt) would clash
   const seen = new Set();
   for (const st of stations) {
@@ -403,12 +432,25 @@ export function generateLeg(leg, hubs, corridor = {}, { links = null } = {}) {
     const b = stations[i + 1].platformStart - 900;
     if (b - a > 1500) lwr.push({ from: a, to: b });
   }
+  const destStabling = layoutB === 'terminal3' ? 'T3' : 'T4';
   const parkedTrains = double
     ? [
         { line: `${stations[0].id}-T3`, frontS: originPf[1] - 10, coaches: 12, livery: 'icfBlue', type: 'icf' },
-        { line: `${stations[stations.length - 1].id}-T4`, frontS: destPf[1] - 20, coaches: 10, livery: 'contrast', type: 'lhb', loco: 'wag9' },
+        { line: `${stations[stations.length - 1].id}-${destStabling}`, frontS: destPf[1] - 20, coaches: 10, livery: 'contrast', type: 'lhb', loco: 'wag9' },
       ]
     : [];
+  // Igatpuri: a pair of banker locos (WAG-9) waits on the free yard track at the Kalyan (ghat) end
+  for (const [hub, other, pf, isOrigin] of [[A, B, originPf, true], [B, A, destPf, false]]) {
+    const bk = hub.station?.bankers;
+    if (!bk || !double) continue;
+    const st = isOrigin ? stations[0] : stations[stations.length - 1];
+    const track = isOrigin ? 'T4' : 'T3';
+    // the ghat end is ahead of a train leaving towards Kalyan, behind one arriving from it
+    const ghatAhead = isOrigin === (other.code === bk.toward);
+    const front = ghatAhead ? pf[1] - 15 : pf[0] + 60;
+    parkedTrains.push({ line: `${st.id}-${track}`, frontS: front, coaches: 0, loco: 'wag9' }, { line: `${st.id}-${track}`, frontS: front - 21.2, coaches: 0, loco: 'wag9' });
+    st.ghatEnd = ghatAhead ? 1 : -1;
+  }
 
   const features = [...(double ? [] : ['Single line']), ...ghats.map((g) => g.name ?? 'Ghat'), ...bridges.filter((b) => b.name).map((b) => b.name), ...(tunnels.length ? [`${tunnels.length} tunnel${tunnels.length > 1 ? 's' : ''}`] : [])];
   return {

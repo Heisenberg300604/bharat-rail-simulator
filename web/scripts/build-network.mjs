@@ -141,6 +141,45 @@ for (const c of CORRIDORS) {
   }
   corridors.push({ ...c, legs });
 }
+// ---- station facts (docs/STATION_REALISM_PLAN.md S0): docs/station-data/stations.json
+const STN = JSON.parse(readFileSync(WEB + 'docs/station-data/stations.json', 'utf8')).hubs;
+// Signature look per station (game key → the builder in world/stationBuildings.js); the facts behind
+// each are cited in stations.json (architecture, colour, landmarks)
+const SIGNATURE = { CSMT: 'csmt', MAS: 'chennai', HWH: 'howrah', NDLS: 'newdelhi', MMCT: 'mumbaicentral', VGLJ: 'jhansi', KGP: 'kharagpur', ST: 'surat', BZA: 'vijayawada', IGP: 'igatpuri', GMO: 'gomoh' };
+// Station food (cited dish in stations.json `food`; the Hindi wording on the stall board is the game's)
+const FOOD = {
+  NDLS: ['आलू चाट', 'Aloo Chaat'], NGP: ['तर्री समोसा', 'Tarri Samosa'], BZA: ['दाल वड़ा · इडली', 'Dal Vada · Idli'], MAS: ['रवा डोसा', 'Rava Dosa'],
+  PRYJ: ['टमाटर चाट', 'Tamatar Chaat'], HWH: ['चिकन कटलेट', 'Chicken Cutlet'], KGP: ['आलू दम', 'Aloo Dum'], RTM: ['पोहा जलेबी', 'Poha Jalebi'],
+  MMCT: ['बटाटा वड़ा', 'Batata Vada'], GTL: ['वेन पोंगल', 'Ven Pongal'], TATA: ['फिश करी चावल', 'Fish Curry Rice'], IGP: ['वड़ा पाव', 'Wada Pav'],
+};
+// Shed size: rows of parked locos (cited fleet sizes: VSKP 300, VGLJ 150+, DDU 147+, GMO 125+)
+const BIG_SHED = new Set(['VSKP', 'VGLJ', 'DDU', 'GMO', 'ASN']);
+// Longest platform (m) where stations.json cites one: Kharagpur 1,072.5; Howrah PF8 961; Jhansi PF1 ~770; Chennai Central ~600
+const LONGEST_PF = { KGP: 1072.5, HWH: 961, VGLJ: 770, MAS: 600 };
+// Igatpuri: bankers are detached here from trains out of Mumbai (stations.json landmarks); they wait on the Kalyan side
+const BANKERS = { IGP: { toward: 'KYN' } };
+for (const [code, h] of Object.entries(hubs)) {
+  const f = STN[code];
+  if (!f) {
+    notes.push(`no station facts for ${code}`);
+    continue;
+  }
+  const cat = f.category ? f.category.replace('-', '') : null;
+  // the network research is newer where both have a grade; station data fills the gaps
+  if (cat && h.category && cat !== h.category) notes.push(`${code}: category ${h.category} (network) kept; station data says ${cat} (${f.categoryYear})`);
+  if (cat && !h.category) h.category = cat;
+  const sheds = (f.sheds ?? [])
+    .filter((s) => !/^None|nearby/i.test(s))
+    .map((s) => (/workshop/i.test(s) ? 'workshop' : /DEMU/.test(s) ? 'demu' : /Diesel & Electric/i.test(s) ? 'mixed' : /diesel/i.test(s) ? 'diesel' : 'electric'));
+  h.station = {
+    platforms: f.platforms ?? null,
+    ...(SIGNATURE[code] ? { signature: SIGNATURE[code] } : {}),
+    ...(sheds.length ? { sheds, shedSize: BIG_SHED.has(code) ? 'big' : 'normal' } : {}),
+    ...(FOOD[code] ? { food: { hi: FOOD[code][0], en: FOOD[code][1] } } : {}),
+    ...(LONGEST_PF[code] ? { longestPfM: LONGEST_PF[code] } : {}),
+    ...(BANKERS[code] ? { bankers: BANKERS[code] } : {}),
+  };
+}
 for (const [code, z] of Object.entries(ASSUMED_ELEVATION)) if (hubs[code] && hubs[code].elevationM == null) Object.assign(hubs[code], { elevationM: z, elevationAssumed: true });
 for (const code of TERMINUS) if (hubs[code]) hubs[code].terminus = true;
 for (const code of METRO) if (hubs[code]) hubs[code].metro = true;
@@ -165,6 +204,7 @@ for (const c of CORRIDORS) {
   for (const s of sources.filter((x) => x.id.startsWith(c.id + ':'))) md += `- **${s.id}** — [${s.title.replace(/[[\]]/g, '')}](${s.url})\n`;
   md += '\n';
 }
+md += `## Station facts (\`hub.station\`, hub categories)\n\nPlatform counts, NSG categories (where the network research had none), signature stations, loco sheds and station food come from [station-data/stations.json](station-data/stations.json), each with its own URLs (STATION_REALISM_PLAN.md S0). Where both sources grade a hub, the network research is kept. The Hindi dish names on food stalls are the game's wording.\n\n`;
 md += `## Game assumptions in the data\n\n- Station heights not published (no infobox elevation): ${Object.entries(ASSUMED_ELEVATION).map(([k, v]) => `${k} ≈ ${v} m`).join(', ')} — approximate city heights, so gradients go the right way.\n- Feature positions marked \`kmApprox\`: placed between the two stations the source names.\n- \`terrain\` per leg (the look: plains, ravines, forest…) is a game choice from the sources' descriptions.\n- Line speed in the game is capped at 130 km/h for loco-hauled trains (\`GAME_MAX_KMH\`); 160 km/h sections are for Gatimaan / Vande Bharat sets.\n`;
 writeFileSync(WEB + 'docs/NETWORK_SOURCES.md', md);
 console.log(Object.keys(hubs).length, 'hubs', corridors.reduce((n, c) => n + c.legs.length, 0), 'legs', sources.length, 'sources');

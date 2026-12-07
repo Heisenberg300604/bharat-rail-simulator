@@ -19,6 +19,7 @@ import { onEnvironmentChange } from '../../world/environment.js';
 import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM } from '../../world/models/people.js';
 import { getRichPeople, subscribeRichPeople } from '../../world/richScenery.js';
 import { PLATFORM_TOP } from '../Stations/Station.jsx';
+import { platformSpan } from '../../routes/stationLayouts.js';
 
 const zOf = (lat) => -lat; // station-local frame: x along the track, z to the right
 const faceZ = (dir) => (dir > 0 ? -Math.PI / 2 : Math.PI / 2); // yaw that turns local +X towards ±Z
@@ -33,7 +34,8 @@ function stationPeople(station, density, seed) {
   const TRACK_Z = [0, ...(DOUBLE_LINE ? [DOWN_LINE_OFFSET] : []), ...station.layout.tracks.map((t) => t.offset)].map(zOf);
   const PLATFORMS = station.layout.platforms;
 
-  for (const pf of PLATFORMS) {
+  for (const [pfIndex, pf] of PLATFORMS.entries()) {
+    const [px0, px1] = platformSpan(station, pfIndex); // Kharagpur: only PF1 is the long one
     const z0 = Math.min(zOf(pf.lat[0]), zOf(pf.lat[1]));
     const z1 = Math.max(zOf(pf.lat[0]), zOf(pf.lat[1]));
     const zm = (z0 + z1) / 2;
@@ -68,8 +70,8 @@ function stationPeople(station, density, seed) {
       const person = randomPerson(rand, rand() < 0.18 ? 'porter' : undefined);
       const range = 18 + rand() * 60;
       const forward = rand() < 0.5;
-      const lo = -L / 2 + 12;
-      const hi = L / 2 - 12;
+      const lo = px0 + 12;
+      const hi = px1 - 12;
       const x = forward ? lo + rand() * Math.max(1, hi - lo - range) : hi - rand() * Math.max(1, hi - lo - range);
       out.push({
         x,
