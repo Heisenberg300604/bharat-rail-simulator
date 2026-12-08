@@ -10,6 +10,7 @@
 // transition is in progress (and once on subscribe), so a steady scene costs
 // nothing.
 import * as THREE from 'three';
+import { weatherParams } from '../simulation/weatherTimeline.js';
 
 const deg = Math.PI / 180;
 function sunVector(elevationDeg, azimuthDeg) {
@@ -99,6 +100,8 @@ export const WEATHER = {
   // Dense North-Indian winter fog: visibility ~150–250 m. Railways cap speeds in fog.
   fog: { label: 'Dense fog', fogNear: 8, fogFar: 240, sunScale: 0.3, hemiScale: 1.15, haze: 0.85, rain: 0, halo: 2.2, speedLimitKmh: 75 },
   rain: { label: 'Monsoon rain', fogNear: 40, fogFar: 650, sunScale: 0.25, hemiScale: 0.8, haze: 0.55, rain: 1, halo: 1.5, speedLimitKmh: null },
+  // LIVING_WORLD_PLAN L2: follows the run's weather timeline (simulation/weatherTimeline.js)
+  changing: { label: 'Changing', dynamic: true },
 };
 
 const FOG_TINT_DAY = new THREE.Color('#c8ccc9');
@@ -106,13 +109,19 @@ const FOG_TINT_NIGHT = new THREE.Color('#1d222c');
 const RAIN_TINT_DAY = new THREE.Color('#8f979e');
 const RAIN_TINT_NIGHT = new THREE.Color('#151a22');
 
-/** Target environment for a time/weather choice. `qualityFogFar` = the preset's view distance. */
-export function computeEnvironment(timeKey, weatherKey, qualityFogFar = 1500) {
+/**
+ * Target environment for a time/weather choice. `qualityFogFar` = the preset's view distance.
+ * For 'changing', `live` = { fog, rain, cloud } from the run's weather timeline.
+ */
+export function computeEnvironment(timeKey, weatherKey, qualityFogFar = 1500, live = null) {
   const t = TIME_OF_DAY[timeKey] ?? TIME_OF_DAY.noon;
-  const w = WEATHER[weatherKey] ?? WEATHER.clear;
+  const dynamic = WEATHER[weatherKey]?.dynamic;
+  const w = dynamic ? weatherParams(live ?? {}) : (WEATHER[weatherKey] ?? WEATHER.clear);
   const horizon = new THREE.Color(t.horizon);
   const zenith = new THREE.Color(t.zenith);
-  const tint = weatherKey === 'rain' ? RAIN_TINT_DAY.clone().lerp(RAIN_TINT_NIGHT, t.night) : FOG_TINT_DAY.clone().lerp(FOG_TINT_NIGHT, t.night);
+  const fogTint = FOG_TINT_DAY.clone().lerp(FOG_TINT_NIGHT, t.night);
+  const rainTint = RAIN_TINT_DAY.clone().lerp(RAIN_TINT_NIGHT, t.night);
+  const tint = dynamic ? fogTint.lerp(rainTint, w.rainTint) : weatherKey === 'rain' ? rainTint : fogTint;
   // Haze pulls the whole sky towards the fog colour
   horizon.lerp(tint, w.haze);
   zenith.lerp(tint, w.haze * 0.9);
@@ -140,7 +149,10 @@ export function computeEnvironment(timeKey, weatherKey, qualityFogFar = 1500) {
     envIntensity: t.envIntensity * (1 - w.haze * 0.4),
     rain: w.rain,
     halo: w.halo,
-    speedLimitKmh: w.speedLimitKmh,
+    speedLimitKmh: w.speedLimitKmh ?? null,
+    // fog amount (adhesion, GR 9.02) and cloud cover (sky); fixed presets: fog is all or nothing, no clouds
+    fog: dynamic ? w.fog : weatherKey === 'fog' ? 1 : 0,
+    cloud: dynamic ? w.cloud : 0,
   };
 }
 
@@ -184,7 +196,7 @@ export function blendEnvironment(target, k) {
     const d = Math.abs(c.r - target[key].r) + Math.abs(c.g - target[key].g) + Math.abs(c.b - target[key].b);
     if (d > 2e-3) moving = true;
   };
-  for (const key of ['sunIntensity', 'hemiIntensity', 'fogNear', 'fogFar', 'sunVisible', 'night', 'lamps', 'exposure', 'stars', 'envIntensity', 'rain', 'halo'])
+  for (const key of ['sunIntensity', 'hemiIntensity', 'fogNear', 'fogFar', 'sunVisible', 'night', 'lamps', 'exposure', 'stars', 'envIntensity', 'rain', 'halo', 'fog', 'cloud'])
     num(key);
   for (const key of ['sunColor', 'hemiSky', 'hemiGround', 'horizon', 'zenith', 'fogColor', 'sunGlow']) col(key);
   envState.sunDir.lerp(target.sunDir, k).normalize();

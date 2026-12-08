@@ -4,7 +4,7 @@ import { updateSettings } from '../game/state/gameStore.js';
 import { TIME_OF_DAY, WEATHER } from '../game/world/environment.js';
 
 const TIME_ICONS = { morning: '🌅', noon: '☀️', evening: '🌇', night: '🌙' };
-const WEATHER_ICONS = { clear: '✨', fog: '🌫️', rain: '🌧️' };
+const WEATHER_ICONS = { clear: '✨', fog: '🌫️', rain: '🌧️', changing: '🌦️' };
 
 function Segmented({ label, options, value, onChange, icons }) {
   return (

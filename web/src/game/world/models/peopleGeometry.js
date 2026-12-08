@@ -16,7 +16,7 @@ const P = { skin: 0, top: 1, bottom: 2, hair: 3, shoes: 4, load: 5, shadow: 6, s
 const L = {
   none: 0, lThigh: 1, rThigh: 2, lArm: 3, rArm: 4, skirt: 5, headLoad: 6, bag: 7, head: 8, lShin: 9, rShin: 10,
   lFore: 11, rFore: 12, hairLong: 13, hairShort: 14, beard: 15, pallu: 16, dupatta: 17, kurta: 18, lungi: 19, umbrella: 20,
-  bun: 21, plait: 22, moustache: 23,
+  bun: 21, plait: 22, moustache: 23, phone: 24,
 };
 const code = (part, limb, shade = 0) => new THREE.Color(part / 20, limb / 20, shade); // linear, not colour-managed
 
@@ -138,13 +138,15 @@ export function buildPersonGeometryNear() {
     const az = sd * 0.235;
     const arm = sd < 0 ? L.lArm : L.rArm;
     const fore = sd < 0 ? L.lFore : L.rFore;
-    add(new THREE.SphereGeometry(0.058, 8, 6), P.top, arm, [0, 1.405, sd * 0.212], null, [0.9, 0.85, 1]);
+    add(new THREE.SphereGeometry(0.054, 8, 6), P.top, arm, [0, 1.395, sd * 0.214], null, [0.88, 0.8, 0.92]);
     add(new THREE.CylinderGeometry(0.052, 0.045, 0.3, 8), P.top, arm, [0, 1.28, az]);
     add(new THREE.SphereGeometry(0.043, 7, 5), P.skin, fore, [0, 1.13, az]);
     add(new THREE.CylinderGeometry(0.041, 0.031, 0.27, 8), P.skin, fore, [0, 0.995, az]);
     add(new THREE.SphereGeometry(0.046, 8, 6), P.skin, fore, [0.008, 0.82, az], null, [0.62, 1.25, 0.95]);
     add(new THREE.SphereGeometry(0.016, 6, 4), P.skin, fore, [0.04, 0.85, az - sd * 0.03], null, [1, 1.8, 1]); // thumb
   }
+  // phone in the right hand (shown only for ANIM2.phone and SEATED.phone)
+  add(new THREE.BoxGeometry(0.011, 0.135, 0.068), P.shoes, L.phone, [0.03, 0.8, 0.198]);
   // neck and head: skull, jaw, nose, ears, eyes, brows, lips
   add(new THREE.CylinderGeometry(0.05, 0.057, 0.11, 8), P.skin, L.head, [0, 1.5, 0]);
   add(new THREE.SphereGeometry(0.104, 12, 9), P.skin, L.head, [-0.005, 1.618, 0], null, [1.0, 1.13, 0.9]);
@@ -152,13 +154,13 @@ export function buildPersonGeometryNear() {
   add(new THREE.ConeGeometry(0.018, 0.05, 6), P.skin, L.head, [0.106, 1.596, 0], [0, 0, -1.9], null, 0.06);
   for (const sd of [-1, 1]) {
     add(new THREE.SphereGeometry(0.026, 7, 5), P.skin, L.head, [-0.005, 1.61, sd * 0.094], null, [0.55, 1.15, 0.45], 0.12);
-    add(new THREE.SphereGeometry(0.016, 7, 5), P.eye, L.head, [0.087, 1.626, sd * 0.036], null, [0.55, 0.72, 1.05]);
-    add(new THREE.SphereGeometry(0.0085, 6, 4), P.hair, L.head, [0.094, 1.626, sd * 0.036]);
+    add(new THREE.SphereGeometry(0.016, 7, 5), P.eye, L.head, [0.087, 1.625, sd * 0.036], null, [0.55, 0.6, 1.0]);
+    add(new THREE.SphereGeometry(0.0105, 6, 5), P.hair, L.head, [0.0925, 1.626, sd * 0.036], null, [0.6, 0.95, 0.95]);
     add(new THREE.BoxGeometry(0.012, 0.009, 0.036), P.hair, L.head, [0.094, 1.652, sd * 0.037], [sd * 0.12, 0, 0]);
   }
   add(new THREE.BoxGeometry(0.014, 0.011, 0.042), P.skin, L.head, [0.096, 1.548, 0], null, null, 0.38);
   // hair: everyone has the cap and the back; styles add short sides, long hair, bun or plait
-  add(new THREE.SphereGeometry(0.112, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.42), P.hair, L.head, [-0.012, 1.634, 0], null, [1.02, 1.08, 0.95]);
+  add(new THREE.SphereGeometry(0.112, 12, 7, 0, Math.PI * 2, 0, Math.PI * 0.42), P.hair, L.head, [-0.014, 1.634, 0], [0, 0, 0.26], [1.02, 1.08, 0.95]);
   add(new THREE.SphereGeometry(0.111, 10, 6, -Math.PI / 2, Math.PI, Math.PI * 0.3, Math.PI * 0.32), P.hair, L.head, [-0.008, 1.62, 0], null, [1.02, 1.1, 0.95]);
   add(new THREE.SphereGeometry(0.118, 10, 7, -Math.PI / 2, Math.PI, Math.PI * 0.25, Math.PI * 0.55), P.hair, L.hairLong, [-0.01, 1.61, 0], null, [1.04, 1.12, 1.0]);
   add(new THREE.BoxGeometry(0.05, 0.16, 0.17), P.hair, L.hairLong, [-0.085, 1.5, 0]);

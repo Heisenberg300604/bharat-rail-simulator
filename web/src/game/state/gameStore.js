@@ -45,6 +45,7 @@ import { audioEngine } from '../audio/audioEngine.js';
 import { pauseAnnouncements, stopAnnouncements } from '../audio/announcements.js';
 import { detectQuality } from './detectQuality.js';
 import { TIME_OF_DAY, WEATHER } from '../world/environment.js';
+import { createWeatherTimeline, weatherAt, climateFor } from '../simulation/weatherTimeline.js';
 
 // The route geometry (live binding: changes with the selected route)
 export { route } from '../routes/activeRoute.js';
@@ -359,8 +360,12 @@ function buildSnapshot() {
     renderScale: game.renderScale,
     resetVersion: game.resetVersion,
     incidentsVersion: game.incidentsVersion ?? 0,
+    // L2: coarse weather state, so slow consumers (reflections) refresh only on real changes
+    weatherBand: game.settings.weather === 'changing' && game.weatherRun ? weatherBand(game.weatherRun.live) : '',
   };
 }
+
+const weatherBand = (w) => `${Math.round(w.fog * 3)}${Math.round(w.rain * 3)}${Math.round(w.cloud * 3)}`;
 
 export function publish() {
   snapshot = buildSnapshot();
@@ -496,6 +501,12 @@ export function resetJourney() {
   game.incidentsVersion = (game.incidentsVersion ?? 0) + 1;
   game.kavach = createKavach();
   game.vcd = createVcd();
+  // L2: this run's weather timeline (used when weather is 'changing'; cheap, so always made)
+  game.weatherRun = createWeatherTimeline({ seed: (Math.random() * 1e9) | 0, climate: climateFor(game.routeId, ROUTE.scenery?.biome), timeKey: game.settings.timeOfDay });
+  game.weatherRun.clock = 0; // seconds played this run (SimulationDriver)
+  game.weatherRun.offset = 0; // seconds to skip ahead (dev: __BRS__.game.weatherRun.offset)
+  game.weatherRun.told = 0;
+  game.weatherRun.live = weatherAt(game.weatherRun, 0);
   game.vcdAck = false;
   game.train = newTrain();
   game.journey = createJourney();

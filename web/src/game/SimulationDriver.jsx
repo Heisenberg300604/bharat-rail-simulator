@@ -25,6 +25,7 @@ import { tunnelAt, bridgeAt } from './routes/activeRoute.js';
 import { terrain } from './world/terrain.js';
 import { sceneRefs } from './state/sceneRefs.js';
 import { envState } from './world/environment.js';
+import { weatherAt, weatherNews, viewHidden } from './simulation/weatherTimeline.js';
 import { KID_SPOTS } from './components/People/Crowds.jsx';
 import { stepAiTrains } from './simulation/aiTraffic.js';
 import { audioEngine } from './audio/audioEngine.js';
@@ -128,7 +129,7 @@ function protection(train, dt) {
   const diff = difficultyFor(game.settings.difficulty);
   const out = {};
   // adhesion: wet rail in rain, damp in fog; sand restores grip
-  if (diff.adhesion) out.mu = adhesionMu({ rain: envState.rain ?? 0, fog: game.settings.weather === 'fog' ? 1 : 0, sanding: game.input.sand });
+  if (diff.adhesion) out.mu = adhesionMu({ rain: envState.rain ?? 0, fog: game.settings.weather === 'fog' ? 1 : (envState.fog ?? 0), sanding: game.input.sand });
 
   // Kavach: supervise the line speed, restrictions ahead and the end of authority
   const k = game.kavach;
@@ -190,9 +191,18 @@ function protection(train, dt) {
   return out;
 }
 
+/** L2: move the run's weather along its timeline; tell the crew when a change begins. */
+function updateWeather(w) {
+  const t = w.clock + w.offset;
+  weatherAt(w, t, w.live);
+  if (t - w.told > 5 || t < w.told) w.told = t; // switched to Changing mid-run, or skipped ahead: no backlog of news
+  for (const msg of weatherNews(w, w.told, t)) showToast(msg, 4500);
+  w.told = t;
+}
+
 /** Is the weather hiding the line ahead? (GR 9.02(3): fog, rain, dust storm → 8 km/h) */
 function viewObscured() {
-  return game.settings.weather === 'fog' || (envState.rain ?? 0) > 0.3;
+  return game.settings.weather === 'fog' || viewHidden({ fog: envState.fog ?? 0, rain: envState.rain ?? 0 });
 }
 
 /** B5 incidents: what the crew does and hears. */
@@ -267,6 +277,10 @@ export default function SimulationDriver() {
     }
 
     const train = game.train;
+    if (game.screen === 'playing' && game.weatherRun) {
+      game.weatherRun.clock += Math.min(delta, MAX_FRAME_DELTA); // its own clock: weather moves even while standing at a platform
+      if (game.settings.weather === 'changing') updateWeather(game.weatherRun);
+    }
     if (game.screen === 'playing') {
       const { alpha } = stepper.advance(delta, (dt) => {
         const speedBefore = train.speedMps;

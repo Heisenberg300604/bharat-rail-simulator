@@ -206,6 +206,11 @@ export function createPeopleMaterial({ v2 = false, near = false, uniforms: share
 // world/models/peopleGeometry.js (near and far versions).
 
 export const ANIM2 = { ...ANIM, phone: 4, hips: 5, chat: 6, watch: 7 };
+/**
+ * Seated variants (v2 only; ANIM.sit = hands on the lap). Coach passengers use them:
+ * reading a phone, looking out of the window to their left (−z) or right (+z), dozing, arms folded.
+ */
+export const SEATED = { phone: 8, lookLeft: 9, lookRight: 10, doze: 11, fold: 12 };
 
 const vertexCommonV2 = /* glsl */ `
   attribute vec3 aTop;
@@ -237,7 +242,7 @@ const vertexSetupV2 = /* glsl */ `
   else if (part == 5.0) pc = aFlags.y > 0.5 ? vec3(0.48, 0.36, 0.2) : vec3(0.12, 0.06, 0.03);
   else if (part == 6.0) pc = vec3(0.0);
   else if (part == 8.0) pc = mix(aTop, vec3(0.93, 0.92, 0.9), 0.55); // dupatta
-  else if (part == 9.0) pc = vec3(0.8, 0.78, 0.74);                  // whites of the eyes
+  else if (part == 9.0) pc = vec3(0.66, 0.63, 0.58);                 // whites of the eyes (off-white: pure white stares)
   else if (part == 10.0) pc = vec3(0.025, 0.025, 0.03);              // umbrella
   vColor = vec4(pc * (1.0 - color.b), 1.0);
   vLamp = aStyle.w;
@@ -257,6 +262,7 @@ const vertexSetupV2 = /* glsl */ `
   float bob = 0.0;
   float headA = 0.35 * sin(t * 0.23 + ph * 9.0);
   float headT = 0.0;
+  float headR = 0.0;
   if (mode == 1.0) {
     // walk the beat, slow down, turn round over 0.9 s, walk back (no instant flip)
     float tw = range / max(speed, 0.1);
@@ -277,12 +283,17 @@ const vertexSetupV2 = /* glsl */ `
   } else {
     armA = 0.05 * sin(t * 0.7);
   }
-  bool sitting = mode == 2.0;
+  bool sitting = mode == 2.0 || mode >= 8.0; // 8..12: SEATED variants
   vec3 iPos = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
   bool waving = mode == 3.0 && uTrainMoving > 0.5 && distance(iPos, uTrainPos) < 160.0;
   if (mode == 4.0) { headA = 0.25 * sin(t * 0.3); headT = -0.12; }
   if (mode == 6.0) headA = 0.5 * sin(t * 0.4 + ph * 5.0);
   if (mode == 7.0) { headA = -0.35; headT = -0.4; }
+  if (mode == 8.0) { headA = 0.06 * sin(t * 0.3); headT = -0.45; }          // eyes on the phone
+  if (mode == 9.0) headA = 0.8 + 0.18 * sin(t * 0.21 + ph * 4.0);            // watching the window on the left
+  if (mode == 10.0) headA = -0.8 + 0.18 * sin(t * 0.21 + ph * 4.0);          // ... on the right
+  if (mode == 11.0) { headA = 0.1; headT = -0.5 + 0.03 * sin(t * 0.9); headR = ph > 0.5 ? 0.28 : -0.28; } // dozing
+  if (mode == 12.0) headA *= 0.6;
 
   mat3 pR = mat3(1.0);
   vec3 pT = vec3(0.0);
@@ -303,7 +314,7 @@ const vertexSetupV2 = /* glsl */ `
       pR = Rh * Rk;
       pT = Rh * (knee - Rk * knee - hip) + hip;
     }
-  } else if (limb == 3.0 || limb == 4.0 || limb == 11.0 || limb == 12.0) {
+  } else if (limb == 3.0 || limb == 4.0 || limb == 11.0 || limb == 12.0 || limb == 24.0) {
     bool left = limb == 3.0 || limb == 11.0;
     float sd = left ? -1.0 : 1.0;
     vec3 sh = vec3(0.0, 1.43, 0.235 * sd);
@@ -317,7 +328,11 @@ const vertexSetupV2 = /* glsl */ `
     if (mode == 5.0) { Ru = rotX(-sd * 0.6); Re = rotX(sd * 1.55); }                     // hands on hips
     if (mode == 6.0 && !left) { float g = sin(t * 2.3) * 0.3; Ru = rotZ(0.3 + g * 0.4); Re = rotZ(1.2 + g); } // talking with a hand
     if (mode == 7.0 && left) { Ru = rotZ(0.45) * rotX(-0.25); Re = rotZ(1.45) * rotX(-0.9); } // looking at a watch
-    if (sitting) { Ru = rotZ(0.45); Re = rotZ(0.75); }                                    // hands on the lap
+    if (sitting) {
+      Ru = rotZ(0.25); Re = rotX(sd * 0.6) * rotZ(0.7);                                     // hands resting on the thighs
+      if (mode == 8.0) { Ru = rotZ(0.22); Re = rotY(sd * 0.6) * rotZ(1.9); }               // phone held in both hands
+      if (mode == 12.0) { Ru = rotZ(left ? 0.42 : 0.48); Re = rotY(sd * 1.35) * rotZ(1.45); } // arms folded
+    }
     if (limb >= 11.0) {
       pR = Ru * Re;
       pT = Ru * (el - Re * el - sh) + sh;
@@ -327,7 +342,7 @@ const vertexSetupV2 = /* glsl */ `
     }
   } else if (headPart) {
     vec3 neck = vec3(0.0, 1.48, 0.0);
-    mat3 Ry = rotY(headA) * rotZ(headT);
+    mat3 Ry = rotY(headA) * rotZ(headT) * rotX(headR);
     pR = Ry;
     pT = neck - Ry * neck;
   } else if (sitting && (limb == 5.0 || limb == 18.0 || limb == 19.0)) {
@@ -352,7 +367,8 @@ const vertexSetupV2 = /* glsl */ `
     || (limb == 23.0 && beard < 0.5) || (limb == 15.0 && beard < 1.5)
     || (limb == 16.0 && aFlags.x < 0.5) || (limb == 17.0 && abs(garm - 2.0) > 0.5)
     || (limb == 18.0 && (garm < 0.5 || garm > 2.5 || aFlags.x > 0.5)) || (limb == 19.0 && abs(garm - 3.0) > 0.5)
-    || limb == 20.0;
+    || limb == 20.0
+    || (limb == 24.0 && mode != 4.0 && mode != 8.0); // the phone: only on the phone
   #ifdef PEOPLE_NEAR
   if (part == 6.0) hide = true; // near people cast a real shadow instead of the contact disc
   #endif
@@ -467,7 +483,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 
 /**
  * Build an InstancedMesh crowd.
- * people: [{ x, y, z, yaw, person (from randomPerson), anim, speed, range, phase }]
+ * people: [{ x, y, z, yaw, person (from randomPerson), anim, speed, range, phase, squeeze? }]
  * Walkers move along their local +X (after yaw) for `range` metres and back.
  */
 export function makeCrowdMesh(people, geometry, material, { v2 = false, script } = {}) {
@@ -482,7 +498,7 @@ export function makeCrowdMesh(people, geometry, material, { v2 = false, script }
     const per = pp.person;
     _p.set(pp.x, pp.y, pp.z);
     _q.setFromAxisAngle(UP, pp.yaw ?? 0);
-    _s.setScalar(per.scale);
+    _s.set(per.scale, per.scale, per.scale * (pp.squeeze ?? 1)); // squeeze: shoulders pulled in on a crowded berth
     mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
     _c.set(per.top).toArray(top, i * 3);
     _c.set(per.bottom).toArray(bottom, i * 3);

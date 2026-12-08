@@ -182,7 +182,9 @@ export function createPoolMaterial({ strength = 1 } = {}) {
     polygonOffsetUnits: -4,
   });
   mat.userData.unsubscribe = onEnvironmentChange((env) => {
-    mat.uniforms.uIntensity.value = strength * env.lamps * Math.max(env.night, env.weatherKey === 'clear' ? 0 : env.night * 0.5 + 0.15);
+    // fixed weathers: lit pools in fog/rain by day; Changing: they fade in with the haze (L2)
+    const murk = env.weatherKey === 'changing' ? Math.min(1, Math.max(0, (0.8 - env.sunVisible) / 0.35)) : env.weatherKey === 'clear' ? 0 : 1;
+    mat.uniforms.uIntensity.value = strength * env.lamps * Math.max(env.night, murk * (env.night * 0.5 + 0.15));
   });
   return mat;
 }

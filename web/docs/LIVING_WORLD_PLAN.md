@@ -1,7 +1,7 @@
 # Living world: plan
 
 > [!NOTE]
-> **L0 and L1 built 2026-12-08; L2–L5 approved, not yet built** (drafted 2026-12-07). Each phase needs the owner's yes/no before it
+> **L0, L1 and L2 built 2026-12-08; L3–L5 approved, not yet built** (drafted 2026-12-07). Each phase needs the owner's yes/no before it
 > starts ([CLAUDE.md](../CLAUDE.md) §2 rule 9). Covers the owner's list of 2026-12-07:
 > frame-rate drops, people that "look like ghosts", **D2** dynamic weather, **D6** dust,
 > heat haze and monsoon extras, **D3** doors and boarding, **C2** realistic camera angles.
@@ -70,7 +70,7 @@ doors and boarding (L4) reuse the new people.
 |:-:|---|:-:|---|
 | ✅ | **L0 · Station FPS**: reversed depth buffer, cheaper shadows, quicker resolution fallback | 🟡 M | The sweep table above re-run: big stations at 60 FPS, or the honest new numbers |
 | ✅ | **L1 · People v2**: new body, faces, clothes, proper night lighting, walkers that avoid things | 🟡 M | Day and night close-ups, before/after |
-| ⬜ | **L2 · Dynamic weather (D2)**: weather that changes during a run | 🟡 M | A run where fog lifts and a shower passes |
+| ✅ | **L2 · Dynamic weather (D2)**: weather that changes during a run | 🟡 M | A run where fog lifts and a shower passes |
 | ⬜ | **L3 · Monsoon, dust, heat (D6)**: wet surfaces, windscreen drops, umbrellas, dust behind the train, heat shimmer | 🟡 M | Screenshots per effect |
 | ⬜ | **L4 · Doors and boarding (D3)**: doors open at stops, people board and get off | 🔴 L | A stop at New Delhi from the platform camera |
 | ⬜ | **L5 · Realistic cameras (C2)**: head-out, assistant's seat, buffer beam, pantograph, bogie, platform, gateman, coach seats | 🟡 M | One screenshot per camera |
@@ -167,7 +167,17 @@ Setting **People**: Realistic (default) | Classic (exactly the old people).
   crowd, +1 its shadow), +0.46 M triangles, 60 FPS both. Low at Howrah with the CPU 4× slower:
   146 vs 145 calls, 60 FPS both. Runs that teleport the train vary ±10 FPS from run to run in both
   modes, so they were not used for this A/B.
-- Still on the old people: the coach interior passengers and the derailment-site staff.
+- Still on the old people: the derailment-site staff.
+- **Coach passengers (2026-12-08, owner: "they appear very odd"):** the people around you in coach
+  view were the old v1 boxes, which up close looked like blocks. They now use the detailed near person
+  (still ONE draw call; +1 shadow draw call only in coach view), with seated poses: hands on the
+  thighs, reading a phone (phone in hand), watching the window, dozing, arms folded. The mix (about a
+  third hands on the lap, a quarter on phones) is a game assumption. Three sit on a lower berth, as
+  the middle- and upper-berth passengers share it by day; they are squeezed 12 % sideways and staggered
+  a few cm so arms don't cross. The same change gave all near people a higher front hairline (no bowl
+  cut), a larger dark iris with off-white eyes (no stare), smaller shoulder caps, hands that rest ON the
+  thighs when sitting, and a visible phone for phone calls. Measured: 60 FPS, 223–231 draw calls in
+  coach view at New Delhi (High), the same as Classic people. `people: 'classic'` keeps the v1 passengers.
 
 <a id="l2"></a>
 
@@ -195,6 +205,34 @@ fixed ones stay exactly as they are.
   - A HUD toast appears when weather moves in.
 - **Sky:** a cloud layer in the existing sky shader that thickens and darkens with cover.
   0 draw calls.
+
+### L2 result (built 2026-12-08)
+
+- **Weather → Changing** (4th choice; Clear, Dense fog and Monsoon rain unchanged). Each run gets a
+  seeded timeline (`simulation/weatherTimeline.js`, 7 tests) on its own clock, which also runs while
+  standing at a platform. The live mix (fog, rain, cloud) blends the three fixed presets: full fog = Dense
+  fog, full rain = Monsoon rain.
+- **Climates (game assumption):** Delhi/plains `winter` (morning fog that lifts, fog that forms at
+  night, winter haze, sometimes a western-disturbance shower); Konkan, Bhor Ghat, Bengal, Pamban and
+  wet network biomes `monsoon` (clouds build, shower or downpour, easing, clearing, repeat);
+  Gatimaan and dry network biomes `dry` (dust haze, clouds, a rare shower). A day's changes are
+  squeezed into minutes.
+- **Follows the live values:** adhesion, GR 9.02 "line not visible" (fog > 0.65 ≈ under 640 m, or
+  rain > 0.3), wipers, rain and roof sound, birds/insects, wet ground, lamps and platform light
+  pools (fade in with the murk), reflections (re-rendered only when the weather band changes),
+  lightning only in heavy rain.
+- **Toasts:** clouds building, rain moving in (wet rail, brake early, sand), easing, clearing, fog
+  thinning/lifted, fog forming, dense fog.
+- **Fog speed:** advisory toast only, citing the Railway Board fog rule: at most 75 km/h in fog with a
+  fog safety device, at the loco pilot's judgement
+  ([PIB, Ministry of Railways](https://pib.gov.in/PressReleasePage.aspx?PRID=1881156)). It is not
+  enforced; the fixed Dense fog doesn't enforce it either (`WEATHER.fog.speedLimitKmh` exists but is unused).
+- **Sources for the climates:** IMD: dense fog forms mainly at night and early morning
+  ([AIR/IMD, Jan 2025](https://newsonair.gov.in/imd-forecasts-continued-dense-fog-conditions-over-indo-gangetic-plains-during-next-3-4-days)),
+  dense fog = 50–200 m visibility (IMD categories as reported by Hindustan Times); heavy to very heavy
+  monsoon rain over Konkan and the Ghats ([IMD press release, 22 Jun 2024](https://internal.imd.gov.in/press_release/20240622_pr_3064.pdf)).
+- **Cost:** 0 draw calls (clouds are in the sky shader). Konkan noon 122 calls, NDLS night fog 187
+  calls, 60 FPS on High (M4).
 
 <a id="l3"></a>
 
@@ -256,7 +294,7 @@ have mouse look.
 |---|:-:|---|
 | L0 | −0 to −20 | Fewer shadow casters |
 | L1 | +1 (+1 shadow on High) | One near crowd for the whole scene, 64 people max |
-| L2 | 0 | |
+| L2 | 0 | Clouds in the sky shader |
 | L3 | +1 to +3 | Only while the effect is active |
 | L4 | +1 | Open doorways, instanced |
 | L5 | 0 (+1 pantograph sparks) | |

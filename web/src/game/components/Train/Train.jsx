@@ -12,7 +12,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { game, formation, useGameValue, setLocoModelAvailable, kavachActive } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
-import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, TRACK, LOCOMOTIVES, consistFor, locoLength, firstCoachGap } from '../../config/gameConfig.js';
+import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, TRACK, LOCOMOTIVES, STATIONS, consistFor, locoLength, firstCoachGap } from '../../config/gameConfig.js';
 import { vehiclePose } from '../../simulation/routeMath.js';
 import { lines, mainLine, downLine } from '../../world/trackLayout.js';
 import { buildLocomotive, buildBogieFrame, buildWheelset, buildCoachExtras, buildRearEndIndicators, tailLampPosition } from '../../world/models/trainModels.js';
@@ -20,7 +20,8 @@ import { getCoachVariants, coachVariantKey } from '../../world/models/coaches.js
 import { buildCabInterior, buildCabMoving } from './CabInterior.jsx';
 import { buildCoachInterior, createInteriorMaterials, coachEye, COACH_LAYOUTS, INTERIOR_FLOOR, buildDoorway, doorEye, MODEL_LAYOUTS, modelCoachEye, modelDoorEye, modelSeats } from './CoachInterior.jsx';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM } from '../../world/models/people.js';
+import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM, SEATED } from '../../world/models/people.js';
+import { buildPersonGeometryNear } from '../../world/models/peopleGeometry.js';
 import { seededRandom } from '../../world/geometry.js';
 import { loadMergedModel, measureLampAnchors } from '../../world/models/loadGlbModel.js';
 import { makeLiveryMaterial } from '../../world/models/coachLiveries.js';
@@ -268,12 +269,54 @@ function foldBerth(geo, front) {
   return out;
 }
 
+/**
+ * The passengers sitting around you. people 'real' (default): the detailed v2 person (faces, hair,
+ * kurtas, saris folded over the lap), real shadows from the sun through the windows. 'classic': the
+ * original v1 crowd, unchanged. Either way ONE draw call.
+ */
+function seatedCrowd(people, assets, peopleSetting) {
+  if (peopleSetting === 'classic') return makeCrowdMesh(people, assets.personGeo, assets.personMat);
+  // three to a berth (by day the middle- and upper-berth passengers sit on the lower one): shoulders
+  // pulled in a little and each person a few cm forward or back, so neighbours' arms don't cross
+  people = people.map((pp) => {
+    const lean = (((Math.sin(pp.phase * 57.3 + 1.7) * 24634.6345) % 1) + 1) % 1;
+    const dx = (lean - 0.5) * 0.09 * (Math.abs(pp.yaw ?? 0) > 1 ? -1 : 1);
+    return { ...pp, x: pp.x + dx, squeeze: 0.88, anim: seatedPose(pp) };
+  });
+  const mesh = makeCrowdMesh(people, assets.personGeoV2, assets.personMatV2, { v2: true, script: STATIONS[0]?.regionalScript });
+  mesh.castShadow = true;
+  mesh.receiveShadow = true;
+  mesh.customDepthMaterial = assets.personMatV2.userData.depth;
+  return mesh;
+}
+/**
+ * What a passenger is doing (game assumption, from everyday sleeper-class journeys): about a third
+ * sit with hands on the lap, a quarter read their phones, some watch the window, a few doze or fold
+ * their arms. Picked from the person's phase, so no extra random draws and seats never move.
+ * Window = the nearer side wall (|z|), seen in the person's own frame (yaw 0 faces +x).
+ */
+function seatedPose(pp) {
+  const h = (Math.sin(pp.phase * 91.7 + 3.1) * 43758.5453) % 1;
+  const r = h < 0 ? h + 1 : h;
+  const windowLocal = Math.sign(pp.z || 1) * (Math.abs(pp.yaw ?? 0) > 1 ? -1 : 1);
+  const lookWindow = windowLocal > 0 ? SEATED.lookRight : SEATED.lookLeft;
+  if (pp.person.kind === 'child') return r < 0.55 ? lookWindow : ANIM.sit;
+  if (r < 0.32) return ANIM.sit;
+  if (r < 0.57) return SEATED.phone;
+  if (r < 0.74) return lookWindow;
+  if (r < 0.86) return SEATED.doze;
+  return SEATED.fold;
+}
+/** Fill light for v2 passengers inside the coach (day light through the windows, tube lights at night). */
+const COACH_PEOPLE_FILL = { day: 0.16, night: 0.1, lamp: 0.22 };
+
 export default function Train() {
   const coachLivery = useGameValue((s) => s.settings.coachLivery);
   const playerLoco = useGameValue((s) => s.settings.locomotive) ?? 'wap7';
   const routeId = useGameValue((s) => s.routeId);
   const cameraMode = useGameValue((s) => s.cameraMode);
   const interiorSetting = useGameValue((s) => s.settings.interior) ?? 'classic';
+  const peopleSetting = useGameValue((s) => s.settings.people) ?? 'real';
   const vehicles = useMemo(() => buildVehicleList(coachLivery, playerLoco), [coachLivery, playerLoco, routeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const assets = useMemo(() => {
@@ -285,6 +328,9 @@ export default function Train() {
       interiorMaterials: createInteriorMaterials(),
       personGeo: buildPersonGeometry(),
       personMat: createPeopleMaterial(),
+      // people v2 (setting people: 'real'): the detailed near person for the passengers around you
+      personGeoV2: buildPersonGeometryNear(),
+      personMatV2: createPeopleMaterial({ v2: true, near: true }),
       locoBogie: buildBogieFrame('loco'),
       lhbBogie: buildBogieFrame('coach'),
       icfBogie: buildBogieFrame('icf'),
@@ -350,6 +396,7 @@ export default function Train() {
         ...Object.values(assets.interiors.lhb),
         ...Object.values(assets.interiors.icf),
         assets.personGeo,
+        assets.personGeoV2,
         ...Object.values(assets.rearEnds.lhb),
         ...Object.values(assets.rearEnds.icf),
         ...Object.values(assets.rearEnds.boxn),
@@ -360,7 +407,7 @@ export default function Train() {
       all.forEach((g) => g.dispose());
       [...Object.values(assets.mats), ...Object.values(assets.locoMats), ...Object.values(assets.interiorMats)].forEach((m) => m.dispose());
       const im = assets.interiorMaterials;
-      [im.body, im.glass, im.lamp, assets.personMat, assets.reflectMat].forEach((m) => m.dispose());
+      [im.body, im.glass, im.lamp, assets.personMat, assets.personMatV2, assets.personMatV2.userData.depth, assets.reflectMat].forEach((m) => m.dispose());
       im.dispose();
     },
     [assets],
@@ -527,9 +574,8 @@ export default function Train() {
       if (rand() < 0.6) seat(xb + 0.32, 1.12, 0);
       if (rand() < 0.5) seat(xf - 0.32, 1.12, Math.PI);
     }
-    const mesh = makeCrowdMesh(people, assets.personGeo, assets.personMat);
-    return mesh;
-  }, [playerCoachType, assets]);
+    return seatedCrowd(people, assets, peopleSetting);
+  }, [playerCoachType, assets, peopleSetting]);
   useEffect(() => () => passengers.geometry.dispose(), [passengers]);
   // the same, sitting on the owner's model's 9 bays (setting interior: 'model')
   const modelPassengers = useMemo(() => {
@@ -541,8 +587,8 @@ export default function Train() {
       person.bag = 0;
       return { x, y: floor, z, yaw, person, anim: ANIM.sit, phase: rand() };
     });
-    return makeCrowdMesh(people, assets.personGeo, assets.personMat);
-  }, [playerCoachType, assets]);
+    return seatedCrowd(people, assets, peopleSetting);
+  }, [playerCoachType, assets, peopleSetting]);
   useEffect(() => () => modelPassengers.geometry.dispose(), [modelPassengers]);
   // the owner's model for the first coach (coach view) and the second (door view), once loaded
   const modelOf = (v) => (interiorSetting === 'model' && v && coachModels[v.variantKey]?.inside ? coachModels[v.variantKey] : null);
@@ -923,6 +969,10 @@ export default function Train() {
       const u = assets.personMat.userData.uniforms;
       u.uTime.value = state.clock.elapsedTime;
       u.uFill.value = 0.3 + 0.25 * envState.night;
+      const u2 = assets.personMatV2.userData.uniforms;
+      u2.uTime.value = state.clock.elapsedTime;
+      u2.uFill.value = COACH_PEOPLE_FILL.day + (COACH_PEOPLE_FILL.night - COACH_PEOPLE_FILL.day) * envState.night;
+      u2.uLamp.value = COACH_PEOPLE_FILL.lamp * envState.night; // the coach's own tube lights
     }
 
     light.current.intensity = game.headlight ? 70 + 90 * envState.night : 0;

@@ -13,7 +13,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { useGameValue, useQuality } from '../../state/gameStore.js';
+import { game, useGameValue, useQuality } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { computeEnvironment, envState, blendEnvironment, snapEnvironment, notifyEnvironment, onEnvironmentChange } from '../../world/environment.js';
 import { damp } from '../Cameras/cameraConstants.js';
@@ -35,6 +35,7 @@ function makeSkyMaterial() {
       stars: { value: 0 },
       time: { value: 0 },
       flash: { value: 0 },
+      cloud: { value: 0 },
     },
     vertexShader: /* glsl */ `
       varying vec3 vDir;
@@ -52,6 +53,7 @@ function makeSkyMaterial() {
       uniform float stars;
       uniform float time;
       uniform float flash;
+      uniform float cloud;
       varying vec3 vDir;
 
       float hash(vec3 p) {
@@ -59,11 +61,37 @@ function makeSkyMaterial() {
         p *= 17.0;
         return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
       }
+      float vnoise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash(vec3(i, 1.0));
+        float b = hash(vec3(i + vec2(1.0, 0.0), 1.0));
+        float c = hash(vec3(i + vec2(0.0, 1.0), 1.0));
+        float e = hash(vec3(i + vec2(1.0, 1.0), 1.0));
+        return mix(mix(a, b, f.x), mix(c, e, f.x), f.y);
+      }
 
       void main() {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, 0.0, 1.0);
         vec3 col = mix(horizon, zenith, pow(h, 0.5));
+        // L2 cloud layer (Changing weather): a drifting noise deck; more cover = lower threshold, darker base
+        float cl = 0.0;
+        if (cloud > 0.0 && d.y > 0.0) {
+          vec2 q = d.xz / (d.y + 0.12) * 2.6 + vec2(time * 0.006, time * 0.002);
+          float n = vnoise(q) * 0.5 + vnoise(q * 2.3 + 7.1) * 0.3 + vnoise(q * 5.1 + 3.7) * 0.2;
+          float thr = 0.74 - cloud * 0.5;
+          float edge = smoothstep(0.0, 0.18, d.y);
+          cl = smoothstep(thr, thr + 0.1, n) * edge * min(1.0, cloud * 2.0);
+          float over = smoothstep(0.75, 1.0, cloud);                          // heavy cover closes into one grey deck
+          cl = max(cl, over * edge);
+          vec3 lit = mix(vec3(0.97, 0.96, 0.93), sunColor, 0.15);
+          vec3 cc = mix(lit, horizon * 0.72, cloud * cloud);                  // more cover: greyer clouds
+          cc *= mix(1.0, 0.78, smoothstep(thr, thr + 0.35, n));               // thick parts darker underneath
+          cc = mix(cc, horizon * 0.55 + vec3(0.02), night);                  // night: dark, faintly lit by the town
+          col = mix(col, cc, cl * 0.95);
+        }
         float sun = max(dot(d, sunDir), 0.0);
         // warm band along the horizon on the sun's side at dawn/dusk
         float lowSun = 1.0 - smoothstep(0.05, 0.45, sunDir.y);
@@ -71,7 +99,7 @@ function makeSkyMaterial() {
         col += sunColor * band * lowSun * 0.45 * (1.0 - night) * sunVisible;
         // sun disc + glow (by day) or a crisp moon (by night)
         float disc = night > 0.5 ? smoothstep(0.99975, 0.99985, sun) * 1.4 : pow(sun, 700.0) * 4.0;
-        col += sunColor * (disc + pow(sun, 10.0) * 0.16 * (1.0 - night * 0.7)) * sunVisible;
+        col += sunColor * (disc + pow(sun, 10.0) * 0.16 * (1.0 - night * 0.7)) * sunVisible * (1.0 - cl);
         // stars: hashed directions on a fine grid, gently twinkling
         if (stars > 0.0 && d.y > 0.0) {
           vec3 g = d * 420.0;
@@ -82,7 +110,7 @@ function makeSkyMaterial() {
           float pt = 1.0 - smoothstep(0.06, 0.2, length(fract(g) - off));
           float star = step(0.993, r) * pt * smoothstep(0.0, 0.25, d.y);
           float tw = 0.65 + 0.35 * sin(time * (1.5 + r * 4.0) + r * 40.0);
-          col += vec3(0.85, 0.9, 1.0) * star * tw * stars * (0.6 + 1.6 * fract(r * 91.7));
+          col += vec3(0.85, 0.9, 1.0) * star * tw * stars * (0.6 + 1.6 * fract(r * 91.7)) * (1.0 - cl);
         }
         col += vec3(0.75, 0.8, 1.0) * flash; // lightning
         gl_FragColor = vec4(col, 1.0);
@@ -99,7 +127,7 @@ export function Sky({ radius }) {
   const camera = useThree((s) => s.camera);
   useFrame((state) => {
     ref.current.position.copy(camera.position);
-    if (envState.stars > 0) skyMaterial.uniforms.time.value = state.clock.elapsedTime;
+    if (envState.stars > 0 || envState.cloud > 0) skyMaterial.uniforms.time.value = state.clock.elapsedTime;
   });
   return (
     <mesh ref={ref} material={skyMaterial} renderOrder={-1} frustumCulled={false}>
@@ -118,8 +146,11 @@ export function EnvironmentController() {
   const resetVersion = useGameValue((s) => s.resetVersion);
   const quality = useQuality();
   const { gl, scene } = useThree();
-  const target = useMemo(() => computeEnvironment(timeKey, weatherKey, quality.fogFar), [timeKey, weatherKey, quality.fogFar]);
-  const st = useRef({ first: true, moving: true, flash: false });
+  const fixedTarget = useMemo(() => computeEnvironment(timeKey, weatherKey, quality.fogFar), [timeKey, weatherKey, quality.fogFar]);
+  const st = useRef({ first: true, moving: true, flash: false, dyn: null, dynAt: -1 });
+  // L2 'changing': the target follows the run's weather timeline, recomputed 4×/s (the blend smooths it)
+  const dynamic = weatherKey === 'changing';
+  let target = fixedTarget;
 
   // A new journey (or the very first frame) starts in the right conditions instantly.
   useEffect(() => {
@@ -127,10 +158,22 @@ export function EnvironmentController() {
   }, [resetVersion]);
   useEffect(() => {
     st.current.moving = true;
-  }, [target]);
+  }, [fixedTarget]);
 
-  useFrame((_, delta) => {
+  useFrame((state, delta) => {
     const s = st.current;
+    if (dynamic && game.weatherRun) {
+      const now = state.clock.elapsedTime;
+      const w = game.weatherRun.live;
+      const key = `${w.fog.toFixed(3)}|${w.rain.toFixed(3)}|${w.cloud.toFixed(3)}|${timeKey}|${quality.fogFar}`;
+      if (!s.dyn || s.first || (now - s.dynAt > 0.25 && key !== s.dynKey)) {
+        s.dynKey = key;
+        s.dyn = computeEnvironment(timeKey, weatherKey, quality.fogFar, w);
+        s.dynAt = now;
+        s.moving = true;
+      }
+      target = s.dyn;
+    } else target = fixedTarget;
     if (s.first) {
       snapEnvironment(target);
       s.first = false;
@@ -158,6 +201,7 @@ export function EnvironmentController() {
     u.night.value = e.night;
     u.stars.value = e.stars;
     u.flash.value = e.lightning * 0.35;
+    u.cloud.value = (e.cloud ?? 0) * (1 - 0.95 * (e.fog ?? 0)); // fog hides the cloud deck (white-out)
     notifyEnvironment();
   }, -4);
 
@@ -169,12 +213,13 @@ export function EnvironmentLighting({ enabled }) {
   const { gl, scene } = useThree();
   const timeKey = useGameValue((s) => s.settings.timeOfDay);
   const weatherKey = useGameValue((s) => s.settings.weather);
+  const weatherBand = useGameValue((s) => s.weatherBand); // L2: re-render reflections only when the weather really changes
   useEffect(() => {
     if (!enabled) {
       scene.environment = null;
       return undefined;
     }
-    const env = computeEnvironment(timeKey, weatherKey);
+    const env = computeEnvironment(timeKey, weatherKey, 1500, weatherKey === 'changing' ? game.weatherRun?.live : null);
     const pmrem = new THREE.PMREMGenerator(gl);
     const envScene = new THREE.Scene();
     const mat = makeSkyMaterial();
@@ -184,6 +229,7 @@ export function EnvironmentLighting({ enabled }) {
     mat.uniforms.sunColor.value.copy(env.sunGlow);
     mat.uniforms.sunVisible.value = env.sunVisible;
     mat.uniforms.night.value = env.night;
+    mat.uniforms.cloud.value = env.cloud * (1 - 0.95 * env.fog);
     const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), mat);
     const groundMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7d7a5a').multiplyScalar(0.25 + 0.75 * (1 - env.night)) });
     const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 16), groundMat);
@@ -202,7 +248,7 @@ export function EnvironmentLighting({ enabled }) {
       ground.geometry.dispose();
       groundMat.dispose();
     };
-  }, [enabled, gl, scene, timeKey, weatherKey]);
+  }, [enabled, gl, scene, timeKey, weatherKey, weatherBand]);
   return null;
 }
 

@@ -135,7 +135,7 @@ export default function Weather() {
 
     // Lightning: a bright double flash, then thunder a few seconds later
     if (game.screen !== 'playing') return;
-    s.nextStrike -= dt;
+    if (amount > 0.6) s.nextStrike -= dt; // thunderstorms only in heavy rain (L2 showers can be light)
     if (s.nextStrike <= 0) {
       s.nextStrike = 12 + Math.random() * 22;
       s.strike = 0;
