@@ -149,6 +149,7 @@ function loadSettings() {
     incidents: 'off', // B5: 'off' | 'occasional' | 'always' (caution orders, failed signals, alarm chain)
     spokenAnnouncements: false, // D1: speak a route-specific station announcement (browser speech) at halts
     scenery: 'rich', // 'rich' (dense Indian towns, villages, trees, animals) | 'classic' (the original sparse lineside)
+    people: 'real', // 'real' (LIVING_WORLD_PLAN L1: detailed near people, lamp light, walkers that avoid things) | 'classic' (the original people)
     stations: 'real', // 'real' (STATION_REALISM_PLAN: RB signage, category amenities, signature buildings, sheds, food stalls) | 'classic' (the original stations)
     interior: 'classic', // coach + door views: 'model' (the owner's Blender coach inside, plan I1/I2) | 'classic' (the original)
   };
@@ -167,6 +168,7 @@ function loadSettings() {
     merged.spokenAnnouncements = merged.spokenAnnouncements === true;
     if (!['rich', 'classic'].includes(merged.scenery)) merged.scenery = defaults.scenery;
     if (!['real', 'classic'].includes(merged.stations)) merged.stations = defaults.stations;
+    if (!['real', 'classic'].includes(merged.people)) merged.people = defaults.people;
     if (!['model', 'classic'].includes(merged.interior)) merged.interior = defaults.interior;
     return merged;
   } catch {

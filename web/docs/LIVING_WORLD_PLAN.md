@@ -1,7 +1,7 @@
 # Living world: plan
 
 > [!NOTE]
-> **Plan only** (drafted 2026-12-07). Each phase needs the owner's yes/no before it
+> **L0 and L1 built 2026-12-08; L2–L5 approved, not yet built** (drafted 2026-12-07). Each phase needs the owner's yes/no before it
 > starts ([CLAUDE.md](../CLAUDE.md) §2 rule 9). Covers the owner's list of 2026-12-07:
 > frame-rate drops, people that "look like ghosts", **D2** dynamic weather, **D6** dust,
 > heat haze and monsoon extras, **D3** doors and boarding, **C2** realistic camera angles.
@@ -68,8 +68,8 @@ doors and boarding (L4) reuse the new people.
 
 | | Phase | Size | What the owner sees at the end |
 |:-:|---|:-:|---|
-| ⬜ | **L0 · Station FPS**: reversed depth buffer, cheaper shadows, quicker resolution fallback | 🟡 M | The sweep table above re-run: big stations at 60 FPS, or the honest new numbers |
-| ⬜ | **L1 · People v2**: new body, faces, clothes, proper night lighting, walkers that avoid things | 🟡 M | Day and night close-ups, before/after |
+| ✅ | **L0 · Station FPS**: reversed depth buffer, cheaper shadows, quicker resolution fallback | 🟡 M | The sweep table above re-run: big stations at 60 FPS, or the honest new numbers |
+| ✅ | **L1 · People v2**: new body, faces, clothes, proper night lighting, walkers that avoid things | 🟡 M | Day and night close-ups, before/after |
 | ⬜ | **L2 · Dynamic weather (D2)**: weather that changes during a run | 🟡 M | A run where fog lifts and a shower passes |
 | ⬜ | **L3 · Monsoon, dust, heat (D6)**: wet surfaces, windscreen drops, umbrellas, dust behind the train, heat shimmer | 🟡 M | Screenshots per effect |
 | ⬜ | **L4 · Doors and boarding (D3)**: doors open at stops, people board and get off | 🔴 L | A stop at New Delhi from the platform camera |
@@ -100,6 +100,35 @@ doors and boarding (L4) reuse the new people.
 **Done when:** the sweep table is re-run on Low and High. Classic and Realistic
 stations are both measured.
 
+**Result (2026-12-08).** The reversed depth buffer alone was enough.
+
+- **Shadows stay as they are.** At New Delhi in the chase camera, every render scale
+  from 0.8 to 2.0 now runs at 60 FPS, shadows on. Before, it was 53 to 37 FPS.
+- **Polygon offsets didn't need flipping.** On Chrome/Metal, flipping them hid the light
+  pools, so they keep their original values.
+
+**The sweep** (High, 90 km/h, every station; worst figures):
+
+| Where | FPS | Was |
+|---|:-:|:-:|
+| Cab at NDLS, AGC, HWH, KGP, CSMT, KYN | 58–60 | 45–54 |
+| Chase camera at NDLS | 52–59 | 41 |
+| Howrah–Bandel orbit, natural run-in | 60 | 49 |
+
+**Weak-machine check** (Low, CPU slowed 4×):
+
+| Where | Now | Old depth buffer |
+|---|:-:|:-:|
+| Agra | 52 | 40.5 |
+| Howrah orbit | 42 | 35.7 |
+
+On a slow CPU the remaining limit is CPU-side work, which is audit items P10/P13, not this phase.
+
+**Test note.** The big spikes (100–500 ms) came only after the test teleported the train,
+which builds a whole area at once. Driving in from 900 m out has no spike over 34 ms.
+
+The quicker resolution fallback (0.5 s checks, 3 s to step back up) is in.
+
 <a id="l1"></a>
 
 ## 4. L1 · People v2
@@ -118,6 +147,27 @@ people as the far version. A **near version** (≈1.5k triangles) is drawn withi
 
 Clothing palettes per region (North, West, South, East) are a **game assumption**,
 labelled in the code.
+
+### L1 result (built 2026-12-08)
+
+Setting **People**: Realistic (default) | Classic (exactly the old people).
+
+- **Near version:** the 64 people nearest the camera (in at 55 m, out at 65 m, re-picked 5×/s)
+  are copied into one detailed crowd and hidden in their own. 3.2k triangles each, with knees,
+  elbows, hands, face (nose, eyes, brows, lips, ears), hair styles, beards, sari with pallu (nivi drape),
+  salwar-kameez with dupatta, kurta, lungi. Near people cast real shadows; the old black
+  contact disc is kept for far people only.
+- **Far version:** the old boxes, with forearms and the clothing parts, so far people match.
+- **Light:** no more night glow. People are lit by the scene plus the station lamps
+  (`uLamp` × how much lamp light their spot gets: 1 under the canopy, 0.55 outside it); faces get a small extra fill.
+- **Walking:** walkers keep to lanes clear of benches, stalls, stairs and escalators (the
+  station builders record a floor plan, `world/floorPlans.js`), and turn round over 0.9 s.
+- **Gestures:** phone to the ear, hands on hips, chatting, checking a watch, sitting, waving, porter steadying a head-load.
+- **Cost (M4, measured with a fixed camera):** High at New Delhi 209 vs 207 draw calls (+1 near
+  crowd, +1 its shadow), +0.46 M triangles, 60 FPS both. Low at Howrah with the CPU 4× slower:
+  146 vs 145 calls, 60 FPS both. Runs that teleport the train vary ±10 FPS from run to run in both
+  modes, so they were not used for this A/B.
+- Still on the old people: the coach interior passengers and the derailment-site staff.
 
 <a id="l2"></a>
 
@@ -205,7 +255,7 @@ have mouse look.
 | Phase | Draw calls | Notes |
 |---|:-:|---|
 | L0 | −0 to −20 | Fewer shadow casters |
-| L1 | +1 per nearby crowd | Near people only within ~60 m |
+| L1 | +1 (+1 shadow on High) | One near crowd for the whole scene, 64 people max |
 | L2 | 0 | |
 | L3 | +1 to +3 | Only while the effect is active |
 | L4 | +1 | Open doorways, instanced |
@@ -218,7 +268,7 @@ station sweep above.
 
 ## 10. Questions for the owner
 
-- [ ] **"Ghosts":** is it the glow at night, walking through things, the box shape, or all three?
-- [ ] **Order:** L0 → L1 → L2 → L3 → L4 → L5 OK?
-- [ ] **Changing weather:** a new fourth choice (recommended, fixed weathers stay), or make it the default?
-- [ ] **Boarding on Low:** doors only, no boarding walk (recommended)?
+- [x] **"Ghosts":** glow at night, walking through things or the box shape? All three (owner, 2026-12-08).
+- [x] **Order:** L0 → L1 → L2 → L3 → L4 → L5 OK? Yes.
+- [x] **Changing weather:** a new fourth choice (fixed weathers stay).
+- [x] **Boarding on Low:** doors only, no boarding walk.

@@ -11,6 +11,7 @@ import { route, journeyCfg, useGameValue } from '../../state/gameStore.js';
 import { PLATFORM_TOP, CANOPY_H, zOf, buildStation, buildRealStation } from '../../world/stationBuild.js';
 import { buildSignAtlas } from '../../world/stationSigns.js';
 import { makeNoiseTexture, makePlateTexture, makeStationBoardTexture, makeFacadeTexture, makeFacadeGlowTexture } from '../../world/textures.js';
+import { setFloorPlan } from '../../world/floorPlans.js';
 import { createGlowMaterial, createPoolMaterial, makeGlowMesh, disposeGlowMaterial } from '../../world/glow.js';
 import { onEnvironmentChange } from '../../world/environment.js';
 
@@ -50,7 +51,8 @@ export default function Station({ station }) {
   const built = useMemo(() => {
     const pose = route.sample(centerS, {});
     const atlas = real ? buildSignAtlas(station) : null;
-    const { geos, lights } = real ? buildRealStation(station, atlas, { modelBuilding: useModel }) : buildStation(length, layout, station.style, station.side, { modelBuilding: useModel });
+    const { geos, lights, floor } = real ? buildRealStation(station, atlas, { modelBuilding: useModel }) : buildStation(length, layout, station.style, station.side, { modelBuilding: useModel });
+    setFloorPlan(station.id, real ? 'real' : 'classic', floor); // people keep clear of it (Crowds.jsx)
     const platformTex = makeNoiseTexture({ base: '#ffffff', speckles: ['#e2ddd4', '#f0ece4', '#d3cdc2'], density: 1.5, seed: 3 });
     const facade = makeFacadeTexture();
     const materials = {

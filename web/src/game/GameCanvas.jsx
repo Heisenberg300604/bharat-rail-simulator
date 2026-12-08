@@ -5,6 +5,7 @@ import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { STATIONS } from './config/gameConfig.js';
 import { game, useGameValue, useQuality } from './state/gameStore.js';
 import { sceneRefs } from './state/sceneRefs.js';
+import { reversedDepth } from './state/renderCaps.js';
 import SimulationDriver from './SimulationDriver.jsx';
 import TrackRoute from './components/Track/TrackRoute.jsx';
 import Train from './components/Train/Train.jsx';
@@ -75,7 +76,9 @@ export default memo(function GameCanvas() {
       frameloop={frameloop}
       dpr={maxDpr}
       shadows="percentage"
-      gl={{ antialias: quality.antialias, powerPreference: 'high-performance', stencil: false, logarithmicDepthBuffer: true }}
+      // Reversed depth buffer where supported (keeps early-Z: hidden pixels are
+      // skipped), else the logarithmic one as before. See state/renderCaps.js.
+      gl={{ antialias: quality.antialias, powerPreference: 'high-performance', stencil: false, reversedDepthBuffer: reversedDepth(), logarithmicDepthBuffer: !reversedDepth() }}
       camera={{ fov: 60, near: 0.25, far: quality.cameraFar, position: [0, 20, 40] }}
       onCreated={({ gl, scene, camera }) => {
         sceneRefs.gl = gl;
@@ -111,9 +114,13 @@ function CameraFar({ far }) {
 }
 
 /**
- * Dynamic resolution: if the frame rate drops below ~50 FPS we render fewer
+ * Dynamic resolution: if the frame rate drops below ~48 FPS we render fewer
  * pixels (lower device-pixel-ratio), and raise it again when there is
- * headroom. Pixel count is the #1 cost on integrated laptop GPUs.
+ * headroom. Pixel count is the #1 cost on integrated laptop GPUs, and at big
+ * stations on every GPU (LIVING_WORLD_PLAN §1).
+ * Down quickly (checked every 0.5 s, bigger steps when it is very slow), up
+ * slowly (3 s of good frames per step), so a station arrival costs a moment of
+ * long frames instead of several seconds and the resolution doesn't pump.
  */
 function AdaptiveResolution({ min, max }) {
   const setDpr = useThree((s) => s.setDpr);
@@ -128,16 +135,16 @@ function AdaptiveResolution({ min, max }) {
     if (game.screen !== 'playing' && game.screen !== 'title') return;
     s.time += Math.min(delta, 0.25);
     s.frames++;
-    if (s.time < 1.5) return;
+    if (s.time < 0.5) return;
     const fps = s.frames / s.time;
     s.time = 0;
     s.frames = 0;
     let next = s.dpr;
     if (fps < 48 && s.dpr > min) {
-      next = Math.max(min, s.dpr - (fps < 35 ? 0.2 : 0.1));
+      next = Math.max(min, s.dpr - (fps < 30 ? 0.3 : fps < 40 ? 0.2 : 0.1));
       s.good = 0;
     } else if (fps > 57) {
-      if (++s.good >= 3 && s.dpr < max) {
+      if (++s.good >= 6 && s.dpr < max) {
         next = Math.min(max, s.dpr + 0.1);
         s.good = 0;
       }

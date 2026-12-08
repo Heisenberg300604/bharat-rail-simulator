@@ -169,7 +169,8 @@ const vertexSetup = /* glsl */ `
   }
 `;
 
-export function createPeopleMaterial() {
+export function createPeopleMaterial({ v2 = false, near = false, uniforms: shared } = {}) {
+  if (v2) return createPeopleMaterialV2({ near, uniforms: shared });
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   const uniforms = {
     uTime: { value: 0 },
@@ -194,6 +195,245 @@ export function createPeopleMaterial() {
   return mat;
 }
 
+
+// ------------------------------------------------------------------ people v2
+// LIVING_WORLD_PLAN L1. Same idea (one draw call per crowd, all motion on the
+// GPU), with: elbows, idle gestures (phone, hands on hips, chatting, watch),
+// walkers that slow down and turn round instead of flipping, hair/beard/
+// clothing variants, baked shade (colour.b) so bodies have form, and lamp light
+// per person (aStyle.w) instead of an even glow at night. Vertex colour codes:
+// r = part / 20, g = limb / 20, b = shade (0 lit … 1 dark). Geometry:
+// world/models/peopleGeometry.js (near and far versions).
+
+export const ANIM2 = { ...ANIM, phone: 4, hips: 5, chat: 6, watch: 7 };
+
+const vertexCommonV2 = /* glsl */ `
+  attribute vec3 aTop;
+  attribute vec3 aBottom;
+  attribute vec3 aSkin;
+  attribute vec4 aAnim;   // speed (m/s), range (m), phase (0..1), mode
+  attribute vec3 aFlags;  // sari, head-load, suitcase
+  attribute vec4 aStyle;  // hair (0 short, 1 bun, 2 plait), beard (0, 1 moustache, 2 beard), garment (0 plain, 1 kurta, 2 salwar + dupatta, 3 lungi), lamp light 0..1
+  attribute float aHide;  // 1 = drawn by the near (detailed) crowd instead
+  uniform float uTime;
+  uniform vec3 uTrainPos;
+  uniform float uTrainMoving;
+  varying float vLamp;
+  varying float vFace;
+  mat3 rotZ(float a) { float c = cos(a), s = sin(a); return mat3(c, s, 0.0, -s, c, 0.0, 0.0, 0.0, 1.0); }
+  mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1.0, 0.0, 0.0, 0.0, c, s, 0.0, -s, c); }
+  mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c, 0.0, -s, 0.0, 1.0, 0.0, s, 0.0, c); }
+  float ease(float x) { x = clamp(x, 0.0, 1.0); return x * x * (3.0 - 2.0 * x); }
+`;
+
+const vertexSetupV2 = /* glsl */ `
+  float part = floor(color.r * 20.0 + 0.5);
+  float limb = floor(color.g * 20.0 + 0.5);
+  vec3 pc = aSkin;
+  if (part == 1.0) pc = aTop;
+  else if (part == 2.0 || part == 7.0) pc = aBottom;
+  else if (part == 3.0) pc = vec3(0.012, 0.01, 0.009);
+  else if (part == 4.0) pc = vec3(0.03, 0.025, 0.02);
+  else if (part == 5.0) pc = aFlags.y > 0.5 ? vec3(0.48, 0.36, 0.2) : vec3(0.12, 0.06, 0.03);
+  else if (part == 6.0) pc = vec3(0.0);
+  else if (part == 8.0) pc = mix(aTop, vec3(0.93, 0.92, 0.9), 0.55); // dupatta
+  else if (part == 9.0) pc = vec3(0.8, 0.78, 0.74);                  // whites of the eyes
+  else if (part == 10.0) pc = vec3(0.025, 0.025, 0.03);              // umbrella
+  vColor = vec4(pc * (1.0 - color.b), 1.0);
+  vLamp = aStyle.w;
+  vFace = part == 0.0 && position.y > 1.45 ? 1.0 : 0.0; // faces get a soft fill (the jaw sits in the skull's shadow)
+
+  float speed = aAnim.x;
+  float range = aAnim.y;
+  float ph = aAnim.z;
+  float mode = aAnim.w;
+  float t = uTime + ph * 37.0;
+  float travel = 0.0;
+  float yaw = 0.0;
+  float legA = 0.0;
+  float kneeL = 0.0;
+  float kneeR = 0.0;
+  float armA = 0.0;
+  float bob = 0.0;
+  float headA = 0.35 * sin(t * 0.23 + ph * 9.0);
+  float headT = 0.0;
+  if (mode == 1.0) {
+    // walk the beat, slow down, turn round over 0.9 s, walk back (no instant flip)
+    float tw = range / max(speed, 0.1);
+    float tt = 0.9;
+    float u = mod(t, 2.0 * (tw + tt));
+    float gait = 1.0;
+    if (u < tw) travel = u * speed;
+    else if (u < tw + tt) { travel = range; yaw = 3.14159 * ease((u - tw) / tt); gait = 0.35; }
+    else if (u < 2.0 * tw + tt) { travel = range - (u - tw - tt) * speed; yaw = 3.14159; }
+    else { yaw = 3.14159 * (1.0 + ease((u - 2.0 * tw - tt) / tt)); gait = 0.35; }
+    float stride = t * speed * 4.4;
+    legA = 0.42 * gait * sin(stride);
+    kneeL = -0.55 * gait * max(0.0, sin(stride + 1.7));
+    kneeR = -0.55 * gait * max(0.0, sin(stride + 1.7 + 3.14159));
+    armA = -0.32 * gait * sin(stride);
+    bob = abs(cos(stride)) * 0.03 * gait;
+    headA = 0.0;
+  } else {
+    armA = 0.05 * sin(t * 0.7);
+  }
+  bool sitting = mode == 2.0;
+  vec3 iPos = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz;
+  bool waving = mode == 3.0 && uTrainMoving > 0.5 && distance(iPos, uTrainPos) < 160.0;
+  if (mode == 4.0) { headA = 0.25 * sin(t * 0.3); headT = -0.12; }
+  if (mode == 6.0) headA = 0.5 * sin(t * 0.4 + ph * 5.0);
+  if (mode == 7.0) { headA = -0.35; headT = -0.4; }
+
+  mat3 pR = mat3(1.0);
+  vec3 pT = vec3(0.0);
+  vec3 hip = vec3(0.0, 0.9, 0.0);
+  vec3 knee = vec3(0.0, 0.47, 0.0);
+  bool headPart = limb == 8.0 || limb == 13.0 || limb == 14.0 || limb == 15.0 || limb == 21.0 || limb == 22.0 || limb == 23.0;
+  if (limb == 1.0 || limb == 2.0 || limb == 9.0 || limb == 10.0) {
+    bool left = limb == 1.0 || limb == 9.0;
+    float a = left ? legA : -legA;
+    float k = left ? kneeL : kneeR;
+    if (sitting) { a = 1.5; k = -1.5; }
+    mat3 Rh = rotZ(a);
+    if (limb == 1.0 || limb == 2.0) {
+      pR = Rh;
+      pT = hip - Rh * hip;
+    } else {
+      mat3 Rk = rotZ(k);
+      pR = Rh * Rk;
+      pT = Rh * (knee - Rk * knee - hip) + hip;
+    }
+  } else if (limb == 3.0 || limb == 4.0 || limb == 11.0 || limb == 12.0) {
+    bool left = limb == 3.0 || limb == 11.0;
+    float sd = left ? -1.0 : 1.0;
+    vec3 sh = vec3(0.0, 1.43, 0.235 * sd);
+    vec3 el = vec3(0.0, 1.13, 0.235 * sd);
+    mat3 Ru = rotZ(left ? armA : -armA);
+    mat3 Re = rotZ(mode == 1.0 ? 0.3 : 0.12);
+    if (!left && aFlags.z > 0.5) { Ru = mat3(1.0); Re = rotZ(0.1); }                     // hand on the suitcase
+    if (aFlags.y > 0.5) { Ru = rotX(left ? 2.75 : -2.75); Re = rotX(left ? 0.75 : -0.75); }   // both hands steadying the head-load
+    if (!left && waving) { Ru = rotX(-2.55 + 0.35 * sin(uTime * 9.0 + ph * 6.0)); Re = rotX(-0.3 * sin(uTime * 9.0 + ph * 6.0)); }
+    if (mode == 4.0 && !left) { Ru = rotZ(0.75) * rotX(0.35); Re = rotZ(2.55); }           // phone to the ear
+    if (mode == 5.0) { Ru = rotX(-sd * 0.6); Re = rotX(sd * 1.55); }                     // hands on hips
+    if (mode == 6.0 && !left) { float g = sin(t * 2.3) * 0.3; Ru = rotZ(0.3 + g * 0.4); Re = rotZ(1.2 + g); } // talking with a hand
+    if (mode == 7.0 && left) { Ru = rotZ(0.45) * rotX(-0.25); Re = rotZ(1.45) * rotX(-0.9); } // looking at a watch
+    if (sitting) { Ru = rotZ(0.45); Re = rotZ(0.75); }                                    // hands on the lap
+    if (limb >= 11.0) {
+      pR = Ru * Re;
+      pT = Ru * (el - Re * el - sh) + sh;
+    } else {
+      pR = Ru;
+      pT = sh - Ru * sh;
+    }
+  } else if (headPart) {
+    vec3 neck = vec3(0.0, 1.48, 0.0);
+    mat3 Ry = rotY(headA) * rotZ(headT);
+    pR = Ry;
+    pT = neck - Ry * neck;
+  } else if (sitting && (limb == 5.0 || limb == 18.0 || limb == 19.0)) {
+    // long skirts, kurtas and lungis fold over the lap instead of hanging through the bench
+    pR = mat3(1.0, 0.0, 0.0, 0.0, 0.45, 0.0, 0.0, 0.0, 1.0);
+    pT = vec3(0.14, 0.5225, 0.0);
+  }
+  if (sitting && part != 6.0) pT.y -= 0.42;
+  pT.y += bob;
+  mat3 F = rotY(yaw);
+  pR = F * pR;
+  pT = F * pT;
+  pT.x += travel;
+  // optional parts collapse to a point when this person doesn't have them
+  float hair = aStyle.x;
+  float beard = aStyle.y;
+  float garm = aStyle.z;
+  bool hide = aHide > 0.5
+    || (limb == 5.0 && aFlags.x < 0.5) || (limb == 6.0 && aFlags.y < 0.5) || (limb == 7.0 && aFlags.z < 0.5)
+    || (limb == 13.0 && hair < 0.5) || (limb == 14.0 && hair > 0.5)
+    || (limb == 21.0 && abs(hair - 1.0) > 0.5) || (limb == 22.0 && abs(hair - 2.0) > 0.5)
+    || (limb == 23.0 && beard < 0.5) || (limb == 15.0 && beard < 1.5)
+    || (limb == 16.0 && aFlags.x < 0.5) || (limb == 17.0 && abs(garm - 2.0) > 0.5)
+    || (limb == 18.0 && (garm < 0.5 || garm > 2.5 || aFlags.x > 0.5)) || (limb == 19.0 && abs(garm - 3.0) > 0.5)
+    || limb == 20.0;
+  #ifdef PEOPLE_NEAR
+  if (part == 6.0) hide = true; // near people cast a real shadow instead of the contact disc
+  #endif
+  if (hide) {
+    pR = mat3(0.0);
+    pT = vec3(0.0);
+  }
+`;
+
+function createPeopleMaterialV2({ near = false, uniforms: shared } = {}) {
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const uniforms = shared ?? {
+    uTime: { value: 0 },
+    uTrainPos: { value: new THREE.Vector3() },
+    uTrainMoving: { value: 0 },
+    uFill: { value: 0.07 }, // soft fill everywhere (day bounce light)
+    uLamp: { value: 0 }, // lamp light at night, scaled per person by aStyle.w
+  };
+  mat.userData.uniforms = uniforms;
+  if (near) mat.defines = { PEOPLE_NEAR: '' };
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', `#include <common>\n${vertexCommonV2}`)
+      .replace('#include <color_vertex>', vertexSetupV2)
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = pR * vec3(normal);')
+      .replace('#include <begin_vertex>', 'vec3 transformed = pR * vec3(position) + pT;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uFill;\nuniform float uLamp;\nvarying float vLamp;\nvarying float vFace;')
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * (uFill * (1.0 + 1.6 * vFace) + uLamp * vLamp * vec3(1.0, 0.9, 0.74));',
+      );
+  };
+  mat.customProgramCacheKey = () => (near ? 'brs-people-v2-near' : 'brs-people-v2');
+  if (near) mat.userData.depth = createPeopleDepthMaterial(uniforms);
+  return mat;
+}
+
+/** Shadow-map material for the near people: the same animation, no contact disc. */
+function createPeopleDepthMaterial(uniforms) {
+  const mat = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>\nattribute vec3 color;\n${vertexCommonV2}\nvec4 vColor;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `${vertexSetupV2}\nif (part == 6.0) { pR = mat3(0.0); pT = vec3(0.0); }\nvec3 transformed = pR * vec3(position) + pT;`,
+      );
+  };
+  mat.customProgramCacheKey = () => 'brs-people-v2-depth';
+  return mat;
+}
+
+const hash = (a, b) => {
+  const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+const SOUTH_EAST = new Set(['taml', 'telu', 'knda', 'mlym', 'beng', 'orya', 'asm']);
+
+/**
+ * Hair, beard and clothing for a person, derived from values it already has
+ * (no extra random draws, so placement never shifts). Regional mix of clothes
+ * is a game assumption: lungi/dhoti more common in the South and East.
+ */
+export function styleFor(person, phase, script) {
+  const h1 = hash(phase, 1);
+  const h2 = hash(phase, 2);
+  const h3 = hash(phase, 3);
+  const se = SOUTH_EAST.has(script);
+  const kind = person.kind ?? (person.sari ? 'woman' : person.headLoad ? 'porter' : person.scale < 0.75 ? 'child' : 'man');
+  if (kind === 'woman') return { hair: h1 < 0.55 ? 1 : 2, beard: 0, garment: person.sari ? 0 : h2 < 0.7 ? 2 : 1 };
+  if (kind === 'child') return { hair: h1 < 0.5 ? 0 : 2, beard: 0, garment: 0 };
+  if (kind === 'porter') return { hair: 0, beard: h2 < 0.5 ? 1 : 0, garment: 0 };
+  return { hair: 0, beard: h2 < 0.35 ? 1 : h2 < 0.5 ? 2 : 0, garment: h3 < (se ? 0.3 : 0.06) ? 3 : h3 < (se ? 0.42 : 0.24) ? 1 : 0 };
+}
+
 const SKIN = ['#8d5524', '#a0662f', '#c68642', '#7a4a26', '#b5835a', '#6b4226', '#9a6a44'];
 const MEN_TOP = ['#f4f1ea', '#bcd3e6', '#e8e1d0', '#3c5a8a', '#7a2e2e', '#2f6b4f', '#d9a441', '#9aa3ad', '#f2f2f2', '#c8b28a', '#5b4e7a'];
 const MEN_BOTTOM = ['#2b2f3a', '#4a4f5a', '#7d6a50', '#efe9dc', '#1f2a44', '#2a2a2a', '#5e5545'];
@@ -208,14 +448,14 @@ export function randomPerson(rand, kind) {
   const pick = (a) => a[Math.floor(rand() * a.length)];
   const k = kind ?? (rand() < 0.08 ? 'porter' : rand() < 0.12 ? 'child' : rand() < 0.5 ? 'woman' : 'man');
   const skin = pick(SKIN);
-  if (k === 'porter') return { top: '#c4161c', bottom: '#efe9dc', skin, sari: 0, headLoad: 1, bag: 0, scale: 0.97 + rand() * 0.06 };
+  if (k === 'porter') return { kind: k, top: '#c4161c', bottom: '#efe9dc', skin, sari: 0, headLoad: 1, bag: 0, scale: 0.97 + rand() * 0.06 };
   if (k === 'woman') {
     const sari = rand() < 0.6;
     const c = sari ? pick(SARI) : pick(KAMEEZ);
-    return { top: sari ? c : c, bottom: sari ? c : rand() < 0.5 ? '#f3efe6' : pick(KAMEEZ), skin, sari: sari ? 1 : 0, headLoad: 0, bag: rand() < 0.15 ? 1 : 0, scale: 0.92 + rand() * 0.07 };
+    return { kind: k, top: sari ? c : c, bottom: sari ? c : rand() < 0.5 ? '#f3efe6' : pick(KAMEEZ), skin, sari: sari ? 1 : 0, headLoad: 0, bag: rand() < 0.15 ? 1 : 0, scale: 0.92 + rand() * 0.07 };
   }
-  if (k === 'child') return { top: pick([...KAMEEZ, ...MEN_TOP]), bottom: pick(MEN_BOTTOM), skin, sari: 0, headLoad: 0, bag: 0, scale: 0.58 + rand() * 0.12 };
-  return { top: pick(MEN_TOP), bottom: pick(MEN_BOTTOM), skin, sari: 0, headLoad: 0, bag: rand() < 0.25 ? 1 : 0, scale: 0.97 + rand() * 0.08 };
+  if (k === 'child') return { kind: k, top: pick([...KAMEEZ, ...MEN_TOP]), bottom: pick(MEN_BOTTOM), skin, sari: 0, headLoad: 0, bag: 0, scale: 0.58 + rand() * 0.12 };
+  return { kind: 'man', top: pick(MEN_TOP), bottom: pick(MEN_BOTTOM), skin, sari: 0, headLoad: 0, bag: rand() < 0.25 ? 1 : 0, scale: 0.97 + rand() * 0.08 };
 }
 
 const _m = new THREE.Matrix4();
@@ -230,7 +470,7 @@ const UP = new THREE.Vector3(0, 1, 0);
  * people: [{ x, y, z, yaw, person (from randomPerson), anim, speed, range, phase }]
  * Walkers move along their local +X (after yaw) for `range` metres and back.
  */
-export function makeCrowdMesh(people, geometry, material) {
+export function makeCrowdMesh(people, geometry, material, { v2 = false, script } = {}) {
   const n = Math.max(1, people.length);
   const mesh = new THREE.InstancedMesh(geometry, material, n);
   const top = new Float32Array(n * 3);
@@ -257,6 +497,16 @@ export function makeCrowdMesh(people, geometry, material) {
   mesh.geometry.setAttribute('aSkin', new THREE.InstancedBufferAttribute(skin, 3));
   mesh.geometry.setAttribute('aAnim', new THREE.InstancedBufferAttribute(anim, 4));
   mesh.geometry.setAttribute('aFlags', new THREE.InstancedBufferAttribute(flags, 3));
+  if (v2) {
+    const style = new Float32Array(n * 4);
+    people.forEach((pp, i) => {
+      const st = styleFor(pp.person, pp.phase ?? 0, script);
+      style.set([st.hair, st.beard, st.garment, pp.light ?? 1], i * 4);
+    });
+    mesh.geometry.setAttribute('aStyle', new THREE.InstancedBufferAttribute(style, 4));
+    mesh.geometry.setAttribute('aHide', new THREE.InstancedBufferAttribute(new Float32Array(n), 1));
+    mesh.userData.people = people; // the near-crowd picker reads positions and walker beats
+  }
   mesh.count = people.length;
   mesh.instanceMatrix.needsUpdate = true;
   mesh.frustumCulled = false; // walkers roam; the owner culls by distance instead

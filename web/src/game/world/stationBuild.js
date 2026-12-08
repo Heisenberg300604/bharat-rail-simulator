@@ -20,8 +20,27 @@ export const FOB_DECK = 9.0;
 // Station-local frame: x along the track, z to the RIGHT. Lateral (+left) → z = -lat.
 export const zOf = (lat) => -lat;
 
+/**
+ * Floor plan of the platforms (LIVING_WORLD_PLAN L1): everything that stands on
+ * a platform floor, so people stand and walk around it instead of through it.
+ * Records every box from the platform surface up to at least 0.3 m (posts,
+ * benches, stalls, booths, board legs); stairs/escalators are added by hand.
+ * blocks: [x0, x1, z0, z1] (station-local), seats: benches {x, z}, stalls {x, z}.
+ */
+function recordFloor(b) {
+  const floor = { blocks: [], seats: [], stalls: [] };
+  const box = b.box.bind(b);
+  b.box = (x, y, z, color, opts) => {
+    if (y[0] <= PLATFORM_TOP + 0.06 && y[1] >= PLATFORM_TOP + 0.3) floor.blocks.push([x[0], x[1], z[0], z[1]]);
+    return box(x, y, z, color, opts);
+  };
+  b.floor = floor;
+  return floor;
+}
+
 export function buildStation(length, layout, style, buildingSide, { modelBuilding = false } = {}) {
   const b = new ModelBuilder();
+  const floor = recordFloor(b);
   const lights = { tubes: [], posts: [], boards: [] }; // positions for night glows (station-local)
   const L = length;
   const canopyLen = Math.min(layout.canopy, L - 60);
@@ -60,6 +79,7 @@ export function buildStation(length, layout, style, buildingSide, { modelBuildin
     }
     // benches + lamp posts outside the canopy
     for (let x = -canopyLen / 2 + 15; x < canopyLen / 2; x += 28) {
+      floor.seats.push({ x, z: zm });
       // Concrete side arms in maroon
       b.box([x - 1.1, x - 0.95], [PLATFORM_TOP, PLATFORM_TOP + 0.85], [zm - 0.35, zm + 0.35], '#6e1f1f');
       b.box([x + 0.95, x + 1.1], [PLATFORM_TOP, PLATFORM_TOP + 0.85], [zm - 0.35, zm + 0.35], '#6e1f1f');
@@ -86,6 +106,7 @@ export function buildStation(length, layout, style, buildingSide, { modelBuildin
 
     // IRCTC Chai / Refreshment Kiosk under canopy (at x = -28)
     const stallX = -28;
+    floor.stalls.push({ x: stallX, z: zm });
     b.box([stallX - 2.2, stallX + 2.2], [PLATFORM_TOP, PLATFORM_TOP + 1.05], [zm - 1.2, zm + 1.2], '#1d487a');
     b.box([stallX - 2.3, stallX + 2.3], [PLATFORM_TOP + 1.05, PLATFORM_TOP + 1.12], [zm - 1.25, zm + 1.25], '#b4bac0');
     b.box([stallX - 2.4, stallX + 2.4], [PLATFORM_TOP + 2.35, PLATFORM_TOP + 2.45], [zm - 1.35, zm + 1.35], '#f2b528');
@@ -124,7 +145,7 @@ export function buildStation(length, layout, style, buildingSide, { modelBuildin
   if (layout.building === 'grand') buildGrandBuilding(b, PLATFORMS, style, buildingSide, lights);
   else if (!modelBuilding) buildSmallBuilding(b, PLATFORMS, style, buildingSide, lights);
 
-  return { geos: b.build(), lights };
+  return { geos: b.build(), lights, floor };
 }
 
 
@@ -145,6 +166,7 @@ export function buildFob(b, L, PLATFORMS, style) {
     const run = (FOB_DECK - PLATFORM_TOP) * 1.6;
     const len = Math.hypot(run, FOB_DECK - PLATFORM_TOP);
     const ang = Math.atan2(FOB_DECK - PLATFORM_TOP, run);
+    b.floor?.blocks.push([fobX - 2 - run, fobX - 1.7, zm + 0.5, zm + 2.7]);
     b.add(new THREE.BoxGeometry(len, 0.3, 2.2), {
       color: '#bfb7a8',
       position: [fobX - 2 - run / 2, (PLATFORM_TOP + FOB_DECK) / 2, zm + 1.6],
@@ -247,6 +269,7 @@ function hangingSign(b, sign, key, x, zm, w, h) {
  */
 export function buildRealStation(station, atlas, { modelBuilding = false } = {}) {
   const b = new ModelBuilder();
+  const floor = recordFloor(b);
   const lights = { tubes: [], posts: [], boards: [] };
   const layout = station.layout;
   const style = station.style;
@@ -332,10 +355,14 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
       const sx = bay(-25);
       if (station.food) {
         chaiStall(b, sx, zm);
+        floor.stalls.push({ x: sx, z: zm });
         b.box([sx - 1.7, sx - 1.6], [PLATFORM_TOP + 2.45, PLATFORM_TOP + 3.4], [zm - 0.05, zm + 0.05], '#333');
         b.box([sx + 1.6, sx + 1.7], [PLATFORM_TOP + 2.45, PLATFORM_TOP + 3.4], [zm - 0.05, zm + 0.05], '#333');
         sign('food', { w: 3.4, h: 0.85, pos: [sx, PLATFORM_TOP + 2.95, zm], rotY: 0, double: true, gap: 0.03 });
-      } else chaiStall(b, sx, zm);
+      } else {
+        chaiStall(b, sx, zm);
+        floor.stalls.push({ x: sx, z: zm });
+      }
       reserved.push([sx - 2.7, sx + 2.7]);
       for (const wx of [35, -75].slice(0, am.waterBooths)) {
         const x = bay(wx);
@@ -351,6 +378,7 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
     // benches between the canopy posts, as many as the category's seats need (scaled)
     for (let x = -C / 2 + 5; x < C / 2; x += am.benchEvery) {
       if (!free(x, 1.2)) continue;
+      floor.seats.push({ x, z: zm });
       b.box([x - 1.1, x - 0.95], [PLATFORM_TOP, PLATFORM_TOP + 0.85], [zm - 0.35, zm + 0.35], '#6e1f1f');
       b.box([x + 0.95, x + 1.1], [PLATFORM_TOP, PLATFORM_TOP + 0.85], [zm - 0.35, zm + 0.35], '#6e1f1f');
       b.box([x - 0.95, x + 0.95], [PLATFORM_TOP + 0.42, PLATFORM_TOP + 0.47], [zm - 0.32, zm + 0.32], '#ab6b34');
@@ -428,8 +456,12 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
       const zm = (zOf(pf.lat[0]) + zOf(pf.lat[1])) / 2;
       b.box([fobX - 0.3, fobX + 0.3], [PLATFORM_TOP, FOB_DECK], [zm - 0.3, zm + 0.3], style.canopy);
       const len = Math.hypot(run, FOB_DECK - PLATFORM_TOP);
+      floor.blocks.push([fobX - 2 - run, fobX - 1.7, zm + 0.5, zm + 2.7]);
       b.add(new THREE.BoxGeometry(len, 0.3, 2.2), { color: '#bfb7a8', position: [fobX - 2 - run / 2, (PLATFORM_TOP + FOB_DECK) / 2, zm + 1.6], rotation: [0, 0, Math.atan2(FOB_DECK - PLATFORM_TOP, run)] });
-      if (am.escalators && Math.abs(pf.lat[1] - pf.lat[0]) >= 7.5) escalator(b, fobX - 2, zm - 1.7, FOB_DECK);
+      if (am.escalators && Math.abs(pf.lat[1] - pf.lat[0]) >= 7.5) {
+        escalator(b, fobX - 2, zm - 1.7, FOB_DECK);
+        floor.blocks.push([fobX - 3 - (FOB_DECK - PLATFORM_TOP) * 1.73, fobX - 1, zm - 2.5, zm - 0.9]);
+      }
     }
   }
 
@@ -462,5 +494,5 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
   // ---- sheds, workshops and the stabling yard (S5)
   if (layout.building === 'grand') buildYardAndSheds(ctx, rand);
 
-  return { geos: b.build(), lights, clockTower: sig?.clockTower ?? null };
+  return { geos: b.build(), lights, clockTower: sig?.clockTower ?? null, floor };
 }

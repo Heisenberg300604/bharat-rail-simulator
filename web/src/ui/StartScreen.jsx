@@ -99,6 +99,13 @@ function Settings({ settings }) {
         </select>
       </label>
       <label className="setting">
+        <span>People</span>
+        <select value={settings.people ?? 'real'} onChange={(e) => updateSettings({ people: e.target.value })}>
+          <option value="real">Realistic (detailed faces and clothes, lit by the lamps)</option>
+          <option value="classic">Classic (the original people)</option>
+        </select>
+      </label>
+      <label className="setting">
         <span>Coach interior</span>
         <select value={settings.interior ?? 'classic'} onChange={(e) => updateSettings({ interior: e.target.value })}>
           <option value="model">Owner's model (9 bays, real doors)</option>

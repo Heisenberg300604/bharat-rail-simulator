@@ -6,7 +6,7 @@
 // Each group is a single InstancedMesh animated on the GPU (see
 // world/models/people.js). The CPU only updates three uniforms per frame and
 // hides groups that are far from the camera.
-import { useEffect, useMemo, useSyncExternalStore } from 'react';
+import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { game, route, useGameValue, useQuality } from '../../state/gameStore.js';
@@ -16,7 +16,10 @@ import { mainLine } from '../../world/trackLayout.js';
 import { terrain } from '../../world/terrain.js';
 import { seededRandom } from '../../world/geometry.js';
 import { onEnvironmentChange } from '../../world/environment.js';
-import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM } from '../../world/models/people.js';
+import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM, ANIM2 } from '../../world/models/people.js';
+import { buildPersonGeometryFar, buildPersonGeometryNear } from '../../world/models/peopleGeometry.js';
+import { getFloorPlan } from '../../world/floorPlans.js';
+import { amenitiesFor } from '../../routes/stationRules.js';
 import { getRichPeople, subscribeRichPeople } from '../../world/richScenery.js';
 import { PLATFORM_TOP } from '../Stations/Station.jsx';
 import { platformSpan } from '../../routes/stationLayouts.js';
@@ -110,6 +113,267 @@ function stationPeople(station, density, seed) {
   return out;
 }
 
+
+// ---------------------------------------------------------------- people v2
+// LIVING_WORLD_PLAN L1 (setting people: 'real'). People stand and walk around
+// what is on the platform (the station builder's floor plan), keep a personal
+// gap, walk in lanes that never cross a bench, post, stall or stair, and get
+// lamp light only where there are lamps (`light`, 0..1).
+
+/** Free-space test on one platform: floor blocks (inflated) + people already placed. */
+function platformSpace(blocks, zLo, zHi) {
+  const placed = [];
+  return {
+    placed,
+    free(x, z, r = 0.3) {
+      if (z - r < zLo || z + r > zHi) return false;
+      for (const [a, b, c, d] of blocks) if (x + r > a && x - r < b && z + r > c && z - r < d) return false;
+      for (const p of placed) if ((p.x - x) ** 2 + (p.z - z) ** 2 < (r + p.r) ** 2) return false;
+      return true;
+    },
+    take(x, z, r = 0.3) {
+      placed.push({ x, z, r });
+    },
+  };
+}
+
+/** Free x-intervals of a walking lane at z (half-width hw), between x0 and x1. */
+function laneIntervals(blocks, z, hw, x0, x1) {
+  const cuts = blocks.filter(([, , c, d]) => z + hw > c && z - hw < d).map(([a, b]) => [a, b]).sort((p, q) => p[0] - q[0]);
+  const out = [];
+  let x = x0;
+  for (const [a, b] of cuts) {
+    if (a > x) out.push([x, Math.min(a, x1)]);
+    x = Math.max(x, b);
+    if (x >= x1) break;
+  }
+  if (x < x1) out.push([x, x1]);
+  return out.filter(([a, b]) => b - a > 6);
+}
+
+const IDLE = [ANIM2.stand, ANIM2.stand, ANIM2.stand, ANIM2.stand, ANIM2.phone, ANIM2.hips, ANIM2.watch, ANIM2.stand];
+
+function stationPeopleV2(station, density, seed, floor, real) {
+  const rand = seededRandom(seed);
+  const L = station.platformEnd - station.platformStart;
+  const busy = station.crowd ?? (station.size === 'major' ? 0.95 : 0.75);
+  const out = [];
+  const y = PLATFORM_TOP;
+  const TRACK_Z = [0, ...(DOUBLE_LINE ? [DOWN_LINE_OFFSET] : []), ...station.layout.tracks.map((t) => t.offset)].map(zOf);
+  const am = amenitiesFor(real ? station.category ?? null : null);
+  const blocksAll = (floor?.blocks ?? []).map(([a, b, c, d]) => [a - 0.3, b + 0.3, c - 0.3, d + 0.3]);
+
+  for (const [pfIndex, pf] of station.layout.platforms.entries()) {
+    const [px0, px1] = platformSpan(station, pfIndex);
+    const z0 = Math.min(zOf(pf.lat[0]), zOf(pf.lat[1]));
+    const z1 = Math.max(zOf(pf.lat[0]), zOf(pf.lat[1]));
+    const zm = (z0 + z1) / 2;
+    const W = z1 - z0;
+    const C = real ? Math.max(20, Math.min(station.layout.canopy, px1 - px0 - 60, am.canopyMax)) : Math.min(station.layout.canopy, L - 60);
+    const lightAt = (x) => (Math.abs(x) < C / 2 + 1 ? 1 : 0.55); // tube lights under the canopy, lamp posts beyond
+    const edges = [z0, z1].filter((e) => TRACK_Z.some((tz) => Math.abs(tz - e) < 2.5));
+    // keep 1.05 m from a track edge (behind the yellow line), 0.4 m from a wall side
+    const zLo = z0 + (edges.includes(z0) ? 1.05 : 0.4);
+    const zHi = z1 - (edges.includes(z1) ? 1.05 : 0.4);
+    const blocks = blocksAll.filter(([a, b, c, d]) => d > z0 - 0.5 && c < z1 + 0.5 && b > px0 && a < px1);
+    const space = platformSpace(blocks, zLo, zHi);
+    const xMin = px0 + 10;
+    const xMax = px1 - 10;
+
+    // 1. Seated on the benches (both sides of the back-to-back bench)
+    for (const seat of floor?.seats ?? []) {
+      if (Math.abs(seat.z - zm) > 0.5 || seat.x < px0 || seat.x > px1) continue;
+      for (const side of [1, -1]) {
+        if (rand() > 0.6 * Math.min(1, density + 0.3)) continue;
+        const n = rand() < 0.4 ? 2 : 1;
+        for (let k = 0; k < n; k++) {
+          const person = randomPerson(rand, rand() < 0.5 ? 'woman' : 'man');
+          person.headLoad = 0;
+          person.bag = 0;
+          const x = seat.x + (n === 2 ? (k - 0.5) * 0.9 : (rand() - 0.5) * 0.8);
+          out.push({ x, y, z: seat.z + side * 0.22, yaw: faceZ(side), person, anim: ANIM.sit, phase: rand(), light: lightAt(x) });
+        }
+      }
+    }
+
+    // 2. The stall: vendor inside, customers at the counter facing it
+    for (const st of floor?.stalls ?? []) {
+      if (Math.abs(st.z - zm) > 0.5 || st.x < px0 || st.x > px1) continue;
+      out.push({ x: st.x + 0.3, y, z: st.z, yaw: faceZ(rand() < 0.5 ? 1 : -1), person: randomPerson(rand, 'man'), anim: ANIM.stand, phase: rand(), light: 1 });
+      for (let k = 0; k < Math.round(3 * density + 0.5); k++) {
+        const side = rand() < 0.5 ? 1 : -1;
+        const x = st.x + (rand() - 0.5) * 3.4;
+        const z = st.z + side * (1.6 + rand() * 0.3);
+        if (!space.free(x, z)) continue;
+        space.take(x, z);
+        out.push({ x, y, z, yaw: faceZ(-side), person: randomPerson(rand), anim: rand() < 0.3 ? ANIM2.chat : ANIM.stand, phase: rand(), light: 1 });
+      }
+    }
+
+    // 3. Walkers (and porters) in lanes that no furniture crosses; each has its own stretch
+    const laneOff = W >= 7 ? [1.9, -1.9] : W >= 5 ? [1.25] : [];
+    const lanes = laneOff
+      .map((o) => zm + o)
+      .filter((z) => z - 0.3 > zLo - 0.6 && z + 0.3 < zHi + 0.6)
+      .map((z) => ({ z, free: laneIntervals(blocks, z, 0.3, xMin, xMax) }));
+    const walkers = lanes.length ? Math.round(13 * density * busy) : 0;
+    for (let i = 0; i < walkers; i++) {
+      const lane = lanes[i % lanes.length];
+      lane.free.sort((a, b) => b[1] - b[0] - (a[1] - a[0]));
+      const iv = lane.free[0];
+      if (!iv) continue;
+      const len = iv[1] - iv[0];
+      const range = Math.min(len - 2, 18 + rand() * 60);
+      if (range < 6) continue;
+      const start = iv[0] + 1 + rand() * (len - 2 - range);
+      lane.free.splice(0, 1, ...[[iv[0], start - 1], [start + range + 1, iv[1]]].filter(([a, b]) => b - a > 6));
+      const person = randomPerson(rand, rand() < 0.18 ? 'porter' : undefined);
+      const forward = rand() < 0.5;
+      out.push({
+        x: forward ? start : start + range,
+        y,
+        z: lane.z,
+        yaw: forward ? 0 : Math.PI,
+        person,
+        anim: ANIM.walk,
+        speed: person.headLoad ? 0.75 + rand() * 0.25 : 0.85 + rand() * 0.6,
+        range,
+        phase: rand(),
+        light: 0.8,
+      });
+      blocks.push([start - 0.4, start + range + 0.4, lane.z - 0.35, lane.z + 0.35]); // nobody stands in a walker's lane
+    }
+
+    // 4. Waiting passengers in little groups behind the yellow line, facing the track
+    for (const edge of edges) {
+      const inward = edge === z0 ? 1 : -1;
+      const zA = edge + inward * 1.05;
+      const depth = Math.min(0.9, Math.max(0.3, W * 0.12));
+      const groups = Math.round(18 * density * busy);
+      for (let g = 0; g < groups; g++) {
+        const cx = (rand() - 0.5) * C * 1.15;
+        const n = 1 + Math.floor(rand() * 3);
+        for (let k = 0; k < n; k++) {
+          const person = randomPerson(rand);
+          let placed = null;
+          for (let tries = 0; tries < 8 && !placed; tries++) {
+            const x = cx + (rand() - 0.5) * (2.2 + tries * 0.5);
+            const z = zA + inward * (0.3 + rand() * depth);
+            if (x > xMin && x < xMax && space.free(x, z)) placed = { x, z };
+          }
+          if (!placed) continue;
+          space.take(placed.x, placed.z);
+          const chatting = n > 1 && rand() < 0.35;
+          const child = person.scale < 0.75;
+          out.push({
+            x: placed.x,
+            y,
+            z: placed.z,
+            yaw: chatting ? rand() * Math.PI * 2 : faceZ(-inward) + (rand() - 0.5) * 0.7,
+            person,
+            anim: child && rand() < 0.6 ? ANIM.wave : chatting ? ANIM2.chat : IDLE[Math.floor(rand() * IDLE.length)],
+            phase: rand(),
+            light: lightAt(placed.x),
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// --- near crowd: the people closest to the camera are drawn with the detailed model
+const NEAR_MAX = 64;
+const NEAR_IN = 55;
+const NEAR_OUT = 65;
+
+/** Where a person is now (local to its crowd), following the walker's beat as the shader does. */
+function localNow(pp, t, out) {
+  let travel = 0;
+  if (pp.anim === ANIM.walk) {
+    const sp = Math.max(pp.speed ?? 0, 0.1);
+    const tw = (pp.range ?? 0) / sp;
+    const tt = 0.9;
+    const per = 2 * (tw + tt);
+    const u = ((t + (pp.phase ?? 0) * 37) % per + per) % per;
+    travel = u < tw ? u * sp : u < tw + tt ? pp.range : u < 2 * tw + tt ? pp.range - (u - tw - tt) * sp : 0;
+  }
+  const yaw = pp.yaw ?? 0;
+  return out.set(pp.x + Math.cos(yaw) * travel, pp.y, pp.z - Math.sin(yaw) * travel);
+}
+
+function makeNearCrowd(geometry, material) {
+  const mesh = new THREE.InstancedMesh(geometry, material, NEAR_MAX);
+  const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(NEAR_MAX * n), n);
+  mesh.geometry = geometry.clone();
+  for (const [name, n] of [['aTop', 3], ['aBottom', 3], ['aSkin', 3], ['aAnim', 4], ['aFlags', 3], ['aStyle', 4], ['aHide', 1]]) {
+    const a = attr(n);
+    a.setUsage(THREE.DynamicDrawUsage);
+    mesh.geometry.setAttribute(name, a);
+  }
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.count = 0;
+  mesh.frustumCulled = false;
+  mesh.castShadow = true; // real shadows for the nearest people (shadow box is 180 m)
+  mesh.receiveShadow = true;
+  mesh.customDepthMaterial = material.userData.depth;
+  mesh.userData.slots = []; // [{ mesh, i }]
+  return mesh;
+}
+
+const _v = new THREE.Vector3();
+const _m4 = new THREE.Matrix4();
+const _m4b = new THREE.Matrix4();
+
+/** Pick the nearest people, hide them in their far crowd and draw them in the near one. */
+function updateNearCrowd(near, groups, cam, t) {
+  const slots = near.userData.slots;
+  const prev = new Set(slots.map((sl) => sl.mesh.uuid + ':' + sl.i));
+  const cand = [];
+  const in2 = NEAR_IN * NEAR_IN;
+  const out2 = NEAR_OUT * NEAR_OUT;
+  for (const g of groups) {
+    if (!g.visible) continue;
+    const mesh = g.children[0];
+    const people = mesh?.userData.people;
+    if (!people) continue;
+    if (g.userData.center && cam.distanceTo(g.userData.center) > (g.userData.extent ?? Infinity) + NEAR_OUT) continue;
+    g.updateWorldMatrix(true, false);
+    for (let i = 0; i < people.length; i++) {
+      localNow(people[i], t, _v).applyMatrix4(g.matrixWorld);
+      const d = _v.distanceToSquared(cam);
+      if (d < in2 || (d < out2 && prev.has(mesh.uuid + ':' + i))) cand.push({ mesh, i, d });
+    }
+  }
+  cand.sort((a, b) => a.d - b.d);
+  const chosen = cand.slice(0, NEAR_MAX);
+  // same people in the same slots (the usual case between picks): nothing to upload
+  if (chosen.length === slots.length && chosen.every((c, k) => c.mesh === slots[k].mesh && c.i === slots[k].i)) return;
+  // un-hide the previous ones, hide the new ones
+  const touched = new Set();
+  for (const sl of slots) {
+    sl.mesh.geometry.attributes.aHide.array[sl.i] = 0;
+    touched.add(sl.mesh);
+  }
+  const ga = near.geometry.attributes;
+  chosen.forEach((c, k) => {
+    const src = c.mesh.geometry.attributes;
+    for (const name of ['aTop', 'aBottom', 'aSkin', 'aAnim', 'aFlags', 'aStyle']) {
+      const n = src[name].itemSize;
+      ga[name].array.set(src[name].array.subarray(c.i * n, c.i * n + n), k * n);
+    }
+    c.mesh.getMatrixAt(c.i, _m4);
+    near.setMatrixAt(k, _m4b.multiplyMatrices(c.mesh.parent.matrixWorld, _m4));
+    src.aHide.array[c.i] = 1;
+    touched.add(c.mesh);
+  });
+  for (const m of touched) m.geometry.attributes.aHide.needsUpdate = true;
+  for (const name of ['aTop', 'aBottom', 'aSkin', 'aAnim', 'aFlags', 'aStyle']) ga[name].needsUpdate = true;
+  near.instanceMatrix.needsUpdate = true;
+  near.count = chosen.length;
+  near.userData.slots = chosen.map(({ mesh, i }) => ({ mesh, i }));
+}
+
 /** Route positions of waving children (the audio plays their shouts as the train passes). */
 export const KID_SPOTS = [];
 
@@ -118,14 +382,14 @@ function tracksidePeople(density) {
   const rand = seededRandom(404);
   const out = [];
   const p = {};
-  const at = (s, lat, person, anim) => {
+  const at = (s, lat, person, anim, light = 0.3) => {
     mainLine.sample(s, p);
     const x = p.x + p.lx * lat;
     const z = p.z + p.lz * lat;
     // face the track: local +X → towards lateral 0
     const dx = -p.lx * Math.sign(lat);
     const dz = -p.lz * Math.sign(lat);
-    out.push({ x, y: terrain.groundY(s, lat), z, yaw: Math.atan2(-dz, dx) + (rand() - 0.5) * 0.5, person, anim, phase: rand() });
+    out.push({ x, y: terrain.groundY(s, lat), z, yaw: Math.atan2(-dz, dx) + (rand() - 0.5) * 0.5, person, anim, phase: rand(), light });
   };
   for (const lc of LEVEL_CROSSINGS) {
     // waiting at both gates, on both sides of the road
@@ -151,7 +415,7 @@ function tracksidePeople(density) {
     if (terrain.underwater(s, lat) || Math.abs(terrain.groundY(s, lat) - terrain.groundY(s, 0)) > 4) continue;
     const n = 2 + Math.floor(rand() * 3);
     if (!KID_SPOTS.includes(Math.round(s))) KID_SPOTS.push(Math.round(s));
-    for (let k = 0; k < n; k++) at(s + (rand() - 0.5) * 6, lat + (rand() - 0.5) * 3, randomPerson(rand, rand() < 0.75 ? 'child' : undefined), ANIM.wave);
+    for (let k = 0; k < n; k++) at(s + (rand() - 0.5) * 6, lat + (rand() - 0.5) * 3, randomPerson(rand, rand() < 0.75 ? 'child' : undefined), ANIM.wave, 0.06);
   }
   return out;
 }
@@ -159,39 +423,61 @@ function tracksidePeople(density) {
 export default function Crowds() {
   const quality = useQuality();
   const enabled = useGameValue((s) => s.settings.crowd);
-  const geometry = useMemo(buildPersonGeometry, []);
-  const material = useMemo(createPeopleMaterial, []);
+  // people v2 (LIVING_WORLD_PLAN L1) unless the player chose the original people
+  const v2 = useGameValue((s) => s.settings.people) !== 'classic';
+  const stationsMode = useGameValue((s) => s.settings.stations) !== 'classic' ? 'real' : 'classic';
+  const geometry = useMemo(() => (v2 ? buildPersonGeometryFar() : buildPersonGeometry()), [v2]);
+  const nearGeometry = useMemo(() => (v2 ? buildPersonGeometryNear() : null), [v2]);
+  const material = useMemo(() => createPeopleMaterial({ v2 }), [v2]);
+  // near people: own program (no contact disc) + a shadow-map material, same uniforms
+  const nearMaterial = useMemo(() => (v2 ? createPeopleMaterial({ v2, near: true, uniforms: material.userData.uniforms }) : null), [v2, material]);
   useEffect(
     () =>
       onEnvironmentChange((env) => {
-        material.userData.uniforms.uFill.value = 0.06 + 0.3 * env.lamps * env.night;
+        const u = material.userData.uniforms;
+        if (v2) {
+          u.uFill.value = 0.07 - 0.04 * env.night; // soft bounce light by day, almost none at night
+          u.uLamp.value = 0.34 * env.lamps * env.night; // lamp light, only where there are lamps (aStyle.w)
+        } else u.uFill.value = 0.06 + 0.3 * env.lamps * env.night;
       }),
-    [material],
+    [material, v2],
   );
   useEffect(
     () => () => {
       geometry.dispose();
+      nearGeometry?.dispose();
       material.dispose();
+      nearMaterial?.userData.depth.dispose();
+      nearMaterial?.dispose();
     },
-    [geometry, material],
+    [geometry, nearGeometry, material, nearMaterial],
   );
 
   const villagers = useSyncExternalStore(subscribeRichPeople, getRichPeople);
   const groups = useMemo(() => {
     const density = quality.crowdDensity;
+    const script = STATIONS[0]?.regionalScript;
+    const crowd = (people, sc = script) => {
+      const m = makeCrowdMesh(people, geometry, material, { v2, script: sc });
+      m.receiveShadow = v2; // shaded under the canopy like the platform (no sunlit "glow")
+      return m;
+    };
+    const extentOf = (people, c) => people.reduce((m, pp) => Math.max(m, Math.hypot(pp.x - c.x, pp.z - c.z) + (pp.range ?? 0)), 0);
     const list = STATIONS.map((st, i) => {
       const centerS = (st.platformStart + st.platformEnd) / 2;
       const pose = route.sample(centerS, {});
       const g = new THREE.Group();
       g.position.set(pose.x, st.elevation, pose.z);
       g.rotation.set(0, -pose.heading, 0);
-      g.add(makeCrowdMesh(stationPeople(st, density, 100 + i), geometry, material));
+      const people = v2 ? stationPeopleV2(st, density, 100 + i, getFloorPlan(st.id, stationsMode), stationsMode === 'real') : stationPeople(st, density, 100 + i);
+      g.add(crowd(people, st.regionalScript));
       g.userData.center = new THREE.Vector3(pose.x, st.elevation, pose.z);
       g.userData.radius = 900;
+      g.userData.extent = extentOf(people, { x: 0, z: 0 });
       return g;
     });
     const t = new THREE.Group();
-    t.add(makeCrowdMesh(tracksidePeople(density), geometry, material));
+    t.add(crowd(tracksidePeople(density)));
     t.userData.radius = Infinity;
     list.push(t);
     // rich scenery: villagers, shopkeepers, farmers and walkers, one crowd per 600 m patch
@@ -200,25 +486,30 @@ export default function Crowds() {
       if (pp.anim === undefined) continue;
       const k = `${Math.floor(pp.x / 600)},${Math.floor(pp.z / 600)}`;
       if (!cells.has(k)) cells.set(k, []);
-      cells.get(k).push(pp);
+      cells.get(k).push(v2 ? { ...pp, light: pp.light ?? 0.1 } : pp); // villages are dark at night: a little light from doorways
     }
     for (const people of cells.values()) {
       const g = new THREE.Group();
-      g.add(makeCrowdMesh(people, geometry, material));
+      g.add(crowd(people));
       const c = people.reduce((v, pp) => v.add(new THREE.Vector3(pp.x, pp.y, pp.z)), new THREE.Vector3()).multiplyScalar(1 / people.length);
       g.userData.center = c;
       g.userData.radius = Math.min(quality.detailDistance, 650) + 450;
+      g.userData.extent = extentOf(people, c);
       list.push(g);
     }
     return list;
-  }, [quality.crowdDensity, quality.detailDistance, geometry, material, villagers]);
+  }, [quality.crowdDensity, quality.detailDistance, geometry, material, villagers, v2, stationsMode]);
+  const near = useMemo(() => (nearGeometry ? makeNearCrowd(nearGeometry, nearMaterial) : null), [nearGeometry, nearMaterial]);
   useEffect(
     () => () => {
       for (const g of groups) for (const m of g.children) m.geometry.dispose(); // per-crowd geometry copies
+      if (near) near.userData.slots = [];
     },
-    [groups],
+    [groups, near],
   );
+  useEffect(() => () => near?.geometry.dispose(), [near]);
 
+  const pick = useRef({ at: 0, cam: new THREE.Vector3(1e9, 0, 0) });
   useFrame((state) => {
     const u = material.userData.uniforms;
     u.uTime.value = state.clock.elapsedTime;
@@ -227,7 +518,25 @@ export default function Crowds() {
     u.uTrainMoving.value = game.train.speedMps > 2 ? 1 : 0;
     const cam = state.camera.position;
     for (const g of groups) g.visible = enabled && (g.userData.radius === Infinity || cam.distanceTo(g.userData.center) < g.userData.radius);
+    // the nearest people get the detailed model; re-picked 5×/s (walkers move ~0.3 m in that time)
+    if (near) {
+      const p = pick.current;
+      const t = state.clock.elapsedTime;
+      if (t - p.at > 0.2 || cam.distanceToSquared(p.cam) > 25) {
+        p.at = t;
+        p.cam.copy(cam);
+        updateNearCrowd(near, groups, cam, t);
+      }
+      near.visible = enabled;
+    }
   });
 
-  return groups.map((g, i) => <primitive key={i} object={g} />);
+  return (
+    <>
+      {groups.map((g, i) => (
+        <primitive key={i} object={g} />
+      ))}
+      {near && <primitive object={near} />}
+    </>
+  );
 }
