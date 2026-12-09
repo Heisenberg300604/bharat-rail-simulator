@@ -17,8 +17,9 @@ run cards and local records, photo mode. 60 FPS on cheap laptops.
 
 Stack: **JavaScript (no TypeScript), React 19, Vite 8, Three.js 0.187,
 React Three Fiber 9.** Plus `@vercel/analytics` and `@vercel/speed-insights` (page views, web vitals; loads only in Vercel builds via
-`__ON_VERCEL__` in `vite.config.js`). No backend, no paid services. Hosted on Vercel and on Cloudflare Workers static assets
-(`wrangler.jsonc`, builds from `web/` on every push to `main`).
+`__ON_VERCEL__` in `vite.config.js`). No backend, no paid services. Production (bharat-rail-simulator.app, DNS on Cloudflare) is served by Cloudflare Workers static assets
+(`wrangler.jsonc`, builds from `web/` on every push to `main`; its `routes` attach the domain). Vercel still builds too
+and serves the vercel.app address (308 redirect to the domain).
 
 ```bash
 npm run dev      # http://localhost:5173
