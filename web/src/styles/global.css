@@ -1408,6 +1408,23 @@ dialog.tdialog::backdrop {
 .controls dt {
   min-width: 68px;
 }
+/* Plain text links to the static pages (public/*.html), quiet under Quick Drive in the left rail. */
+.title-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 12px;
+  font-size: 0.72rem;
+}
+.title-links a {
+  color: var(--ink-dim);
+  text-decoration: none;
+}
+.title-links a:hover,
+.title-links a:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+}
 .controls dd {
   margin: 0;
   color: var(--ink-dim);

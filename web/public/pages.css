@@ -1,0 +1,193 @@
+/* Shared style for the plain text pages (about, how-to-play, privacy, contact).
+   These are static HTML files in public/: they load without the game, so search engines
+   and AdSense reviewers can read them. Colours match the game (src/styles/global.css). */
+:root {
+  --ink: #f4f1ea;
+  --ink-dim: #b9b5ab;
+  --bg: #12151a;
+  --card: #1b1f25;
+  --line: rgba(255, 255, 255, 0.12);
+  --accent: #f2a93b;
+  --accent-ink: #1b1305;
+  color-scheme: dark;
+}
+* {
+  box-sizing: border-box;
+}
+html {
+  background: var(--bg);
+}
+body {
+  margin: 0;
+  color: var(--ink);
+  font: 16px/1.65 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a {
+  color: var(--accent);
+}
+a:hover {
+  color: #ffc56a;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: rgba(18, 21, 26, 0.92);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid var(--line);
+}
+.topbar__inner {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+.brand {
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+  margin-right: auto;
+}
+.brand span {
+  color: var(--accent);
+}
+.topbar nav {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 0.92rem;
+}
+.topbar nav a {
+  color: var(--ink-dim);
+  text-decoration: none;
+}
+.topbar nav a:hover,
+.topbar nav a[aria-current='page'] {
+  color: var(--ink);
+}
+.play {
+  display: inline-block;
+  background: var(--accent);
+  color: var(--accent-ink) !important;
+  font-weight: 700;
+  text-decoration: none;
+  padding: 8px 16px;
+  border-radius: 999px;
+}
+.play:hover {
+  background: #ffc56a;
+}
+
+main {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 36px 20px 56px;
+}
+h1 {
+  font-size: clamp(1.8rem, 4vw, 2.4rem);
+  line-height: 1.2;
+  margin: 0 0 6px;
+}
+.lead {
+  color: var(--ink-dim);
+  font-size: 1.08rem;
+  margin: 0 0 28px;
+}
+h2 {
+  font-size: 1.3rem;
+  margin: 36px 0 10px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+h3 {
+  font-size: 1.05rem;
+  margin: 22px 0 6px;
+}
+p,
+li {
+  color: #dcd8cf;
+}
+ul,
+ol {
+  padding-left: 22px;
+}
+li {
+  margin: 4px 0;
+}
+.card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin: 16px 0;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0;
+  font-size: 0.95rem;
+}
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+}
+th {
+  color: var(--ink-dim);
+  font-weight: 600;
+}
+kbd {
+  display: inline-block;
+  font: 600 0.85rem ui-monospace, SFMono-Regular, Menlo, monospace;
+  background: #2a2f37;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 6px;
+  padding: 1px 7px;
+  white-space: nowrap;
+  color: var(--ink);
+}
+.note {
+  color: var(--ink-dim);
+  font-size: 0.92rem;
+}
+.cta {
+  margin: 32px 0 0;
+}
+
+.site-footer {
+  border-top: 1px solid var(--line);
+  color: var(--ink-dim);
+  font-size: 0.88rem;
+}
+.site-footer__inner {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.site-footer a {
+  color: var(--ink-dim);
+}
+.site-footer .spacer {
+  margin-left: auto;
+}
+@media (max-width: 560px) {
+  .topbar nav {
+    width: 100%;
+    order: 3;
+  }
+  .site-footer .spacer {
+    margin-left: 0;
+    width: 100%;
+  }
+}

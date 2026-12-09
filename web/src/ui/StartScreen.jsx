@@ -526,6 +526,14 @@ export default memo(function StartScreen() {
                 Quick Drive <IconPlay size={14} />
               </button>
             </div>
+
+            {/* Plain links to the static pages (public/*.html): AdSense wants the privacy policy reachable */}
+            <nav className="title-links" aria-label="Site pages">
+              <a href="/about">About</a>
+              <a href="/how-to-play">How to play guide</a>
+              <a href="/privacy">Privacy policy</a>
+              <a href="/contact">Contact</a>
+            </nav>
           </aside>
 
           {/* Top-right creator/support & bottom-right active corridor tag (1.png layout) */}
