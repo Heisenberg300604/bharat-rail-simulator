@@ -11,6 +11,10 @@ import EnvironmentPicker from './EnvironmentPicker.jsx';
 import { RouteList, RouteDetail } from './RoutePicker.jsx';
 import NetworkMap from './NetworkMap.jsx';
 
+// Creator links on the title screen. Set SUPPORT_URL to the owner's Buy Me a Coffee page.
+const CREATOR = { name: 'Nibedan Pati', url: 'https://nibedanpati.com' };
+const SUPPORT_URL = 'https://buymeacoffee.com/heisenberg300604';
+
 function Modal({ title, onClose, children, wide, className = '' }) {
   useEffect(() => {
     const onKey = (e) => {
@@ -316,6 +320,19 @@ export default function StartScreen({ settings, bests, routeId, schoolDone = [],
   const freightOnGhat = ROUTE.banker && CONSISTS[settings.coachLivery]?.passenger === false;
   return (
     <div className="overlay overlay--title">
+      <nav className="creator-bar" aria-label="Creator">
+        <a className="creator-bar__creator" href={CREATOR.url} target="_blank" rel="noopener">
+          <span className="creator-bar__by">Made by</span> {CREATOR.name} <span aria-hidden>↗</span>
+        </a>
+        <a className="creator-bar__coffee" href={SUPPORT_URL} target="_blank" rel="noopener" title="This game is free. A coffee keeps the servers running.">
+          <svg className="creator-bar__cup" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Z" fill="currentColor" />
+            <path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16" fill="none" stroke="currentColor" strokeWidth="2" />
+            <path d="M8 3.5c-.6.8-.6 1.7 0 2.5M12 3.5c-.6.8-.6 1.7 0 2.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+          </svg>
+          <span>Buy me a coffee</span>
+        </a>
+      </nav>
       <div className="title-screen">
         <header className="title-brand">
           <h1>
