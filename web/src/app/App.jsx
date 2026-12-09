@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react';
 import GameCanvas from '../game/GameCanvas.jsx';
-import { useGameSnapshot, useGameValue, game, publish, route, selectRoute, startJourney, setCamera, updateSettings } from '../game/state/gameStore.js';
+import { useGameSnapshot, useGameValue, game, publish, route, selectRoute, startJourney, setCamera, updateSettings, ROUTE_FADE_MS } from '../game/state/gameStore.js';
 import { useKeyboardControls } from '../game/hooks/useKeyboardControls.js';
 import StartScreen from '../ui/StartScreen.jsx';
 import LoadingScreen from '../ui/LoadingScreen.jsx';
@@ -77,16 +78,46 @@ function InGameHud({ screen }) {
   );
 }
 
+/** How long the loading screen takes to fade away once the new world is ready. */
+const LOADING_FADE_MS = 450;
+
+/**
+ * The loading screen, kept for LOADING_FADE_MS after loading ends so it fades
+ * off the new scene instead of vanishing in one frame.
+ */
+function LoadingLayer({ active }) {
+  const [shown, setShown] = useState(active);
+  if (active && !shown) setShown(true); // back to loading: show again at once
+  useEffect(() => {
+    if (active || !shown) return;
+    const id = setTimeout(() => setShown(false), LOADING_FADE_MS);
+    return () => clearTimeout(id);
+  }, [active, shown]);
+  return shown ? <LoadingScreen leaving={!active} fadeMs={LOADING_FADE_MS} /> : null;
+}
+
 export default function App() {
   useKeyboardControls();
   // only the screen: each screen subscribes to its own fields
   const screen = useGameValue((s) => s.screen);
+  const routeFade = useGameValue((s) => s.routeFade);
   const inGame = screen === 'playing' || screen === 'paused' || screen === 'confirmRestart' || screen === 'completed';
 
   return (
     <div className="app">
       <GameCanvas />
-      {screen === 'loading' && <LoadingScreen />}
+      {/* A route switch (selectRoute): fades to dark, stays dark while the new world builds and
+          settles, then fades off it. Always mounted so it can animate. It replaces the loading card
+          then: a plain dark screen can't stutter while the page is busy. */}
+      <div className={`screen-veil ${routeFade ? 'is-on' : ''}`} style={{ '--veil-ms': `${ROUTE_FADE_MS}ms` }} aria-hidden="true">
+        {routeFade && screen === 'loading' && (
+          <div className="screen-veil__hint">
+            <span className="screen-veil__spinner" />
+            Loading {gameConfig.ROUTE.meta.shortName}…
+          </div>
+        )}
+      </div>
+      <LoadingLayer active={screen === 'loading' && !routeFade} />
       {screen === 'title' && <StartScreen />}
       {inGame && <InGameHud screen={screen} />}
       {screen === 'paused' && <PauseMenu />}

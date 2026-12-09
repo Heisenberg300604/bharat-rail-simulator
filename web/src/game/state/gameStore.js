@@ -227,6 +227,7 @@ export const game = {
   pendingLesson: null, // lesson to start once the Delhi route has loaded
   pendingStart: false, // launch directly into driving once the selected Bharat Network leg finishes loading
   openDispatchOnTitle: false, // jump straight into Dispatch view when returning from Bharat Network leg pick
+  routeFade: false, // the screen is fading to dark before a route switch (selectRoute)
   schoolDone: loadSchool(), // ids of completed lessons
 };
 
@@ -353,6 +354,7 @@ function buildSnapshot() {
     incident: incidentSnapshot(),
     stoppingDistance: estimateStoppingDistance(t, game.trainCfg),
     screen: game.screen,
+    routeFade: !!game.routeFade, // fading to dark before a route switch (selectRoute)
     speedKmh: t.speedMps * 3.6,
     throttle: t.throttle,
     brake: t.brake,
@@ -450,8 +452,12 @@ export function showToast(text, ms = 2200) {
   toastTimer = setTimeout(publish, ms + 30);
 }
 
+let routeFadeTimer = null; // selectRoute's fade to dark, before the swap
+
 function setScreen(screen) {
   game.screen = screen;
+  // a route switch's dark veil (selectRoute) lifts with the screen that follows loading
+  if (screen !== 'loading' && !routeFadeTimer) game.routeFade = false;
   releaseAllInputs();
   audioEngine.setPaused(screen !== 'playing');
   pauseAnnouncements(screen !== 'playing');
@@ -477,7 +483,9 @@ let firstLoad = true;
 export function sceneReady() {
   if (game.screen === 'loading') {
     const elapsed = Date.now() - loadStart;
-    const minLoadingTime = firstLoad ? 1500 : 700; // ms: shader warm-up (and time to enjoy the loading animation)
+    // ms: time to enjoy the first loading animation. A route switch has none (a plain dark veil,
+    // selectRoute) and the warm-up is already done: SimulationDriver calls this once settled.
+    const minLoadingTime = firstLoad ? 1500 : 0;
     firstLoad = false;
     if (elapsed < minLoadingTime) {
       setTimeout(() => {
@@ -639,28 +647,33 @@ export function completeJourney() {
 export function driveNetworkLeg(id, { start = true } = {}) {
   if (!isRouteId(id)) return false;
   const t = trips.trip;
-  if (t && trips.currentLeg?.id === id) updateSettings({ timeOfDay: timeOfDayAt(t.clockMin) });
+  // the trip clock's light: applied with the route swap (after the fade), or now on the loaded leg
+  const applyClock = () => {
+    if (t && trips.currentLeg?.id === id) updateSettings({ timeOfDay: timeOfDayAt(t.clockMin) });
+  };
   if (start) {
     // Unlock WebAudio inside the user click gesture before async route building completes.
     audioEngine.init();
     audioEngine.setVolume(game.settings.volume, game.settings.muted);
     if (id === game.routeId) {
+      applyClock();
       startJourney();
       return true;
     }
     game.openDispatchOnTitle = false;
     game.pendingLesson = null;
     game.pendingStart = true;
-    selectRoute(id);
+    selectRoute(id, applyClock);
     return true;
   }
   game.openDispatchOnTitle = true;
   if (id === game.routeId) {
+    applyClock();
     if (game.screen !== 'title') returnToTitle();
     else publish();
     return true;
   }
-  selectRoute(id);
+  selectRoute(id, applyClock);
   return true;
 }
 
@@ -705,11 +718,45 @@ export function failJourney(reason) {
   completeJourney();
 }
 
+/** How long the screen takes to fade to dark before a route switch (App's veil uses it too). */
+export const ROUTE_FADE_MS = 260;
+
 /**
  * Switch to another route. The 3D world is keyed by route id, so it rebuilds
  * (behind the loading screen) and the old route's GPU memory is released.
+ *
+ * In the browser the screen first fades to dark (game.routeFade, ROUTE_FADE_MS)
+ * while the old world keeps running, and only then is the route swapped. It
+ * stays plain dark (no animated loading card, which would freeze and jump)
+ * while the page is busy rebuilding, until the new world has settled
+ * (state/loadSettle.js); then setScreen lifts it and the new scene fades in.
+ * `before` runs just before the swap (e.g. a network leg's time of day, so the
+ * light doesn't change under a half-faded screen). Without a page (node tests)
+ * or when the loading screen already covers everything, it swaps at once.
  */
-export function selectRoute(id) {
+export function selectRoute(id, before) {
+  if (!isRouteId(id) || id === game.routeId) return;
+  const canFade = typeof document !== 'undefined' && game.screen !== 'loading';
+  if (!canFade) {
+    before?.();
+    swapRoute(id);
+    return;
+  }
+  clearTimeout(routeFadeTimer); // a second click during the fade: the last route picked wins
+  game.routeFade = true;
+  publish();
+  routeFadeTimer = setTimeout(() => {
+    routeFadeTimer = null;
+    before?.();
+    swapRoute(id); // → 'loading': the veil stays until the new world has settled
+    if (game.screen !== 'loading') {
+      game.routeFade = false; // nothing swapped: lift the veil again
+      publish();
+    }
+  }, ROUTE_FADE_MS);
+}
+
+function swapRoute(id) {
   if (!isRouteId(id) || id === game.routeId) return;
   if (!setActiveRoute(id)) return;
   if (game.screen === 'title' && !game.pendingLesson && !game.pendingStart) game.openDispatchOnTitle = true;

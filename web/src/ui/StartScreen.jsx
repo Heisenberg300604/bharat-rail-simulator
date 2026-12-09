@@ -6,7 +6,7 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { consumeDispatchOnTitle, game, startJourney, updateSettings, records, startLesson, trips, useGameValue } from '../game/state/gameStore.js';
 import { LESSONS } from '../game/simulation/driverSchool.js';
-import { QUALITY_PRESETS, LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE, DIFFICULTY, difficultyFor } from '../game/config/gameConfig.js';
+import { LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE, DIFFICULTY, difficultyFor } from '../game/config/gameConfig.js';
 import { routeSummaries } from '../game/routes/activeRoute.js';
 import ControlsTable from './ControlsTable.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
@@ -14,6 +14,7 @@ import { filterRoutes, RouteList, RouteDetail } from './RoutePicker.jsx';
 import NetworkMap from './NetworkMap.jsx';
 import CustomSelect from './CustomSelect.jsx';
 import Modal from './Modal.jsx';
+import SettingsPanel from './SettingsPanel.jsx';
 import { IconBack, IconHelp, IconNetwork, IconPlay, IconRecords, IconSchool, IconSettings } from './HudIcons.jsx';
 
 const CREATOR = { name: 'Nibedan Pati', url: 'https://nibedanpati.com' };
@@ -68,165 +69,6 @@ function HowToPlay() {
         <About />
       )}
     </>
-  );
-}
-
-function Settings({ settings }) {
-  const forceClassic = !!QUALITY_PRESETS[settings.quality]?.forceClassic;
-  const forcedTitle = forceClassic ? 'Ultra Low graphics always uses Classic' : undefined;
-
-  const qualityOpts = useMemo(
-    () => Object.entries(QUALITY_PRESETS).map(([id, q]) => ({ value: id, label: q.label })),
-    [],
-  );
-  const autoOpts = useMemo(
-    () => [
-      { value: 'on', label: 'On (recommended)' },
-      { value: 'off', label: 'Off' },
-    ],
-    [],
-  );
-  const sceneryOpts = useMemo(
-    () => [
-      { value: 'rich', label: 'Rich', sub: 'Busy towns, villages, regional trees, animals' },
-      { value: 'classic', label: 'Classic', sub: 'Original sparse lineside' },
-    ],
-    [],
-  );
-  const stationOpts = useMemo(
-    () => [
-      { value: 'real', label: 'Realistic', sub: 'Real signage, amenities, famous buildings' },
-      { value: 'classic', label: 'Classic', sub: 'Original stations' },
-    ],
-    [],
-  );
-  const peopleOpts = useMemo(
-    () => [
-      { value: 'real', label: 'Realistic', sub: 'Detailed faces & clothes, lit by lamps' },
-      { value: 'classic', label: 'Classic', sub: 'Original people' },
-    ],
-    [],
-  );
-  const interiorOpts = useMemo(
-    () => [
-      { value: 'model', label: "Owner's model", sub: '9 bays, real doors' },
-      { value: 'classic', label: 'Classic', sub: 'Original coach interior' },
-    ],
-    [],
-  );
-  const ambienceOpts = useMemo(
-    () => [
-      { value: 'occasional', label: 'Occasional', sub: 'Comes and goes' },
-      { value: 'always', label: 'Always' },
-      { value: 'off', label: 'Off' },
-    ],
-    [],
-  );
-  const kavachOpts = useMemo(
-    () => [
-      { value: 'auto', label: `Follow difficulty (${difficultyFor(settings.difficulty).kavach ? 'on' : 'off'})` },
-      { value: 'on', label: 'Always on' },
-      { value: 'off', label: 'Off (purist)' },
-    ],
-    [settings.difficulty],
-  );
-  const incidentOpts = useMemo(
-    () => [
-      { value: 'off', label: 'Off' },
-      { value: 'occasional', label: 'Occasional', sub: 'About one run in two' },
-      { value: 'always', label: 'Every run (practice)' },
-      { value: 'derailment', label: 'Derailment site beside the line (practice)' },
-    ],
-    [],
-  );
-
-  return (
-    <div className="settings">
-      <div className="setting">
-        <span className="setting__label">Graphics</span>
-        <CustomSelect ariaLabel="Graphics quality" value={settings.quality} options={qualityOpts} onChange={(quality) => updateSettings({ quality })} />
-      </div>
-      <div className="setting">
-        <span className="setting__label">Auto-lower graphics when slow</span>
-        <CustomSelect ariaLabel="Auto-lower graphics" value={settings.autoQuality ?? 'on'} options={autoOpts} onChange={(autoQuality) => updateSettings({ autoQuality })} />
-      </div>
-      <label className="setting" htmlFor="set-volume">
-        <span className="setting__label">Volume</span>
-        <div className="setting__range">
-          <input id="set-volume" type="range" min="0" max="1" step="0.05" value={settings.volume} onChange={(e) => updateSettings({ volume: Number(e.target.value) })} />
-          <span className="num">{Math.round(settings.volume * 100)}%</span>
-        </div>
-      </label>
-      <div className="setting">
-        <span className="setting__label">Scenery</span>
-        <CustomSelect
-          ariaLabel="Scenery"
-          value={forceClassic ? 'classic' : settings.scenery ?? 'rich'}
-          disabled={forceClassic}
-          title={forcedTitle}
-          options={sceneryOpts}
-          onChange={(scenery) => updateSettings({ scenery })}
-        />
-      </div>
-      <div className="setting">
-        <span className="setting__label">Stations</span>
-        <CustomSelect ariaLabel="Stations" value={settings.stations ?? 'real'} options={stationOpts} onChange={(stations) => updateSettings({ stations })} />
-      </div>
-      <div className="setting">
-        <span className="setting__label">People</span>
-        <CustomSelect
-          ariaLabel="People"
-          value={forceClassic ? 'classic' : settings.people ?? 'real'}
-          disabled={forceClassic}
-          title={forcedTitle}
-          options={peopleOpts}
-          onChange={(people) => updateSettings({ people })}
-        />
-      </div>
-      <div className="setting">
-        <span className="setting__label">Coach interior</span>
-        <CustomSelect ariaLabel="Coach interior" value={settings.interior ?? 'classic'} options={interiorOpts} onChange={(interior) => updateSettings({ interior })} />
-      </div>
-      <div className="setting">
-        <span className="setting__label">Background sounds</span>
-        <CustomSelect ariaLabel="Background sounds" value={settings.ambience ?? 'occasional'} options={ambienceOpts} onChange={(ambience) => updateSettings({ ambience })} />
-      </div>
-      <div className="setting">
-        <span className="setting__label">Kavach (ATP)</span>
-        <CustomSelect ariaLabel="Kavach ATP" value={settings.kavach ?? 'auto'} options={kavachOpts} onChange={(kavach) => updateSettings({ kavach })} />
-      </div>
-      <div className="setting">
-        <span className="setting__label">Incidents</span>
-        <CustomSelect ariaLabel="Incidents" value={settings.incidents ?? 'off'} options={incidentOpts} onChange={(incidents) => updateSettings({ incidents })} />
-      </div>
-      <p className="modal__note">
-        Incidents: a caution order for track work, an automatic signal failed at danger (GR 9.02), or the alarm chain pulled. &ldquo;Derailment site&rdquo; puts a relief crane beside your line under a 30 km/h caution order.
-      </p>
-      <label className="setting" htmlFor="set-fov">
-        <span className="setting__label">Field of view</span>
-        <div className="setting__range">
-          <input id="set-fov" type="range" min="50" max="90" step="1" value={settings.fov} onChange={(e) => updateSettings({ fov: Number(e.target.value) })} />
-          <span className="num">{settings.fov}°</span>
-        </div>
-      </label>
-      <label className="setting setting--check" htmlFor="set-crowd">
-        <input id="set-crowd" type="checkbox" checked={settings.crowd} onChange={(e) => updateSettings({ crowd: e.target.checked })} />
-        <span>People on platforms</span>
-      </label>
-      <label className="setting setting--check" htmlFor="set-spoken">
-        <input id="set-spoken" type="checkbox" checked={!!settings.spokenAnnouncements} onChange={(e) => updateSettings({ spokenAnnouncements: e.target.checked })} />
-        <span>Spoken station announcements (&ldquo;Yatrigan kripya dhyan dein…&rdquo;, Hindi + English)</span>
-      </label>
-      <label className="setting setting--check" htmlFor="set-fps">
-        <input id="set-fps" type="checkbox" checked={settings.showFps} onChange={(e) => updateSettings({ showFps: e.target.checked })} />
-        <span>Show FPS &amp; render scale</span>
-      </label>
-      <label className="setting setting--check" htmlFor="set-standins">
-        <input id="set-standins" type="checkbox" checked={!!settings.showStandIns} onChange={(e) => updateSettings({ showStandIns: e.target.checked })} />
-        <span>Show stand-in locos awaiting 3D models (WAP-5 — real physics)</span>
-      </label>
-      <p className="modal__note">Horn choice, mute, and live lighting can also be adjusted from the Pause menu (Esc) while driving.</p>
-    </div>
   );
 }
 
@@ -687,7 +529,7 @@ export default memo(function StartScreen() {
       )}
       {modal === 'settings' && (
         <Modal title="Settings" subtitle="Graphics, audio & simulation rules" onClose={closeModal} accent="#fb923c">
-          <Settings settings={settings} />
+          <SettingsPanel settings={settings} />
         </Modal>
       )}
       {modal === 'school' && (

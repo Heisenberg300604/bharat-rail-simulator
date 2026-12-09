@@ -8,6 +8,7 @@ import { useFrame } from '@react-three/fiber';
 import { Vector4 } from 'three';
 import { useMemo, useRef } from 'react';
 import { game, publish, completeJourney, sceneReady, showToast, route, currentSpeedLimit, formation, journeyCfg } from './state/gameStore.js';
+import { createSettle, settleStep, pendingLoads } from './state/loadSettle.js';
 import { updateRunStats } from './simulation/runStats.js';
 import { updateSignalling, nextSignal, nextStopSignalAfter } from './simulation/signalling.js';
 import { updateIncidents, incidentInputs, startCautiousRun } from './simulation/incidents.js';
@@ -126,7 +127,7 @@ const JOURNEY_TOASTS = {
 // stepTrain, updateKavach, updateSignalling, stepAiTrains and audioEngine.update
 // only read them during the call. A field set to `undefined` reads exactly like
 // a missing one there (`env.mu`, `env.extraBrake ?? 0`, `!!env.cutTraction`).
-const STEP_ENV = { curveRadius: Infinity, grade: 0, bankerTE_kN: 0, mu: undefined, extraBrake: undefined, cutTraction: undefined, ventBp: undefined };
+const STEP_ENV = { curveRadius: Infinity, grade: 0, bankerTE_kN: 0, mu: undefined, extraBrake: undefined, cutTraction: undefined, throttleOff: undefined, ventBp: undefined };
 const LIMITS_AHEAD = [];
 const LIMIT_POOL = [];
 const RED_AHEAD = { distance: 0, name: '' };
@@ -143,12 +144,13 @@ const AUDIO_ENV = {};
  * every physics step; returns the extra inputs for stepTrain (STEP_ENV: the
  * same object every step, so use it before the next call).
  */
-const prev = { lever: 0, buzz: false };
+const prev = { lever: 0, buzz: false, kavachBuzz: false };
 function protection(train, dt) {
   const diff = difficultyFor(game.settings.difficulty);
   const out = STEP_ENV;
   out.extraBrake = undefined;
   out.cutTraction = undefined;
+  out.throttleOff = undefined;
   out.ventBp = undefined;
   // adhesion: wet rail in rain, damp in fog; sand restores grip
   out.mu = diff.adhesion ? adhesionMu({ rain: envState.rain ?? 0, fog: game.settings.weather === 'fog' ? 1 : (envState.fog ?? 0), sanding: game.input.sand }) : undefined;
@@ -188,19 +190,27 @@ function protection(train, dt) {
     const ev = updateKavach(k, kc);
     if (ev === 'intervene') {
       game.stats.kavachInterventions++;
-      showToast(`Kavach: overspeed — brakes applied (permitted ${Math.round(k.permittedKmh)} km/h)`, 2600);
+      showToast(`Kavach: overspeed — throttle off, brakes applied until ${Math.round(k.permittedKmh)} km/h`, 3000);
       audioEngine.playClick('heavy');
-    } else if (ev === 'warn') audioEngine.playClick('lever');
-    else if (ev === 'trip') showToast('Kavach TRIP — emergency brake', 3000);
+    } else if (ev === 'warn') {
+      showToast(`Kavach warning: overspeed — slow down to ${Math.round(k.permittedKmh)} km/h`, 2600);
+      audioEngine.playClick('lever');
+    } else if (ev === 'trip') showToast('Kavach TRIP — emergency brake', 3000);
+    // the cab buzzer sounds while Kavach warns or brakes (shared with VCD/ACP by key)
+    const buzz = k.state !== 'normal';
+    if (buzz !== prev.kavachBuzz) audioEngine.setBuzzer((prev.kavachBuzz = buzz), 'kavach');
     if (k.emergency && !train.emergency) applyEmergency(train);
     if (k.brakeDemand > 0) {
       out.extraBrake = k.brakeDemand;
       out.cutTraction = true;
     }
+    if (k.throttleOff) out.throttleOff = true; // lever back to 0 until the speed is down to the limit
   } else if (k.state !== 'normal') {
     k.state = 'normal';
     k.brakeDemand = 0;
+    k.throttleOff = false;
   }
+  if (!kavachActive() && prev.kavachBuzz) audioEngine.setBuzzer((prev.kavachBuzz = false), 'kavach');
 
   // VCD: act every 60 s (button V, moving the throttle > 3 %, or sanding)
   if (diff.vcd) {
@@ -370,7 +380,7 @@ function uploadScene(gl, scene, camera) {
 export default function SimulationDriver() {
   const stepper = useMemo(() => createFixedStepper(FIXED_TIMESTEP, MAX_FRAME_DELTA), []);
   // per mount (frame counters, smoothing); the run's own progress is in runFor()
-  const timers = useRef({ hud: 0, fpsTime: 0, fpsFrames: 0, frames: 0, resetVersion: game.resetVersion, water: 0, waterT: 0, tunnelCam: 0, tunnelTrain: 0 });
+  const timers = useRef({ hud: 0, fpsTime: 0, fpsFrames: 0, frames: 0, settle: createSettle(), resetVersion: game.resetVersion, water: 0, waterT: 0, tunnelCam: 0, tunnelTrain: 0 });
 
   useFrame((state, delta) => {
     const t = timers.current;
@@ -627,7 +637,9 @@ export default function SimulationDriver() {
         /* uploads then happen lazily, as before */
       }
     }
-    if (++t.frames === 3) sceneReady();
+    // Leave the loading screen only once the new world runs smoothly with no model still
+    // loading (state/loadSettle.js), so its last hitches never show as a stutter.
+    if (++t.frames >= 3 && game.screen === 'loading' && settleStep(t.settle, delta, pendingLoads())) sceneReady();
   }, -3);
 
   return null;

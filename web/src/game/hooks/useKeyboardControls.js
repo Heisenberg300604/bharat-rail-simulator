@@ -83,6 +83,9 @@ export function useKeyboardControls() {
         }
         return;
       }
+      // A window (Settings/Controls from the pause menu) is open: Esc closes just that window
+      // (Modal handles it), and P must not jump into photo mode behind it.
+      if (document.querySelector('dialog[open]') && (e.code === 'Escape' || e.code === 'KeyP')) return;
       if (e.code === 'KeyP' && !inForm && (game.screen === 'playing' || game.screen === 'paused')) {
         enterPhotoMode();
         e.preventDefault();

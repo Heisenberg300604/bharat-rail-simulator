@@ -10,27 +10,67 @@ const DT = FIXED_TIMESTEP;
 const NO = { leverUp: false, leverDown: false, brakeApply: false, brakeRelease: false };
 
 // ---------------------------------------------------------------- Kavach
-test('Kavach: within the limit nothing happens; +2 warns, +5 brakes, +10 is emergency', () => {
+test('Kavach on a speed limit: up to +5 nothing, over +5 warns, over +10 throttle off + brake, never emergency', () => {
   const k = createKavach();
   const at = (kmh) => updateKavach(k, { speedMps: kmh / 3.6, lineLimitKmh: 100, limitsAhead: [] });
-  at(100);
+  at(104);
   assert.equal(k.state, 'normal');
-  assert.equal(at(103), 'warn');
+  assert.equal(at(106), 'warn');
   assert.equal(k.brakeDemand, 0);
-  assert.equal(at(106), 'intervene');
+  assert.equal(k.throttleOff, false, 'a warning leaves the throttle to the driver');
+  at(109);
+  assert.equal(k.state, 'warning');
+  assert.equal(at(111), 'intervene');
   assert.ok(k.brakeDemand > 0);
-  at(111);
-  assert.equal(k.state, 'emergency');
+  assert.equal(k.throttleOff, true);
+  at(130);
+  assert.equal(k.state, 'full', 'far over the limit: full service, not emergency');
+  assert.equal(k.emergency, false);
   assert.equal(k.interventions, 1);
 });
 
-test('Kavach holds the brake until the train is back at the permitted speed', () => {
+test('Kavach brakes (throttle held at 0) until the train is back at the limit', () => {
   const k = createKavach();
-  updateKavach(k, { speedMps: 107 / 3.6, lineLimitKmh: 100, limitsAhead: [] });
+  updateKavach(k, { speedMps: 112 / 3.6, lineLimitKmh: 100, limitsAhead: [] });
   updateKavach(k, { speedMps: 103 / 3.6, lineLimitKmh: 100, limitsAhead: [] });
   assert.ok(k.brakeDemand > 0, 'still braking at +3');
+  assert.equal(k.throttleOff, true);
   updateKavach(k, { speedMps: 99.5 / 3.6, lineLimitKmh: 100, limitsAhead: [] });
   assert.equal(k.brakeDemand, 0);
+  assert.equal(k.throttleOff, false);
+});
+
+test('a Kavach warning clears only below +3 (no flicker around +5)', () => {
+  const k = createKavach();
+  const at = (kmh) => updateKavach(k, { speedMps: kmh / 3.6, lineLimitKmh: 100, limitsAhead: [] });
+  at(106);
+  at(104);
+  assert.equal(k.state, 'warning');
+  assert.equal(at(106), null, 'no second warning');
+  at(102);
+  assert.equal(k.state, 'normal');
+});
+
+test('Kavach approaching a red signal keeps the tight margins (brakes at +5 over the curve)', () => {
+  const k = createKavach();
+  const red = { distance: 400, name: 'Home' };
+  // the curve itself depends on speed (reaction distance): find a speed just past +5 over it
+  const over = (v) => v - curveSpeed(400, 0, v / 3.6);
+  let v = 20;
+  while (over(v) <= 5.5) v += 0.25;
+  assert.ok(over(v) < 10, 'well below the +10 a speed limit allows');
+  assert.equal(updateKavach(k, { speedMps: v / 3.6, lineLimitKmh: 110, limitsAhead: [], redAhead: red }), 'intervene');
+  assert.equal(k.throttleOff, true);
+});
+
+test('throttleOff winds the lever back to 0 and blocks notching up', () => {
+  const cfg = trainConfigFor('wap7');
+  const t = createTrainState({ startDistance: 300, minDistance: 0, maxDistance: 1e5, coachCount: 8, cfg });
+  t.lever = 0.8;
+  for (let s = 0; s < 5; s += DT) stepTrain(t, { ...NO, leverUp: true }, DT, cfg, { throttleOff: true });
+  assert.equal(t.lever, 0);
+  for (let s = 0; s < 1; s += DT) stepTrain(t, { ...NO, leverDown: true }, DT, cfg, { throttleOff: true });
+  assert.ok(t.lever < 0, 'regen still allowed');
 });
 
 test('Kavach: a red signal ahead lowers the permitted speed along a braking curve to 0', () => {

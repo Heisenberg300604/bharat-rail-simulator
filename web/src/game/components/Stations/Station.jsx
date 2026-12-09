@@ -6,6 +6,7 @@
 // All static parts are merged by ModelBuilder into ~3 draw calls per station.
 import { useEffect, useMemo, useState } from 'react';
 import { loadMergedModel } from '../../world/models/loadGlbModel.js';
+import { trackLoad } from '../../state/loadSettle.js';
 import * as THREE from 'three';
 import { game, route, journeyCfg, useGameValue, useQuality } from '../../state/gameStore.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
@@ -49,9 +50,11 @@ export default function Station({ station }) {
     if (layout.building === 'grand' || (real && layout.building === 'hut')) return undefined;
     if (!near) return undefined;
     let alive = true;
-    loadMergedModel(STATION_MODEL_URL, { forwardAxis: 'x' })
-      .then((m) => alive && setBuildingModel(m))
-      .catch(() => {}); // keep the procedural building
+    trackLoad(
+      loadMergedModel(STATION_MODEL_URL, { forwardAxis: 'x' })
+        .then((m) => alive && setBuildingModel(m))
+        .catch(() => {}), // keep the procedural building
+    ); // the loading screen waits for it (state/loadSettle.js)
     return () => {
       alive = false;
     };

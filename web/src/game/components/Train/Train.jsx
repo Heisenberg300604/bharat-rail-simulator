@@ -27,6 +27,7 @@ import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson,
 import { buildPersonGeometryNear } from '../../world/models/peopleGeometry.js';
 import { seededRandom } from '../../world/geometry.js';
 import { loadMergedModel, measureLampAnchors, ensureIndexed } from '../../world/models/loadGlbModel.js';
+import { trackLoad } from '../../state/loadSettle.js';
 import { makeLiveryMaterial } from '../../world/models/coachLiveries.js';
 import { createGlowMaterial, createBeamMesh, makeGlowMesh, setGlow, disposeGlowMaterial } from '../../world/glow.js';
 import { envState, onEnvironmentChange } from '../../world/environment.js';
@@ -576,15 +577,18 @@ export default function Train() {
     for (const id of neededLocos ? neededLocos.split(',') : []) {
       if (st.requested.has(id)) continue;
       st.requested.add(id);
-      loadMergedModel(locoUrl(id), { forwardAxis: 'z' })
-        .then(async (m) => {
-          setLocoModelAvailable(id, true);
-          measureLampAnchors(m.parts); // measured (and cached) now, not in the render that shows it
-          await warmModel(m.parts); // textures + shaders ready before its first frame
-          if (st.alive) setGlbModels((prev) => ({ ...prev, [id]: m }));
-        })
-        // stand-in locos (e.g. WAP-5) have no file yet: they quietly keep the procedural body
-        .catch((err) => !LOCOMOTIVES[id].standIn && console.warn(`${id} model failed to load, using procedural loco:`, err));
+      // tracked: the loading screen waits for it (state/loadSettle.js)
+      trackLoad(
+        loadMergedModel(locoUrl(id), { forwardAxis: 'z' })
+          .then(async (m) => {
+            setLocoModelAvailable(id, true);
+            measureLampAnchors(m.parts); // measured (and cached) now, not in the render that shows it
+            await warmModel(m.parts); // textures + shaders ready before its first frame
+            if (st.alive) setGlbModels((prev) => ({ ...prev, [id]: m }));
+          })
+          // stand-in locos (e.g. WAP-5) have no file yet: they quietly keep the procedural body
+          .catch((err) => !LOCOMOTIVES[id].standIn && console.warn(`${id} model failed to load, using procedural loco:`, err)),
+      );
     }
   }, [neededLocos]);
   const allLocosLoaded = Object.keys(LOCOMOTIVES).every((id) => glbModels[id]);
@@ -609,12 +613,14 @@ export default function Train() {
     for (const type of neededStock ? neededStock.split(',') : []) {
       if (st.requested.has(type)) continue;
       st.requested.add(type);
-      loadMergedModel(assetUrl(`models/stock/${COACH_TYPES[type].model}`), { forwardAxis: 'z' })
-        .then(async (m) => {
-          await warmModel(m.parts);
-          if (st.alive) setStockModels((prev) => ({ ...prev, [type]: m }));
-        })
-        .catch((err) => console.warn(`${type} model failed to load:`, err));
+      trackLoad(
+        loadMergedModel(assetUrl(`models/stock/${COACH_TYPES[type].model}`), { forwardAxis: 'z' })
+          .then(async (m) => {
+            await warmModel(m.parts);
+            if (st.alive) setStockModels((prev) => ({ ...prev, [type]: m }));
+          })
+          .catch((err) => console.warn(`${type} model failed to load:`, err)),
+      );
     }
   }, [neededStock]);
   // lamps sit on each model's real nose, so the glows never float in front of the cab
@@ -668,7 +674,7 @@ export default function Train() {
       if (st.requested.has(variant)) continue;
       st.requested.add(variant);
       const spec = COACH_MODELS[variant];
-      loadMergedModel(assetUrl(`models/stock/${spec.file}`), { forwardAxis: 'z', separate: /^(Door_|Berth_M_)/ })
+      trackLoad(loadMergedModel(assetUrl(`models/stock/${spec.file}`), { forwardAxis: 'z', separate: /^(Door_|Berth_M_)/ })
         .then(async (m) => {
           if (!st.alive) return;
           for (const p of [...m.parts, ...(m.rest ?? []), ...Object.values(m.nodes ?? {}).flat()]) {
@@ -728,7 +734,7 @@ export default function Train() {
           if (!st.alive) return;
           setCoachModels((prev) => ({ ...prev, [variant]: { ...m, parts: [...parts, shadowOnly], inside, shadowOnly } }));
         })
-        .catch((err) => console.warn(`${variant} coach model failed to load, using the procedural coach:`, err));
+        .catch((err) => console.warn(`${variant} coach model failed to load, using the procedural coach:`, err)));
     }
   }, [neededCoachVariants]);
   const camera = useThree((s) => s.camera);

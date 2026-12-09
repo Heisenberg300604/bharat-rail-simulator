@@ -119,13 +119,19 @@ export function brakeHandleLabel(train) {
  *        mu = wheel–rail adhesion (omit for no slip model); extraBrake = brake
  *        demand 0…1 applied by Kavach/VCD; cutTraction = traction interlock;
  *        ventBp = alarm chain pulled (the coach's vent valve drains the BP).
+ *        throttleOff = Kavach has taken the throttle: the lever winds back to 0 at
+ *        its normal rate and can't be notched up (notching down into regen still works).
  *        grade = average rise per metre under the train (+ = climbing in the
  *        +s direction); bankerTE_kN = extra push from banking locos at the rear.
  */
 export function stepTrain(train, input, dt, cfg, env = {}) {
   // --- 1. Driver's controls -------------------------------------------------
-  if (input.leverUp || input.leverDown) {
-    const dir = input.leverUp ? 1 : -1;
+  const leverUp = input.leverUp && !env.throttleOff;
+  if (env.throttleOff && train.lever > 0 && !input.leverDown) {
+    train.lever = Math.max(0, train.lever - cfg.leverRate * dt);
+    train.leverZeroDwell = 0;
+  } else if (leverUp || input.leverDown) {
+    const dir = leverUp ? 1 : -1;
     const next = train.lever + dir * cfg.leverRate * dt;
     // Like the real lever, it pauses at 0 (the "off" detent) before regen/traction
     if (Math.sign(train.lever) !== 0 && Math.sign(next) !== Math.sign(train.lever)) {
