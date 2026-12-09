@@ -12,7 +12,8 @@ const LOADING_STEPS = [
   { en: 'Line clear received — All systems ready for departure!', hi: 'लाइन क्लीयर मिल गई — प्रस्थान के लिए सब तैयार!' },
 ];
 
-export default function LoadingScreen() {
+/** `leaving`: loading is done and the screen is fading off the new scene (App's LoadingLayer). */
+export default function LoadingScreen({ leaving = false, fadeMs = 450 }) {
   const [stepIndex, setStepIndex] = useState(0);
   const [progress, setProgress] = useState(15);
 
@@ -31,10 +32,16 @@ export default function LoadingScreen() {
     };
   }, []);
 
-  const currentStep = LOADING_STEPS[stepIndex];
+  const currentStep = leaving ? LOADING_STEPS[LOADING_STEPS.length - 1] : LOADING_STEPS[stepIndex];
+  const shownProgress = leaving ? 100 : progress;
 
   return (
-    <div className="overlay overlay--loading" role="status" aria-live="polite">
+    <div
+      className={`overlay overlay--loading ${leaving ? 'is-leaving' : ''}`}
+      style={{ '--loading-fade-ms': `${fadeMs}ms` }}
+      role="status"
+      aria-live="polite"
+    >
       <div className="loading-card">
         {/* Header with authentic Indian Railways emblem style */}
         <div className="loading-header">
@@ -310,8 +317,8 @@ export default function LoadingScreen() {
           </div>
 
           <div className="loading-bar-track">
-            <div className="loading-bar-fill" style={{ transform: `scaleX(${progress / 100})` }} />
-            <span className="loading-bar-engine" style={{ left: `${progress}%` }} aria-hidden="true">
+            <div className="loading-bar-fill" style={{ transform: `scaleX(${shownProgress / 100})` }} />
+            <span className="loading-bar-engine" style={{ left: `${shownProgress}%` }} aria-hidden="true">
               ▶
             </span>
           </div>

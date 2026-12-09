@@ -58,7 +58,7 @@ npm run preview    # serve the production build locally
 | P | Photo mode: free camera, take a PNG |
 | C or 1–6 | Camera: cab, coach interior, door, last coach, orbit, trackside |
 | Mouse | Drag to look around (cab) or orbit; wheel to zoom; double-click resets |
-| Esc | Pause menu: time of day, weather, volume, background sounds, people, graphics, coaches, field of view, FPS |
+| Esc | Pause menu: resume, Settings (time of day, weather, locomotive, coaches, horn, volume, graphics, field of view, FPS…), Controls, photo mode, restart |
 | R | Restart journey (asks to confirm) |
 
 The physics, with real WAP-7 and LHB numbers, is explained in

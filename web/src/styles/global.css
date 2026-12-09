@@ -325,17 +325,18 @@ dialog.tdialog {
   border: 0;
   background: transparent;
   color: var(--ink);
-  width: min(560px, calc(100vw - 24px));
+  width: min(500px, calc(100vw - 24px));
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);
+  max-block-size: calc(100dvb - 24px);
   overflow: visible;
   --dialog-accent: var(--accent);
 }
 dialog.tdialog.tdialog--wide {
-  width: min(760px, calc(100vw - 24px));
+  width: min(680px, calc(100vw - 24px));
 }
 dialog.tdialog.tdialog--network {
-  width: min(1360px, calc(100vw - 24px));
+  width: min(1160px, calc(100vw - 28px));
 }
 dialog.tdialog:modal {
   overscroll-behavior: contain;
@@ -349,7 +350,10 @@ dialog.tdialog::backdrop {
   pointer-events: auto;
   display: flex;
   flex-direction: column;
+  min-height: 0;
   max-height: calc(100vh - 24px);
+  max-block-size: calc(100dvb - 24px);
+  overflow: hidden;
   background: #10151c;
   border: 1px solid var(--line-strong);
   border-left: 4px solid var(--dialog-accent);
@@ -360,25 +364,26 @@ dialog.tdialog::backdrop {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 14px;
-  padding: 16px 20px 14px;
+  gap: 12px;
+  padding: 12px 18px 10px;
   border-bottom: 1px solid var(--line);
   background: #141a23;
   flex: none;
 }
 .tdialog__title {
   margin: 0;
-  font-size: 1.2rem;
+  font-size: 1.12rem;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 .tdialog__sub {
-  margin: 3px 0 0;
-  font-size: 0.78rem;
+  margin: 2px 0 0;
+  font-size: 0.76rem;
   color: var(--ink-dim);
 }
 .tdialog__body {
-  padding: 18px 20px 22px;
+  padding: 14px 18px 18px;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -423,13 +428,14 @@ dialog.tdialog::backdrop {
   border: 1px solid var(--line-strong);
   border-left: 4px solid var(--panel-accent);
   border-radius: var(--radius);
-  padding: 22px 24px;
+  padding: 18px 20px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
   max-width: 100%;
 }
 .panel--menu {
-  width: min(520px, 100%);
-  max-height: calc(100vh - 40px);
+  width: min(470px, 100%);
+  max-height: calc(100vh - 28px);
+  max-block-size: calc(100dvb - 28px);
   overflow-y: auto;
 }
 .panel--small {
@@ -467,6 +473,12 @@ dialog.tdialog::backdrop {
   grid-template-columns: 1fr 1fr;
   margin-bottom: 14px;
 }
+.menu-buttons__wide {
+  grid-column: 1 / -1; /* Resume, skip leg, Title screen: full width in the pause menu */
+}
+.panel--menu .menu-buttons--grid {
+  margin-bottom: 0;
+}
 .menu-buttons--row {
   grid-auto-flow: column;
   justify-content: center;
@@ -487,6 +499,10 @@ dialog.tdialog::backdrop {
 .overlay-title.is-dispatch {
   background: rgba(7, 10, 14, 0.72);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
   pointer-events: auto;
 }
 
@@ -496,13 +512,13 @@ dialog.tdialog::backdrop {
   top: 0;
   left: 0;
   bottom: 0;
-  width: clamp(250px, 22vw, 320px);
+  width: clamp(244px, 21vw, 304px);
   background: var(--bg-rail);
   border-right: 1px solid var(--line-strong);
   display: flex;
   flex-direction: column;
-  padding: 24px 18px 18px;
-  gap: 18px;
+  padding: clamp(14px, 2.2dvb, 22px) 16px 14px;
+  gap: clamp(10px, 1.6dvb, 16px);
   overflow-y: auto;
 }
 
@@ -558,9 +574,9 @@ dialog.tdialog::backdrop {
   --btn-accent: var(--accent);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
-  padding: 11px 12px 11px 14px;
+  padding: 9px 11px 9px 13px;
   border-radius: var(--radius);
   border: 1px solid var(--line);
   border-left: 4px solid var(--btn-accent);
@@ -608,10 +624,10 @@ dialog.tdialog::backdrop {
 
 .rail-nav__quick {
   margin-top: auto;
-  padding-top: 14px;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
   display: grid;
-  gap: 10px;
+  gap: 8px;
 }
 .rail-nav__quick-meta {
   display: grid;
@@ -712,28 +728,31 @@ dialog.tdialog::backdrop {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   height: 100%;
+  max-height: 100%;
+  min-height: 0;
+  overflow: hidden;
   width: 100%;
-  max-width: 1280px;
+  max-width: 1180px;
   margin: 0 auto;
-  padding: 18px 24px;
-  gap: 14px;
+  padding: clamp(10px, 1.6dvb, 16px) clamp(14px, 2vw, 22px);
+  gap: clamp(8px, 1.2dvb, 12px);
 }
 
 .dispatch__top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 .dispatch__top-left,
 .dispatch__top-right {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .dispatch__filter {
-  width: min(280px, 65vw);
+  width: min(260px, 60vw);
 }
 
 .dispatch-btn {
@@ -741,15 +760,15 @@ dialog.tdialog::backdrop {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-height: 38px;
-  padding: 8px 16px;
+  gap: 7px;
+  min-height: 36px;
+  padding: 7px 14px;
   border-radius: var(--radius);
   border: 1px solid var(--line-strong);
   border-left: 3px solid var(--btn-accent);
   background: var(--bg-card);
   color: var(--ink);
-  font: 600 0.88rem var(--font);
+  font: 600 0.85rem var(--font);
   cursor: pointer;
   transition: background-color 0.12s ease, border-color 0.12s ease;
 }
@@ -758,12 +777,12 @@ dialog.tdialog::backdrop {
   border-color: rgba(244, 246, 249, 0.45);
 }
 .dispatch-btn--drive {
-  min-width: 220px;
+  min-width: 200px;
   background: var(--accent);
   color: var(--accent-ink);
   border-color: var(--accent);
   border-left: 4px solid #10141a;
-  font-size: 0.98rem;
+  font-size: 0.94rem;
   font-weight: 800;
 }
 .dispatch-btn--drive:hover {
@@ -773,43 +792,49 @@ dialog.tdialog::backdrop {
 
 .dispatch__workspace {
   display: grid;
-  grid-template-columns: minmax(270px, 340px) minmax(0, 1fr);
-  gap: 16px;
+  grid-template-columns: minmax(250px, 310px) minmax(0, 1fr);
+  gap: clamp(10px, 1.4vw, 16px);
   min-height: 0;
+  overflow: hidden;
 }
 
 .dispatch__list-col {
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
   background: var(--bg-panel);
   border: 1px solid var(--line-strong);
-  padding: 12px;
+  padding: 10px;
 }
 .dispatch__col-head {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  padding: 0 2px 10px;
+  padding: 0 2px 8px;
   border-bottom: 1px solid var(--line);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
+  flex: none;
 }
 .dispatch__col-head h2 {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   text-transform: uppercase;
   letter-spacing: 0.12em;
   color: var(--ink-dim);
 }
 .dispatch__col-head span {
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   color: var(--ink-muted);
 }
 
 .route-list {
+  flex: 1 1 auto;
+  min-height: 0;
   display: grid;
   gap: 8px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   padding-right: 4px;
   align-content: start;
@@ -883,18 +908,20 @@ dialog.tdialog::backdrop {
 .dispatch__detail-col {
   min-height: 0;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   overscroll-behavior: contain;
   background: var(--bg-panel);
   border: 1px solid var(--line-strong);
-  padding: 18px 20px;
+  padding: clamp(12px, 1.5vw, 18px);
 }
 
 .dispatch__footer {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 10px 14px;
+  gap: 12px;
+  padding: 8px 12px;
   background: var(--bg-rail);
   border: 1px solid var(--line-strong);
 }
@@ -904,10 +931,10 @@ dialog.tdialog::backdrop {
   gap: 2px;
 }
 .dispatch__summary strong {
-  font-size: 0.92rem;
+  font-size: 0.9rem;
 }
 .dispatch__summary span {
-  font-size: 0.75rem;
+  font-size: 0.74rem;
   color: var(--ink-dim);
 }
 
@@ -915,14 +942,14 @@ dialog.tdialog::backdrop {
 .route-detail {
   --route-accent: var(--accent);
   display: grid;
-  gap: 12px;
+  gap: 9px;
 }
 .route-detail__badges {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  margin-bottom: 4px;
+  margin-bottom: 2px;
 }
 .route-detail__net,
 .route-detail__line-type {
@@ -940,7 +967,7 @@ dialog.tdialog::backdrop {
 }
 .route-detail__head h2 {
   margin: 2px 0;
-  font-size: 1.55rem;
+  font-size: clamp(1.22rem, 2vw, 1.48rem);
   letter-spacing: -0.02em;
 }
 .route-detail__ends {
@@ -995,17 +1022,17 @@ dialog.tdialog::backdrop {
 
 .route-detail__pane {
   display: grid;
-  gap: 12px;
+  gap: 9px;
 }
 .route-detail__profile {
   background: var(--bg-elevated);
   border: 1px solid var(--line);
-  padding: 10px 12px 8px;
+  padding: 8px 10px 6px;
   color: var(--route-accent);
 }
 .route-detail__profile .route-profile {
   width: 100%;
-  height: auto;
+  height: clamp(58px, 10dvb, 82px);
 }
 .route-profile {
   display: block;
@@ -1068,7 +1095,7 @@ dialog.tdialog::backdrop {
 .route-detail__stats div {
   background: var(--bg-card);
   border: 1px solid var(--line);
-  padding: 8px 10px;
+  padding: 6px 9px;
 }
 .route-detail__stats dt {
   font-size: 0.66rem;
@@ -1279,9 +1306,9 @@ dialog.tdialog::backdrop {
 /* ---------- Dispatch Setup Form Controls ---------- */
 .setup {
   display: grid;
-  gap: 12px;
+  gap: 9px;
   border-top: 1px solid var(--line);
-  padding-top: 12px;
+  padding-top: 10px;
 }
 .setup__row {
   display: grid;
@@ -1357,8 +1384,8 @@ dialog.tdialog::backdrop {
 /* ---------- Settings Grid ---------- */
 .settings {
   display: grid;
-  gap: 10px;
-  margin-top: 10px;
+  gap: 8px;
+  margin-top: 6px;
 }
 .setting {
   display: grid;
@@ -1442,7 +1469,7 @@ dialog.tdialog::backdrop {
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  padding: 8px 10px;
+  padding: 7px 9px;
   background: var(--bg-card);
   border: 1px solid var(--line);
 }
@@ -1533,8 +1560,9 @@ dialog.tdialog::backdrop {
 }
 
 .run-card {
-  width: min(700px, 100%);
-  max-height: calc(100vh - 40px);
+  width: min(640px, 100%);
+  max-height: calc(100vh - 28px);
+  max-block-size: calc(100dvb - 28px);
   overflow-y: auto;
   text-align: left;
 }
@@ -1667,8 +1695,8 @@ dialog.tdialog::backdrop {
 }
 .network__grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.18fr) minmax(410px, 1fr);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(360px, 1fr);
+  gap: 16px;
   align-items: start;
 }
 
@@ -1739,7 +1767,7 @@ dialog.tdialog::backdrop {
 
 .netmap__stage {
   position: relative;
-  height: clamp(390px, 58vh, 590px);
+  height: clamp(300px, 50dvb, 470px);
   background: #080c12;
   border: 1px solid var(--line-strong);
   overflow: hidden;
@@ -2239,7 +2267,7 @@ dialog.tdialog::backdrop {
   padding: 10px 14px;
   display: grid;
   gap: 0;
-  max-height: 290px;
+  max-height: clamp(140px, 24dvb, 240px);
   overflow-y: auto;
   scrollbar-gutter: stable;
   container-type: scroll-state;
@@ -2460,7 +2488,7 @@ dialog.tdialog::backdrop {
   padding: 0;
   display: grid;
   gap: 10px;
-  max-height: 540px;
+  max-height: clamp(240px, 48dvb, 440px);
   overflow-y: auto;
 }
 .netsaved__card {
@@ -2617,6 +2645,49 @@ dialog.tdialog::backdrop {
   margin-top: 10px;
 }
 
+/* ---------- Route-switch veil (App) ----------
+   Fades the screen to dark before a route is swapped (selectRoute waits --veil-ms),
+   stays dark while the new world builds and settles, then fades off the new scene.
+   Opacity/transform only: composited, so they keep animating while the page is busy. */
+.screen-veil {
+  position: absolute;
+  inset: 0;
+  z-index: 150; /* above the loading screen (100); native <dialog>s still sit on top */
+  display: grid;
+  place-items: center;
+  background: #0b0e13;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease-out; /* fading off the new scene */
+}
+.screen-veil.is-on {
+  opacity: 1;
+  pointer-events: auto; /* no clicks on the old screen while it fades */
+  transition: opacity var(--veil-ms, 260ms) ease-in; /* fading to dark */
+}
+/* shown only if the wait is long (a big network leg, a slow machine) */
+.screen-veil__hint {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-dim);
+  font-size: 0.85rem;
+  letter-spacing: 0.04em;
+  animation: veilHint 0.3s ease-out 0.8s both;
+}
+.screen-veil__spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(242, 169, 59, 0.25);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: wheelSpin 0.9s linear infinite;
+}
+@keyframes veilHint {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
 /* ---------- Loading Screen ---------- */
 .overlay--loading {
   background: #0b0e13;
@@ -2624,6 +2695,12 @@ dialog.tdialog::backdrop {
   align-items: center;
   justify-content: center;
   z-index: 100;
+  transition: opacity var(--loading-fade-ms, 450ms) ease-out;
+}
+/* loading done: fade off the new scene (App's LoadingLayer unmounts it afterwards) */
+.overlay--loading.is-leaving {
+  opacity: 0;
+  pointer-events: none;
 }
 .loading-card {
   background: #10151c;
@@ -2793,9 +2870,10 @@ dialog.tdialog::backdrop {
   }
   .dispatch__workspace {
     grid-template-columns: 1fr;
+    grid-template-rows: minmax(150px, 210px) minmax(0, 1fr);
   }
   .dispatch__list-col {
-    max-height: 240px;
+    max-height: none;
   }
 }
 @media (max-width: 1040px) {
