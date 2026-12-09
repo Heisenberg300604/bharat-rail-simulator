@@ -84,13 +84,14 @@ export const LOCOMOTIVES = {
   },
   // Wave 3 fleet. Figures from the IRFCA electric-loco FAQ and Wikipedia (see
   // docs/ASSET_CREDITS.md). `standIn`: no licensed model in the repo yet, so
-  // the pickers hide them until the GLB is dropped into
-  // public/assets/models/locomotive/ — or the player ticks "show stand-in
-  // locos", which drives them with the procedural body in their livery.
+  // the pickers hide them unless the player ticks "show stand-in locos", which
+  // drives them with the procedural body in their livery. When the GLB is added
+  // to public/assets/models/locomotive/, remove `standIn` (the game no longer
+  // probes for the file with a HEAD request).
   wap5: {
     label: 'WAP-5 · 160 km/h',
     model: 'wap5.glb',
-    standIn: true, // hidden from the pickers until wap5.glb exists (or the player opts in)
+    standIn: true, // hidden from the pickers (unless the player opts in); remove when wap5.glb is added
     livery: 'wap5',
     horn: null,
     // Bo-Bo, 78 t, 258 kN starting TE, 4,474 kW, 160 km/h, regen 160 kN
@@ -314,6 +315,20 @@ export const COACH_MODELS = {
 // camera; further away the procedural body (a few hundred) stands in. Every ICF in the world
 // as a GLB measured 5.2 M triangles a frame against 1.9 M (2026-11-21).
 export const COACH_MODEL_LOD_M = 150;
+
+// CDN budget: which 3D models are downloaded when. The player's own loco and coaches always
+// load at once. A model used only by OTHER trains (parked at a station, or an AI train), or the
+// wayside station building, is downloaded once that train/station is within this distance
+// (metres along the route) of the player's train:
+//  - title/loading screen: only what is near the start, i.e. what the title camera can show, so
+//    a visitor who never presses Start downloads nothing else;
+//  - once a journey starts: everything on the route (Infinity), while the train is still standing
+//    at the platform. A finite value (e.g. 4000 = about a minute of lead at the highest closing
+//    speeds) would also spare short sessions the far trains' models, but a model that arrives
+//    mid-run is parsed and uploaded to the GPU while driving, which can cost a dropped frame or
+//    two: measure before switching.
+// Once requested a model stays (Train.jsx, Station.jsx; checked ~1×/s by a timer, never per frame).
+export const MODEL_LOAD_RADIUS_M = { title: 800, playing: Infinity };
 
 // Livery colours (primary body, secondary band). Applied per vehicle instance,
 // so one coach model serves every scheme.

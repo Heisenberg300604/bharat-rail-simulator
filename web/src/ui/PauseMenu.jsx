@@ -1,16 +1,29 @@
 import { useEffect, useState } from 'react';
 import { HORN_INDEX_URL } from '../game/audio/audioManifest.js';
+import { audioEngine } from '../game/audio/audioEngine.js';
 import { togglePause, requestRestart, returnToTitle, updateSettings, enterPhotoMode } from '../game/state/gameStore.js';
 import { QUALITY_PRESETS, LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE } from '../game/config/gameConfig.js';
 import ControlsTable from './ControlsTable.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
 
-/** The horn library (public/assets/audio/horns/horns.json), loaded once for the picker. */
+/**
+ * The horn library (public/assets/audio/horns/horns.json) for the picker: every
+ * player horn listed, in order, whether or not its audio has loaded (the engine
+ * loads only the horn in use, and a picked one when it is picked). Normally read
+ * from the engine's index, fetched at Start; horns.json is fetched (once) only
+ * if the engine has none yet.
+ */
 let hornListCache = null;
+function engineHornList() {
+  return (audioEngine.hornIndex ?? []).filter((h) => h.kind !== 'distant');
+}
 function useHornList() {
-  const [list, setList] = useState(hornListCache ?? []);
+  const [list, setList] = useState(() => {
+    const fromEngine = engineHornList();
+    return fromEngine.length ? fromEngine : (hornListCache ?? []);
+  });
   useEffect(() => {
-    if (hornListCache) return;
+    if (hornListCache || engineHornList().length) return;
     fetch(HORN_INDEX_URL)
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => {
@@ -94,7 +107,15 @@ export default function PauseMenu({ settings, locoModels = {} }) {
           </label>
           <label className="setting">
             <span>Horn (H)</span>
-            <select value={settings.horn ?? 'auto'} onChange={(e) => updateSettings({ horn: e.target.value })}>
+            <select
+              value={settings.horn ?? 'auto'}
+              onChange={(e) => {
+                const horn = e.target.value;
+                updateSettings({ horn });
+                // fetch the picked horn now (same choice as SimulationDriver's hornChoice); the old one plays until it arrives
+                audioEngine.preloadHorn(horn === 'auto' ? (LOCOMOTIVES[settings.locomotive]?.horn ?? null) : horn);
+              }}
+            >
               <option value="auto">Locomotive's own horns</option>
               {horns.map((h) => (
                 <option key={h.id} value={h.id}>

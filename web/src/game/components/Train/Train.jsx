@@ -12,7 +12,9 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { game, formation, useGameValue, setLocoModelAvailable, kavachActive } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
-import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, TRACK, LOCOMOTIVES, STATIONS, consistFor, locoLength, firstCoachGap } from '../../config/gameConfig.js';
+import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RADIUS_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, TRACK, LOCOMOTIVES, STATIONS, consistFor, locoLength, firstCoachGap } from '../../config/gameConfig.js';
+import { neededModelKeys, modelLoadRadius } from '../../state/modelNeeds.js';
+import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { vehiclePose } from '../../simulation/routeMath.js';
 import { lines, mainLine, downLine } from '../../world/trackLayout.js';
 import { buildLocomotive, buildBogieFrame, buildWheelset, buildCoachExtras, buildRearEndIndicators, tailLampPosition } from '../../world/models/trainModels.js';
@@ -27,6 +29,7 @@ import { loadMergedModel, measureLampAnchors } from '../../world/models/loadGlbM
 import { makeLiveryMaterial } from '../../world/models/coachLiveries.js';
 import { createGlowMaterial, createBeamMesh, makeGlowMesh, setGlow, disposeGlowMaterial } from '../../world/glow.js';
 import { envState, onEnvironmentChange } from '../../world/environment.js';
+import { assetUrl } from '../../assetUrl.js';
 
 // Lamp positions in the locomotive's local frame (x forward, y up, z right)
 // for the procedural stand-in; loaded models get their own (measureLampAnchors).
@@ -51,7 +54,19 @@ function makeReflectiveMaterial() {
 // loaded — or if it fails — the procedural locomotive is shown instead.
 // Shadow-map stand-in: draws nothing in the main pass, casts the shadow of a detailed GLB coach
 const SHADOW_ONLY_MAT = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
-const locoUrl = (id) => `${import.meta.env.BASE_URL}assets/models/locomotive/${LOCOMOTIVES[id].model}`;
+const locoUrl = (id) => assetUrl(`models/locomotive/${LOCOMOTIVES[id].model}`);
+
+/**
+ * Where everything is right now, for "load another train's model once it is near"
+ * (state/modelNeeds.js). Read from the mutable `game` about once a second (useStickyKeys).
+ */
+function nearNow() {
+  return {
+    playerS: game.train.routeDistance,
+    radius: modelLoadRadius(game.screen, MODEL_LOAD_RADIUS_M),
+    aiFrontOf: (i) => game.aiTrains?.[i]?.front ?? AI_TRAINS[i]?.startFront,
+  };
+}
 
 export const FRAME_PRIORITY_TRAIN = -2; // after the simulation (-3), before cameras (-1)
 
@@ -414,45 +429,64 @@ export default function Train() {
   );
 
   // Licensed GLB locomotives (see docs/ASSET_CREDITS.md). Until one has loaded
-  // — or if it fails — the procedural locomotive stands in for it.
+  // — or if it fails — the procedural locomotive stands in for it. Only the locos
+  // this run draws (player, parked and AI trains) are downloaded: the player's at once,
+  // another train's once it is within MODEL_LOAD_RADIUS_M (useStickyKeys, ~1×/s); a loco,
+  // consist or route picked later loads what it newly needs (nothing is unloaded).
   const [glbModels, setGlbModels] = useState({});
+  const neededLocos = useStickyKeys(
+    () => neededModelKeys(vehicles, (v) => (v.kind === 'locomotive' && LOCOMOTIVES[v.model]?.model ? v.model : null), nearNow()),
+    [vehicles],
+  );
+  const locoLoads = useRef(null);
   useEffect(() => {
-    let alive = true;
-    for (const id of Object.keys(LOCOMOTIVES)) {
-      // models not downloaded yet (e.g. WAP-5/WAP-4) quietly keep the procedural stand-in
-      fetch(locoUrl(id), { method: 'HEAD' })
-        .then((r) => {
-          const type = r.headers.get('content-type') ?? '';
-          if (!r.ok || type.includes('text/html')) throw new Error('missing');
-          return loadMergedModel(locoUrl(id), { forwardAxis: 'z' });
-        })
+    const st = { alive: true, requested: new Set() };
+    locoLoads.current = st;
+    return () => {
+      st.alive = false;
+    };
+  }, []);
+  useEffect(() => {
+    const st = locoLoads.current;
+    for (const id of neededLocos ? neededLocos.split(',') : []) {
+      if (st.requested.has(id)) continue;
+      st.requested.add(id);
+      loadMergedModel(locoUrl(id), { forwardAxis: 'z' })
         .then((m) => {
           setLocoModelAvailable(id, true);
-          if (alive) setGlbModels((prev) => ({ ...prev, [id]: m }));
+          if (st.alive) setGlbModels((prev) => ({ ...prev, [id]: m }));
         })
-        .catch((err) => err.message !== 'missing' && console.warn(`${id} model failed to load, using procedural loco:`, err));
+        // stand-in locos (e.g. WAP-5) have no file yet: they quietly keep the procedural body
+        .catch((err) => !LOCOMOTIVES[id].standIn && console.warn(`${id} model failed to load, using procedural loco:`, err));
     }
-    return () => {
-      alive = false;
-    };
-  }, []);
+  }, [neededLocos]);
   const allLocosLoaded = Object.keys(LOCOMOTIVES).every((id) => glbModels[id]);
 
-  // Licensed rolling-stock models (BVZI brake van, BCNA covered wagon): every
-  // COACH_TYPES entry with a `model` file, instanced per part
+  // Licensed rolling-stock models (BVZI brake van, BCNA covered wagon, BTPN tank wagon):
+  // the COACH_TYPES entries with a `model` file that this run draws (once near), instanced per part
   const [stockModels, setStockModels] = useState({});
+  const neededStock = useStickyKeys(
+    () => neededModelKeys(vehicles, (v) => (v.kind === 'glb' && COACH_TYPES[v.type]?.model ? v.type : null), nearNow()),
+    [vehicles],
+  );
+  const stockLoads = useRef(null);
   useEffect(() => {
-    let alive = true;
-    for (const [type, spec] of Object.entries(COACH_TYPES)) {
-      if (!spec.model) continue;
-      loadMergedModel(`${import.meta.env.BASE_URL}assets/models/stock/${spec.model}`, { forwardAxis: 'z' })
-        .then((m) => alive && setStockModels((prev) => ({ ...prev, [type]: m })))
-        .catch((err) => console.warn(`${type} model failed to load:`, err));
-    }
+    const st = { alive: true, requested: new Set() };
+    stockLoads.current = st;
     return () => {
-      alive = false;
+      st.alive = false;
     };
   }, []);
+  useEffect(() => {
+    const st = stockLoads.current;
+    for (const type of neededStock ? neededStock.split(',') : []) {
+      if (st.requested.has(type)) continue;
+      st.requested.add(type);
+      loadMergedModel(assetUrl(`models/stock/${COACH_TYPES[type].model}`), { forwardAxis: 'z' })
+        .then((m) => st.alive && setStockModels((prev) => ({ ...prev, [type]: m })))
+        .catch((err) => console.warn(`${type} model failed to load:`, err));
+    }
+  }, [neededStock]);
   // lamps sit on each model's real nose, so the glows never float in front of the cab
   const anchors = useMemo(() => Object.fromEntries(Object.entries(glbModels).map(([id, m]) => [id, measureLampAnchors(m.parts)])), [glbModels]);
   const playerAnchors = anchors[playerLoco] ?? DEFAULT_ANCHORS;
@@ -468,17 +502,45 @@ export default function Train() {
 
   const coachVariants = useMemo(getCoachVariants, []);
 
-  // GLB coach bodies (COACH_MODELS) replace their procedural variant once loaded
+  // GLB coach bodies (COACH_MODELS) replace their procedural variant once loaded. Only the
+  // variants this run draws are loaded, another train's once it is near (a later consist/route
+  // adds what it newly needs).
   const [coachModels, setCoachModels] = useState({});
+  const neededCoachVariants = useStickyKeys(
+    () =>
+      neededModelKeys(
+        vehicles,
+        (v) => {
+          if (v.kind !== 'coach') return null;
+          const k = coachVariantKey(v.type, v.livery, v.slr);
+          return COACH_MODELS[k] ? k : null;
+        },
+        nearNow(),
+      ),
+    [vehicles],
+  );
+  // per-mount load state: the listeners and materials made for the loaded coaches, freed on unmount
+  const coachLoads = useRef(null);
   useEffect(() => {
-    let alive = true;
-    const unsubs = [];
-    const disposables = [];
-    const lit = new Set(); // materials already following the lamps (two liveries share one model)
-    for (const [variant, spec] of Object.entries(COACH_MODELS)) {
-      loadMergedModel(`${import.meta.env.BASE_URL}assets/models/stock/${spec.file}`, { forwardAxis: 'z', separate: /^(Door_|Berth_M_)/ })
+    const st = { alive: true, unsubs: [], disposables: [], lit: new Set(), requested: new Set() };
+    coachLoads.current = st;
+    return () => {
+      st.alive = false;
+      st.unsubs.forEach((u) => u());
+      st.disposables.forEach((d) => d.dispose());
+    };
+  }, []);
+  useEffect(() => {
+    const st = coachLoads.current;
+    const { unsubs, disposables } = st;
+    const lit = st.lit; // materials already following the lamps (two liveries share one model)
+    for (const variant of neededCoachVariants ? neededCoachVariants.split(',') : []) {
+      if (st.requested.has(variant)) continue;
+      st.requested.add(variant);
+      const spec = COACH_MODELS[variant];
+      loadMergedModel(assetUrl(`models/stock/${spec.file}`), { forwardAxis: 'z', separate: /^(Door_|Berth_M_)/ })
         .then((m) => {
-          if (!alive) return;
+          if (!st.alive) return;
           for (const p of [...m.parts, ...(m.rest ?? []), ...Object.values(m.nodes ?? {}).flat()]) {
             // the loader sits the lowest point (the wheel flanges) on the rail; the treads belong
             // there, `treadDrop` higher (measured per model). Once only: the loader caches the parts.
@@ -536,12 +598,7 @@ export default function Train() {
         })
         .catch((err) => console.warn(`${variant} coach model failed to load, using the procedural coach:`, err));
     }
-    return () => {
-      alive = false;
-      unsubs.forEach((u) => u());
-      disposables.forEach((d) => d.dispose());
-    };
-  }, []);
+  }, [neededCoachVariants]);
   const camera = useThree((s) => s.camera);
   /** GLB detail distance for a coach (per model, else COACH_MODEL_LOD_M); +10 m to switch back (no flicker). */
   const lodLimit = (v) => (COACH_MODELS[v.variantKey]?.lodM ?? COACH_MODEL_LOD_M) + (v.lodNear ? 10 : 0);

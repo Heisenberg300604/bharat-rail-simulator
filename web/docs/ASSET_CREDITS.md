@@ -302,6 +302,7 @@ Found through the Freesound API (search plus geotag filter for India), shortlist
 - `horn-kerala.wav` (default player horn) and `horn-passing-kerala.mp3` (opposing trains): https://freesound.org/people/arundasstp/sounds/403930/, by arundasstp, **CC BY 4.0**. Recorded in Kerala, 2017.
 - `horn-rajasthan.wav` (second player horn): https://freesound.org/people/xserra/sounds/94012/, by xserra, **CC BY 4.0**. Recorded near Ajmer, Rajasthan, 2010.
 - The locomotive classes are not stated by the recordists.
+- `horn-kerala.flac` / `horn-rajasthan.flac` (2026-12-09): lossless FLAC re-encodes of the same WAVs made with ffmpeg (identical decoded PCM); the game loads the FLAC and keeps the WAV as fallback.
 
 ## BTPN petrol tank wagon (`public/assets/models/stock/btpn.glb`, added 2026-11-15)
 

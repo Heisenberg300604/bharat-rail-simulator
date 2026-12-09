@@ -3,6 +3,7 @@
 All files are in `public/assets/audio/horns/` and are listed in `horns.json`. Each licence was read through the Freesound API on 2026-11-14.
 Every file was cut from the source's HQ preview (128 kbps MP3), mixed to mono, high-passed at 110 Hz and normalised (about −11 LUFS, peaks ≤ −0.7 dBFS).
 The player horns are 16-bit WAV, so the loop points stay sample-accurate (MP3 encoder padding would shift them). Loop points sit on upward zero crossings, chosen for the best waveform match.
+`horn-kerala.flac` and `horn-rajasthan.flac` (2026-12-09) are lossless FLAC re-encodes of the same WAVs (ffmpeg, `-c:a flac -compression_level 12`; decoded PCM md5 identical, same sample count), served instead of the WAVs to save bandwidth; the WAVs stay as the `fallbackFile` for a browser that cannot decode FLAC.
 
 | File | Sound | Creator | Licence | Recorded in | Excerpt and use |
 | --- | --- | --- | --- | --- | --- |

@@ -7,49 +7,80 @@
 // rail/sounds.json at runtime, so adding a recording needs no code change:
 // the engine groups files by name prefix (roll-ext-*, roll-int-*, joint-ext-*,
 // joint-int-*, turnout-*, squeal-*, brake-squeal-*, loco-*) and reads each
-// bed's recordedSpeedKmh for pitch mapping. Anything missing falls back to a
-// synthesized version.
-const A = `${import.meta.env.BASE_URL}assets/audio/`;
+// bed's recordedSpeedKmh for pitch mapping. The rules (and which files are
+// worth downloading at all) live in railSounds.js. Anything missing falls back
+// to a synthesized version.
+import { assetUrl } from '../assetUrl.js';
 
-export const AUDIO_BASE = A;
+/** URL of a file under public/assets/audio/ (versioned for caching, see assetUrl.js). */
+export const audioUrl = (path) => assetUrl(`audio/${path}`);
 
-export const RAIL_INDEX_URL = `${A}rail/sounds.json`;
+export const RAIL_INDEX_URL = audioUrl('rail/sounds.json');
 
 /** Horn library: player horns (high/low tone) and distant horns, with loop points. */
-export const HORN_INDEX_URL = `${A}horns/horns.json`;
+export const HORN_INDEX_URL = audioUrl('horns/horns.json');
 
 /** Fixed files (always the same name). */
 export const AUDIO_FILES = {
-  horn: `${A}horn-india.mp3`,
-  brakeRelease: `${A}brake-release.mp3`,
-  station: `${A}station-new-delhi.mp3`,
-  announcement: `${A}announcement-india.mp3`,
-  passby: `${A}train-passby-india.mp3`,
+  horn: audioUrl('horn-india.mp3'),
+  brakeRelease: audioUrl('brake-release.mp3'),
+  station: audioUrl('station-new-delhi.mp3'),
+  announcement: audioUrl('announcement-india.mp3'),
+  passby: audioUrl('train-passby-india.mp3'),
   // ambience (see ambience/CREDITS.md)
-  birds: `${A}ambience/day-birds.mp3`,
-  insects: `${A}ambience/night-insects.mp3`,
-  rain: `${A}ambience/rain-loop.mp3`,
-  rainRoof: `${A}ambience/rain-roof.mp3`,
-  thunder1: `${A}ambience/thunder-1.mp3`,
-  thunder2: `${A}ambience/thunder-2.mp3`,
-  traffic: `${A}ambience/road-traffic.mp3`,
-  honk1: `${A}ambience/honk-1.mp3`,
-  honk2: `${A}ambience/honk-2.mp3`,
-  honk3: `${A}ambience/honk-3.mp3`,
-  honk4: `${A}ambience/honk-4.mp3`,
-  honk5: `${A}ambience/honk-5.mp3`,
-  honk6: `${A}ambience/honk-6.mp3`,
-  lcBell: `${A}ambience/lc-bell.mp3`,
-  guardWhistle: `${A}ambience/guard-whistle-long.mp3`,
-  stationBusy1: `${A}ambience/station-busy-1.mp3`,
-  stationBusy2: `${A}ambience/station-busy-2.mp3`,
-  click1: `${A}ambience/cab-click-1.mp3`,
-  click2: `${A}ambience/cab-click-2.mp3`,
-  click3: `${A}ambience/cab-click-3.mp3`,
-  click4: `${A}ambience/cab-click-4.mp3`,
-  buzzer: `${A}ambience/buzzer.mp3`,
-  wind: `${A}ambience/wind-loop.mp3`,
-  kids: `${A}ambience/kids-wave.mp3`,
+  birds: audioUrl('ambience/day-birds.mp3'),
+  insects: audioUrl('ambience/night-insects.mp3'),
+  rain: audioUrl('ambience/rain-loop.mp3'),
+  rainRoof: audioUrl('ambience/rain-roof.mp3'),
+  thunder1: audioUrl('ambience/thunder-1.mp3'),
+  thunder2: audioUrl('ambience/thunder-2.mp3'),
+  traffic: audioUrl('ambience/road-traffic.mp3'),
+  honk1: audioUrl('ambience/honk-1.mp3'),
+  honk2: audioUrl('ambience/honk-2.mp3'),
+  honk3: audioUrl('ambience/honk-3.mp3'),
+  honk4: audioUrl('ambience/honk-4.mp3'),
+  honk5: audioUrl('ambience/honk-5.mp3'),
+  honk6: audioUrl('ambience/honk-6.mp3'),
+  lcBell: audioUrl('ambience/lc-bell.mp3'),
+  guardWhistle: audioUrl('ambience/guard-whistle-long.mp3'),
+  stationBusy1: audioUrl('ambience/station-busy-1.mp3'),
+  stationBusy2: audioUrl('ambience/station-busy-2.mp3'),
+  click1: audioUrl('ambience/cab-click-1.mp3'),
+  click2: audioUrl('ambience/cab-click-2.mp3'),
+  click3: audioUrl('ambience/cab-click-3.mp3'),
+  click4: audioUrl('ambience/cab-click-4.mp3'),
+  buzzer: audioUrl('ambience/buzzer.mp3'),
+  wind: audioUrl('ambience/wind-loop.mp3'),
+  kids: audioUrl('ambience/kids-wave.mp3'),
+};
+
+/**
+ * AUDIO_FILES fetched only when first needed instead of at Start (CDN budget).
+ * Each group is requested once, by a trigger in audioEngine.requestOnDemand()
+ * that fires before the sound can first be heard (requests made in the first
+ * seconds wait until the rail recordings and the horn have been fetched):
+ *  - rain:   rain > 0.5 % (or a thunder clap)
+ *  - night:  night > 0.5 % (dusk), unless background sounds are off
+ *  - day:    night < 99.5 % and the time of day is not 'night' (a normal run: at once)
+ *  - wind:   the train moves (≥ 0.5 m/s; the wind is silent below ~4 m/s)
+ *  - road:   a road within ~1.6 km of the listener, or a level crossing within 2 km / ringing
+ *  - kids:   a waving-kids spot within 1.5 km of the train (SimulationDriver)
+ *  - aiPass: a running opposing train within 4 km. Also loads the rail pass-by
+ *            recordings (rail/sounds.json `passby-*`) and the `distant` horns;
+ *            `passby` (the fallback recording) is fetched only if the rail index
+ *            has no pass-by recording that loads.
+ * Until a group arrives its beds are simply silent (gain 0); they fade in like
+ * every other ambience bed. AUDIO_FILES.horn is the player-horn fallback: fetched
+ * only when no horn from horns/horns.json can be loaded.
+ */
+export const ON_DEMAND = {
+  rain: ['rain', 'rainRoof', 'thunder1', 'thunder2'],
+  night: ['insects'],
+  day: ['birds'],
+  wind: ['wind'],
+  road: ['traffic', 'honk1', 'honk2', 'honk3', 'honk4', 'honk5', 'honk6', 'lcBell'],
+  kids: ['kids'],
+  aiPass: ['passby'],
 };
 
 /** Files that are loops (get a seamless crossfaded loop built at load time). */

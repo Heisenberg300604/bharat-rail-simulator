@@ -20,7 +20,7 @@ React Three Fiber 9.** No other dependencies, no backend, no paid services.
 
 ```bash
 npm run dev      # http://localhost:5173
-npm test         # node --test — 147 tests, all passing; run before claiming done
+npm test         # node --test — 167 tests, all passing; run before claiming done
 npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 ```
 
@@ -87,6 +87,7 @@ can be unit-tested with `node --test`. Keep it that way.
 | `src/app/App.jsx` | Screen switch (loading/title/playing/paused/complete) + `window.__BRS__` dev helper |
 | `src/game/GameCanvas.jsx` | The `<Canvas>` and the whole scene graph; quality → GL settings |
 | `src/game/SimulationDriver.jsx` | **The heartbeat.** Per-frame order of operations |
+| `src/game/assetUrl.js` | `assetUrl(path)`: URL of a file in `public/assets/` with `?v=<content hash>` (hashes made at build by `vite.config.js`); `assetGzUrl(url)`: the gzipped copy of a model (`<file>.glb.gz`, same hash) or null; optional `VITE_ASSET_BASE` to serve assets from another host (upload the `.gz` files there too). **Every model/sound/JSON fetch must use it** (or `audioUrl` in `audioManifest.js`) |
 | `src/game/config/gameConfig.js` | Physics, `LOCOMOTIVES`, `CONSISTS`, `COACH_TYPES`, liveries, quality presets; **re-exports the active route's data as live bindings** (`ROUTE`, `STATIONS`, `JOURNEY`, `SPEED_LIMITS`, `SIGNALS`, `BRIDGES`, `TUNNELS`…) |
 | `src/game/routes/` | One plain-data file per route (`ndls-gzb`, `bhor-ghat`, `konkan`, `pamban`, `gatimaan`, `howrah-bandel`), `index.js` registry, `buildRoute.js` (defaults, stops, signals, rail joints), `stationLayouts.js` (station presets + regional styles; `terminal3`/`terminal6`/`countryHalt`, `platformSpan`), `stationRules.js` (pure: RB amenities by NSG category, signage constants, `hubLayoutFor`, `boardNames`, `haltLookFor`), `timetable.js`, `validateRoute.js`, `activeRoute.js` (live bindings + `onRouteChange`), `routes.test.js` |
 | `simulation/trainSimulation.js` | `stepTrain` — TE curve, Davis resistance, A9→BP→BC air brake, reverser, stopping-distance estimate |
@@ -109,12 +110,15 @@ can be unit-tested with `node --test`. Keep it that way.
 | `state/detectQuality.js` | GPU string → `high` / `medium` / `low` |
 | `state/renderCaps.js` | Reversed vs logarithmic depth buffer, decided once before the Canvas |
 | `state/sceneRefs.js` | Escape hatch for Three.js objects the frame loop needs |
+| `state/loadGate.js` | `whenLoadAllowed()`: every model download waits for it (tab visible; a bot-like visitor also needs a first real input). Dev: open at once. `looksAutomated` is pure (+test) |
+| `state/modelNeeds.js`, `state/useStickyKeys.js` | Which model keys are needed now, by distance from the player (`neededModelKeys`, `modelLoadRadius`; pure, +test), and the hook that re-checks ~1×/s and only ever grows the set (Train.jsx, Station.jsx) |
 | `audio/audioEngine.js` | The Web Audio graph: rolling beds, joints, horn, loco, ambience, mixing |
 | `audio/railAcoustics.js` | Pure: axle positions, rail-joint schedule, turnouts, inverter tone (tested) |
-| `audio/audioManifest.js` | File URLs + mix levels; rail recordings are **discovered at runtime** from `rail/sounds.json` |
+| `audio/railSounds.js` | Pure (+test): the rail name rules (`RAIL_RULES`, `classifyRailSound`) and `planRailSounds(index)`, which decides from `sounds.json` what to download BEFORE fetching (no unused files, one file per single slot, pass-bys held for the `aiPass` group) |
+| `audio/audioManifest.js` | File URLs + mix levels; `ON_DEMAND` groups (sounds fetched only when first needed); rail recordings are **discovered at runtime** from `rail/sounds.json` |
 | `world/` (rich scenery) | `richScenery.js` (placement: houses, towns, slums, walls, poles, towers, kilns, trees, animals, villagers → per-600 m `Kit`s), `kit.js` (merged flat-shaded mesh builder, 1 draw call per patch), `sceneryAtlas.js` (canvas atlas + the kit material, night windows), `ChunkedMeshes.jsx`, `occupancy.js` (+test), `placement.js` (yard/town/bridge/footprint helpers shared with `Scenery.jsx`), `models/houses.js`, `models/props.js`, `models/plants.js`, `models/animals.js` |
 | `world/` | `modelBuilder`, `geometry`, `textures` (canvas-drawn), `trackLayout` (rebuilt per route), `roadLayout`, `terrain` (height in route coords: zones, cuttings, tunnels hills, rivers, sea), `biomes` (per-route scenery kits), `environment`, `glow`, `ChunkedInstances.jsx` |
-| `world/models/` | `trainModels` (bogies, wheelsets, fallback loco), `coaches` (original ICF/LHB bodies; destination boards follow the route), `coachLiveries` (repaints chosen colours of a GLB coach in the shader: liveries by position, colour swaps), `liveryArt` (Tejas/Duronto side artwork painted once on a canvas, built on first use), `loadGlbModel` (+ `measureLampAnchors`: lamps sit on the model's real nose), `roadVehicles`, `people` (GPU-animated crowd materials; v1 = Classic, v2 = Realistic + its near/depth materials, `styleFor`, `SEATED` poses), `peopleGeometry` (v2 far + near person meshes, part/limb codes shared with the shader) |
+| `world/models/` | `trainModels` (bogies, wheelsets, fallback loco), `coaches` (original ICF/LHB bodies; destination boards follow the route), `coachLiveries` (repaints chosen colours of a GLB coach in the shader: liveries by position, colour swaps), `liveryArt` (Tejas/Duronto side artwork painted once on a canvas, built on first use), `loadGlbModel` (+ `measureLampAnchors`: lamps sit on the model's real nose; downloads the `.glb.gz` copy first, plain `.glb` on any problem), `glbBytes` (pure, +test: gzip/GLB sniffing and gunzip), `roadVehicles`, `people` (GPU-animated crowd materials; v1 = Classic, v2 = Realistic + its near/depth materials, `styleFor`, `SEATED` poses), `peopleGeometry` (v2 far + near person meshes, part/limb codes shared with the shader) |
 | `components/Train/` | `Train.jsx` (the rake), `CabInterior` (WAP-7/WAG-9 cab after IRFCA/RDSO, sources in ASSET_CREDITS; `buildCabMoving().update(dt, ctx)` moves the TE/BE stick, reverser, A9, horn stick, wipers), `cabDisplays.js` (ONE live canvas for every gauge, lamp, DDU, speedometer and the Kavach DMI, redrawn ~8×/s in cab view), `CoachInterior` |
 | `components/Track/TrackRoute.jsx` | Rails, sleepers, ballast, OHE |
 | `components/Stations/Station.jsx` | Platforms, buildings, boards, lighting; picks Classic or Realistic geometry |
@@ -126,6 +130,7 @@ can be unit-tested with `node --test`. Keep it that way.
 | `components/Cameras/` | `CameraRig.jsx` (C cycles six modes; plus `chase` (9) and `drone` (7); mouse look/orbit; photo mode), `drone.js` (pure drone flight + limits, tested), `droneInput.js` (keys held while the drone flies) |
 | `src/game/network/` | **Bharat Network** (plan `docs/NETWORK_PLAN.md`): `indiaNetwork.js` (GENERATED by `scripts/build-network.mjs` from the cited research in `docs/network-data/*.json`; sources in `docs/NETWORK_SOURCES.md` — never hand-edit facts), `generateLeg.js` (leg data → a plain route def like `routes/*.js`; seeded, pure), `planner.js` (shortest path, legs, leg ids), `trip.js` (trip + clock, localStorage), `mapLayout.js` (schematic map positions), `network.test.js` |
 | `src/ui/` | `StartScreen` (route list + detail, difficulty, Driver school/How-to-play/Settings/Records/About modals), `JourneyComplete` (run card + PNG), `PhotoMode`, `LessonPanel`, `RoutePicker` (`RouteList`, `RouteDetail`, `Profile`), `HUD` (+ drone panel), `CameraPicker` (Tab / click "Camera"; train keeps running), `NetworkMap` (Bharat Network modal: schematic map, From/To, trip), `PauseMenu`, `LoadingScreen`, `JourneyComplete`, `RestartConfirm`, `ControlsTable`, `EnvironmentPicker` |
+| `vercel.json`, `vite.config.js` | CDN caching: `/bundles/*` (Vite's hashed JS/CSS: `vendor-*` = all of `node_modules`, `index-*` = the game, `rolldown-runtime-*`) and versioned `/assets/*?v=` cached 1 year immutable; unversioned `/assets/*` 1 day. The build hashes every asset (`__ASSET_VERSIONS__`) and emits `<model>.glb.gz` beside each `.glb` that gzips ≥ 5 % smaller (`__ASSET_GZ__`; Vercel does not compress `.glb`) |
 | `index.html`, `public/` (root files) | SEO: title/description/canonical, Open Graph + Twitter card, VideoGame JSON-LD, `<noscript>` text; `robots.txt`, `sitemap.xml`, `site.webmanifest`, `favicon.svg`, `icon-192/512.png`, `apple-touch-icon.png`, `og-image.jpg` (1200×630, the game's own cab view). Production URL: https://bharat-rail-simulator.vercel.app (update canonical/OG/sitemap if the domain changes) |
 | `public/assets/` | `models/station/station-building.glb` (wayside station building, `Station.jsx`; procedural office until it loads), `models/locomotive/*.glb` (WAP-7, WAG-9, WAP-4, WCAM-1; + per-model LICENSE), `models/stock/` (`bvzi.glb` brake van, `bcna.glb` covered wagon, `btpn.glb` petrol tank wagon, `icf-blue.glb` the owner's blue ICF coach, `lhb-red.glb` the owner's LHB coach (red-grey, blue-grey and Humsafar) (see `COACH_MODELS`) — any `COACH_TYPES` entry with `model` is drawn from its GLB), `audio/rail/`, `audio/ambience/` (each with `CREDITS.md`) |
 
@@ -152,7 +157,7 @@ can be unit-tested with `node --test`. Keep it that way.
 - Starters clear only on the guard's right-away (`journey.rightAway`); leaving
   early means passing a red. SPAD handling follows `DIFFICULTY[x].spad`.
 - Locos with `standIn: true` (no GLB in the repo) are hidden from the pickers
-  until their model loads, unless `settings.showStandIns`.
+  unless `settings.showStandIns`; remove the flag when the model is added.
 - **A speed restriction applies until the REAR of the train clears it**
   (`speedLimitFor(limits, rear, front)`), as on the real railway.
 - **Traction is cut below BP 4.75 kg/cm²**, and above the loco's max speed.
@@ -166,10 +171,18 @@ can be unit-tested with `node --test`. Keep it that way.
   `public/assets/audio/rail/`, follow the name prefix (`roll-ext-*`,
   `roll-int-*`, `joint-ext-*`, `joint-int-*`, `turnout-*`, `squeal-*`,
   `brake-squeal-*`, `loco-*`), register it in `sounds.json` with its
-  `recordedSpeedKmh`, and credit it.
+  `recordedSpeedKmh`, and credit it. A NEW name pattern needs a rule in
+  `RAIL_RULES` (`audio/railSounds.js`): a file that matches no rule is never
+  downloaded. Single-slot sounds (squeal, brake squeal, each loco sound, the
+  onboard horn) use the alphabetically first file; a second one is only a spare.
 - **Changing antialias recreates the WebGL context** (the `<Canvas key>` flips).
   Expected, not a leak.
 - When paused, `frameloop` becomes `'demand'` to save battery.
+- **CDN budget (Vercel Hobby: 100 GB transfer, 1 M requests a month)** — Vercel warned about CDN overuse in 2026-12; keep to these:
+  - never fetch an asset without `assetUrl()`/`audioUrl()` (an unversioned URL is cached only 1 day); never probe files with HEAD requests;
+  - **models:** every download waits for `whenLoadAllowed()` (`state/loadGate.js`). The player's own loco and coaches load at once; a model used only by another train, or the wayside station building, loads once it is within `MODEL_LOAD_RADIUS_M` (`gameConfig.js`) of the player: 800 m on the loading/title screens, the whole route once a journey starts (set a finite `playing` radius only after measuring the mid-run hitch). Never unload; never set React state per frame for this (a ~1 s timer, `useStickyKeys`). Never remove the plain `.glb` from the build: the `.glb.gz` copy is only the preferred download;
+  - **audio:** only what every run needs at the origin station loads at Start. Condition-only sounds go in `ON_DEMAND` (`audioManifest.js`: rain, night, day, wind, road, kids, aiPass) and `audioEngine.requestOnDemand()` asks for each group before it can first be heard; a new group needs a trigger with real lead time, never a silent first occurrence. Only the player horn in use is loaded (a picked one when picked; the pause-menu list comes from `audioEngine.hornIndex`); `distant` horns and the `passby-*` recordings come with `aiPass`; `horn-india.mp3` and `train-passby-india.mp3` are fetched only if nothing from the libraries loads;
+  - a loco model added later: remove its `standIn` flag (nothing probes for the file).
 - Settings live in `localStorage` under **`brs-settings`** (incl. `route`),
   validated on load so retired values fall back safely (incl. `difficulty`:
   trainee|pilot|realistic, default pilot; `kavach`: auto|on|off). Best scores
@@ -215,7 +228,7 @@ can be unit-tested with `node --test`. Keep it that way.
 
 Milestones 0–6 done; milestone 7 (performance & release) partial. Six
 routes (routes plan steps 1–7 implemented). Wave 1 of ENHANCEMENTS_PLAN done,
-plus A1/A2/A3/A5, D1, B5 (partial), D4, the WAP-4/WCAM-1/BVZI/BCNA models, rich scenery (default), the derailment-site scenario and AI halts, the GLB ICF and LHB/Humsafar/Shatabdi/Tejas/Duronto coaches; camera plan C1 (drone Fly/Hover/Follow, camera picker, keys 7/9/Tab/G/T; 2026-12-04: 151–206 draw calls, 60 FPS on High at 30–230 m). I1/I2 (owner's-model interiors behind `interior: 'model'`: 9 bays, folded middle berths, opening front-left door; 196–205 draw calls on the open line, 241–253 at NDLS) built, not yet the default. **Bharat Network N0–N4 built (2026-12-04):** 49 hubs, 52 cited legs (7 corridors), generated legs 14–28 km, map + trips; N5/N6/N7 partly (regional scripts, biomes, station colours, termini, MSL boards, junction branch lines at 38 hubs, Highlights mode). **Living world L0–L2 (2026-12-08):** L2 Changing weather (seeded per-climate timeline, cloud layer in the sky shader, crew toasts; 0 draw calls).  reversed depth buffer (station FPS 45–54 → 58–60), coach passengers on people v2 (seated poses; 0 extra draw calls, 60 FPS), people v2 (near detailed crowd, floor-plan walkers, lamp-lit at night; +1 draw call, +1 shadow on High, +0.46 M triangles at NDLS, 60 FPS). **Station realism S0–S6 (2026-12-07):** category rules, RB signage, 11 signature stations, sheds/yards, food boards, halt looks; 146–198 draw calls at signature stations, 62–65 FPS High; on ndls-gzb Realistic 213 vs Classic 243 calls. Generated legs measured: 72–235 draw calls, 60 FPS on Low and High (also Low with CPU ×6). 147 tests pass. Rich scenery measured on an M4 (High): draw calls about the same as Classic (merged patches replace instanced boxes), +0.2–0.5 M triangles, built in 55–450 ms at route load. Measured on an M4: 46–88 draw calls, steady 60 FPS; 58–60 FPS on Low
+plus A1/A2/A3/A5, D1, B5 (partial), D4, the WAP-4/WCAM-1/BVZI/BCNA models, rich scenery (default), the derailment-site scenario and AI halts, the GLB ICF and LHB/Humsafar/Shatabdi/Tejas/Duronto coaches; camera plan C1 (drone Fly/Hover/Follow, camera picker, keys 7/9/Tab/G/T; 2026-12-04: 151–206 draw calls, 60 FPS on High at 30–230 m). I1/I2 (owner's-model interiors behind `interior: 'model'`: 9 bays, folded middle berths, opening front-left door; 196–205 draw calls on the open line, 241–253 at NDLS) built, not yet the default. **Bharat Network N0–N4 built (2026-12-04):** 49 hubs, 52 cited legs (7 corridors), generated legs 14–28 km, map + trips; N5/N6/N7 partly (regional scripts, biomes, station colours, termini, MSL boards, junction branch lines at 38 hubs, Highlights mode). **Living world L0–L2 (2026-12-08):** L2 Changing weather (seeded per-climate timeline, cloud layer in the sky shader, crew toasts; 0 draw calls).  reversed depth buffer (station FPS 45–54 → 58–60), coach passengers on people v2 (seated poses; 0 extra draw calls, 60 FPS), people v2 (near detailed crowd, floor-plan walkers, lamp-lit at night; +1 draw call, +1 shadow on High, +0.46 M triangles at NDLS, 60 FPS). **Station realism S0–S6 (2026-12-07):** category rules, RB signage, 11 signature stations, sheds/yards, food boards, halt looks; 146–198 draw calls at signature stations, 62–65 FPS High; on ndls-gzb Realistic 213 vs Classic 243 calls. Generated legs measured: 72–235 draw calls, 60 FPS on Low and High (also Low with CPU ×6). 167 tests pass. Rich scenery measured on an M4 (High): draw calls about the same as Classic (merged patches replace instanced boxes), +0.2–0.5 M triangles, built in 55–450 ms at route load. Measured on an M4: 46–88 draw calls, steady 60 FPS; 58–60 FPS on Low
 with the CPU throttled 4×. **Re-measured 2026-12-04 (all six routes, 5 points each,
 `docs/PRODUCT_AUDIT.md` §3.1): 62–281 draw calls, 0.5–4.2 M triangles; Low 60 FPS
 everywhere; High dips to 38.5 FPS (Howrah–Bandel orbit) and 49.7 (Bhor Ghat orbit).**
@@ -246,8 +259,11 @@ everywhere; High dips to 38.5 FPS (Howrah–Bandel orbit) and 49.7 (Bhor Ghat or
   player horn is `kerala-single` (the first `kind: player` entry), with
   `rajasthan-twotone` in the pause-menu picker and `kerala-passing` (`distant`,
   `bakedDoppler`: no extra Doppler) for opposing trains. `horn-india.mp3` is
-  only the fallback. The recordists don't name the loco classes. Player horns
-  are WAV so their loop points stay sample-accurate.
+  only the fallback (fetched only if no library horn loads). The recordists
+  don't name the loco classes. Player horns are served as lossless FLAC
+  (`file`; bit-identical PCM, so the loop points stay sample-accurate) with
+  the original WAV as `fallbackFile` for a browser that cannot decode FLAC;
+  never replace them with a lossy format.
 - The brick ICF and SLR coaches are **original procedural** bodies built to real
   dimensions. GLB bodies (`COACH_MODELS`) are drawn only within `COACH_MODEL_LOD_M` (150 m) of the
   camera (per-model `lodM`: the 76.5k-triangle ICF uses 100 m), with the procedural coach beyond that
