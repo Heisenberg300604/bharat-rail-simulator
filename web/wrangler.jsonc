@@ -1,0 +1,10 @@
+// Cloudflare Workers deploy config (static assets only, no Worker script).
+// Cloudflare builds from the web/ folder: `npm run build`, then `npx wrangler deploy`.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bharat-rail-simulator",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}
