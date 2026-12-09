@@ -2,7 +2,8 @@
   "horns": [
     {
       "id": "kerala-single",
-      "file": "horn-kerala.wav",
+      "file": "horn-kerala.flac",
+      "fallbackFile": "horn-kerala.wav",
       "label": "Indian loco horn · single tone (Kerala, 2017)",
       "kind": "player",
       "tone": "single ~287 Hz",
@@ -15,7 +16,8 @@
     },
     {
       "id": "rajasthan-twotone",
-      "file": "horn-rajasthan.wav",
+      "file": "horn-rajasthan.flac",
+      "fallbackFile": "horn-rajasthan.wav",
       "label": "Indian loco horn · two-tone (Rajasthan, 2010)",
       "kind": "player",
       "tone": "two-tone ~330 + 430 Hz",

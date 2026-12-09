@@ -7,13 +7,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadMergedModel } from '../../world/models/loadGlbModel.js';
 import * as THREE from 'three';
-import { route, journeyCfg, useGameValue } from '../../state/gameStore.js';
+import { game, route, journeyCfg, useGameValue } from '../../state/gameStore.js';
+import { useStickyKeys } from '../../state/useStickyKeys.js';
+import { modelLoadRadius } from '../../state/modelNeeds.js';
+import { MODEL_LOAD_RADIUS_M } from '../../config/gameConfig.js';
 import { PLATFORM_TOP, CANOPY_H, zOf, buildStation, buildRealStation } from '../../world/stationBuild.js';
 import { buildSignAtlas } from '../../world/stationSigns.js';
 import { makeNoiseTexture, makePlateTexture, makeStationBoardTexture, makeFacadeTexture, makeFacadeGlowTexture } from '../../world/textures.js';
 import { setFloorPlan } from '../../world/floorPlans.js';
 import { createGlowMaterial, createPoolMaterial, makeGlowMesh, disposeGlowMaterial } from '../../world/glow.js';
 import { onEnvironmentChange } from '../../world/environment.js';
+import { assetUrl } from '../../assetUrl.js';
 
 export { PLATFORM_TOP, CANOPY_H };
 
@@ -21,7 +25,7 @@ export { PLATFORM_TOP, CANOPY_H };
 // pachori (Sketchfab; used with the author's permission — see docs/ASSET_CREDITS.md).
 // 17.7 m along the track × 10.6 m deep × 7.7 m high, 1,911 triangles, 1 draw call.
 // While it loads (or if it is missing) the procedural office is drawn instead.
-const STATION_MODEL_URL = `${import.meta.env.BASE_URL}assets/models/station/station-building.glb`;
+const STATION_MODEL_URL = assetUrl('models/station/station-building.glb');
 const STATION_MODEL_DEPTH = 10.56;
 const STATION_MODEL_FRONT = 1; // +1: the model's +z face is its platform front (−1: its −z face)
 
@@ -34,10 +38,14 @@ export default function Station({ station }) {
   // Realistic stations (default): RB signage, category amenities, signature buildings, sheds (world/stationBuild.js)
   const real = useGameValue((s) => s.settings.stations) !== 'classic';
   const stops = journeyCfg.stops.filter((st) => st.stationId === station.id);
-  // wayside stations use the 3D station-building model once it has loaded
+  // wayside stations use the 3D station-building model once it has loaded; it is requested once
+  // the player is within MODEL_LOAD_RADIUS_M of the station: near the start on the title screen,
+  // the whole route once a journey starts (checked ~1×/s, sticky)
+  const near = useStickyKeys(() => (Math.abs(game.train.routeDistance - centerS) <= modelLoadRadius(game.screen, MODEL_LOAD_RADIUS_M) ? ['near'] : []), [centerS]) !== '';
   const [buildingModel, setBuildingModel] = useState(null);
   useEffect(() => {
     if (layout.building === 'grand' || (real && layout.building === 'hut')) return undefined;
+    if (!near) return undefined;
     let alive = true;
     loadMergedModel(STATION_MODEL_URL, { forwardAxis: 'x' })
       .then((m) => alive && setBuildingModel(m))
@@ -45,7 +53,7 @@ export default function Station({ station }) {
     return () => {
       alive = false;
     };
-  }, [layout.building, real]);
+  }, [layout.building, real, near]);
   const useModel = !!buildingModel;
 
   const built = useMemo(() => {

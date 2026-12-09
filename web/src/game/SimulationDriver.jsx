@@ -416,6 +416,7 @@ export default function SimulationDriver() {
       }
       // village children shouting as the train goes by
       for (const ks of KID_SPOTS) {
+        if (!t.kids.has(ks) && Math.abs(front - ks) < 1500) audioEngine.loadOnDemand('kids'); // fetch the shouts well before the first group (once)
         if (!t.kids.has(ks) && train.speedMps > 4 && Math.abs(front - 30 - ks) < 25) {
           t.kids.add(ks);
           audioEngine.playKids(game.cameraMode === 'interior' && consistFor(game.settings.coachLivery).type !== 'icf' ? 0.25 : 0.8);

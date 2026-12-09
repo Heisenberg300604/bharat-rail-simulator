@@ -20,8 +20,12 @@
 //      the level-crossing bell, stations, thunder, waving kids, guard whistle.
 // Recordings load in the background after the Start click; anything that is
 // missing falls back to a synthesized version so the game is never silent.
-import { AUDIO_FILES, LOOPED, MIX, HORN, RAIL_INDEX_URL, HORN_INDEX_URL, AUDIO_BASE } from './audioManifest.js';
+// Only what this run can hear is downloaded: rail files are chosen from the
+// index before fetching (railSounds.js), only the horn in use is loaded, and
+// condition-only sounds (ON_DEMAND) wait for their trigger (requestOnDemand).
+import { AUDIO_FILES, LOOPED, MIX, HORN, RAIL_INDEX_URL, HORN_INDEX_URL, ON_DEMAND, audioUrl } from './audioManifest.js';
 import { trainAxles, nextJoint, specialJoints, timeToJoint, inverterTone, bandWeights, RAIL_JOINTS, dopplerFactor, nearestOnSpan } from './railAcoustics.js';
+import { planRailSounds } from './railSounds.js';
 import { onRouteChange } from '../routes/activeRoute.js';
 
 let SPECIALS = [];
@@ -130,6 +134,7 @@ class AudioEngine {
   ctx = null;
   ready = false;
   buffers = {};
+  demandLoaded = new Set(); // ON_DEMAND groups already requested (loadOnDemand)
   rail = { rollExt: [], rollInt: [], jointExt: [], jointInt: [], turnout: [], squeal: null, brakeSqueal: null, locoIdle: null, locoBlower: null, locoCompressor: null };
   voices = 0;
   axles = [];
@@ -139,7 +144,8 @@ class AudioEngine {
   coachType = null;
   hornOn = false;
   hornVoice = null;
-  horns = {};
+  horns = {}; // loaded horns by id (the player horn in use, plus the distant horns once an AI train is near)
+  hornIndex = null; // every horns.json entry, with `order`, as soon as the index has loaded (pause-menu picker)
   lastBrake = 0;
   lastReleaseSound = -10;
   lastAnnouncementTime = -100;
@@ -362,74 +368,124 @@ class AudioEngine {
     return this.ctx.decodeAudioData(await res.arrayBuffer());
   }
 
-  /** Fetch + decode everything without blocking the game. Rail first (most important). */
+  /**
+   * Fetch + decode without blocking the game. First wave: the rail recordings
+   * and the player horn (most important). Then the fixed files every run needs
+   * at once. Condition-only sounds (ON_DEMAND) wait for their trigger
+   * (requestOnDemand); AUDIO_FILES.horn only if the horn library fails.
+   */
   async loadSamples() {
-    await Promise.all([this.loadRail(), this.loadHorns()]);
-    const entries = Object.entries(AUDIO_FILES);
-    await Promise.all(
-      entries.map(async ([key, url]) => {
-        try {
-          const buf = await this.fetchBuffer(url);
-          this.buffers[key] = LOOPED.has(key) ? makeSeamless(this.ctx, buf, key === 'buzzer' ? 0.05 : 0.8) : buf;
-        } catch (err) {
-          console.warn(`Audio "${key}" unavailable:`, err.message);
-        }
-      }),
-    );
-    const b = this.buffers;
-    const amb = this.ambBus.in;
-    const loop = (key, dest = amb) => (b[key] ? this.loopVoice(b[key], dest) : null);
-    this.amb = {
-      birds: loop('birds'),
-      insects: loop('insects'),
-      rain: loop('rain'),
-      rainRoof: loop('rainRoof', this.roofBus),
-      traffic: loop('traffic'),
-      lcBell: loop('lcBell'),
-      station: loop('station'),
-      stationBusy1: loop('stationBusy1'),
-      stationBusy2: loop('stationBusy2'),
-      wind: loop('wind', this.trainBus.in),
-      buzzer: loop('buzzer', this.uiBus),
-    };
+    const index = (url, unwrap) =>
+      fetch(url)
+        .then((res) => (res.ok ? res.json() : []))
+        .then((d) => (Array.isArray(d) ? d : unwrap(d)))
+        .then((list) => (Array.isArray(list) ? list : []))
+        .catch(() => []);
+    this.railPlan = index(RAIL_INDEX_URL, (d) => d.sounds ?? d.files).then(planRailSounds);
+    this.hornIndexReady = index(HORN_INDEX_URL, (d) => d.horns).then((list) => list.map((e, order) => ({ ...e, order })));
+    this.firstWave = Promise.all([this.loadRail(), this.loadHorns()]);
+    await this.firstWave;
+    const onDemand = new Set(Object.values(ON_DEMAND).flat());
+    const entries = Object.entries(AUDIO_FILES).filter(([key]) => key !== 'horn' && !onDemand.has(key));
+    await Promise.all(entries.map(([key, url]) => this.loadBuffer(key, url)));
+    this.amb = {};
+    this.addLoopVoices([...LOOPED]); // includes any ON_DEMAND loop that arrived first
   }
 
-  /** Discover the rail recordings from rail/sounds.json (see audioManifest.js). */
-  async loadRail() {
-    let index = [];
-    try {
-      const res = await fetch(RAIL_INDEX_URL);
-      if (res.ok) index = await res.json();
-      if (!Array.isArray(index)) index = index.sounds ?? index.files ?? [];
-    } catch {
-      index = [];
+  /** Start a (silent) loop voice for each looped recording that has loaded and has none yet. */
+  addLoopVoices(keys) {
+    const a = this.amb;
+    if (!a) return; // loadSamples makes them all once the fixed files are in
+    const dest = { rainRoof: this.roofBus, wind: this.trainBus.in, buzzer: this.uiBus };
+    for (const key of keys) {
+      if (!LOOPED.has(key) || a[key] || !this.buffers[key]) continue;
+      a[key] = this.loopVoice(this.buffers[key], dest[key] ?? this.ambBus.in);
     }
+  }
+
+  /** Fetch + decode one AUDIO_FILES entry into this.buffers (loops made seamless). */
+  async loadBuffer(key, url) {
+    try {
+      const buf = await this.fetchBuffer(url);
+      this.buffers[key] = LOOPED.has(key) ? makeSeamless(this.ctx, buf, key === 'buzzer' ? 0.05 : 0.8) : buf;
+    } catch (err) {
+      console.warn(`Audio "${key}" unavailable:`, err.message);
+    }
+  }
+
+  /**
+   * Load an ON_DEMAND group (audioManifest.js) the first time it is needed, so
+   * players who never meet that condition never download those recordings.
+   * Voices start at gain 0; updateAmbience fades them in as before.
+   */
+  loadOnDemand(group) {
+    if (!this.ctx || !this.ready) return;
+    if (this.demandLoaded.has(group)) return;
+    const keys = ON_DEMAND[group];
+    if (!keys) return;
+    if (group === 'kids' && this.ambienceMode === 'off') return; // playKids is silent then; asked again each frame
+    this.demandLoaded.add(group);
+    (async () => {
+      await this.firstWave; // asked in the first seconds: the rail recordings and the horn still go first
+      if (group === 'aiPass') await this.loadAiPass();
+      else await Promise.all(keys.map((key) => (this.buffers[key] ? null : this.loadBuffer(key, AUDIO_FILES[key]))));
+      this.addLoopVoices(keys); // one-shots (thunder, honks, kids) need no voice
+    })().catch((err) => console.warn(`Audio group "${group}" failed:`, err.message));
+  }
+
+  /**
+   * Fetch each ON_DEMAND group shortly before it can first be heard. Cheap: a
+   * group's check stops once it has been requested. e = the live environment.
+   */
+  requestOnDemand(env, v, front, L) {
+    const asked = this.demandLoaded;
+    const e = env.env ?? { night: 0, rain: 0 };
+    const quiet = env.ambienceMode === 'off'; // birds, insects and kids are silent then
+    if (!asked.has('rain') && e.rain > 0.005) this.loadOnDemand('rain');
+    if (!asked.has('night') && !quiet && e.night > 0.005) this.loadOnDemand('night');
+    // birds are × (1 − night): a run that starts at night skips them until the sky lightens
+    if (!asked.has('day') && !quiet && e.night < 0.995 && e.timeKey !== 'night') this.loadOnDemand('day');
+    // the wind is silent below ~4 m/s: from 0.5 m/s it takes several seconds to get there
+    if (!asked.has('wind') && v >= 0.5) this.loadOnDemand('wind');
+    // traffic/honks/bell: a road within ~1.6 km of the listener, or a level crossing
+    // within 2 km of the train (its gates close 600–650 m ahead) or already ringing
+    if (!asked.has('road') && (env.lcBell || (env.lcDistance ?? Infinity) < 2000 || this.roadNear(env, L.s))) this.loadOnDemand('road');
+    // pass-by recordings and distant horns: an opposing train within 4 km (it starts
+    // running only ≥ 2.5 km from the train, so there are always tens of seconds to spare)
+    if (!asked.has('aiPass') && this.aiTrainNear(env.aiTrains, front, L.s, 4000)) this.loadOnDemand('aiPass');
+  }
+
+  /** Is there a road within ~1.6 km of route position s? (roadProximity is > 0 within 250 m of the road.) */
+  roadNear(env, s) {
+    if ((env.roadProximity ?? 0) > 0) return true;
+    const at = env.roadProximityAt;
+    if (!at) return false;
+    // the non-zero zone is ≥ 500 m long, so samples 400 m apart cannot step over it
+    for (let d = -1600; d <= 1600; d += 400) if (at(s + d) > 0) return true;
+    return false;
+  }
+
+  /** Is a running AI train within `range` m (along the line) of the train or the listener? */
+  aiTrainNear(trains, front, s, range) {
+    for (const tr of trains ?? []) {
+      if (tr.state !== 'running') continue;
+      const a = tr.front;
+      const b = tr.front + tr.length;
+      if (Math.abs(s - nearestOnSpan(s, a, b)) < range || Math.abs(front - nearestOnSpan(front, a, b)) < range) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The rail recordings from rail/sounds.json (see audioManifest.js). Which
+   * files to fetch is decided from the index first (railSounds.js): files that
+   * match no rule, duplicate beds and spare copies of single sounds are never
+   * downloaded; pass-by recordings wait for the aiPass group.
+   */
+  async loadRail() {
+    const plan = await this.railPlan;
     const r = this.rail;
-    await Promise.all(
-      index.map(async (e) => {
-        const file = String(e.file || '').replace(/^.*\//, '');
-        if (!/\.(mp3|ogg|wav|m4a)$/i.test(file)) return;
-        try {
-          const buf = await this.fetchBuffer(`${AUDIO_BASE}rail/${file}`);
-          const name = file.replace(/\.[^.]+$/, '');
-          const speed = Number(e.recordedSpeedKmh) || null;
-          if (name.startsWith('roll-ext')) r.rollExt.push({ buffer: makeSeamless(this.ctx, buf, 1.0), speed: speed ?? 70, name });
-          else if (name.startsWith('roll-int')) r.rollInt.push({ buffer: makeSeamless(this.ctx, buf, 1.0), speed: speed ?? 70, name });
-          else if (name.startsWith('joint-ext')) r.jointExt.push(buf);
-          else if (name.startsWith('joint-int')) r.jointInt.push(buf);
-          else if (name.startsWith('turnout')) r.turnout.push(buf);
-          else if (name.startsWith('brake-squeal')) r.brakeSqueal ??= makeSeamless(this.ctx, buf, 0.3);
-          else if (name.startsWith('squeal')) r.squeal ??= makeSeamless(this.ctx, buf, 0.4);
-          else if (name.startsWith('passby')) (r.passby ??= []).push({ name, buf, containsHorn: e.containsHorn === true });
-          else if (name.startsWith('horn-alt-onboard')) this.buffers.hornOnboard = buf;
-          else if (/^loco-.*(traction-idle|transformer)/.test(name)) r.locoIdle ??= makeSeamless(this.ctx, buf, 0.6);
-          else if (/^loco-.*(aux|blower|fan)/.test(name)) r.locoBlower ??= makeSeamless(this.ctx, buf, 0.6);
-          else if (/^loco-.*compressor/.test(name)) r.locoCompressor ??= makeSeamless(this.ctx, buf, 0.4);
-        } catch (err) {
-          console.warn(`Rail sound "${file}" unavailable:`, err.message);
-        }
-      }),
-    );
+    await Promise.all(plan.filter((p) => !p.group).map((p) => this.loadRailSound(p)));
     // one bed per speed band (alphabetically first wins a tie, e.g. roll-ext-fast over -fast-b)
     const sortBands = (list) => {
       list.sort((a, b) => a.speed - b.speed || a.name.localeCompare(b.name));
@@ -438,8 +494,6 @@ class AudioEngine {
     };
     sortBands(r.rollExt);
     sortBands(r.rollInt);
-    // Indian passby recordings first
-    r.passby?.sort((a, b) => a.name.localeCompare(b.name));
     // one looping voice per bed band, all running, crossfaded by speed
     const mk = (list) => list.map((band) => ({ ...band, voice: this.loopVoice(band.buffer, this.trainBus.in) }));
     this.bedsExt = mk(r.rollExt);
@@ -452,6 +506,65 @@ class AudioEngine {
     if (r.rollExt.length || r.jointExt.length) {
       console.info(`Rail audio: ${r.rollExt.length} exterior beds, ${r.rollInt.length} interior beds, ${r.jointExt.length}+${r.jointInt.length} joint impacts, ${r.turnout.length} turnout`);
     }
+  }
+
+  /** Fetch + decode one planned rail recording into its slot; a single slot tries its alternates if it fails. */
+  async loadRailSound(p) {
+    for (const item of [p, ...p.alternates]) {
+      try {
+        this.storeRailSound(item, await this.fetchBuffer(audioUrl(`rail/${item.file}`)));
+        return;
+      } catch (err) {
+        console.warn(`Rail sound "${item.file}" unavailable:`, err.message);
+      }
+    }
+  }
+
+  /** Store a decoded rail recording under the slot railSounds.js classified it as. */
+  storeRailSound({ slot, name, speed, entry }, buf) {
+    const r = this.rail;
+    const seamless = (fade) => makeSeamless(this.ctx, buf, fade);
+    switch (slot) {
+      case 'rollExt':
+      case 'rollInt':
+        r[slot].push({ buffer: seamless(1.0), speed: speed ?? 70, name });
+        break;
+      case 'jointExt':
+      case 'jointInt':
+      case 'turnout':
+        r[slot].push(buf);
+        break;
+      case 'brakeSqueal':
+        r.brakeSqueal = seamless(0.3);
+        break;
+      case 'squeal':
+        r.squeal = seamless(0.4);
+        break;
+      case 'passby':
+        (r.passby ??= []).push({ name, buf, containsHorn: entry.containsHorn === true });
+        break;
+      case 'hornOnboard':
+        this.buffers.hornOnboard = buf;
+        break;
+      case 'locoIdle':
+      case 'locoBlower':
+        r[slot] = seamless(0.6);
+        break;
+      case 'locoCompressor':
+        r.locoCompressor = seamless(0.4);
+        break;
+    }
+  }
+
+  /**
+   * The aiPass group: the rail pass-by recordings, the distant horns, and the
+   * fallback train-passby-india.mp3 only if no rail pass-by recording loaded.
+   */
+  async loadAiPass() {
+    const [plan, hornIndex] = await Promise.all([this.railPlan, this.hornIndexReady]);
+    await Promise.all([...plan.filter((p) => p.group === 'aiPass').map((p) => this.loadRailSound(p)), ...hornIndex.filter((h) => h.kind === 'distant').map((h) => this.loadHorn(h))]);
+    this.rail.passby?.sort((a, b) => a.name.localeCompare(b.name));
+    if (!this.rail.passby?.length) await this.loadBuffer('passby', AUDIO_FILES.passby);
   }
 
   playOneShot(buffer, level, dest = this.master, { rate = 1, when = 0, pan = 0 } = {}) {
@@ -474,37 +587,91 @@ class AudioEngine {
   }
 
   // ----------------------------------------------------------- horns
-  /** Load the horn library (horns/horns.json): player horns + distant horns. */
+  /**
+   * The horn library index (horns/horns.json). Only the player horn in use is
+   * loaded (syncHorn); distant horns come with the aiPass group. With no
+   * player horn listed, the original recording (AUDIO_FILES.horn) is fetched.
+   */
   async loadHorns() {
-    let index = [];
-    try {
-      const res = await fetch(HORN_INDEX_URL);
-      if (res.ok) index = await res.json();
-      if (!Array.isArray(index)) index = index.horns ?? [];
-    } catch {
-      index = [];
+    this.hornIndex = await this.hornIndexReady;
+    if (!this.hornIndex.some((h) => h.kind !== 'distant')) {
+      await this.loadFallbackHorn();
+      return;
     }
-    await Promise.all(
-      index.map(async (e, order) => {
-        try {
-          const buf = await this.fetchBuffer(`${AUDIO_BASE}horns/${String(e.file).replace(/^.*\//, '')}`);
-          const short = e.shortFile ? await this.fetchBuffer(`${AUDIO_BASE}horns/${String(e.shortFile).replace(/^.*\//, '')}`).catch(() => null) : null;
-          const loopStart = Number(e.loopStart);
-          const loopEnd = Number(e.loopEnd);
-          const ok = Number.isFinite(loopStart) && Number.isFinite(loopEnd) && loopEnd - loopStart > 0.2 && loopEnd < buf.duration;
-          this.horns[e.id] = { ...e, order, buf, short, loopStart: ok ? loopStart : buf.duration * 0.3, loopEnd: ok ? loopEnd : buf.duration * 0.7 };
-        } catch (err) {
-          console.warn(`Horn "${e.id}" unavailable:`, err.message);
-        }
-      }),
-    );
+    this.syncHorn(); // the choice is known once the first update has run (normally long before the index arrives)
+    await this.hornPending;
   }
 
-  /** The player's horn recording: the chosen one, else the first library horn, else the original. */
+  /** Make sure the horn hornRecording() wants is loaded or loading. Called when the index arrives and every update. */
+  syncHorn() {
+    if (!this.hornIndex || !this.updated) return;
+    const id = this.wantedHornId();
+    if (id === this.hornSyncedId) return;
+    this.hornSyncedId = id;
+    const e = this.hornIndex.find((h) => h.id === id);
+    if (!e) return; // no player horn listed: loadHorns fetched the original recording
+    this.hornPending = this.loadHorn(e).then((ok) => {
+      // the wanted horn failed (both files) and no other player horn is loaded: the original recording
+      if (!ok && !Object.values(this.horns).some((h) => h.kind !== 'distant')) return this.loadFallbackHorn();
+    });
+  }
+
+  /**
+   * Start loading a horn as it is picked in the pause menu (while paused update()
+   * may not run until Resume). id = a horns.json id, or null for the default.
+   */
+  preloadHorn(id) {
+    const e = this.hornIndex?.find((h) => h.id === id) ?? this.hornIndex?.find((h) => h.kind !== 'distant');
+    if (e) this.loadHorn(e);
+  }
+
+  /** Id of the horn the player should hear: the chosen one if listed, else the first `player` entry of horns.json. */
+  wantedHornId() {
+    const list = this.hornIndex ?? [];
+    if (this.hornChoice != null && list.some((h) => h.id === this.hornChoice)) return this.hornChoice;
+    return list.find((h) => h.kind !== 'distant')?.id ?? null;
+  }
+
+  /** Load one horns.json entry (once): `file`, else `fallbackFile` (e.g. the WAV if FLAC can't be decoded). Resolves true if loaded. */
+  loadHorn(e) {
+    this.hornLoads ??= new Map();
+    if (!this.hornLoads.has(e.id)) this.hornLoads.set(e.id, this.fetchHorn(e));
+    return this.hornLoads.get(e.id);
+  }
+
+  async fetchHorn(e) {
+    const files = [e.file, e.fallbackFile].filter(Boolean);
+    for (const file of files) {
+      try {
+        const buf = await this.fetchBuffer(audioUrl(`horns/${String(file).replace(/^.*\//, '')}`));
+        const short = e.shortFile ? await this.fetchBuffer(audioUrl(`horns/${String(e.shortFile).replace(/^.*\//, '')}`)).catch(() => null) : null;
+        const loopStart = Number(e.loopStart);
+        const loopEnd = Number(e.loopEnd);
+        const ok = Number.isFinite(loopStart) && Number.isFinite(loopEnd) && loopEnd - loopStart > 0.2 && loopEnd < buf.duration;
+        this.horns[e.id] = { ...e, buf, short, loopStart: ok ? loopStart : buf.duration * 0.3, loopEnd: ok ? loopEnd : buf.duration * 0.7 };
+        return true;
+      } catch (err) {
+        console.warn(`Horn "${e.id}" (${file}) unavailable:`, err.message);
+      }
+    }
+    return false;
+  }
+
+  /** The original horn recording (horn-india.mp3), fetched only if the horn library cannot supply a player horn. */
+  loadFallbackHorn() {
+    return (this.fallbackHornLoad ??= this.loadBuffer('horn', AUDIO_FILES.horn));
+  }
+
+  /**
+   * The player's horn recording: the wanted one (chosen, else the first player
+   * horn of horns.json); while a newly picked horn is still loading, the one in
+   * use so far; else any loaded player horn; else the original; else null (synth).
+   */
   hornRecording() {
-    const chosen = this.horns[this.hornChoice];
-    if (chosen) return chosen;
-    // the first player horn listed in horns.json (files load in parallel, so not insertion order)
+    const wanted = this.horns[this.wantedHornId()];
+    if (wanted) return (this.lastHorn = wanted);
+    if (this.lastHorn) return this.lastHorn;
+    // the first loaded player horn in horns.json order (files load in parallel, so not insertion order)
     const player = Object.values(this.horns)
       .filter((h) => h.kind !== 'distant')
       .sort((a, b) => a.order - b.order)[0];
@@ -691,6 +858,7 @@ class AudioEngine {
   /** Thunder `delay` seconds from now (light travels faster than sound). */
   playThunder(delay = 3, level = 1) {
     if (!this.ready) return;
+    this.loadOnDemand('rain'); // thunder recordings come with the rain group
     const buf = Math.random() < 0.5 ? this.buffers.thunder1 : this.buffers.thunder2;
     this.playOneShot(buf, MIX.thunder * level, this.master, { when: this.ctx.currentTime + delay, rate: 0.9 + Math.random() * 0.15 });
   }
@@ -930,6 +1098,8 @@ class AudioEngine {
 
     // horn (H, held)
     this.hornChoice = env.hornChoice ?? null;
+    this.updated = true;
+    this.syncHorn(); // loads a horn picked in the pause menu (the previous one plays until it arrives)
     if (input.horn !== this.hornOn) {
       this.hornOn = input.horn;
       if (input.horn) this.hornStart(now);
@@ -940,8 +1110,9 @@ class AudioEngine {
     if (this.amb?.wind) this.amb.wind.gain.gain.setTargetAtTime(MIX.wind * P.wind * Math.pow(smoothstep(4, 34, v), 1.6), now, 0.3);
 
     // ---- 5. world ambience
-    this.updateAiPass(env, L, now, v * dir);
     this.ambienceMode = env.ambienceMode;
+    this.requestOnDemand(env, v, front, L);
+    this.updateAiPass(env, L, now, v * dir);
     this.updateAmbience(env, now, v, pKey, L);
   }
 
