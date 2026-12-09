@@ -256,7 +256,7 @@ select {
 }
 .setting {
   display: grid;
-  grid-template-columns: 80px 1fr 44px;
+  grid-template-columns: 80px minmax(0, 1fr) 44px;
   align-items: center;
   gap: 12px;
   font-size: 0.9rem;
@@ -267,6 +267,9 @@ select {
 .setting select {
   grid-column: span 2;
   justify-self: start;
+  /* a long option (e.g. "Duronto Express LHB (meadow livery)") must not push the menu past the panel */
+  min-width: 0;
+  max-width: 100%;
 }
 input[type='range'] {
   accent-color: var(--accent);
