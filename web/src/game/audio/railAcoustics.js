@@ -113,26 +113,35 @@ export function timeToJoint(axleS, jointS, v, dir) {
  * WAP-7 traction converter tone. The three-phase drive switches its pulse
  * pattern as the motor frequency rises, so the whine climbs and then drops
  * back in steps — the "singing" of Indian three-phase locos when they start.
- * Returns { freq (Hz), pulses } for a train speed in m/s.
+ * Returns { freq (Hz), pulses, motorHz } for a train speed in m/s (written into
+ * `out` when given, so the per-frame caller allocates nothing).
  */
-export function inverterTone(v) {
+const PULSE_MODES = [
+  [0, 27],
+  [12, 21],
+  [22, 15],
+  [36, 9],
+  [56, 5],
+  [80, 3],
+];
+export function inverterTone(v, out = {}) {
   const motorHz = 2.2 + v * 3.1; // stator frequency ≈ proportional to speed (+ slip)
-  const modes = [
-    [0, 27],
-    [12, 21],
-    [22, 15],
-    [36, 9],
-    [56, 5],
-    [80, 3],
-  ];
   let pulses = 1;
-  for (const [hz, n] of modes) if (motorHz >= hz) pulses = n;
-  return { freq: motorHz * pulses, pulses, motorHz };
+  for (const [hz, n] of PULSE_MODES) if (motorHz >= hz) pulses = n;
+  out.freq = motorHz * pulses;
+  out.pulses = pulses;
+  out.motorHz = motorHz;
+  return out;
 }
 
-/** Equal-power weights for speed bands (log-speed interpolation between neighbours). */
-export function bandWeights(bands, kmh) {
-  const w = bands.map(() => 0);
+/**
+ * Equal-power weights for speed bands (log-speed interpolation between
+ * neighbours). Written into `out` when given (reused every frame).
+ */
+export function bandWeights(bands, kmh, out = []) {
+  const w = out;
+  w.length = bands.length;
+  w.fill(0);
   if (bands.length === 1) {
     w[0] = 1;
     return w;
@@ -186,4 +195,63 @@ export function dopplerFactor(srcPos, srcVel, lisPos, lisVel, c = SPEED_OF_SOUND
  */
 export function nearestOnSpan(s, sMin, sMax) {
   return Math.min(sMax, Math.max(sMin, s));
+}
+
+// ------------------------------------------------------------- listener
+function distSq(route, s, p, cx, cz) {
+  route.sample(s, p);
+  return (p.x - cx) ** 2 + (p.z - cz) ** 2;
+}
+
+/**
+ * Route distance of the point of the line nearest to (cx, cz), on a 1 m
+ * lattice anchored at `around` (around + whole metres). route.sample(s, p)
+ * fills p.x, p.z; p is scratch space.
+ * Full search (from = null): ±320 m around `around` in 16 m steps, then ±16 m
+ * in 1 m steps (74 samples). With `from` (last frame's answer): ±24 m in 2 m
+ * steps, then ±1 m (27 samples) — the same lattice point wherever the
+ * distance has a single minimum within that window; if the best sample is at
+ * the window's edge, or 300 m or more from `around`, it falls back to the full
+ * search.
+ */
+export function nearestLineS(route, cx, cz, around, from = null, p = {}) {
+  if (from !== null) {
+    const c = around + Math.round(from - around);
+    let best = c;
+    let bestD = Infinity;
+    let bestK = 0;
+    for (let k = -12; k <= 12; k++) {
+      const s = c + 2 * k;
+      const d = distSq(route, s, p, cx, cz);
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+        bestK = k;
+      }
+    }
+    // (far from `around` the full search is clipped to its window: let it answer there)
+    if (bestK > -12 && bestK < 12 && Math.abs(best - around) < 300) {
+      const mid = best;
+      if (distSq(route, mid - 1, p, cx, cz) < bestD) return mid - 1;
+      if (distSq(route, mid + 1, p, cx, cz) < bestD) return mid + 1;
+      return mid;
+    }
+  }
+  let best = around;
+  let bestD = Infinity;
+  for (let s = around - 320; s <= around + 320; s += 16) {
+    const d = distSq(route, s, p, cx, cz);
+    if (d < bestD) {
+      bestD = d;
+      best = s;
+    }
+  }
+  for (let s = best - 16; s <= best + 16; s += 1) {
+    const d = distSq(route, s, p, cx, cz);
+    if (d < bestD) {
+      bestD = d;
+      best = s;
+    }
+  }
+  return best;
 }

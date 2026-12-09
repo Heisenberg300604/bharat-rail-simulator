@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { seededRandom } from './geometry.js';
 import { DEVANAGARI, REGIONAL_FONTS } from './textures.js';
+import { litMaterial } from './litMaterial.js';
 
 export const TILE = {
   PLAIN: 0, // white: colour comes from the vertex colour (trees, props, paint)
@@ -424,9 +425,11 @@ export const kitGlow = { value: 0 };
 /**
  * The single material every rich-scenery chunk uses: vertex colour × atlas
  * tile, flat lighting, fog, and lit windows / signboards at night.
+ * `cheap` (preset cheapMaterials): MeshLambertMaterial; the patch below only
+ * hooks chunks Lambert also has (common, uv_vertex, map_fragment, emissivemap_fragment).
  */
-export function makeKitMaterial(atlas) {
-  const mat = new THREE.MeshStandardMaterial({ map: atlas, vertexColors: true, roughness: 0.92, metalness: 0 });
+export function makeKitMaterial(atlas, cheap = false) {
+  const mat = litMaterial({ map: atlas, vertexColors: true, roughness: 0.92, metalness: 0 }, cheap);
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uKitGlow = kitGlow;
     shader.vertexShader = shader.vertexShader

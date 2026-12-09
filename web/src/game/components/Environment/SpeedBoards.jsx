@@ -66,7 +66,8 @@ export default function SpeedBoards() {
       groups.get(key).items.push({ x: b.x, y: b.y + BOARD_Y, z: b.z, yaw: b.yaw });
     }
     const plane = new THREE.PlaneGeometry(1.1, 1.1);
-    const mats = [...groups.values()].map((g) => new THREE.MeshStandardMaterial({ map: g.tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+    // cut out with alphaTest, drawn opaque: a transparent double-sided material costs two passes
+    const mats = [...groups.values()].map((g) => new THREE.MeshStandardMaterial({ map: g.tex, alphaTest: 0.5, side: THREE.DoubleSide }));
     const post = new THREE.CylinderGeometry(0.05, 0.05, BOARD_Y, 6);
     post.translate(0, BOARD_Y / 2, 0);
     const postMat = new THREE.MeshStandardMaterial({ color: '#2f3336' });

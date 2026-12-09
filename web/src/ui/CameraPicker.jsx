@@ -1,8 +1,6 @@
 import { setCamera, toggleCameraPicker, availableCameras } from '../game/state/gameStore.js';
+import { IconClose } from './HudIcons.jsx';
 
-// Camera picker (Tab, or click "Camera" in the HUD). A small panel above the
-// status box: the train keeps running while it is open. Groups follow
-// docs/CAMERAS_INTERIORS_PLAN.md §2.5; cinematic shots (C3) join later.
 const GROUPS = [
   {
     title: 'On the train',
@@ -31,11 +29,11 @@ export default function CameraPicker({ current }) {
     toggleCameraPicker(false);
   };
   return (
-    <div className="camera-picker panel-glass" role="dialog" aria-label="Cameras">
+    <div className="camera-picker" role="dialog" aria-label="Cameras">
       <div className="camera-picker__head">
         <strong>Cameras</strong>
-        <button className="camera-picker__close" onClick={() => toggleCameraPicker(false)} aria-label="Close">
-          ×
+        <button type="button" className="camera-picker__close" onClick={() => toggleCameraPicker(false)} aria-label="Close cameras">
+          <IconClose size={14} />
         </button>
       </div>
       {GROUPS.map((g) => (
@@ -44,7 +42,7 @@ export default function CameraPicker({ current }) {
           {g.items
             .filter(([m]) => ok.has(m))
             .map(([m, label, key]) => (
-              <button key={m} className={`camera-picker__item ${current === m ? 'is-active' : ''}`} onClick={() => pick(m)}>
+              <button key={m} type="button" className={`camera-picker__item ${current === m ? 'is-active' : ''}`} onClick={() => pick(m)}>
                 <span>{label}</span>
                 <kbd>{key}</kbd>
               </button>

@@ -3,7 +3,8 @@
 // passenger comfort and energy — compared with the player's own records
 // (kept in localStorage). "Save card" downloads it as a PNG with a snapshot
 // of the scene, ready to share.
-import { confirmRestart, returnToTitle, destination, trips, driveNetworkLeg } from '../game/state/gameStore.js';
+import { memo } from 'react';
+import { confirmRestart, returnToTitle, destination, trips, driveNetworkLeg, useGameValue } from '../game/state/gameStore.js';
 import { NETWORK } from '../game/network/indiaNetwork.js';
 import { formatClock } from '../game/network/trip.js';
 import { ROUTE, LOCOMOTIVES, CONSISTS, difficultyFor } from '../game/config/gameConfig.js';
@@ -83,7 +84,13 @@ function saveCard(result, stats, meta) {
   a.click();
 }
 
-export default function JourneyComplete({ result, stats, record, settings }) {
+// Subscribes to its own fields: the result, the run's stats (summarised once) and
+// the record stay the same objects, so the card doesn't re-render with the snapshot.
+export default memo(function JourneyComplete() {
+  const result = useGameValue((s) => s.result);
+  const stats = useGameValue((s) => s.stats);
+  const record = useGameValue((s) => s.runRecord);
+  const settings = useGameValue((s) => s.settings);
   if (!result) return null;
   // Bharat Network: the trip this leg belongs to (completeJourney has already moved it on)
   const netTrip = ROUTE.meta?.network && trips.trip?.legs.some((l) => l.id === ROUTE.id) ? trips.trip : null;
@@ -228,32 +235,37 @@ export default function JourneyComplete({ result, stats, record, settings }) {
           <p className="run-card__trip">
             {next ? (
               <>
-                Bharat Network · {hub(netTrip.from)} → {hub(netTrip.to)} · next: <strong>{hub(next.from)} → {hub(next.to)}</strong> (leg {netTrip.index + 1} of {netTrip.legs.length}) · {formatClock(netTrip.clockMin)}
+                Connecting Trip{netTrip.name ? ` · ${netTrip.name}` : ` · ${hub(netTrip.from)} → ${hub(netTrip.to)}`} · next:{' '}
+                <strong>
+                  {hub(next.from)} → {hub(next.to)}
+                </strong>{' '}
+                (leg {netTrip.index + 1} of {netTrip.legs.length}) · {formatClock(netTrip.clockMin)}
               </>
             ) : (
               <>
-                🎉 Trip complete: <strong>{hub(netTrip.from)} → {hub(netTrip.to)}</strong>, {netTrip.legs.length} legs · arrived {formatClock(netTrip.clockMin)}
+                🎉 Trip complete: <strong>{netTrip.name ?? `${hub(netTrip.from)} → ${hub(netTrip.to)}`}</strong>, {netTrip.legs.length} legs · arrived{' '}
+                {formatClock(netTrip.clockMin)}
               </>
             )}
           </p>
         )}
         <div className="menu-buttons menu-buttons--row">
           {next && !result.failed && (
-            <button className="btn btn--primary" onClick={() => driveNetworkLeg(next.id)} autoFocus>
-              Next leg ▶
+            <button type="button" className="btn btn--primary" onClick={() => driveNetworkLeg(next.id)} autoFocus>
+              Drive Next Leg ({hub(next.from)} → {hub(next.to)}) ▶
             </button>
           )}
-          <button className={next && !result.failed ? 'btn' : 'btn btn--primary'} onClick={confirmRestart} autoFocus={!(next && !result.failed)}>
+          <button type="button" className={next && !result.failed ? 'btn' : 'btn btn--primary'} onClick={confirmRestart} autoFocus={!(next && !result.failed)}>
             Drive again
           </button>
-          <button className="btn" onClick={() => saveCard(result, st, { title, sub: `${ROUTE.meta.name} · ${loco} · ${diff}`, reason: result.reason ?? '' })}>
+          <button type="button" className="btn" onClick={() => saveCard(result, st, { title, sub: `${ROUTE.meta.name} · ${loco} · ${diff}`, reason: result.reason ?? '' })}>
             Save card
           </button>
-          <button className="btn" onClick={returnToTitle}>
+          <button type="button" className="btn" onClick={returnToTitle}>
             Title screen
           </button>
         </div>
       </div>
     </div>
   );
-}
+});

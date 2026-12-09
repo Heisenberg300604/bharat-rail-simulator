@@ -1,7 +1,7 @@
 // Unit tests for the track-acoustics model (run with `npm test`).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextJoint, trainAxles, timeToJoint, inverterTone, bandWeights, RAIL_JOINTS, specialJoints } from './railAcoustics.js';
+import { nextJoint, trainAxles, timeToJoint, inverterTone, bandWeights, RAIL_JOINTS, specialJoints, nearestLineS } from './railAcoustics.js';
 
 const plain = { spacing: 13, lwr: [{ from: 1000, to: 1520 }], lwrSpacing: 260, turnouts: [[200, 222]], levelCrossings: [] };
 const sp = specialJoints(plain);
@@ -78,6 +78,79 @@ test('speed-band weights are equal-power and pick the right bands', () => {
   const w = bandWeights(bands, 50);
   assert.equal(w[2], 0);
   assert.ok(Math.abs(w[0] ** 2 + w[1] ** 2 - 1) < 1e-9);
+});
+
+test('band weights and converter tone can be written into a reused object', () => {
+  const bands = [{ speed: 30 }, { speed: 70 }, { speed: 110 }];
+  const out = [9, 9, 9, 9, 9];
+  assert.equal(bandWeights(bands, 50, out), out);
+  assert.deepEqual(out, bandWeights(bands, 50));
+  assert.deepEqual(bandWeights([{ speed: 30 }, { speed: 70 }], 10, out), [1, 0]);
+  const tone = {};
+  assert.equal(inverterTone(12, tone), tone);
+  assert.deepEqual(tone, inverterTone(12));
+});
+
+test('listener search: the incremental search finds what the full search finds', () => {
+  // a route with curves both ways (radius 600 m, then 400 m the other way) and a straight
+  const R1 = 600;
+  const R2 = 400;
+  const A = 900; // end of the first curve
+  const B = 1500; // end of the second
+  const route = {
+    sample(s, p) {
+      let x;
+      let z;
+      let h;
+      if (s < A) {
+        x = R1 * Math.sin(s / R1);
+        z = R1 * (1 - Math.cos(s / R1));
+        h = s / R1;
+      } else {
+        const x0 = R1 * Math.sin(A / R1);
+        const z0 = R1 * (1 - Math.cos(A / R1));
+        const h0 = A / R1;
+        const u = Math.min(s, B) - A;
+        // centre of the second curve on the other side
+        const cx = x0 + R2 * Math.sin(h0);
+        const cz = z0 - R2 * Math.cos(h0);
+        h = h0 - u / R2;
+        x = cx - R2 * Math.sin(h);
+        z = cz + R2 * Math.cos(h);
+        if (s > B) {
+          x += (s - B) * Math.cos(h);
+          z += (s - B) * Math.sin(h);
+        }
+      }
+      p.x = x;
+      p.z = z;
+      return p;
+    },
+  };
+  const p = {};
+  const cams = [
+    (t) => ({ s: 100 + t * 25, lat: 14 }), // orbit-like, following the train
+    (t) => ({ s: 700 + t * 8, lat: -40 }), // drifting outside the curve
+    (t) => ({ s: 1200 + 60 * Math.sin(t), lat: 6 + 3 * Math.cos(t) }), // swinging back and forth
+  ];
+  for (const cam of cams) {
+    let prev = null;
+    for (let i = 0; i < 1200; i++) {
+      const t = i / 60;
+      const c = cam(t);
+      const front = c.s + 20 + 0.37 * i; // the train moves on, the lattice shifts every frame
+      route.sample(c.s, p);
+      const q = {};
+      route.sample(c.s + 1, q);
+      const len = Math.hypot(q.x - p.x, q.z - p.z);
+      const cx = p.x - ((q.z - p.z) / len) * c.lat;
+      const cz = p.z + ((q.x - p.x) / len) * c.lat;
+      const full = nearestLineS(route, cx, cz, front, null, p);
+      const inc = nearestLineS(route, cx, cz, front, prev, p);
+      assert.ok(Math.abs(inc - full) < 1e-6, `frame ${i}: incremental ${inc} vs full ${full}`);
+      prev = inc;
+    }
+  }
 });
 
 test('route joint config: all turnouts are frog-after-heel', () => {

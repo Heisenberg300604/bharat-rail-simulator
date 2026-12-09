@@ -366,7 +366,54 @@ export const TRACK = {
 // Graphics presets. "low" targets Intel UHD/Iris laptops (i5/i7 integrated
 // graphics); "high" targets Apple Silicon and discrete GPUs. Resolution is
 // additionally adjusted automatically at runtime to hold the frame rate.
+// "ultraLow" is for the weakest hardware (old Intel HD, phones/tablets, software
+// rendering, 2 GB RAM / 2-core machines). Besides smaller numbers it sets a few
+// extra switches that the other presets leave out (= today's behaviour):
+//   forceClassic     classic scenery + classic people, whatever the settings say
+//   coachModelLod    0 = always the procedural coach body (no 64k–77k-triangle GLB coaches)
+//   maxAnisotropy    cap on anisotropic texture filtering (1 = off)
+//   hudBlur          false = no CSS backdrop blur over the 3D view
+//   headlightLight   'night' = the headlight's real-time spot light only after dark
+//   cabRedraw        seconds between cab-instrument canvas redraws (default 0.12)
+//   cabMipmaps       false = cab canvas uploaded without mipmap regeneration
+//   fpsDown / fpsUp  AdaptiveResolution thresholds (default 48 / 57)
+// Performance switches shared by several presets (missing = old behaviour):
+//   locoModelLod     metres: other trains' (AI, parked) GLB locos are drawn only this close to
+//                    the camera, the procedural loco beyond (0 = always procedural). The
+//                    player's own loco always uses its GLB.
+//   wagonModelLod    metres: GLB freight wagons (BTPN, BCNA, BVZI) only this close, the
+//                    procedural wagon beyond (0 = always procedural)
+//   maxTextureSize   GLB textures larger than this are downscaled before upload (px)
+//   cheapMaterials   true = rough non-metal world surfaces use MeshLambertMaterial
 export const QUALITY_PRESETS = {
+  ultraLow: {
+    label: 'Ultra Low (old laptops, phones)',
+    maxDpr: 0.85,
+    minDpr: 0.5,
+    antialias: false,
+    shadows: false,
+    shadowMapSize: 512,
+    environment: false,
+    fogFar: 750,
+    cameraFar: 950,
+    sceneryDensity: 0.3,
+    crowdDensity: 0.25,
+    detailDistance: 280,
+    sceneryDistance: 750,
+    forceClassic: true,
+    coachModelLod: 0,
+    maxAnisotropy: 1,
+    hudBlur: false,
+    headlightLight: 'night',
+    cabRedraw: 0.2,
+    cabMipmaps: false,
+    fpsDown: 55,
+    fpsUp: 58.5,
+    locoModelLod: 0,
+    wagonModelLod: 0,
+    maxTextureSize: 512,
+    cheapMaterials: true,
+  },
   low: {
     label: 'Low (integrated GPUs)',
     maxDpr: 1,
@@ -381,6 +428,11 @@ export const QUALITY_PRESETS = {
     crowdDensity: 0.45,
     detailDistance: 450, // sleepers/small props drawn within this distance
     sceneryDistance: 1000,
+    headlightLight: 'night',
+    locoModelLod: 250,
+    wagonModelLod: 100,
+    maxTextureSize: 1024,
+    cheapMaterials: true,
   },
   medium: {
     label: 'Medium',
@@ -396,6 +448,9 @@ export const QUALITY_PRESETS = {
     crowdDensity: 0.75,
     detailDistance: 650,
     sceneryDistance: 1500,
+    headlightLight: 'night',
+    locoModelLod: 400,
+    wagonModelLod: 150,
   },
   high: {
     label: 'High',
@@ -411,5 +466,7 @@ export const QUALITY_PRESETS = {
     crowdDensity: 1,
     detailDistance: 900,
     sceneryDistance: 2200,
+    locoModelLod: 600,
+    wagonModelLod: 200,
   },
 };

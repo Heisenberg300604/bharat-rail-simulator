@@ -1,7 +1,7 @@
 // Photo mode bar: the run is frozen, the HUD hidden; a free camera orbits a
 // pivot (see CameraRig). Pick the light and weather, then take a PNG.
 import { useState } from 'react';
-import { exitPhotoMode, updateSettings } from '../game/state/gameStore.js';
+import { exitPhotoMode, updateSettings, useGameValue } from '../game/state/gameStore.js';
 import { sceneRefs } from '../game/state/sceneRefs.js';
 import { ROUTE } from '../game/config/gameConfig.js';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
@@ -16,11 +16,12 @@ function takePhoto() {
   a.click();
 }
 
-export default function PhotoMode({ settings }) {
+export default function PhotoMode() {
+  const settings = useGameValue((s) => s.settings); // the same object until a setting changes
   const [hidden, setHidden] = useState(false);
   if (hidden)
     return (
-      <button className="photo-show btn btn--ghost" onClick={() => setHidden(false)}>
+      <button type="button" className="photo-show btn btn--ghost" onClick={() => setHidden(false)}>
         Show controls
       </button>
     );
@@ -32,19 +33,19 @@ export default function PhotoMode({ settings }) {
       </div>
       <div className="photo-bar__row">
         <EnvironmentPicker settings={settings} />
-        <label className="photo-bar__fov">
+        <label className="photo-bar__fov" htmlFor="photo-fov">
           <span>Lens</span>
-          <input type="range" min="20" max="90" step="1" value={settings.fov} onChange={(e) => updateSettings({ fov: Number(e.target.value) })} />
+          <input id="photo-fov" type="range" min="20" max="90" step="1" value={settings.fov} onChange={(e) => updateSettings({ fov: Number(e.target.value) })} />
           <span className="num">{settings.fov}°</span>
         </label>
         <div className="photo-bar__buttons">
-          <button className="btn btn--primary" onClick={takePhoto}>
-            📷 Take photo
+          <button type="button" className="btn btn--primary" onClick={takePhoto}>
+            Take photo
           </button>
-          <button className="btn" onClick={() => setHidden(true)}>
+          <button type="button" className="btn" onClick={() => setHidden(true)}>
             Hide bar
           </button>
-          <button className="btn" onClick={exitPhotoMode}>
+          <button type="button" className="btn" onClick={exitPhotoMode}>
             Back to driving
           </button>
         </div>

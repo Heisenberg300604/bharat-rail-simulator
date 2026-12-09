@@ -310,9 +310,10 @@ export default function LoadingScreen() {
           </div>
 
           <div className="loading-bar-track">
-            <div className="loading-bar-fill" style={{ width: `${progress}%` }}>
-              <span className="loading-bar-engine">🚂</span>
-            </div>
+            <div className="loading-bar-fill" style={{ transform: `scaleX(${progress / 100})` }} />
+            <span className="loading-bar-engine" style={{ left: `${progress}%` }} aria-hidden="true">
+              ▶
+            </span>
           </div>
 
           <div className="loading-station loading-station--dest">

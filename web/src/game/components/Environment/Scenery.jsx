@@ -19,6 +19,7 @@ import { inStationYard, townAt, onBridgeOrPortal, footprint } from '../../world/
 import ChunkedMeshes from '../../world/ChunkedMeshes.jsx';
 import { buildRichScenery, setRichPeople } from '../../world/richScenery.js';
 import { makeSceneryAtlas, makeKitMaterial, kitGlow } from '../../world/sceneryAtlas.js';
+import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 
 const CELL = 600;
 
@@ -193,9 +194,10 @@ function buildTreeGeometries() {
  * thousands of individually lit windows for zero extra draw calls.
  */
 const windowGlow = { value: 0 };
-function makeBuildingMaterial() {
+function makeBuildingMaterial(cheap = false) {
   const map = makeFacadeTexture();
-  const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.95 });
+  // Lambert (cheap) has every chunk patched below: common, uv_vertex, emissivemap_fragment
+  const mat = litMaterial({ map, roughness: 0.95 }, cheap);
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindowGlow = windowGlow;
     shader.vertexShader = shader.vertexShader
@@ -251,7 +253,8 @@ function makeBuildingMaterial() {
 export default function Scenery() {
   const quality = useQuality();
   const all = useMemo(generate, []);
-  const rich = useGameValue((s) => s.settings.scenery) !== 'classic';
+  // Ultra Low (quality.forceClassic) draws Classic whatever the setting says
+  const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
   // Rich scenery: built on top of the classic placement (see world/richScenery.js)
   const richWorld = useMemo(() => {
     if (!rich) return null;
@@ -271,35 +274,47 @@ export default function Scenery() {
     const keep = (list) => list.filter((it) => (it.r === undefined || it.r < quality.sceneryDensity) && !removed?.has(it));
     return Object.fromEntries(Object.entries(all).map(([k, v]) => [k, keep(v)]));
   }, [all, quality.sceneryDensity, richWorld]);
-  const kitRes = useMemo(() => {
+  // Low/Ultra Low (preset cheapMaterials): rough scenery uses MeshLambertMaterial (litMaterial.js);
+  // a preset switch rebuilds only the materials below, not the scenery or the atlas
+  const cheap = cheapFor(quality);
+  const kitAtlas = useMemo(() => {
     if (!rich) return null;
     const script = STATIONS.find((st) => st.regionalScript && st.regionalScript !== 'deva')?.regionalScript ?? 'deva';
-    const atlas = makeSceneryAtlas(script);
-    return { atlas, material: makeKitMaterial(atlas) };
+    return makeSceneryAtlas(script);
   }, [rich]);
+  useEffect(() => () => kitAtlas?.dispose(), [kitAtlas]);
+  const kitRes = useMemo(() => (kitAtlas ? { atlas: kitAtlas, material: makeKitMaterial(kitAtlas, cheap) } : null), [kitAtlas, cheap]);
+  useEffect(() => () => kitRes?.material.dispose(), [kitRes]);
+
+  const rough = useMemo(
+    () => ({
+      treeMat: litMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }, cheap),
+      rockMat: litMaterial({ roughness: 1, flatShading: true }, cheap),
+      fieldMat: litMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, cheap),
+      buildingMat: makeBuildingMaterial(cheap),
+    }),
+    [cheap],
+  );
   useEffect(
     () => () => {
-      kitRes?.atlas.dispose();
-      kitRes?.material.dispose();
+      for (const m of Object.values(rough)) {
+        m.map?.dispose();
+        m.dispose();
+      }
     },
-    [kitRes],
+    [rough],
   );
 
   const assets = useMemo(() => {
     const trees = buildTreeGeometries();
-    const vc = (opts) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, ...opts });
     return {
       roundTree: trees.round,
       tallTree: trees.tall,
       palm: trees.palm,
-      treeMat: vc({ flatShading: true }),
       unitBox: new THREE.BoxGeometry(1, 1, 1),
       disc: new THREE.CylinderGeometry(1, 1, 0.1, 18),
       rock: new THREE.IcosahedronGeometry(1, 0),
-      rockMat: new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }),
-      pondMat: new THREE.MeshStandardMaterial({ color: biomeFor(ROUTE).water, roughness: 0.12, metalness: 0.05 }),
-      fieldMat: new THREE.MeshStandardMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
-      buildingMat: makeBuildingMaterial(),
+      pondMat: new THREE.MeshStandardMaterial({ color: biomeFor(ROUTE).water, roughness: 0.12, metalness: 0.05 }), // water: stays Standard
       tank: new THREE.CylinderGeometry(0.75, 0.75, 1.5, 10),
       tankMat: new THREE.MeshStandardMaterial({ color: '#1c1c1c', roughness: 0.6 }),
       postMat: new THREE.MeshStandardMaterial({ color: '#f4f1e8' }),
@@ -327,13 +342,13 @@ export default function Scenery() {
   const far = quality.sceneryDistance;
   return (
     <group>
-      <ChunkedInstances items={data.fields} geometry={assets.unitBox} material={assets.fieldMat} cellSize={CELL} maxDistance={far} receiveShadow />
+      <ChunkedInstances items={data.fields} geometry={assets.unitBox} material={rough.fieldMat} cellSize={CELL} maxDistance={far} receiveShadow />
       {data.ponds.length > 0 && <ChunkedInstances items={data.ponds} geometry={assets.disc} material={assets.pondMat} cellSize={CELL} maxDistance={far} />}
-      <ChunkedInstances items={data.roundTrees} geometry={assets.roundTree} material={assets.treeMat} cellSize={CELL} maxDistance={far} />
-      <ChunkedInstances items={data.tallTrees} geometry={assets.tallTree} material={assets.treeMat} cellSize={CELL} maxDistance={far} />
-      {data.palms.length > 0 && <ChunkedInstances items={data.palms} geometry={assets.palm} material={assets.treeMat} cellSize={CELL} maxDistance={far} />}
-      {data.rocks.length > 0 && <ChunkedInstances items={data.rocks} geometry={assets.rock} material={assets.rockMat} cellSize={CELL} maxDistance={far} />}
-      <ChunkedInstances items={data.buildings} geometry={assets.unitBox} material={assets.buildingMat} cellSize={CELL} maxDistance={far} />
+      <ChunkedInstances items={data.roundTrees} geometry={assets.roundTree} material={rough.treeMat} cellSize={CELL} maxDistance={far} />
+      <ChunkedInstances items={data.tallTrees} geometry={assets.tallTree} material={rough.treeMat} cellSize={CELL} maxDistance={far} />
+      {data.palms.length > 0 && <ChunkedInstances items={data.palms} geometry={assets.palm} material={rough.treeMat} cellSize={CELL} maxDistance={far} />}
+      {data.rocks.length > 0 && <ChunkedInstances items={data.rocks} geometry={assets.rock} material={rough.rockMat} cellSize={CELL} maxDistance={far} />}
+      <ChunkedInstances items={data.buildings} geometry={assets.unitBox} material={rough.buildingMat} cellSize={CELL} maxDistance={far} />
       <ChunkedInstances items={data.tanks} geometry={assets.tank} material={assets.tankMat} cellSize={CELL} maxDistance={quality.detailDistance} />
       <ChunkedInstances items={data.kmPosts} geometry={assets.unitBox} material={assets.postMat} cellSize={CELL} maxDistance={quality.detailDistance} />
       {richWorld && kitRes && (

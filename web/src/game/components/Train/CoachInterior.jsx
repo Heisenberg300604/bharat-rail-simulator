@@ -16,6 +16,7 @@
 import * as THREE from 'three';
 import { ModelBuilder } from '../../world/modelBuilder.js';
 import { onEnvironmentChange } from '../../world/environment.js';
+import { litMaterial } from '../../world/litMaterial.js';
 
 const FLOOR = 1.28; // coach floor above rail top
 export const INTERIOR_FLOOR = FLOOR;
@@ -252,10 +253,14 @@ export function buildCoachInterior(type = 'lhb') {
   return b.build();
 }
 
-/** Interior materials. A soft "fill" keeps the inside readable whatever the sun does. */
-export function createInteriorMaterials() {
+/**
+ * Interior materials. A soft "fill" keeps the inside readable whatever the sun does.
+ * `cheap` (preset cheapMaterials): the body is MeshLambertMaterial (litMaterial.js); its
+ * patch hooks only chunks Lambert also has (common, emissivemap_fragment). Glass stays Standard.
+ */
+export function createInteriorMaterials({ cheap = false } = {}) {
   const fill = { value: 0.35 };
-  const body = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 });
+  const body = litMaterial({ vertexColors: true, roughness: 0.8, metalness: 0 }, cheap);
   body.onBeforeCompile = (shader) => {
     shader.uniforms.uFill = fill;
     shader.fragmentShader = shader.fragmentShader

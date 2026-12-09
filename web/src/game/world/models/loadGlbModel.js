@@ -13,6 +13,82 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { assetGzUrl } from '../../assetUrl.js';
 import { whenLoadAllowed } from '../../state/loadGate.js';
 import { glbFromDownload } from './glbBytes.js';
+import { QUALITY_PRESETS } from '../../config/gameConfig.js';
+import { game } from '../../state/gameStore.js';
+
+/**
+ * Give a non-indexed geometry the trivial index 0…n-1 (in place), so it can be merged with
+ * indexed ones (`mergeGeometries` needs all or none indexed). Returns the geometry.
+ */
+export function ensureIndexed(g) {
+  if (g.index) return g;
+  const n = g.attributes.position.count;
+  const idx = n > 65535 ? new Uint32Array(n) : new Uint16Array(n);
+  for (let i = 0; i < n; i++) idx[i] = i;
+  g.setIndex(new THREE.BufferAttribute(idx, 1));
+  return g;
+}
+
+/** Flat normals exactly as before (computed per triangle on unshared vertices), kept indexed. */
+function flatNormals(g) {
+  const flat = g.index ? g.toNonIndexed() : g;
+  flat.computeVertexNormals();
+  return ensureIndexed(flat);
+}
+
+/** The active preset's `maxTextureSize` (px), or Infinity: read when a model finishes loading. */
+function maxTextureSize() {
+  return QUALITY_PRESETS[game.settings?.quality]?.maxTextureSize ?? Infinity;
+}
+
+/**
+ * Preset `maxTextureSize`: every texture image larger than `max` on a side is scaled down
+ * (aspect kept) before its first upload. GLTFLoader's textures are ImageBitmaps (flipY false,
+ * premultiplyAlpha 'none'); the copy keeps those settings, and the Texture object (colorSpace,
+ * wrap, filters, channel) is untouched. Other image kinds go through a canvas. Any failure keeps
+ * the original image.
+ */
+async function downscaleTextures(materials, max) {
+  if (!Number.isFinite(max) || max <= 0) return;
+  const byImage = new Map(); // image → textures using it
+  for (const mat of materials) {
+    for (const key of Object.keys(mat)) {
+      const tex = mat[key];
+      if (!tex?.isTexture || !tex.image) continue;
+      const { width, height } = tex.image;
+      if (!(width > max || height > max)) continue;
+      if (!byImage.has(tex.image)) byImage.set(tex.image, new Set());
+      byImage.get(tex.image).add(tex);
+    }
+  }
+  await Promise.all(
+    [...byImage].map(async ([img, textures]) => {
+      const k = max / Math.max(img.width, img.height);
+      const w = Math.max(1, Math.round(img.width * k));
+      const h = Math.max(1, Math.round(img.height * k));
+      try {
+        let out;
+        if (typeof ImageBitmap !== 'undefined' && img instanceof ImageBitmap) {
+          out = await createImageBitmap(img, { resizeWidth: w, resizeHeight: h, resizeQuality: 'high', premultiplyAlpha: 'none', imageOrientation: 'none', colorSpaceConversion: 'none' });
+        } else if (typeof document !== 'undefined') {
+          out = document.createElement('canvas');
+          out.width = w;
+          out.height = h;
+          const ctx = out.getContext('2d');
+          ctx.imageSmoothingQuality = 'high';
+          ctx.drawImage(img, 0, 0, w, h);
+        } else return;
+        for (const tex of textures) {
+          tex.image = out;
+          tex.needsUpdate = true;
+        }
+        img.close?.(); // the full-size bitmap is no longer used
+      } catch (err) {
+        console.info(`Texture downscale skipped (${err?.message ?? err})`);
+      }
+    }),
+  );
+}
 
 /** Copy any (possibly quantized/normalized) attribute into a plain float attribute. */
 function toFloat32(attr) {
@@ -63,7 +139,7 @@ export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = nu
   if (!cache.has(key)) {
     cache.set(
       key,
-      fetchGltf(url).then((gltf) => {
+      fetchGltf(url).then(async (gltf) => {
         const root = gltf.scene;
         if (forwardAxis === 'z') root.rotation.y = flip ? -Math.PI / 2 : Math.PI / 2; // model +z → our +x
         else if (flip) root.rotation.y = Math.PI;
@@ -82,9 +158,12 @@ export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = nu
           for (let o = obj; o && o !== root; o = o.parent) if (separate.test(o.name)) name = o.name;
           return name;
         };
+        const materials = new Set();
         root.traverse((obj) => {
           if (!obj.isMesh) return;
-          const g = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry.clone();
+          // indexed primitives stay indexed (toNonIndexed multiplied the vertices 2–3×); the
+          // others get a trivial index, so a model mixing both still merges
+          let g = obj.geometry.clone();
           for (const name of Object.keys(g.attributes)) {
             if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
             // Optimised GLBs store vertices as compressed 16-bit integers. They must
@@ -93,8 +172,10 @@ export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = nu
           }
           g.applyMatrix4(obj.matrixWorld);
           if (!g.attributes.uv) g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-          if (!g.attributes.normal) g.computeVertexNormals();
+          if (!g.attributes.normal) g = flatNormals(g); // flat, as when every primitive was non-indexed
+          ensureIndexed(g);
           const mat = obj.material;
+          materials.add(mat);
           if (separate) {
             const name = separated(obj);
             if (name) push((nodeGroups[name] ??= new Map()), mat, g.clone());
@@ -135,10 +216,13 @@ export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = nu
           if (fit) {
             p.geometry.scale(...scale);
             p.geometry.translate(0, fit.lift ?? 0, 0);
-            p.geometry.computeVertexNormals();
+            p.geometry = flatNormals(p.geometry); // flat, as before (the parts were non-indexed)
           }
           p.geometry.computeBoundingSphere();
         });
+        // preset maxTextureSize: shrink big textures before their first upload (the result is
+        // cached per file, so a later preset change keeps the size the model loaded with)
+        await downscaleTextures(materials, maxTextureSize());
         return { parts, rest, nodes, length: fit ? fit.length : size.x };
       }),
     );
@@ -154,33 +238,51 @@ export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = nu
  *   head:    the twin head lamp centred above the windscreen
  *   markers: the two marker lamps low on the cab front
  */
+const anchorCache = new WeakMap(); // parts array → anchors (a model's parts never change)
 export function measureLampAnchors(parts, { headY = 4.05, markerY = 2.35, markerZ = 1.05 } = {}) {
-  let maxX = -Infinity;
-  let frontTop = -Infinity;
+  const cacheKey = `${headY},${markerY},${markerZ}`;
+  const cached = anchorCache.get(parts)?.get(cacheKey);
+  if (cached) return cached;
+  // Same result as four full passes, in two: the marker noses don't depend on the cab front,
+  // and the head lamp's candidates (|z| < 0.6, below headY + 0.3) are kept for a short third pass.
   const each = (fn) => {
     for (const p of parts) {
       const a = p.geometry.attributes.position;
-      for (let i = 0; i < a.count; i++) fn(a.getX(i), a.getY(i), a.getZ(i));
+      if (a.array instanceof Float32Array && a.itemSize === 3 && !a.isInterleavedBufferAttribute) {
+        const arr = a.array;
+        for (let i = 0, n = a.count * 3; i < n; i += 3) fn(arr[i], arr[i + 1], arr[i + 2]);
+      } else for (let i = 0; i < a.count; i++) fn(a.getX(i), a.getY(i), a.getZ(i));
     }
   };
-  each((x) => (maxX = Math.max(maxX, x)));
-  // top of the cab front (ignore the pantograph and roof equipment above 4.8 m)
+  let maxX = -Infinity;
+  each((x) => {
+    if (x > maxX) maxX = x;
+  });
+  let frontTop = -Infinity;
+  let mR = -Infinity; // marker nose at +z
+  let mL = -Infinity; // marker nose at -z
+  const head = []; // x, y of head lamp candidates
   each((x, y, z) => {
-    if (x > maxX - 1.2 && Math.abs(z) < 0.6 && y < 4.8) frontTop = Math.max(frontTop, y);
+    // top of the cab front (ignore the pantograph and roof equipment above 4.8 m)
+    if (x > maxX - 1.2 && Math.abs(z) < 0.6 && y < 4.8 && y > frontTop) frontTop = y;
+    if (Math.abs(y - markerY) < 0.3) {
+      if (Math.abs(z - markerZ) < 0.35 && x > mR) mR = x;
+      if (Math.abs(z + markerZ) < 0.35 && x > mL) mL = x;
+    }
+    if (Math.abs(z) < 0.6 && y < headY + 0.3) head.push(x, y);
   });
   const hy = Math.min(headY, frontTop - 0.2);
-  const noseAt = (y, zc, dz) => {
-    let best = -Infinity;
-    each((x, yy, z) => {
-      if (Math.abs(yy - y) < 0.3 && Math.abs(z - zc) < dz) best = Math.max(best, x);
-    });
-    return Number.isFinite(best) ? best : maxX;
-  };
-  return {
-    head: [noseAt(hy, 0, 0.6) + 0.05, hy, 0],
+  let hx = -Infinity;
+  for (let i = 0; i < head.length; i += 2) if (Math.abs(head[i + 1] - hy) < 0.3 && head[i] > hx) hx = head[i];
+  const nose = (best) => (Number.isFinite(best) ? best : maxX);
+  const out = {
+    head: [nose(hx) + 0.05, hy, 0],
     markers: [
-      [noseAt(markerY, markerZ, 0.35) + 0.05, markerY, markerZ],
-      [noseAt(markerY, -markerZ, 0.35) + 0.05, markerY, -markerZ],
+      [nose(mR) + 0.05, markerY, markerZ],
+      [nose(mL) + 0.05, markerY, -markerZ],
     ],
   };
+  if (!anchorCache.has(parts)) anchorCache.set(parts, new Map());
+  anchorCache.get(parts).set(cacheKey, out);
+  return out;
 }

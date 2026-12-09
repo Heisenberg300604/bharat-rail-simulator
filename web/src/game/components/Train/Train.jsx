@@ -10,22 +10,23 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { game, formation, useGameValue, setLocoModelAvailable, kavachActive } from '../../state/gameStore.js';
+import { game, formation, useGameValue, useQuality, setLocoModelAvailable, kavachActive } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RADIUS_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, TRACK, LOCOMOTIVES, STATIONS, consistFor, locoLength, firstCoachGap } from '../../config/gameConfig.js';
 import { neededModelKeys, modelLoadRadius } from '../../state/modelNeeds.js';
 import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { vehiclePose } from '../../simulation/routeMath.js';
 import { lines, mainLine, downLine } from '../../world/trackLayout.js';
-import { buildLocomotive, buildBogieFrame, buildWheelset, buildCoachExtras, buildRearEndIndicators, tailLampPosition } from '../../world/models/trainModels.js';
+import { buildLocomotive, buildBogieFrame, buildWheelset, buildCoachExtras, buildRearEndIndicators, tailLampPosition, buildWagonProxy } from '../../world/models/trainModels.js';
 import { getCoachVariants, coachVariantKey } from '../../world/models/coaches.js';
 import { buildCabInterior, buildCabMoving } from './CabInterior.jsx';
+import { cheapFor } from '../../world/litMaterial.js';
 import { buildCoachInterior, createInteriorMaterials, coachEye, COACH_LAYOUTS, INTERIOR_FLOOR, buildDoorway, doorEye, MODEL_LAYOUTS, modelCoachEye, modelDoorEye, modelSeats } from './CoachInterior.jsx';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM, SEATED } from '../../world/models/people.js';
 import { buildPersonGeometryNear } from '../../world/models/peopleGeometry.js';
 import { seededRandom } from '../../world/geometry.js';
-import { loadMergedModel, measureLampAnchors } from '../../world/models/loadGlbModel.js';
+import { loadMergedModel, measureLampAnchors, ensureIndexed } from '../../world/models/loadGlbModel.js';
 import { makeLiveryMaterial } from '../../world/models/coachLiveries.js';
 import { createGlowMaterial, createBeamMesh, makeGlowMesh, setGlow, disposeGlowMaterial } from '../../world/glow.js';
 import { envState, onEnvironmentChange } from '../../world/environment.js';
@@ -55,6 +56,97 @@ function makeReflectiveMaterial() {
 // Shadow-map stand-in: draws nothing in the main pass, casts the shadow of a detailed GLB coach
 const SHADOW_ONLY_MAT = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 const locoUrl = (id) => assetUrl(`models/locomotive/${LOCOMOTIVES[id].model}`);
+const CAB_WARM = new THREE.Color('#ffd8a0'); // cab light tint on the walls
+// Early-Z (opaque list order = renderOrder first): the cab / the coach you are in draw before
+// everything, the rest of the train before the world (0), the sky last (10). Transparent
+// meshes keep 0, so the order of glass, glows and rain among themselves is unchanged.
+const ORDER_INSIDE = -2;
+const ORDER_TRAIN = -1;
+const opaqueOrder = (material, order) => (material?.transparent ? 0 : order);
+
+/** The next frame (or 50 ms, if frames are not running): spreads texture uploads over frames. */
+const nextFrame = () =>
+  new Promise((resolve) => {
+    const t = setTimeout(resolve, 50);
+    requestAnimationFrame(() => {
+      clearTimeout(t);
+      resolve();
+    });
+  });
+
+/**
+ * Before a newly loaded model is first drawn (it can arrive mid-run): upload its textures, one
+ * per frame, compile its shaders (plain and instanced, against the live scene's lights and
+ * fog) with `compileAsync`, which waits for parallel compilation where the GPU supports it, then
+ * upload its buffers with one off-screen draw. Without a renderer yet (loading screen) this does
+ * nothing: SimulationDriver compiles and uploads the scene on its first frame. Never throws.
+ */
+async function warmModel(parts) {
+  const { gl, scene, camera } = sceneRefs;
+  if (!gl || !scene || !camera) return;
+  try {
+    const textures = new Set();
+    for (const p of parts) for (const k of Object.keys(p.material)) if (p.material[k]?.isTexture) textures.add(p.material[k]);
+    for (const t of textures) {
+      gl.initTexture(t);
+      await nextFrame();
+    }
+    const group = new THREE.Group();
+    const instanced = [];
+    for (const p of parts) {
+      const im = new THREE.InstancedMesh(p.geometry, p.material, 1);
+      instanced.push(im);
+      for (const m of [new THREE.Mesh(p.geometry, p.material), im]) {
+        m.receiveShadow = true;
+        m.frustumCulled = false;
+        group.add(m);
+      }
+    }
+    if (gl.compileAsync) await gl.compileAsync(group, camera, scene);
+    // Vertex/index buffers are uploaded on a first draw: draw it once, 100 km below the world (far
+    // beyond the far plane, so no pixel), inside the real scene so the programs compiled above match
+    group.position.y = -1e5;
+    scene.add(group);
+    try {
+      await nextFrame();
+      await nextFrame();
+    } finally {
+      scene.remove(group); // never left behind in the scene
+      for (const im of instanced) im.dispose(); // frees only its instance buffer (geometry/material are the model's)
+    }
+  } catch (err) {
+    console.info('Model warm-up skipped:', err?.message ?? err);
+  }
+}
+
+// Per-vehicle matrix cache (updateAll): every recompute gets a new number from this counter, so a
+// slot that still holds (vehicle, version) needs no rewrite, even across a rebuilt vehicle list
+let poseVersion = 0;
+const ZERO = new Float32Array(16); // a zero-scale matrix (cheap procedural parts hidden in place)
+
+/**
+ * Write a 16-float matrix into one instance slot, unless the slot already holds it: `token` says
+ * whose matrix it is (vehicle and part), `ver` which pose. Marks the mesh dirty for upload.
+ */
+function writeSlot(mesh, slot, src, token, ver) {
+  const u = mesh.userData;
+  if (!u.slotTok) {
+    const n = mesh.instanceMatrix.count;
+    u.slotTok = new Float64Array(n).fill(-2);
+    u.slotVer = new Float64Array(n);
+  }
+  if (u.slotTok[slot] === token && u.slotVer[slot] === ver) return;
+  u.slotTok[slot] = token;
+  u.slotVer[slot] = ver;
+  mesh.instanceMatrix.array.set(src, slot * 16);
+  u.dirty = true;
+}
+/** Write into the next free slot of a packed mesh (`userData.n`, reset every pass). */
+function pushSlot(mesh, src, token, ver) {
+  const u = mesh.userData;
+  if (u.n >= mesh.instanceMatrix.count) return;
+  writeSlot(mesh, u.n++, src, token, ver);
+}
 
 /**
  * Where everything is right now, for "load another train's model once it is near"
@@ -84,6 +176,21 @@ function orient(q, yaw, pitch) {
   q.setFromAxisAngle(_up, yaw);
   if (pitch) q.multiply(_qp.setFromAxisAngle(_axis, pitch));
   return q;
+}
+
+/**
+ * Running-gear spec of a loco model (FORMATION.locomotive with the bogie spacing scaled to the
+ * model's length), made once per model instead of a new object per loco per frame. Keyed by the
+ * FORMATION.locomotive object too, so a replaced base spec can never serve a stale copy.
+ */
+const _locoSpecs = new WeakMap();
+function locoSpec(model) {
+  const base = FORMATION.locomotive;
+  let byModel = _locoSpecs.get(base);
+  if (!byModel) _locoSpecs.set(base, (byModel = new Map()));
+  let spec = byModel.get(model);
+  if (!spec) byModel.set(model, (spec = { ...base, bogieSpacing: base.bogieSpacing * (locoLength(model) / base.length) }));
+  return spec;
 }
 
 /**
@@ -265,23 +372,27 @@ function foldBerth(geo, front) {
   geo.computeBoundingBox();
   const b = geo.boundingBox;
   const src = geo.attributes;
+  // triangle corners: through the index if there is one (the loader keeps models indexed)
+  const index = geo.index;
+  const vert = index ? (c) => index.getX(c) : (c) => c;
+  const corners = index ? index.count : src.position.count;
   const keep = [];
-  for (let t = 0; t < src.position.count; t += 3) {
-    if (Math.max(src.position.getY(t), src.position.getY(t + 1), src.position.getY(t + 2)) < b.min.y + 0.12) keep.push(t);
+  for (let t = 0; t < corners; t += 3) {
+    if (Math.max(src.position.getY(vert(t)), src.position.getY(vert(t + 1)), src.position.getY(vert(t + 2))) < b.min.y + 0.12) keep.push(t);
   }
   const out = new THREE.BufferGeometry();
   for (const [name, attr] of Object.entries(src)) {
     const n = attr.itemSize;
     const a = new Float32Array(keep.length * 3 * n);
     keep.forEach((t, i) => {
-      for (let v = 0; v < 3; v++) for (let c = 0; c < n; c++) a[(i * 3 + v) * n + c] = attr.getComponent(t + v, c);
+      for (let v = 0; v < 3; v++) for (let c = 0; c < n; c++) a[(i * 3 + v) * n + c] = attr.getComponent(vert(t + v), c);
     });
     out.setAttribute(name, new THREE.BufferAttribute(a, n));
   }
   const xh = front ? b.max.x : b.min.x;
   const yh = b.min.y;
   out.applyMatrix4(new THREE.Matrix4().makeTranslation(xh, yh, 0).multiply(new THREE.Matrix4().makeRotationZ(front ? Math.PI / 2 : -Math.PI / 2)).multiply(new THREE.Matrix4().makeTranslation(-xh, -yh, 0)));
-  return out;
+  return ensureIndexed(out); // merged with the indexed rest of the coach (soloCoachGeometry)
 }
 
 /**
@@ -332,6 +443,10 @@ export default function Train() {
   const cameraMode = useGameValue((s) => s.cameraMode);
   const interiorSetting = useGameValue((s) => s.settings.interior) ?? 'classic';
   const peopleSetting = useGameValue((s) => s.settings.people) ?? 'real';
+  // the active graphics preset, read by the frame loop through a ref (never React state per frame)
+  const quality = useQuality();
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
   const vehicles = useMemo(() => buildVehicleList(coachLivery, playerLoco), [coachLivery, playerLoco, routeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const assets = useMemo(() => {
@@ -340,7 +455,6 @@ export default function Train() {
       loco,
       cab: buildCabInterior(),
       interiors: { lhb: buildCoachInterior('lhb'), icf: buildCoachInterior('icf') },
-      interiorMaterials: createInteriorMaterials(),
       personGeo: buildPersonGeometry(),
       personMat: createPeopleMaterial(),
       // people v2 (setting people: 'real'): the detailed near person for the passengers around you
@@ -421,11 +535,22 @@ export default function Train() {
       ];
       all.forEach((g) => g.dispose());
       [...Object.values(assets.mats), ...Object.values(assets.locoMats), ...Object.values(assets.interiorMats)].forEach((m) => m.dispose());
-      const im = assets.interiorMaterials;
-      [im.body, im.glass, im.lamp, assets.personMat, assets.personMatV2, assets.personMatV2.userData.depth, assets.reflectMat].forEach((m) => m.dispose());
-      im.dispose();
+      [assets.personMat, assets.personMatV2, assets.personMatV2.userData.depth, assets.reflectMat].forEach((m) => m.dispose());
     },
     [assets],
+  );
+
+  // Coach-interior materials: their own memo, so the preset's cheapMaterials (Lambert body) can
+  // change without rebuilding the train's geometry.
+  const cheapInterior = cheapFor(quality);
+  const interiorMaterials = useMemo(() => createInteriorMaterials({ cheap: cheapInterior }), [cheapInterior]);
+  useEffect(
+    () => () => {
+      const im = interiorMaterials;
+      [im.body, im.glass, im.lamp].forEach((m) => m.dispose());
+      im.dispose();
+    },
+    [interiorMaterials],
   );
 
   // Licensed GLB locomotives (see docs/ASSET_CREDITS.md). Until one has loaded
@@ -452,8 +577,10 @@ export default function Train() {
       if (st.requested.has(id)) continue;
       st.requested.add(id);
       loadMergedModel(locoUrl(id), { forwardAxis: 'z' })
-        .then((m) => {
+        .then(async (m) => {
           setLocoModelAvailable(id, true);
+          measureLampAnchors(m.parts); // measured (and cached) now, not in the render that shows it
+          await warmModel(m.parts); // textures + shaders ready before its first frame
           if (st.alive) setGlbModels((prev) => ({ ...prev, [id]: m }));
         })
         // stand-in locos (e.g. WAP-5) have no file yet: they quietly keep the procedural body
@@ -483,7 +610,10 @@ export default function Train() {
       if (st.requested.has(type)) continue;
       st.requested.add(type);
       loadMergedModel(assetUrl(`models/stock/${COACH_TYPES[type].model}`), { forwardAxis: 'z' })
-        .then((m) => st.alive && setStockModels((prev) => ({ ...prev, [type]: m })))
+        .then(async (m) => {
+          await warmModel(m.parts);
+          if (st.alive) setStockModels((prev) => ({ ...prev, [type]: m }));
+        })
         .catch((err) => console.warn(`${type} model failed to load:`, err));
     }
   }, [neededStock]);
@@ -539,7 +669,7 @@ export default function Train() {
       st.requested.add(variant);
       const spec = COACH_MODELS[variant];
       loadMergedModel(assetUrl(`models/stock/${spec.file}`), { forwardAxis: 'z', separate: /^(Door_|Berth_M_)/ })
-        .then((m) => {
+        .then(async (m) => {
           if (!st.alive) return;
           for (const p of [...m.parts, ...(m.rest ?? []), ...Object.values(m.nodes ?? {}).flat()]) {
             // the loader sits the lowest point (the wheel flanges) on the rail; the treads belong
@@ -594,14 +724,21 @@ export default function Train() {
           shadowBox.translate((box.max.x + box.min.x) / 2, (box.max.y + 0.95) / 2, 0);
           disposables.push(shadowBox);
           const shadowOnly = { geometry: shadowBox, material: SHADOW_ONLY_MAT, shadowOnly: true };
+          await warmModel(parts); // textures + shaders (incl. the livery repaints) before the first frame
+          if (!st.alive) return;
           setCoachModels((prev) => ({ ...prev, [variant]: { ...m, parts: [...parts, shadowOnly], inside, shadowOnly } }));
         })
         .catch((err) => console.warn(`${variant} coach model failed to load, using the procedural coach:`, err));
     }
   }, [neededCoachVariants]);
   const camera = useThree((s) => s.camera);
-  /** GLB detail distance for a coach (per model, else COACH_MODEL_LOD_M); +10 m to switch back (no flicker). */
-  const lodLimit = (v) => (COACH_MODELS[v.variantKey]?.lodM ?? COACH_MODEL_LOD_M) + (v.lodNear ? 10 : 0);
+  /**
+   * GLB detail distance for a coach (per model, else COACH_MODEL_LOD_M); +10 m to switch back (no flicker).
+   * Preset `coachModelLod: 0` (ultraLow): never near, always the procedural body + running gear (the
+   * coach you sit in on the owner's model, `soloV`, is chosen explicitly and is not affected). A preset
+   * switch needs no extra pass: every coach, parked or moving, is re-checked every frame (updateAll).
+   */
+  const lodLimit = (v) => (qualityRef.current?.coachModelLod === 0 ? 0 : (COACH_MODELS[v.variantKey]?.lodM ?? COACH_MODEL_LOD_M) + (v.lodNear ? 10 : 0));
 
   // Inside the first coach: the interior for the chosen coach type, with
   // passengers sitting on the berths around you.
@@ -678,6 +815,16 @@ export default function Train() {
     return out;
   }, [glbModels, assets]);
   const locoParts = partsByModel[playerLoco] ?? partsByModel.wap7;
+  // Other trains' locos: the GLB parts once loaded (null before), and the procedural body, which is
+  // drawn before the GLB loads and, with preset `locoModelLod`, beyond that distance from the camera
+  const glbLocoParts = useMemo(() => Object.fromEntries(Object.keys(LOCOMOTIVES).map((id) => [id, glbModels[id] ? partsByModel[id] : null])), [glbModels, partsByModel]);
+  const procLocoParts = useMemo(() => Object.entries(assets.loco).map(([key, geometry]) => ({ key, geometry, shared: assets.mats[key] })), [assets]);
+  // Preset switches (missing = as before): other trains' GLB locos / GLB wagons only near the camera
+  const locoLod = quality?.locoModelLod;
+  const wagonLod = quality?.wagonModelLod;
+  const wagonProxies = wagonLod != null; // distant (and not yet loaded) GLB wagons: a cheap procedural body
+  // the player's GLB loco casts its shadow through a cheap procedural silhouette (presets with shadows)
+  const locoShadowProxy = !!quality?.shadows && !!glbModels[playerLoco];
 
   const counts = useMemo(() => {
     const coaches = vehicles.filter((v) => v.kind === 'coach');
@@ -708,19 +855,47 @@ export default function Train() {
     });
 
     const glb = {};
+    let glbAll = 0;
     for (const v of vehicles) {
       if (v.kind !== 'glb') continue;
       glb[v.type] ??= 0;
       v.glbIndex = glb[v.type]++;
+      glbAll++;
     }
-    return { coaches, lhbCoaches, icfCoaches, boxnWagons, locos, otherLocos, modelCounts, variantCounts, glb };
+    return { coaches, lhbCoaches, icfCoaches, boxnWagons, locos, otherLocos, modelCounts, variantCounts, glb, glbAll };
   }, [vehicles]);
+
+  // preset wagonModelLod: one procedural body per GLB wagon type (100–300 triangles, trainModels.js)
+  const wagonProxyGeos = useMemo(
+    () => (wagonProxies ? Object.fromEntries(Object.keys(counts.glb).map((type) => [type, buildWagonProxy(type, COACH_TYPES[type].length)])) : {}),
+    [wagonProxies, counts],
+  );
+  useEffect(() => () => Object.values(wagonProxyGeos).forEach((g) => g.dispose()), [wagonProxyGeos]);
+  // the player loco's shadow caster: the procedural loco in one geometry (position only), stretched to the model's length
+  const locoShadowGeo = useMemo(() => {
+    if (!locoShadowProxy) return null;
+    const geos = Object.values(assets.loco).map((g) => new THREE.BufferGeometry().setAttribute('position', g.attributes.position));
+    const geo = mergeGeometries(geos, false);
+    geo.scale(locoLength(playerLoco) / FORMATION.locomotive.length, 1, 1);
+    geo.computeBoundingSphere();
+    return geo;
+  }, [locoShadowProxy, assets, playerLoco]);
+  useEffect(() => () => locoShadowGeo?.dispose(), [locoShadowGeo]);
 
   const locoGroup = useRef();
   const cabGroup = useRef();
   // moving cab parts: live instrument canvas, TE/BE stick, reverser, A9 handle, horn stick, wipers, cab lamp
   const cabMoving = useMemo(buildCabMoving, []);
   useEffect(() => () => cabMoving.dispose(), [cabMoving]);
+  // early-Z: the moving cab parts draw first, with the rest of the cab (opaque meshes only)
+  useLayoutEffect(() => {
+    cabMoving.group.traverse((o) => {
+      if ((o.isMesh || o.isPoints || o.isLine) && o.renderOrder === 0) o.renderOrder = opaqueOrder(o.material, ORDER_INSIDE);
+    });
+  }, [cabMoving]);
+  useLayoutEffect(() => {
+    for (const crowd of [passengers, modelPassengers]) if (crowd.renderOrder === 0) crowd.renderOrder = opaqueOrder(crowd.material, ORDER_INSIDE);
+  }, [passengers, modelPassengers]);
   const coachInteriorGroup = useRef();
   const rearEndGroup = useRef();
   const doorGroup = useRef();
@@ -728,6 +903,8 @@ export default function Train() {
   const exteriorGroup = useRef();
   const light = useRef();
   const refs = useRef({}); // instanced meshes by name
+  // per-vehicle mesh lists for updateAll, rebuilt when an instanced mesh is added, replaced or removed
+  const targets = useRef({ stale: true, meshes: [] });
 
   const lightTarget = useMemo(() => {
     const o = new THREE.Object3D();
@@ -759,47 +936,127 @@ export default function Train() {
 
   useLayoutEffect(() => {
     const r = refs.current;
+    // the procedural body of other trains' locos (before the GLB loads, or beyond locoModelLod) wears the livery
     for (const v of counts.otherLocos) {
-      if (glbModels[v.model]) continue; // procedural stand-in: paint it
       r[`ploco_${v.model}_paint`]?.setColorAt(v.modelIndex, _c.set(LIVERIES[v.livery].paint));
       r[`ploco_${v.model}_paint2`]?.setColorAt(v.modelIndex, _c.set(LIVERIES[v.livery].paint2));
     }
     for (const id of Object.keys(LOCOMOTIVES)) for (const key of ['paint', 'paint2']) if (r[`ploco_${id}_${key}`]?.instanceColor) r[`ploco_${id}_${key}`].instanceColor.needsUpdate = true;
     updateAll(true);
-  }, [partsByModel, coachVariants, coachModels, counts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [partsByModel, coachVariants, coachModels, counts, stockModels, locoLod, wagonLod, locoShadowProxy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const pose = {};
   const pt = {};
 
-  function placeRunningGear(v, centerS, distance, bogieMesh, bogieIndex, wheelMesh, wheelIndex, spec, reverseHeading = false, pitch = 0) {
-    if (!bogieMesh) return;
-    const rp = reverseHeading ? -pitch : pitch;
-    for (let b = 0; b < 2; b++) {
-      const bOffset = (b === 0 ? spec.bogieSpacing / 2 : -spec.bogieSpacing / 2) * (reverseHeading ? -1 : 1);
-      const bs = centerS + bOffset;
-      v.line.sample(bs, pt);
-      orient(_q, -pt.heading + (reverseHeading ? Math.PI : 0), rp);
-      bogieMesh.setMatrixAt(bogieIndex + b, _m.compose(_p.set(pt.x, TRACK.railTop + pt.y, pt.z), _q, _one));
+  /**
+   * The mesh lists each vehicle writes to (built once, not looked up by name every frame):
+   * glbMeshes = its detailed GLB body (packed: near instances only), procMeshes = its procedural
+   * body (fixed slot), extrasMesh, bogieMesh / wheelMesh (packed: within the camera's far plane).
+   * Also forgets every cached pose, so the next pass rewrites all slots.
+   */
+  function buildTargets() {
+    const r = refs.current;
+    const tg = targets.current;
+    tg.stale = false;
+    tg.meshes = Object.values(r).filter(Boolean);
+    const list = (names) => names.map((n) => r[n]).filter(Boolean);
+    vehicles.forEach((v, i) => {
+      v.uid = i;
+      v.cS = NaN;
+      const isLoco = v.kind === 'locomotive';
+      v.spec = isLoco ? locoSpec(v.model) : COACH_TYPES[v.type] || COACH_TYPES.lhb;
+      v.glbMeshes = null;
+      v.procMeshes = [];
+      v.extrasMesh = null;
+      v.bogieMesh = null;
+      v.wheelMesh = null;
+      if (isLoco) {
+        v.bogieMesh = r.locoBogie ?? null;
+        v.wheelMesh = r.locoWheel ?? null;
+        if (v.isPlayer) return;
+        const glb = glbLocoParts[v.model];
+        if (glb) v.glbMeshes = list(glb.map((p) => `ploco_${v.model}_${p.key}`));
+        v.procMeshes = list(procLocoParts.map((p) => `ploco_${v.model}_${p.key}`));
+      } else if (v.kind === 'glb') {
+        const parts = stockModels[v.type]?.parts;
+        if (parts) v.glbMeshes = list(parts.map((_, k) => `glb_${v.type}_${k}`));
+        v.procMeshes = list([`wproxy_${v.type}`]); // only with preset wagonModelLod
+        if (v.procMeshes.length) {
+          v.bogieMesh = r.boxnBogie ?? null; // freight bogies (the GLB has its own)
+          v.wheelMesh = r.coachWheel ?? null;
+        }
+      } else {
+        const glb = coachModels[v.variantKey];
+        if (glb) v.glbMeshes = list(glb.parts.map((_, k) => `cv_${v.variant}g_${k}`));
+        const procParts = coachVariants[v.variantKey] || coachVariants['lhb-red'];
+        v.procMeshes = list(procParts.map((_, k) => `cv_${v.variant}_${k}`));
+        const isIcf = v.type === 'icf';
+        const isBoxn = v.type === 'boxn';
+        v.extrasMesh = (isBoxn ? null : isIcf ? r.icfCoachExtras : r.lhbCoachExtras) ?? null;
+        v.bogieMesh = (isBoxn ? r.boxnBogie : isIcf ? r.icfCoachBogie : r.lhbCoachBogie) ?? null;
+        v.wheelMesh = r.coachWheel ?? null;
+      }
+    });
+  }
 
-      if (wheelMesh) {
-        spec.axleOffsets.forEach((ax, a) => {
-          const axOffset = ax * (reverseHeading ? -1 : 1);
-          v.line.sample(bs + axOffset, pt);
-          orient(_q, -pt.heading + (reverseHeading ? Math.PI : 0), rp);
-          _qs.setFromAxisAngle(_axis, (-distance / spec.wheelRadius) * (reverseHeading ? -1 : 1));
-          _q.multiply(_qs);
-          wheelMesh.setMatrixAt(wheelIndex + b * spec.axleOffsets.length + a, _m.compose(_p.set(pt.x, TRACK.railTop + spec.wheelRadius + pt.y, pt.z), _q, _one));
-        });
+  /**
+   * A vehicle's body matrix (`v.mat`, position `v.pos`), recomputed only when its position inputs
+   * changed: a stopped player train, a waiting AI train and every parked train cost nothing here.
+   */
+  function poseVehicle(v, centerS, dist) {
+    if (centerS === v.cS && dist === v.cD) return;
+    v.cS = centerS;
+    v.cD = dist;
+    v.ver = ++poseVersion;
+    vehiclePose(v.line, centerS, v.spec.bogieSpacing, pose);
+    v.yaw = v.reverseHeading ? pose.yaw + Math.PI : pose.yaw;
+    v.pitch = v.reverseHeading ? -pose.pitch : pose.pitch;
+    v.rawPitch = pose.pitch;
+    orient(_q, v.yaw, v.pitch);
+    v.pos ??= new THREE.Vector3();
+    v.pos.set(pose.x, TRACK.railTop + pose.y, pose.z);
+    v.mat ??= new Float32Array(16);
+    _m.compose(v.pos, _q, _one).toArray(v.mat);
+  }
+
+  /**
+   * Bogie (2) and wheelset matrices of a vehicle (`v.gearMats`), each bogie and axle at its OWN
+   * place on the rails; recomputed only when the vehicle moved since. Uses _m/_q/_p.
+   */
+  function ensureGear(v) {
+    if (v.gearVer === v.ver) return;
+    v.gearVer = v.ver;
+    const spec = v.spec;
+    const rev = v.reverseHeading;
+    const rp = rev ? -v.rawPitch : v.rawPitch;
+    const nAx = spec.axleOffsets.length;
+    if (!v.gearMats || v.gearMats.length !== 2 + 2 * nAx) {
+      const buf = new Float32Array(16 * (2 + 2 * nAx));
+      v.gearMats = Array.from({ length: 2 + 2 * nAx }, (_, j) => buf.subarray(j * 16, j * 16 + 16));
+    }
+    for (let b = 0; b < 2; b++) {
+      const bs = v.cS + (b === 0 ? spec.bogieSpacing / 2 : -spec.bogieSpacing / 2) * (rev ? -1 : 1);
+      v.line.sample(bs, pt);
+      orient(_q, -pt.heading + (rev ? Math.PI : 0), rp);
+      _m.compose(_p.set(pt.x, TRACK.railTop + pt.y, pt.z), _q, _one).toArray(v.gearMats[b]);
+      for (let a = 0; a < nAx; a++) {
+        v.line.sample(bs + spec.axleOffsets[a] * (rev ? -1 : 1), pt);
+        orient(_q, -pt.heading + (rev ? Math.PI : 0), rp);
+        _qs.setFromAxisAngle(_axis, (-v.cD / spec.wheelRadius) * (rev ? -1 : 1));
+        _q.multiply(_qs);
+        _m.compose(_p.set(pt.x, TRACK.railTop + spec.wheelRadius + pt.y, pt.z), _q, _one).toArray(v.gearMats[2 + b * nAx + a]);
       }
     }
   }
 
-  /** Zero-scale the procedural bogies (2) and wheelsets (6) of a loco whose model has its own. */
-  const _zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  function hideRunningGear(bogieIndex, wheelIndex) {
-    const r = refs.current;
-    for (let b = 0; b < 2; b++) r.locoBogie?.setMatrixAt(bogieIndex + b, _zero);
-    for (let w = 0; w < 6; w++) r.locoWheel?.setMatrixAt(wheelIndex + w, _zero);
+  /** The vehicle's procedural bogies and wheelsets into the next free slots of their meshes. */
+  function packGear(v, tok) {
+    if (!v.bogieMesh) return;
+    ensureGear(v);
+    const g = v.gearMats;
+    pushSlot(v.bogieMesh, g[0], tok + 1, v.ver);
+    pushSlot(v.bogieMesh, g[1], tok + 2, v.ver);
+    if (v.wheelMesh) for (let j = 2; j < g.length; j++) pushSlot(v.wheelMesh, g[j], tok + 1 + j, v.ver);
   }
 
   /** Running AI locos show their headlight; parked ones only red marker lamps. Uses _m. */
@@ -817,41 +1074,46 @@ export default function Train() {
     return idx;
   }
 
-  function updateAll(includeParked) {
-    const r = refs.current;
+  /** A group sitting on one of the player's coaches at route position `s` (cached on `s`). */
+  function placeOnMain(g, s, spec) {
+    if (g.userData.atS === s && g.userData.list === vehicles) return;
+    g.userData.atS = s;
+    g.userData.list = vehicles;
+    vehiclePose(mainLine, s, spec.bogieSpacing, pose);
+    g.position.set(pose.x, TRACK.railTop + pose.y, pose.z);
+    g.rotation.set(0, pose.yaw, pose.pitch);
+    g.updateMatrixWorld();
+  }
+
+  /**
+   * Place every rail vehicle. Each instanced mesh is written only where a slot's content changed
+   * (vehicle + pose version) and uploaded / re-bounded only then. Detailed GLB bodies and all
+   * running gear are PACKED into the first slots and `mesh.count` is set (a zero-scaled instance
+   * still costs every vertex); procedural bodies keep a fixed slot per vehicle.
+   * `force`: rebuild the mesh lists and recompute every pose.
+   */
+  function updateAll(force = false) {
+    const tg = targets.current;
+    if (force || tg.stale) buildTargets();
     const d = game.renderDistance;
+    const q = qualityRef.current;
+    const locoLodM = q?.locoModelLod; // undefined: a loaded GLB loco at any distance (as before)
+    const wagonLodM = q?.wagonModelLod;
+    for (const mesh of tg.meshes) if (mesh.userData.packed) mesh.userData.n = 0;
     let glowIdx = 0;
-    let parkedFlip = false; // a parked coach crossed the GLB detail distance
-    const glbSlots = {}; // near coaches packed into the first instances of each GLB mesh
     const lit = envState.lamps > 0.02;
     const playing = game.screen !== 'title' && game.screen !== 'loading' && game.screen !== 'photo';
     // on the owner's model, the coach you are in is drawn on its own (soloCoachGroup): the first in
     // the coach view (berths folded), the second in the door view (its door open)
     const mv = modelView.current;
     const soloV = !playing ? null : game.cameraMode === 'interior' && mv.interior ? vehicles[1] : game.cameraMode === 'door' && mv.door ? vehicles[2] : null;
+    const cam = camera.position;
+    // beyond the far plane (+ the longest vehicle and a margin for shadows) a vehicle takes no packed slot
+    const farM = camera.far + 60;
 
     for (const v of vehicles) {
-      const isLoco = v.kind === 'locomotive';
-      const spec = isLoco ? { ...FORMATION.locomotive, bogieSpacing: FORMATION.locomotive.bogieSpacing * (locoLength(v.model) / FORMATION.locomotive.length) } : COACH_TYPES[v.type] || COACH_TYPES.lhb;
-      // models with their own bogies and wheels: hide the procedural running gear under them
-      const ownGear = isLoco && LOCOMOTIVES[v.model]?.ownRunningGear && glbModels[v.model];
-
-      if (!v.dynamic && !includeParked) {
-        // parked GLB coaches never move, but switch detail level as the camera comes and goes
-        if (v.lodPos && camera.position.distanceTo(v.lodPos) < lodLimit(v) !== v.lodNear) parkedFlip = true;
-        // parked locos never move, but their marker lamps still need a glow slot
-        if (isLoco && lit) {
-          vehiclePose(v.line, v.centerS, spec.bogieSpacing, pose);
-          orient(_q, v.reverseHeading ? pose.yaw + Math.PI : pose.yaw, v.reverseHeading ? -pose.pitch : pose.pitch);
-          _m.compose(_p.set(pose.x, TRACK.railTop + pose.y, pose.z), _q, _one);
-          glowIdx = addLocoGlows(v, glowIdx);
-        }
-        continue;
-      }
-
       let centerS;
       let dist;
-
       if (v.isAi) {
         const aiTrain = game.aiTrains?.[v.aiIndex];
         const front = aiTrain ? aiTrain.front : AI_TRAINS[v.aiIndex]?.startFront ?? 0;
@@ -864,109 +1126,98 @@ export default function Train() {
         centerS = v.centerS;
         dist = v.centerS;
       }
+      poseVehicle(v, centerS, dist);
+      const camD = cam.distanceTo(v.pos);
+      const inRange = camD < farM;
+      const tok = v.uid * 16; // slot owner id: +0 body, +1/+2 bogies, +3… wheelsets
 
-      vehiclePose(v.line, centerS, spec.bogieSpacing, pose);
-      const yaw = v.reverseHeading ? pose.yaw + Math.PI : pose.yaw;
-      const pitch = v.reverseHeading ? -pose.pitch : pose.pitch;
-      orient(_q, yaw, pitch);
-      _m.compose(_p.set(pose.x, TRACK.railTop + pose.y, pose.z), _q, _one);
-
-      if (v.kind === 'glb') {
-        // licensed wagon/van model (with its own bogies), instanced per part
-        stockModels[v.type]?.parts.forEach((_, k) => r[`glb_${v.type}_${k}`]?.setMatrixAt(v.glbIndex, _m));
-        continue;
-      }
-
-      if (v.isPlayer && isLoco) {
-        const g = locoGroup.current;
-        g.position.set(pose.x, TRACK.railTop + pose.y, pose.z);
-        g.rotation.set(0, yaw, pitch);
-        g.updateMatrixWorld();
-        if (ownGear) hideRunningGear(0, 0);
-        else if (r.locoBogie) placeRunningGear(v, centerS, dist, r.locoBogie, 0, r.locoWheel, 0, spec, false, pose.pitch);
-      } else if (isLoco) {
-        const pli = v.locoIndex;
-        for (const part of partsByModel[v.model]) r[`ploco_${v.model}_${part.key}`]?.setMatrixAt(v.modelIndex, _m);
-        if (lit) glowIdx = addLocoGlows(v, glowIdx);
-        if (ownGear) hideRunningGear((pli + 1) * 2, (pli + 1) * 6);
-        else if (r.locoBogie) placeRunningGear(v, centerS, dist, r.locoBogie, (pli + 1) * 2, r.locoWheel, (pli + 1) * 6, spec, v.reverseHeading, pose.pitch);
+      if (v.kind === 'locomotive') {
+        if (v.isPlayer) {
+          const g = locoGroup.current;
+          if (g && g.userData.poseVer !== v.ver) {
+            g.userData.poseVer = v.ver;
+            g.position.copy(v.pos);
+            g.rotation.set(0, v.yaw, v.pitch);
+            g.updateMatrixWorld();
+          }
+          // models with their own bogies and wheels: no procedural running gear under them
+          const ownGear = LOCOMOTIVES[v.model]?.ownRunningGear && glbModels[v.model];
+          if (!ownGear && inRange) packGear(v, tok);
+          continue;
+        }
+        // GLB near the camera (preset locoModelLod; +10 m to switch back, no flicker), procedural beyond
+        const near = !!v.glbMeshes?.length && (locoLodM == null || camD < locoLodM + (v.lodNear ? 10 : 0));
+        v.lodNear = near;
+        if (near && inRange) for (const m of v.glbMeshes) pushSlot(m, v.mat, tok, v.ver);
+        for (const m of v.procMeshes) {
+          if (near) writeSlot(m, v.modelIndex, ZERO, -1, 0);
+          else writeSlot(m, v.modelIndex, v.mat, tok, v.ver);
+        }
+        if (lit) {
+          _m.fromArray(v.mat);
+          glowIdx = addLocoGlows(v, glowIdx);
+        }
+        if (!(near && LOCOMOTIVES[v.model]?.ownRunningGear) && inRange) packGear(v, tok);
+      } else if (v.kind === 'glb') {
+        // licensed wagon/van model (own bogies), instanced per part; preset wagonModelLod: only near
+        // the camera, the procedural stand-in (+ freight bogies) beyond and until it loads
+        const near = !!v.glbMeshes?.length && (wagonLodM == null || camD < wagonLodM + (v.lodNear ? 10 : 0));
+        v.lodNear = near;
+        if (near && inRange) for (const m of v.glbMeshes) pushSlot(m, v.mat, tok, v.ver);
+        if (v.procMeshes.length) {
+          for (const m of v.procMeshes) {
+            if (near) writeSlot(m, v.glbIndex, ZERO, -1, 0);
+            else writeSlot(m, v.glbIndex, v.mat, tok, v.ver);
+          }
+          if (!near && inRange) packGear(v, tok);
+        }
       } else {
-        const variantKey = v.variantKey;
-        const glbBody = coachModels[variantKey];
         // GLB body near the camera, procedural body further away (lodM / COACH_MODEL_LOD_M)
         let near = false;
-        if (glbBody) {
-          v.lodPos = (v.lodPos ?? new THREE.Vector3()).copy(_p);
+        if (v.glbMeshes) {
           // in the saloon view the game's own interior (inside the procedural shell, as before) is the first
           // coach, unless the owner's model is shown inside (setting interior: 'model')
-          const saloon = v.isPlayer && v === vehicles[1] && game.cameraMode === 'interior' && !modelView.current.interior;
+          const saloon = v.isPlayer && v === vehicles[1] && game.cameraMode === 'interior' && !mv.interior;
           const solo = v === soloV;
-          near = !saloon && (solo || camera.position.distanceTo(_p) < lodLimit(v));
+          near = !saloon && (solo || camD < lodLimit(v));
           v.lodNear = near;
           if (solo) {
             const g = soloCoachGroup.current;
-            if (g) {
-              g.matrix.copy(_m);
+            if (g && g.userData.poseVer !== v.ver) {
+              g.userData.poseVer = v.ver;
+              g.matrix.fromArray(v.mat);
               g.matrixWorldNeedsUpdate = true;
             }
-          } else if (near) {
+          } else if (near && inRange) {
             // only near coaches are instances at all: a zero-scaled instance still costs every vertex
-            const slot = glbSlots[v.variant] ?? 0;
-            glbSlots[v.variant] = slot + 1;
-            glbBody.parts.forEach((_, k) => r[`cv_${v.variant}g_${k}`]?.setMatrixAt(slot, _m));
+            for (const m of v.glbMeshes) pushSlot(m, v.mat, tok, v.ver);
           }
         }
-        const procParts = coachVariants[variantKey] || coachVariants['lhb-red'];
-        procParts.forEach((_, k) => r[`cv_${v.variant}_${k}`]?.setMatrixAt(v.variantIndex, near ? _zero : _m));
-
-        const isIcf = v.type === 'icf';
-        const isBoxn = v.type === 'boxn';
-        const extrasMesh = isBoxn ? null : isIcf ? r.icfCoachExtras : r.lhbCoachExtras;
-        const bogieMesh = isBoxn ? r.boxnBogie : isIcf ? r.icfCoachBogie : r.lhbCoachBogie;
-
-        if (near) {
-          // the model has its own bogies, wheelsets, buffers and couplers
-          extrasMesh?.setMatrixAt(v.typeIndex, _zero);
-          for (let b = 0; b < 2; b++) bogieMesh?.setMatrixAt(v.typeIndex * 2 + b, _zero);
-          for (let w = 0; w < 4; w++) r.coachWheel?.setMatrixAt(v.coachIndex * 4 + w, _zero);
-        } else {
-          extrasMesh?.setMatrixAt(v.typeIndex, _m);
-          placeRunningGear(v, centerS, dist, bogieMesh, v.typeIndex * 2, r.coachWheel, v.coachIndex * 4, spec, v.reverseHeading, pose.pitch);
+        for (const m of v.procMeshes) {
+          if (near) writeSlot(m, v.variantIndex, ZERO, -1, 0);
+          else writeSlot(m, v.variantIndex, v.mat, tok, v.ver);
         }
+        // near: the model has its own bogies, wheelsets, buffers and couplers
+        if (v.extrasMesh) {
+          if (near) writeSlot(v.extrasMesh, v.typeIndex, ZERO, -1, 0);
+          else writeSlot(v.extrasMesh, v.typeIndex, v.mat, tok, v.ver);
+        }
+        if (!near && inRange) packGear(v, tok);
       }
     }
 
-    // Place passenger coach interior inside the first coach of the player train
-    if (coachInteriorGroup.current && vehicles[1]) {
-      const firstCoach = vehicles[1];
-      const coachSpec = COACH_TYPES[firstCoach.type] || COACH_TYPES.lhb;
-      const coachS = d - firstCoach.offset;
-      vehiclePose(mainLine, coachS, coachSpec.bogieSpacing, pose);
-      coachInteriorGroup.current.position.set(pose.x, TRACK.railTop + pose.y, pose.z);
-      coachInteriorGroup.current.rotation.set(0, pose.yaw, pose.pitch);
-      coachInteriorGroup.current.updateMatrixWorld();
-    }
-
-    // The doorway view stands at the front door of the second coach
-    if (doorGroup.current && vehicles[2]) {
-      const c2 = vehicles[2];
-      const spec2 = COACH_TYPES[c2.type] || COACH_TYPES.lhb;
-      vehiclePose(mainLine, d - c2.offset, spec2.bogieSpacing, pose);
-      doorGroup.current.position.set(pose.x, TRACK.railTop + pose.y, pose.z);
-      doorGroup.current.rotation.set(0, pose.yaw, pose.pitch);
-      doorGroup.current.updateMatrixWorld();
-    }
+    // Passenger coach interior inside the first coach, doorway at the front door of the second:
+    // only while shown (or their camera view is chosen) and the train has moved
+    const g1 = coachInteriorGroup.current;
+    if (g1 && vehicles[1] && (g1.visible || game.cameraMode === 'interior')) placeOnMain(g1, d - vehicles[1].offset, COACH_TYPES[vehicles[1].type] || COACH_TYPES.lhb);
+    const g2 = doorGroup.current;
+    if (g2 && vehicles[2] && (g2.visible || game.cameraMode === 'door')) placeOnMain(g2, d - vehicles[2].offset, COACH_TYPES[vehicles[2].type] || COACH_TYPES.lhb);
 
     // Place LV board and flashing red tail lamp on the rear wall of the player train
     const lastVehicle = consist.brakeVan ? vehicles.find((x) => x.isVan && x.isPlayer) : vehicles[consist.count];
     if (rearEndGroup.current && lastVehicle) {
-      const lastCoach = lastVehicle;
-      const coachSpec = COACH_TYPES[lastCoach.type] || COACH_TYPES.lhb;
-      const rearS = d - (lastCoach.offset + coachSpec.length / 2);
-      vehiclePose(mainLine, rearS, coachSpec.bogieSpacing, pose);
-      rearEndGroup.current.position.set(pose.x, TRACK.railTop + pose.y, pose.z);
-      rearEndGroup.current.rotation.set(0, pose.yaw, pose.pitch);
-      rearEndGroup.current.updateMatrixWorld();
+      const coachSpec = COACH_TYPES[lastVehicle.type] || COACH_TYPES.lhb;
+      placeOnMain(rearEndGroup.current, d - (lastVehicle.offset + coachSpec.length / 2), coachSpec);
     }
 
     if (lit || lamps.others.count) {
@@ -976,34 +1227,34 @@ export default function Train() {
       lamps.others.frustumCulled = false;
     }
 
-    for (const mesh of Object.values(r)) {
-      if (!mesh || !mesh.parent) continue;
-      if (!includeParked && !mesh.userData.dynamic && mesh.frustumCulled) continue;
+    // upload (and re-bound) only the meshes whose slots or instance count changed
+    for (const mesh of tg.meshes) {
+      if (!mesh.parent) continue;
+      const u = mesh.userData;
+      if (u.packed) {
+        if (mesh.count !== u.n) {
+          mesh.count = u.n;
+          u.dirty = true;
+        }
+        mesh.visible = u.n > 0;
+      }
+      if (!u.dirty) continue;
+      u.dirty = false;
       mesh.instanceMatrix.needsUpdate = true;
-      if (includeParked || mesh.userData.dynamic) mesh.computeBoundingSphere();
+      if (mesh.frustumCulled) mesh.computeBoundingSphere();
     }
-
-    // GLB coach meshes draw only their packed near instances (parked ones: set in the full pass)
-    for (const variant of Object.keys(counts.variantCounts)) {
-      const glb = coachModels[variant.replace('-parked', '')];
-      if (!glb || (!includeParked && variant.endsWith('-parked'))) continue;
-      glb.parts.forEach((_, k) => {
-        const mesh = r[`cv_${variant}g_${k}`];
-        if (!mesh) return;
-        mesh.count = glbSlots[variant] ?? 0;
-        mesh.computeBoundingSphere();
-      });
-    }
-    if (parkedFlip) updateAll(true);
   }
 
+  // from inside the owner's model, the tinted glass reads lighter (as through the real windows)
+  const insideGlass = useMemo(() => insideCoach?.parts.find((p) => p.material.transparent)?.material ?? null, [insideCoach]);
+
   useFrame((state, delta) => {
-    updateAll(false);
     const mode = game.cameraMode;
     const isPlaying = game.screen !== 'title' && game.screen !== 'loading' && game.screen !== 'photo'; // photo mode always shows the outside
     const isCab = mode === 'cab' && isPlaying;
     const isInterior = mode === 'interior' && isPlaying;
 
+    // visibility first: updateAll places the interior and doorway groups only while they are shown
     exteriorGroup.current.visible = !isCab;
     cabGroup.current.visible = isCab;
     const mv = modelView.current;
@@ -1011,11 +1262,12 @@ export default function Train() {
     const isDoor = mode === 'door' && isPlaying;
     if (doorGroup.current) doorGroup.current.visible = isDoor && !mv.door; // classic doorway frame
     if (soloCoachGroup.current) soloCoachGroup.current.visible = (isDoor && mv.door) || (isInterior && mv.interior);
+    updateAll(false);
     // the door you stand in swings open when you get there (LHB outward, ICF inward)
     mv.doorOpen = isDoor && mv.door ? Math.min(1, mv.doorOpen + delta / 1.4) : 0;
     if (doorPivot.current) doorPivot.current.rotation.y = MODEL_LAYOUTS[playerCoachType].swingDeg * (Math.PI / 180) * (1 - (1 - mv.doorOpen) ** 3);
     // from inside the owner's model, the tinted glass reads lighter (as through the real windows)
-    const glass = insideCoach?.parts.find((p) => p.material.transparent)?.material;
+    const glass = insideGlass;
     if (glass) {
       glass.userData.baseOpacity ??= glass.opacity;
       glass.opacity = glass.userData.baseOpacity * (isInterior && mv.interior ? 0.45 : 1);
@@ -1033,6 +1285,11 @@ export default function Train() {
     }
 
     light.current.intensity = game.headlight ? 70 + 90 * envState.night : 0;
+    // Preset `headlightLight: 'night'` (ultraLow): the real-time spot light exists only after dark with the
+    // headlight on; other presets keep it always on, as before (it lights the track by day too). Toggling
+    // a light's visibility changes three's light count and recompiles the lit shaders once (programs are
+    // cached afterwards); acceptable, since night only changes with the time-of-day setting.
+    light.current.visible = qualityRef.current?.headlightLight === 'night' ? game.headlight && envState.night > 0.5 : true;
     assets.locoMats.lamp.emissiveIntensity = game.headlight ? 4 : 0;
 
     // the cab (built for the 20.6 m body) moves back to a shorter loco's real nose
@@ -1051,11 +1308,12 @@ export default function Train() {
         horn: game.input.horn,
         env: envState,
         hotelLoad: consistFor(coachLivery).type === 'lhb', // LHB rakes take hotel load from the loco
+        quality: qualityRef.current, // cabRedraw / cabMipmaps (ultraLow); missing = as before
       });
       // cab light (K) after dark: warm fill on the cab walls
       const lit = game.cabLight && envState.lamps > 0.3 ? 1 : 0;
       cabMoving.lamp.material.emissiveIntensity = lit * 2.5;
-      assets.locoMats.body.emissive.set('#ffd8a0');
+      assets.locoMats.body.emissive.copy(CAB_WARM);
       assets.locoMats.body.emissiveIntensity = lit * 0.12;
     }
 
@@ -1063,9 +1321,14 @@ export default function Train() {
     const flash = Math.sin(state.clock.getElapsedTime() * 7.85) > 0.15;
     if (tailLampRef.current) tailLampRef.current.material.emissiveIntensity = flash ? 3.5 : 0.05;
     const dark = envState.lamps;
-    lamps.tail.material.uniforms.uIntensity.value = flash ? 0.35 + 1.3 * dark : 0;
+    // hand-driven glows: a material at zero intensity is skipped by the renderer altogether
+    const tailI = flash ? 0.35 + 1.3 * dark : 0;
+    lamps.tail.material.uniforms.uIntensity.value = tailI;
+    lamps.tail.material.visible = tailI > 0.001;
     const hl = game.headlight ? 1 : 0;
-    lamps.head.material.uniforms.uIntensity.value = hl * (0.25 + 1.4 * dark);
+    const headI = hl * (0.25 + 1.4 * dark);
+    lamps.head.material.uniforms.uIntensity.value = headI;
+    lamps.head.material.visible = headI > 0.001;
     lamps.head.visible = !isCab;
     // The beam is a scattering effect: strongest in fog/rain, subtle on clear nights
     const scatter = Math.min(1, envState.night * 0.45 + (1 - envState.sunVisible) * 0.8 * (0.35 + 0.65 * dark));
@@ -1073,14 +1336,31 @@ export default function Train() {
     lamps.beam.visible = hl * scatter > 0.01;
   }, FRAME_PRIORITY_TRAIN);
 
-  const register = (name, dynamic = false) => (el) => {
-    if (el) {
-      el.userData.dynamic = dynamic;
-      el.frustumCulled = !/Bogie|Wheel/.test(name);
-      refs.current[name] = el;
-    } else {
-      delete refs.current[name];
+  // Instanced meshes by name. One stable callback per name (a new function each render would
+  // detach and re-attach every mesh); any attach, swap or removal marks the mesh lists stale.
+  // packed: slots are filled from the first each frame and `count` set (GLB bodies, running gear).
+  const registerFns = useRef(new Map());
+  const register = (name, packed = false) => {
+    const key = `${name}|${packed}`;
+    let fn = registerFns.current.get(key);
+    if (!fn) {
+      fn = (el) => {
+        targets.current.stale = true;
+        if (!el) {
+          delete refs.current[name];
+          return undefined;
+        }
+        el.userData.packed = packed;
+        el.frustumCulled = !/Bogie|Wheel/.test(name);
+        refs.current[name] = el;
+        return () => {
+          if (refs.current[name] === el) delete refs.current[name];
+          targets.current.stale = true;
+        };
+      };
+      registerFns.current.set(key, fn);
     }
+    return fn;
   };
 
   const nLocoAll = counts.locos.length;
@@ -1088,6 +1368,9 @@ export default function Train() {
   const nIcf = counts.icfCoaches.length;
   const nBoxn = counts.boxnWagons.length;
   const nCoachAll = counts.coaches.length;
+  // GLB wagon stand-ins (preset wagonModelLod) run on the freight bogies and coach wheelsets too
+  const nWagonGear = wagonProxies ? counts.glbAll : 0;
+  const T = ORDER_TRAIN;
 
   return (
     <group>
@@ -1095,14 +1378,24 @@ export default function Train() {
       <group ref={locoGroup}>
         <group ref={exteriorGroup}>
           {locoParts.map((p) => (
-            <mesh key={p.key} geometry={p.geometry} material={p.material} castShadow={!p.material.transparent && p.key !== 'glass'} receiveShadow />
+            <mesh
+              key={p.key}
+              geometry={p.geometry}
+              material={p.material}
+              castShadow={!locoShadowProxy && !p.material.transparent && p.key !== 'glass'}
+              receiveShadow
+              renderOrder={opaqueOrder(p.material, T)}
+            />
           ))}
+          {/* draws nothing on screen: casts the GLB loco's shadow at ~3k triangles */}
+          {locoShadowGeo && <mesh geometry={locoShadowGeo} material={SHADOW_ONLY_MAT} castShadow />}
         </group>
         <group ref={cabGroup} visible={false}>
           <primitive object={cabMoving.group} />
-          {Object.entries(assets.cab).map(([key, geo]) => (
-            <mesh key={key} geometry={geo} material={assets.locoMats[key] ?? assets.locoMats.body} />
-          ))}
+          {Object.entries(assets.cab).map(([key, geo]) => {
+            const material = assets.locoMats[key] ?? assets.locoMats.body;
+            return <mesh key={key} geometry={geo} material={material} renderOrder={opaqueOrder(material, ORDER_INSIDE)} />;
+          })}
         </group>
         <spotLight ref={light} position={[10.4, 4.0, 0]} angle={0.2} penumbra={0.6} distance={320} decay={1} color="#fff6dd" />
         <primitive object={lightTarget} />
@@ -1113,15 +1406,19 @@ export default function Train() {
       {/* Passenger Coach Interior (visible in 'interior' camera mode) */}
       <group ref={coachInteriorGroup} visible={false}>
         {!insideCoach &&
-          Object.entries(assets.interiors[playerCoachType]).map(([key, geo]) => (
-            <mesh
-              key={`${playerCoachType}${key}`}
-              geometry={geo}
-              material={assets.interiorMaterials[key] ?? assets.interiorMaterials.body}
-              castShadow={key === 'body'}
-              receiveShadow={key === 'body'}
-            />
-          ))}
+          Object.entries(assets.interiors[playerCoachType]).map(([key, geo]) => {
+            const material = interiorMaterials[key] ?? interiorMaterials.body;
+            return (
+              <mesh
+                key={`${playerCoachType}${key}`}
+                geometry={geo}
+                material={material}
+                castShadow={key === 'body'}
+                receiveShadow={key === 'body'}
+                renderOrder={opaqueOrder(material, ORDER_INSIDE)}
+              />
+            );
+          })}
         <primitive object={insideCoach ? modelPassengers : passengers} />
       </group>
 
@@ -1130,12 +1427,12 @@ export default function Train() {
         {soloModel && (
           <>
             {soloModel.inside.fixed.map((p, k) => (
-              <mesh key={`f${k}`} geometry={p.geometry} material={p.material} receiveShadow />
+              <mesh key={`f${k}`} geometry={p.geometry} material={p.material} receiveShadow renderOrder={opaqueOrder(p.material, ORDER_INSIDE)} />
             ))}
             <mesh geometry={soloModel.shadowOnly.geometry} material={soloModel.shadowOnly.material} castShadow />
             <group ref={doorPivot} position={soloModel.inside.hinge}>
               {soloModel.inside.door.map((p, k) => (
-                <mesh key={`d${k}`} geometry={p.geometry} material={p.material} position={soloModel.inside.hinge.map((v) => -v)} receiveShadow />
+                <mesh key={`d${k}`} geometry={p.geometry} material={p.material} position={soloModel.inside.hinge.map((v) => -v)} receiveShadow renderOrder={opaqueOrder(p.material, ORDER_INSIDE)} />
               ))}
             </group>
           </>
@@ -1145,16 +1442,16 @@ export default function Train() {
       {/* Player train rear: iconic yellow 'LV' board & flashing red tail LED */}
       <group ref={doorGroup} visible={false}>
         {Object.entries(assets.doorways[playerCoachType]).map(([key, geo]) => (
-          <mesh key={`${playerCoachType}${key}`} geometry={geo} material={assets.interiorMaterials.body} />
+          <mesh key={`${playerCoachType}${key}`} geometry={geo} material={interiorMaterials.body} renderOrder={ORDER_INSIDE} />
         ))}
       </group>
 
       <group ref={rearEndGroup}>
         {Object.entries(assets.rearEnds[lastVehicleType]).map(([key, geo]) => (
-          <mesh key={`${lastVehicleType}${key}`} geometry={geo} material={key === 'reflect' ? assets.reflectMat : assets.interiorMats.body} castShadow />
+          <mesh key={`${lastVehicleType}${key}`} geometry={geo} material={key === 'reflect' ? assets.reflectMat : assets.interiorMats.body} castShadow renderOrder={T} />
         ))}
         <primitive object={lamps.tail} />
-        <mesh ref={tailLampRef} position={[-0.04, 1.98, -0.8]}>
+        <mesh ref={tailLampRef} position={[-0.04, 1.98, -0.8]} renderOrder={T}>
           <sphereGeometry args={[0.045, 12, 12]} />
           <meshStandardMaterial color="#ff1111" emissive="#ff1111" emissiveIntensity={3.5} roughness={0.1} />
         </mesh>
@@ -1162,12 +1459,16 @@ export default function Train() {
 
       <primitive object={lamps.others} />
 
-      {/* Instanced meshes for all other locomotives (AI + parked) */}
-      {Object.entries(counts.modelCounts).flatMap(([model, n]) =>
-        partsByModel[model].map((p) => (
-          <instancedMesh key={`${model}${p.key}`} ref={register(`ploco_${model}_${p.key}`, true)} args={[p.geometry, p.shared, n]} receiveShadow />
+      {/* Instanced meshes for all other locomotives (AI + parked): the GLB body (packed: near the
+          camera only with preset locoModelLod) and the procedural body (before the GLB loads, or beyond) */}
+      {Object.entries(counts.modelCounts).flatMap(([model, n]) => [
+        ...(glbLocoParts[model] ?? []).map((p) => (
+          <instancedMesh key={`${model}${p.key}`} ref={register(`ploco_${model}_${p.key}`, true)} args={[p.geometry, p.shared, n]} receiveShadow renderOrder={opaqueOrder(p.shared, T)} />
         )),
-      )}
+        ...(!glbLocoParts[model] || locoLod != null ? procLocoParts : []).map((p) => (
+          <instancedMesh key={`${model}${p.key}`} ref={register(`ploco_${model}_${p.key}`)} args={[p.geometry, p.shared, n]} receiveShadow renderOrder={opaqueOrder(p.shared, T)} />
+        )),
+      ])}
 
       {/* Instanced meshes for coach body shells by variant */}
       {Object.entries(counts.variantCounts).flatMap(([variant, n]) => {
@@ -1179,36 +1480,41 @@ export default function Train() {
         return sets.flatMap(([g, parts]) => parts.map((p, k) => (p.shadowOnly && parked ? null : (
           <instancedMesh
             key={`${variant}${g}${k}`}
-            ref={register(`cv_${variant}${g}_${k}`, !parked)}
+            ref={register(`cv_${variant}${g}_${k}`, g === 'g')}
             args={[p.geometry, p.material, n]}
             castShadow={!parked && (g === '' || p.shadowOnly)}
             receiveShadow={!p.shadowOnly}
+            renderOrder={opaqueOrder(p.material, T)}
           />
         ))));
       })}
 
       {/* LHB coach extras (bellows, water tanks, CBC couplers) */}
-      {nLhb > 0 && <instancedMesh ref={register('lhbCoachExtras', true)} args={[assets.lhbExtras, assets.mats.body, nLhb]} castShadow receiveShadow />}
+      {nLhb > 0 && <instancedMesh ref={register('lhbCoachExtras')} args={[assets.lhbExtras, assets.mats.body, nLhb]} castShadow receiveShadow renderOrder={T} />}
 
       {/* ICF coach extras (buffers, screw couplers, battery boxes, brake hoses) */}
-      {nIcf > 0 && <instancedMesh ref={register('icfCoachExtras', true)} args={[assets.icfExtras, assets.mats.body, nIcf]} castShadow receiveShadow />}
+      {nIcf > 0 && <instancedMesh ref={register('icfCoachExtras')} args={[assets.icfExtras, assets.mats.body, nIcf]} castShadow receiveShadow renderOrder={T} />}
 
       {/* Licensed wagons and brake vans (own bogies) */}
       {Object.entries(counts.glb).flatMap(([type, n]) =>
         (stockModels[type]?.parts ?? []).map((p, k) => (
-          <instancedMesh key={`glb${type}${k}`} ref={register(`glb_${type}_${k}`, true)} args={[p.geometry, p.material, n]} castShadow={type !== 'bcna' && type !== 'btpn'} receiveShadow />
+          <instancedMesh key={`glb${type}${k}`} ref={register(`glb_${type}_${k}`, true)} args={[p.geometry, p.material, n]} castShadow={type !== 'bcna' && type !== 'btpn'} receiveShadow renderOrder={opaqueOrder(p.material, T)} />
         )),
       )}
+      {/* their procedural stand-ins (preset wagonModelLod): beyond the distance and until the GLB loads */}
+      {Object.entries(wagonProxyGeos).map(([type, geo]) => (
+        <instancedMesh key={`wproxy${type}`} ref={register(`wproxy_${type}`)} args={[geo, assets.mats.body, counts.glb[type]]} castShadow={type !== 'bcna' && type !== 'btpn'} receiveShadow renderOrder={T} />
+      ))}
 
-      {/* Bogies */}
-      {nLhb > 0 && <instancedMesh ref={register('lhbCoachBogie')} args={[assets.lhbBogie, assets.mats.running, nLhb * 2]} castShadow />}
-      {nIcf > 0 && <instancedMesh ref={register('icfCoachBogie')} args={[assets.icfBogie, assets.mats.running, nIcf * 2]} castShadow />}
-      {nBoxn > 0 && <instancedMesh ref={register('boxnBogie')} args={[assets.icfBogie, assets.mats.running, nBoxn * 2]} castShadow />}
-      <instancedMesh ref={register('locoBogie')} args={[assets.locoBogie, assets.mats.running, nLocoAll * 2]} castShadow />
+      {/* Bogies and wheels (packed: only vehicles within the camera's far plane take a slot) */}
+      {nLhb > 0 && <instancedMesh ref={register('lhbCoachBogie', true)} args={[assets.lhbBogie, assets.mats.running, nLhb * 2]} castShadow renderOrder={T} />}
+      {nIcf > 0 && <instancedMesh ref={register('icfCoachBogie', true)} args={[assets.icfBogie, assets.mats.running, nIcf * 2]} castShadow renderOrder={T} />}
+      {nBoxn + nWagonGear > 0 && <instancedMesh ref={register('boxnBogie', true)} args={[assets.icfBogie, assets.mats.running, (nBoxn + nWagonGear) * 2]} castShadow renderOrder={T} />}
+      <instancedMesh ref={register('locoBogie', true)} args={[assets.locoBogie, assets.mats.running, nLocoAll * 2]} castShadow renderOrder={T} />
 
       {/* Wheels */}
-      {!allLocosLoaded && <instancedMesh ref={register('locoWheel')} args={[assets.locoWheel, assets.mats.running, nLocoAll * 6]} />}
-      <instancedMesh ref={register('coachWheel')} args={[assets.coachWheel, assets.mats.running, nCoachAll * 4]} />
+      {(!allLocosLoaded || locoLod != null) && <instancedMesh ref={register('locoWheel', true)} args={[assets.locoWheel, assets.mats.running, nLocoAll * 6]} renderOrder={T} />}
+      <instancedMesh ref={register('coachWheel', true)} args={[assets.coachWheel, assets.mats.running, (nCoachAll + nWagonGear) * 4]} renderOrder={T} />
     </group>
   );
 }

@@ -31,10 +31,17 @@ export function formatClock(clockMin) {
 }
 
 export function createTrips(storage = globalThis.localStorage) {
-  let data = { v: 1, trip: null, driven: {} };
+  let data = { v: 1, trip: null, driven: {}, savedRoutes: [] };
   try {
     const saved = JSON.parse(storage?.getItem(KEY) || 'null');
-    if (saved?.v === 1) data = { v: 1, trip: saved.trip ?? null, driven: saved.driven ?? {} };
+    if (saved?.v === 1) {
+      data = {
+        v: 1,
+        trip: saved.trip ?? null,
+        driven: saved.driven ?? {},
+        savedRoutes: Array.isArray(saved.savedRoutes) ? saved.savedRoutes : [],
+      };
+    }
   } catch {
     /* corrupt or unavailable: start fresh */
   }
@@ -70,6 +77,10 @@ export function createTrips(storage = globalThis.localStorage) {
     get trip() {
       return data.trip;
     },
+    /** Custom connecting routes saved locally in this browser. */
+    get savedRoutes() {
+      return data.savedRoutes;
+    },
     /** The leg to drive next, or null when the trip is complete. */
     get currentLeg() {
       const t = data.trip;
@@ -79,10 +90,12 @@ export function createTrips(storage = globalThis.localStorage) {
       return !!data.trip && data.trip.index >= data.trip.legs.length;
     },
     /** Start a trip from a planner result (replaces any trip in progress); `highlights` drives only highlight legs (the first leg always is one). */
-    start(plan, { highlights = false } = {}) {
+    start(plan, { highlights = false, name = null } = {}) {
       data.trip = {
         from: plan.from,
         to: plan.to,
+        ...(Array.isArray(plan.stops) && plan.stops.length > 2 ? { stops: [...plan.stops] } : {}),
+        ...(name ? { name } : {}),
         legs: plan.legs.map(({ id, from, to, realKm, highlight }) => ({ id, from, to, realKm, highlight: highlight ?? null })),
         index: 0,
         done: [],
@@ -92,6 +105,44 @@ export function createTrips(storage = globalThis.localStorage) {
       };
       save();
       return data.trip;
+    },
+    /** Save a custom multi-stop / connecting route locally. */
+    saveRoute({ id = null, name = '', stops = [], realKm = 0, legCount = 0 } = {}) {
+      const cleanStops = [];
+      for (const s of stops ?? []) {
+        if (typeof s === 'string' && s && cleanStops.at(-1) !== s) cleanStops.push(s);
+      }
+      if (cleanStops.length < 2) return null;
+      const routeId = id || `rt-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+      const entry = {
+        id: routeId,
+        name: String(name ?? '').trim() || cleanStops.join(' → '),
+        stops: cleanStops,
+        realKm: Math.round(realKm || 0),
+        legCount: Math.max(1, Math.round(legCount || 0)),
+        createdAt: Date.now(),
+      };
+      const existingIdx = data.savedRoutes.findIndex((r) => r.id === routeId);
+      if (existingIdx >= 0) data.savedRoutes[existingIdx] = { ...data.savedRoutes[existingIdx], ...entry };
+      else data.savedRoutes = [entry, ...data.savedRoutes].slice(0, 24);
+      save();
+      return entry;
+    },
+    /** Rename an existing saved route. */
+    renameSavedRoute(id, name) {
+      const entry = data.savedRoutes.find((r) => r.id === id);
+      if (!entry) return null;
+      entry.name = String(name ?? '').trim() || entry.stops.join(' → ');
+      save();
+      return entry;
+    },
+    /** Delete a saved custom route. */
+    deleteSavedRoute(id) {
+      const before = data.savedRoutes.length;
+      data.savedRoutes = data.savedRoutes.filter((r) => r.id !== id);
+      if (data.savedRoutes.length === before) return false;
+      save();
+      return true;
     },
     /** The current leg was driven to the end (counts on the map). */
     completeLeg(id) {

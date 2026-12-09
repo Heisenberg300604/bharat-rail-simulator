@@ -11,6 +11,7 @@ import { makeBallastTexture } from '../../world/textures.js';
 import { lines, mainLine, branchLines } from '../../world/trackLayout.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { useQuality } from '../../state/gameStore.js';
+import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 
 const OHE_SPACING = 60;
 const MAST_UP = 3.6; // masts outside the double track: left of the up line…
@@ -92,13 +93,31 @@ export default function TrackRoute() {
     };
   }, []);
 
+  // rough, non-metal surfaces: Lambert on presets with cheapMaterials (litMaterial.js), rebuilt on a preset switch
+  const cheap = cheapFor(quality);
+  const rough = useMemo(
+    () => ({
+      ballast: litMaterial({ map: makeBallastTexture(), roughness: 1 }, cheap),
+      sleeper: litMaterial({ color: '#a29d93', roughness: 0.95 }, cheap),
+    }),
+    [cheap],
+  );
+  useEffect(
+    () => () => {
+      Object.values(rough).forEach((m) => {
+        m.map?.dispose();
+        m.dispose();
+      });
+    },
+    [rough],
+  );
+
+  // metal stays MeshStandardMaterial on every preset (rail heads, wires, masts)
   const materials = useMemo(
     () => ({
-      ballast: new THREE.MeshStandardMaterial({ map: makeBallastTexture(), roughness: 1 }),
       rail: new THREE.MeshStandardMaterial({ color: '#5e5650', metalness: 0.5, roughness: 0.7 }),
       head: new THREE.MeshStandardMaterial({ color: '#d6d4d0', metalness: 0.9, roughness: 0.25 }),
       wire: new THREE.MeshStandardMaterial({ color: '#3a302a', metalness: 0.6, roughness: 0.5 }),
-      sleeper: new THREE.MeshStandardMaterial({ color: '#a29d93', roughness: 0.95 }),
       steel: new THREE.MeshStandardMaterial({ color: '#79808a', metalness: 0.5, roughness: 0.55 }),
       buffer: new THREE.MeshStandardMaterial({ color: '#c4161c', roughness: 0.6 }),
       unitBox: new THREE.BoxGeometry(1, 1, 1),
@@ -202,11 +221,11 @@ export default function TrackRoute() {
 
   return (
     <group>
-      <mesh geometry={meshes.ballast} material={materials.ballast} receiveShadow />
+      <mesh geometry={meshes.ballast} material={rough.ballast} receiveShadow />
       <mesh geometry={meshes.rails} material={materials.rail} receiveShadow />
       <mesh geometry={meshes.heads} material={materials.head} />
       <mesh geometry={meshes.wires} material={materials.wire} />
-      <ChunkedInstances items={sleepers} geometry={materials.sleeperBox} material={materials.sleeper} cellSize={150} maxDistance={quality.detailDistance} receiveShadow />
+      <ChunkedInstances items={sleepers} geometry={materials.sleeperBox} material={rough.sleeper}cellSize={150} maxDistance={quality.detailDistance} receiveShadow />
       <ChunkedInstances items={ohe} geometry={materials.unitBox} material={materials.steel} maxDistance={quality.sceneryDistance} />
       <ChunkedInstances items={buffers} geometry={materials.unitBox} material={materials.buffer} />
     </group>

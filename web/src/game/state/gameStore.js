@@ -153,6 +153,7 @@ function loadSettings() {
     people: 'real', // 'real' (LIVING_WORLD_PLAN L1: detailed near people, lamp light, walkers that avoid things) | 'classic' (the original people)
     stations: 'real', // 'real' (STATION_REALISM_PLAN: RB signage, category amenities, signature buildings, sheds, food stalls) | 'classic' (the original stations)
     interior: 'classic', // coach + door views: 'model' (the owner's Blender coach inside, plan I1/I2) | 'classic' (the original)
+    autoQuality: 'on', // 'on' | 'off': step the graphics preset down by itself when the game can't hold its frame rate (lowerQualityAuto)
   };
   try {
     const saved = JSON.parse(localStorage.getItem('brs-settings') || '{}');
@@ -171,6 +172,7 @@ function loadSettings() {
     if (!['real', 'classic'].includes(merged.stations)) merged.stations = defaults.stations;
     if (!['real', 'classic'].includes(merged.people)) merged.people = defaults.people;
     if (!['model', 'classic'].includes(merged.interior)) merged.interior = defaults.interior;
+    if (!['on', 'off'].includes(merged.autoQuality)) merged.autoQuality = defaults.autoQuality;
     return merged;
   } catch {
     return defaults;
@@ -223,6 +225,8 @@ export const game = {
   runRecord: null, // what the finished run changed in the personal records
   lesson: null, // driver school: { id, step, done } while a lesson is running
   pendingLesson: null, // lesson to start once the Delhi route has loaded
+  pendingStart: false, // launch directly into driving once the selected Bharat Network leg finishes loading
+  openDispatchOnTitle: false, // jump straight into Dispatch view when returning from Bharat Network leg pick
   schoolDone: loadSchool(), // ids of completed lessons
 };
 
@@ -262,6 +266,32 @@ function saveBest(id, score) {
 }
 
 // ------------------------------------------------------------ snapshot / subscribe
+// Caches used by buildSnapshot(). Declared BEFORE the first buildSnapshot() call
+// below (it runs while this module is still loading).
+let snapSettings = null; // the snapshot's copy of game.settings, kept until a setting changes
+let runSummary = { stats: null, value: null }; // summarizeRunStats of one run, computed once
+
+/**
+ * The snapshot's `settings`: the same object until a setting actually changes,
+ * so `useGameValue(s => s.settings)`, memo and effects don't fire 10×/s. A copy,
+ * so the UI can never mutate game.settings by accident.
+ */
+function settingsForSnapshot() {
+  const cur = game.settings;
+  if (snapSettings) {
+    const keys = Object.keys(cur);
+    if (keys.length === Object.keys(snapSettings).length && keys.every((k) => snapSettings[k] === cur[k])) return snapSettings;
+  }
+  snapSettings = { ...cur };
+  return snapSettings;
+}
+
+/** The run card's stats: summarised once per run (game.stats is a new object each run). */
+function runStatsSummary() {
+  if (runSummary.stats !== game.stats) runSummary = { stats: game.stats, value: summarizeRunStats(game.stats) };
+  return runSummary.value;
+}
+
 const listeners = new Set();
 let snapshot = buildSnapshot();
 
@@ -293,6 +323,18 @@ function publicSignal(sig) {
   return sig ? { name: sig.name, kind: sig.kind, aspect: sig.aspect, distance: sig.distance, held: sig.held } : null;
 }
 
+// The run's limits sorted by start, re-sorted only when the list itself is replaced
+// (route change / new run), not on every ~10 Hz snapshot. `var`, not `let`: the
+// first snapshot is built while this module is still loading (above), before
+// this line runs; a `let` there throws "cannot access before initialization".
+var sortedLimits; // eslint-disable-line no-var
+function limitsByStart() {
+  sortedLimits ??= { src: null, len: -1, list: [] };
+  const src = game.runLimits ?? SPEED_LIMITS;
+  if (sortedLimits.src !== src || sortedLimits.len !== src.length) sortedLimits = { src, len: src.length, list: [...src].sort((a, b) => a.from - b.from) };
+  return sortedLimits.list;
+}
+
 function buildSnapshot() {
   const t = game.train;
   const now = performance.now();
@@ -307,7 +349,7 @@ function buildSnapshot() {
     emergency: t.emergency,
     tractionCut: t.tractionCut && t.lever > 0,
     speedLimit: limit,
-    nextLimit: nextSpeedLimit([...(game.runLimits ?? SPEED_LIMITS)].sort((a, b) => a.from - b.from), t.routeDistance, limit),
+    nextLimit: nextSpeedLimit(limitsByStart(), t.routeDistance, limit),
     incident: incidentSnapshot(),
     stoppingDistance: estimateStoppingDistance(t, game.trainCfg),
     screen: game.screen,
@@ -330,7 +372,7 @@ function buildSnapshot() {
     bests: game.bests,
     locoModels: game.locoModels,
     difficulty: game.settings.difficulty,
-    stats: game.screen === 'completed' ? summarizeRunStats(game.stats) : null,
+    stats: game.screen === 'completed' ? runStatsSummary() : null,
     runRecord: game.runRecord,
     kavachOn: kavachActive(),
     kavach: { state: game.kavach.state, permitted: game.kavach.permittedKmh, target: game.kavach.target },
@@ -353,9 +395,16 @@ function buildSnapshot() {
         ? { mode: game.drone.mode, look: game.drone.look, height: game.drone.height, distance: game.drone.distance, speed: game.drone.speed }
         : null,
     headlight: game.headlight,
+    cabLight: game.cabLight,
     horn: game.input.horn,
+    held: {
+      up: !!game.input.leverUp,
+      down: !!game.input.leverDown,
+      apply: !!game.input.brakeApply,
+      release: !!game.input.brakeRelease,
+    },
     toast: game.toast && game.toast.until > now ? game.toast.text : null,
-    settings: { ...game.settings },
+    settings: settingsForSnapshot(),
     fps: game.fps,
     renderScale: game.renderScale,
     resetVersion: game.resetVersion,
@@ -392,9 +441,13 @@ export function useQuality() {
 }
 
 // ------------------------------------------------------------ actions
+let toastTimer = null;
 export function showToast(text, ms = 2200) {
   game.toast = { text, until: performance.now() + ms };
   publish();
+  // publish again when it expires, so it also disappears on screens without the timed 10 Hz publish (paused…)
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(publish, ms + 30);
 }
 
 function setScreen(screen) {
@@ -407,6 +460,15 @@ function setScreen(screen) {
 
 export function releaseAllInputs() {
   for (const key of Object.keys(game.input)) game.input[key] = false;
+}
+
+/** Safely toggle a held simulation input flag (used by HUD quick-action buttons). */
+export function setInputFlag(key, active) {
+  if (!(key in game.input)) return;
+  const next = !!active;
+  if (game.input[key] === next) return;
+  game.input[key] = next;
+  publish();
 }
 
 let loadStart = Date.now();
@@ -432,6 +494,9 @@ function afterLoad() {
     const id = game.pendingLesson;
     game.pendingLesson = null;
     startLesson(id);
+  } else if (game.pendingStart) {
+    game.pendingStart = false;
+    startJourney();
   } else setScreen('title');
 }
 
@@ -442,6 +507,7 @@ function afterLoad() {
 export function startLesson(id) {
   const lesson = lessonById(id);
   if (!lesson) return;
+  game.pendingStart = false;
   if (game.routeId !== 'ndls-gzb') {
     game.pendingLesson = id;
     selectRoute('ndls-gzb');
@@ -543,6 +609,8 @@ export function cancelRestart() {
 }
 
 export function returnToTitle() {
+  game.pendingLesson = null;
+  game.pendingStart = false;
   resetJourney();
   setScreen('title');
 }
@@ -560,22 +628,45 @@ export function completeJourney() {
   if (result) game.runRecord = { ...records.recordRun(recordKey(), result, game.stats), entry: records.entry(recordKey()) };
   // Bharat Network: arriving on the trip's current leg moves the trip (and its clock) on
   if (result && !result.failed && ROUTE.meta?.network && trips.currentLeg?.id === game.routeId) trips.completeLeg(game.routeId);
+  runStatsSummary(); // the run card's stats, summarised once here and reused until the next run
   setScreen('completed');
 }
 
 /**
  * Bharat Network: load a leg (route id net-<from>-<to>) with the light of the
- * trip's clock. The title screen then shows it, ready to start.
+ * trip's clock, and launch straight into driving (or Dispatch when start is false).
  */
-export function driveNetworkLeg(id) {
+export function driveNetworkLeg(id, { start = true } = {}) {
   if (!isRouteId(id)) return false;
   const t = trips.trip;
   if (t && trips.currentLeg?.id === id) updateSettings({ timeOfDay: timeOfDayAt(t.clockMin) });
+  if (start) {
+    // Unlock WebAudio inside the user click gesture before async route building completes.
+    audioEngine.init();
+    audioEngine.setVolume(game.settings.volume, game.settings.muted);
+    if (id === game.routeId) {
+      startJourney();
+      return true;
+    }
+    game.openDispatchOnTitle = false;
+    game.pendingLesson = null;
+    game.pendingStart = true;
+    selectRoute(id);
+    return true;
+  }
+  game.openDispatchOnTitle = true;
   if (id === game.routeId) {
     if (game.screen !== 'title') returnToTitle();
+    else publish();
     return true;
   }
   selectRoute(id);
+  return true;
+}
+
+export function consumeDispatchOnTitle() {
+  if (!game.openDispatchOnTitle) return false;
+  game.openDispatchOnTitle = false;
   return true;
 }
 
@@ -621,6 +712,7 @@ export function failJourney(reason) {
 export function selectRoute(id) {
   if (!isRouteId(id) || id === game.routeId) return;
   if (!setActiveRoute(id)) return;
+  if (game.screen === 'title' && !game.pendingLesson && !game.pendingStart) game.openDispatchOnTitle = true;
   refreshEnds();
   game.routeId = id;
   game.settings = { ...game.settings, route: id };
@@ -752,6 +844,27 @@ export function updateSettings(patch) {
   audioEngine.setVolume(game.settings.volume, game.settings.muted);
   saveSettings();
   publish();
+}
+
+/** Graphics presets from lightest to heaviest: lowerQualityAuto steps one place left. */
+const QUALITY_ORDER = ['ultraLow', 'low', 'medium', 'high'];
+
+/**
+ * Setting `autoQuality` ('on' by default): called by the frame-rate watchdog when
+ * the game stays slow. Steps the graphics preset one notch down, through the same
+ * path as the player's Graphics select (saved, everything reacts), and says so.
+ * Returns the new preset key, or null if it is off or already at the lowest.
+ */
+export function lowerQualityAuto() {
+  if (game.settings.autoQuality === 'off') return null;
+  const i = QUALITY_ORDER.indexOf(game.settings.quality);
+  if (i <= 0) return null; // already the lightest (or an unknown preset)
+  const next = QUALITY_ORDER[i - 1];
+  if (!QUALITY_PRESETS[next]) return null;
+  updateSettings({ quality: next });
+  const label = QUALITY_PRESETS[next].label.split(' (')[0]; // 'Low (integrated GPUs)' → 'Low'
+  showToast(`Graphics lowered to ${label} to keep the game smooth`, 4000);
+  return next;
 }
 
 /** Train.jsx reports which loco models exist, so the pickers can offer them. */

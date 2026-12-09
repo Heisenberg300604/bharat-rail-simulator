@@ -7,7 +7,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadMergedModel } from '../../world/models/loadGlbModel.js';
 import * as THREE from 'three';
-import { game, route, journeyCfg, useGameValue } from '../../state/gameStore.js';
+import { game, route, journeyCfg, useGameValue, useQuality } from '../../state/gameStore.js';
+import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { modelLoadRadius } from '../../state/modelNeeds.js';
 import { MODEL_LOAD_RADIUS_M } from '../../config/gameConfig.js';
@@ -37,6 +38,7 @@ export default function Station({ station }) {
   useGameValue((s) => s.difficulty); // the stop zone size follows the difficulty
   // Realistic stations (default): RB signage, category amenities, signature buildings, sheds (world/stationBuild.js)
   const real = useGameValue((s) => s.settings.stations) !== 'classic';
+  const cheap = cheapFor(useQuality()); // Low/Ultra Low: Lambert body, platform, facade
   const stops = journeyCfg.stops.filter((st) => st.stationId === station.id);
   // wayside stations use the 3D station-building model once it has loaded; it is requested once
   // the player is within MODEL_LOAD_RADIUS_M of the station: near the start on the title screen,
@@ -61,13 +63,9 @@ export default function Station({ station }) {
     const atlas = real ? buildSignAtlas(station) : null;
     const { geos, lights, floor } = real ? buildRealStation(station, atlas, { modelBuilding: useModel }) : buildStation(length, layout, station.style, station.side, { modelBuilding: useModel });
     setFloorPlan(station.id, real ? 'real' : 'classic', floor); // people keep clear of it (Crowds.jsx)
-    const platformTex = makeNoiseTexture({ base: '#ffffff', speckles: ['#e2ddd4', '#f0ece4', '#d3cdc2'], density: 1.5, seed: 3 });
-    const facade = makeFacadeTexture();
+    // body, platform and facade are made below (`rough`), so a preset switch rebuilds only them
     const materials = {
-      body: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }),
-      platform: new THREE.MeshStandardMaterial({ vertexColors: true, map: platformTex, roughness: 0.95 }),
       roof: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 }),
-      facade: new THREE.MeshStandardMaterial({ vertexColors: true, map: facade, roughness: 0.9, emissive: '#ffffff', emissiveMap: makeFacadeGlowTexture(), emissiveIntensity: 0 }),
       lamp: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#fff4d6', emissiveIntensity: 0.6 }),
       // every sign of the station in one atlas → one draw call (lit softly at night)
       ...(atlas ? { signs: new THREE.MeshStandardMaterial({ map: atlas.texture, roughness: 0.65, emissive: '#ffffff', emissiveMap: atlas.texture, emissiveIntensity: 0 }) } : {}),
@@ -94,14 +92,35 @@ export default function Station({ station }) {
     return { pose, geos, materials, boardTex, pfTextures, stopTex, glows, pools, atlas };
   }, [centerS, length, station, layout, PLATFORMS, stops.length, useModel, real]);
 
+  // rough, non-metal surfaces: Lambert on presets with cheapMaterials (litMaterial.js)
+  const rough = useMemo(() => {
+    const platformTex = makeNoiseTexture({ base: '#ffffff', speckles: ['#e2ddd4', '#f0ece4', '#d3cdc2'], density: 1.5, seed: 3 });
+    const facade = makeFacadeTexture();
+    return {
+      body: litMaterial({ vertexColors: true, roughness: 0.85 }, cheap),
+      platform: litMaterial({ vertexColors: true, map: platformTex, roughness: 0.95 }, cheap),
+      facade: litMaterial({ vertexColors: true, map: facade, roughness: 0.9, emissive: '#ffffff', emissiveMap: makeFacadeGlowTexture(), emissiveIntensity: 0 }, cheap),
+    };
+  }, [cheap]);
+  useEffect(
+    () => () => {
+      Object.values(rough).forEach((m) => {
+        m.map?.dispose();
+        m.emissiveMap?.dispose();
+        m.dispose();
+      });
+    },
+    [rough],
+  );
+
   useEffect(
     () =>
       onEnvironmentChange((env) => {
         built.materials.lamp.emissiveIntensity = 0.45 + 2.4 * env.lamps;
-        built.materials.facade.emissiveIntensity = 0.9 * env.lamps * env.night;
+        rough.facade.emissiveIntensity = 0.9 * env.lamps * env.night;
         if (built.materials.signs) built.materials.signs.emissiveIntensity = 0.3 * env.lamps;
       }),
-    [built],
+    [built, rough],
   );
 
   useEffect(
@@ -124,7 +143,8 @@ export default function Station({ station }) {
     [built],
   );
 
-  const { pose, geos, materials } = built;
+  const { pose, geos } = built;
+  const materials = { ...built.materials, ...rough };
   const pf1Edge = zOf(PLATFORMS[0].lat[0]);
   const canopyLen = Math.min(layout.canopy, length - 60);
   const boardW = 4.2;

@@ -10,6 +10,8 @@ export default function ChunkedMeshes({ kits, material, maxDistance = 1500 }) {
   const group = useMemo(() => {
     const g = new THREE.Group();
     for (const kit of kits.values()) {
+      // the kit's own finished geometry: built once (a second run of this memo
+      // in StrictMode gets the same one), it is the only CPU copy of the patch
       const geo = kit.build();
       if (!geo) continue;
       const mesh = new THREE.Mesh(geo, material);
@@ -21,6 +23,7 @@ export default function ChunkedMeshes({ kits, material, maxDistance = 1500 }) {
 
   useEffect(
     () => () => {
+      // frees the GPU buffers; the arrays stay (a remount re-uploads from them)
       for (const m of group.children) m.geometry.dispose();
     },
     [group],

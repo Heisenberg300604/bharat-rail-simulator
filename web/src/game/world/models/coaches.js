@@ -3,7 +3,7 @@
 // triangles, so dozens of them are cheap even on integrated laptop GPUs.
 //   LHB: 23.54 m, roof 4.04 m, AC units on the roof, red-grey or blue-grey
 //   ICF: 21.337 m, roof 4.02 m, ribbed roof with ventilators, classic blue
-// getCoachVariants() → { 'lhb-red': parts, 'lhb-blue': parts, 'icf-blue': parts }
+// getCoachVariants() → { 'lhb-red': parts, 'lhb-blue': parts, 'icf-blue': parts, … } (each built on first access)
 import * as THREE from 'three';
 import { ModelBuilder } from '../modelBuilder.js';
 import { makeLhbSideTexture, LHB_SIDE, makeIcfSideTexture, ICF_SIDE } from '../textures.js';
@@ -150,26 +150,35 @@ function routeBoards(r) {
 let boards = null;
 /** ICF variants: every livery, plus an SLR (guard's van) side for the rear of the rake. */
 const ICF_VARIANTS = { 'icf-blue': 'icfBlue', 'icf-brick': 'icfBrick', 'icf-utkrisht': 'icfUtkrisht' };
-function sideTextures() {
-  const out = {
-    'lhb-red': makeLhbSideTexture({ primary: LIVERIES.lhb.paint, secondary: LIVERIES.lhb.paint2, label: 'AC 3 TIER', ...boards }),
-    'lhb-blue': makeLhbSideTexture({ primary: LIVERIES.lhbBlue.paint, secondary: LIVERIES.lhbBlue.paint2, label: 'AC CHAIR CAR', ...boards }),
-    'lhb-humsafar': makeLhbSideTexture({ primary: LIVERIES.humsafar.paint, secondary: LIVERIES.humsafar.paint2, label: 'AC 3 TIER', ...boards }),
-    'lhb-tejas': makeLhbSideTexture({ primary: LIVERIES.tejas.paint, secondary: LIVERIES.tejas.paint2, label: 'AC CHAIR CAR', ...boards }),
-    'lhb-duronto': makeLhbSideTexture({ primary: LIVERIES.duronto.paint, secondary: LIVERIES.duronto.paint2, label: 'AC 3 TIER', ...boards }),
-  };
-  for (const [key, liv] of Object.entries(ICF_VARIANTS)) {
-    const l = LIVERIES[liv];
-    out[key] = makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes });
-    out[`${key}-slr`] = makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes, kind: 'slr' });
-  }
-  return out;
+/** Textured passenger variants: key → [coach type, LIVERIES key, LHB side label]. Same order as before. */
+const SIDE_VARIANTS = {
+  'lhb-red': ['lhb', 'lhb', 'AC 3 TIER'],
+  'lhb-blue': ['lhb', 'lhbBlue', 'AC CHAIR CAR'],
+  'lhb-humsafar': ['lhb', 'humsafar', 'AC 3 TIER'],
+  'lhb-tejas': ['lhb', 'tejas', 'AC CHAIR CAR'],
+  'lhb-duronto': ['lhb', 'duronto', 'AC 3 TIER'],
+};
+for (const [key, liv] of Object.entries(ICF_VARIANTS)) {
+  SIDE_VARIANTS[key] = ['icf', liv];
+  SIDE_VARIANTS[`${key}-slr`] = ['icf', liv];
 }
+/** The side texture of one variant, painted with the current route's boards (each texture uses its own seeded random). */
+function sideTexture(key) {
+  const [type, liv] = SIDE_VARIANTS[key];
+  const l = LIVERIES[liv];
+  if (type === 'lhb') return makeLhbSideTexture({ primary: l.paint, secondary: l.paint2, label: SIDE_VARIANTS[key][2], ...boards });
+  // ICF sleeper sides pass no `kind` (the texture's default); the SLR passes 'slr'
+  if (key.endsWith('-slr')) return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes, kind: 'slr' });
+  return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes });
+}
+/** Variants whose parts (and side texture) exist: a variant is built on first use (getCoachVariants). */
+const builtSides = new Set();
 onRouteChange((r) => {
   boards = routeBoards(r);
   if (!shared) return;
-  // repaint the boards on the existing (shared) side materials
-  for (const [key, tex] of Object.entries(sideTextures())) {
+  // repaint the boards on the side materials built so far; the others read `boards` when first built
+  for (const key of builtSides) {
+    const tex = sideTexture(key);
     const mat = shared[key][0].material;
     mat.map?.userData.glow?.dispose();
     mat.map?.dispose();
@@ -211,17 +220,21 @@ export function getCoachVariants() {
       { geometry: g.body, material: bodyMat },
     ];
   };
-  const tex = sideTextures();
-  shared = {
-    'lhb-red': make('lhb', 'lhb', tex['lhb-red']),
-    'lhb-blue': make('lhb', 'lhbBlue', tex['lhb-blue']),
-    'lhb-humsafar': make('lhb', 'humsafar', tex['lhb-humsafar']),
-    'lhb-tejas': make('lhb', 'tejas', tex['lhb-tejas']),
-    'lhb-duronto': make('lhb', 'duronto', tex['lhb-duronto']),
-  };
-  for (const [key, liv] of Object.entries(ICF_VARIANTS)) {
-    shared[key] = make('icf', liv, tex[key]);
-    shared[`${key}-slr`] = make('icf', liv, tex[`${key}-slr`]);
+  // Lazy: a run draws only a few liveries, so each variant's side texture (LHB: 4096×512 + glow
+  // canvas) and materials are made on first access. The keys stay enumerable (same order); the getter
+  // replaces itself with a plain value once built. Index by key: enumerating the VALUES builds them all.
+  shared = {};
+  for (const [key, [type, liv]] of Object.entries(SIDE_VARIANTS)) {
+    Object.defineProperty(shared, key, {
+      configurable: true,
+      enumerable: true,
+      get() {
+        const parts = make(type, liv, sideTexture(key));
+        Object.defineProperty(shared, key, { value: parts, writable: true, configurable: true, enumerable: true });
+        builtSides.add(key);
+        return parts;
+      },
+    });
   }
   const boxn = boxnGeometry();
   shared['boxn'] = [

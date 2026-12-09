@@ -36,21 +36,24 @@ export function place(s, lat) {
 
 /** Ground under a w (along s) × d (across) footprint: { min, max }, or null if any corner is wet. */
 export function footprint(s, lat, w, d) {
+  // the five corners share three rows (s − w/2, s, s + w/2): build each row once
+  // (terrain.row is the costly part; the result is identical to groundY/underwater)
+  const T = terrain;
+  let r0 = null, rm = null, rp = null;
   let min = Infinity;
   let max = -Infinity;
-  for (const [i, j] of [
-    [0, 0],
-    [-1, -1],
-    [1, -1],
-    [-1, 1],
-    [1, 1],
-  ]) {
+  for (let k = 0; k < 5; k++) {
+    const i = FP_I[k], j = FP_J[k];
     const ss = s + (i * w) / 2;
     const ll = lat + (j * d) / 2;
-    if (terrain.underwater(ss, ll)) return null;
-    const h = terrain.groundY(ss, ll);
+    const c = i === 0 ? (r0 ??= T.row(ss)) : i < 0 ? (rm ??= T.row(ss)) : (rp ??= T.row(ss));
+    if (T.underwaterAt(c, ll)) return null;
+    const h = T.surfaceAt(c, ll);
     min = Math.min(min, h);
     max = Math.max(max, h);
   }
   return { min, max };
 }
+// corners: centre, then (−,−) (+,−) (−,+) (+,+) — the order decides which wet corner returns first
+const FP_I = [0, -1, 1, -1, 1];
+const FP_J = [0, -1, -1, 1, 1];

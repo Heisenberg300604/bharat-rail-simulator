@@ -227,6 +227,13 @@ export function createTerrain(r) {
     return h + (baseLevel - h) * smoothstep(Math.min(lim * 0.45, lim - 380), lim, Math.abs(l)); // a gentle slope, never a cliff
   }
 
+  /** underwater() for a row context (lets callers share one row() between several lateral offsets). */
+  function underwaterAt(c, lat) {
+    const h = naturalAt(c, lat);
+    if (sea && h < sea.level - 0.3) return true;
+    return c.river > 0.5 && h < c.riverBed + 2.5;
+  }
+
   return {
     row,
     naturalAt,
@@ -254,12 +261,8 @@ export function createTerrain(r) {
       return out;
     },
     /** Is (s, lat) under water (sea or river)? */
-    underwater(s, lat) {
-      const c = row(s);
-      const h = naturalAt(c, lat);
-      if (sea && h < sea.level - 0.3) return true;
-      return c.river > 0.5 && h < c.riverBed + 2.5;
-    },
+    underwater: (s, lat) => underwaterAt(row(s), lat),
+    underwaterAt,
   };
 }
 

@@ -5,6 +5,7 @@
 // - The sky is a gradient sphere that follows the camera; its horizon colour
 //   equals the fog colour, so they blend seamlessly. It also draws the sun or
 //   moon disc, a warm horizon band at dawn/dusk and procedural stars at night.
+//   It is drawn last, on the far plane, only where nothing else was drawn.
 // - One directional "sun" (the moon at night) casts shadows only in a box near
 //   the camera, so the shadow map stays sharp and cheap.
 // - An environment map rendered from the current sky gives glass and paint
@@ -37,11 +38,30 @@ function makeSkyMaterial() {
       flash: { value: 0 },
       cloud: { value: 0 },
     },
+    // The sky is drawn LAST among opaque objects (Sky: renderOrder 10) and
+    // pinned to the far plane, so it fills only pixels nothing else covered and
+    // early-Z skips its costly fragment shader everywhere else. It deliberately
+    // does NOT include the logdepthbuf chunks (the CLAUDE.md rule for custom
+    // ShaderMaterials does not apply here): its depth must be "farther than
+    // everything", not its real distance.
+    // - Reversed buffer (clip control 0..1, far = 0, clear 0, GREATER-EQUAL):
+    //   z/w = 1e-9. Real surfaces have depth near*(far-w)/(w*(far-near)), which
+    //   is below 1e-9 only within a few cm of the far plane (a larger value
+    //   such as 1e-6 would wrongly hide the last ~27 m before far = 2600).
+    // - Logarithmic buffer (-1..1, clear 1, LESS-EQUAL): z/w = 0.999999, window
+    //   depth ~0.9999995; other objects write log2(1+w)/log2(1+far) to
+    //   gl_FragDepth, which exceeds that only within ~1 cm of the far plane.
+    // Both stay a hair inside the clip volume, so the sky is never clipped.
     vertexShader: /* glsl */ `
       varying vec3 vDir;
       void main() {
         vDir = normalize(position);
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        #ifdef USE_REVERSED_DEPTH_BUFFER
+          gl_Position.z = gl_Position.w * 1e-9;
+        #else
+          gl_Position.z = gl_Position.w * 0.999999;
+        #endif
       }`,
     fragmentShader: /* glsl */ `
       uniform vec3 horizon;
@@ -130,7 +150,10 @@ export function Sky({ radius }) {
     if (envState.stars > 0 || envState.cloud > 0) skyMaterial.uniforms.time.value = state.clock.elapsedTime;
   });
   return (
-    <mesh ref={ref} material={skyMaterial} renderOrder={-1} frustumCulled={false}>
+    // renderOrder 10: after every opaque object (the highest other opaque one is
+    // water, 1), so early-Z skips sky pixels already covered. Transparent
+    // objects are a separate list, drawn after this anyway.
+    <mesh ref={ref} material={skyMaterial} renderOrder={10} frustumCulled={false}>
       <sphereGeometry args={[radius, 32, 16]} />
     </mesh>
   );
@@ -165,12 +188,19 @@ export function EnvironmentController() {
     if (dynamic && game.weatherRun) {
       const now = state.clock.elapsedTime;
       const w = game.weatherRun.live;
-      const key = `${w.fog.toFixed(3)}|${w.rain.toFixed(3)}|${w.cloud.toFixed(3)}|${timeKey}|${quality.fogFar}`;
-      if (!s.dyn || s.first || (now - s.dynAt > 0.25 && key !== s.dynKey)) {
-        s.dynKey = key;
-        s.dyn = computeEnvironment(timeKey, weatherKey, quality.fogFar, w);
-        s.dynAt = now;
-        s.moving = true;
+      // time check first, then compare plain numbers (to 3 decimals): no strings built per frame
+      if (!s.dyn || s.first || now - s.dynAt > 0.25) {
+        const f = Math.round(w.fog * 1000), r = Math.round(w.rain * 1000), c = Math.round(w.cloud * 1000);
+        if (!s.dyn || s.first || f !== s.kFog || r !== s.kRain || c !== s.kCloud || timeKey !== s.kTime || quality.fogFar !== s.kFar) {
+          s.kFog = f;
+          s.kRain = r;
+          s.kCloud = c;
+          s.kTime = timeKey;
+          s.kFar = quality.fogFar;
+          s.dyn = computeEnvironment(timeKey, weatherKey, quality.fogFar, w);
+          s.dynAt = now;
+          s.moving = true;
+        }
       }
       target = s.dyn;
     } else target = fixedTarget;
@@ -208,45 +238,73 @@ export function EnvironmentController() {
   return null;
 }
 
+/**
+ * The reflection baker: ONE PMREMGenerator (its blur/filter shaders compile on
+ * the first bake only) and one capture scene (sky dome + dim ground), kept for
+ * the canvas lifetime. bake(env) re-colours the scene and returns a new PMREM
+ * target (three's fromScene has no target argument; the caller disposes the
+ * old one). fromScene renders at least 256 px per face, so that stays.
+ */
+function makeEnvBaker(gl) {
+  const pmrem = new THREE.PMREMGenerator(gl);
+  const envScene = new THREE.Scene();
+  const mat = makeSkyMaterial();
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), mat);
+  const groundMat = new THREE.MeshBasicMaterial();
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 16), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -5;
+  envScene.add(sky, ground);
+  return {
+    bake(env) {
+      const u = mat.uniforms;
+      u.horizon.value.copy(env.horizon);
+      u.zenith.value.copy(env.zenith);
+      u.sunDir.value.copy(env.sunDir);
+      u.sunColor.value.copy(env.sunGlow);
+      u.sunVisible.value = env.sunVisible;
+      u.night.value = env.night;
+      u.cloud.value = env.cloud * (1 - 0.95 * env.fog);
+      groundMat.color.set('#7d7a5a').multiplyScalar(0.25 + 0.75 * (1 - env.night));
+      return pmrem.fromScene(envScene, 0.02);
+    },
+    dispose() {
+      pmrem.dispose();
+      sky.geometry.dispose();
+      mat.dispose();
+      ground.geometry.dispose();
+      groundMat.dispose();
+    },
+  };
+}
+
 /** Reflections: render the current preset's sky into a PMREM environment map. */
 export function EnvironmentLighting({ enabled }) {
   const { gl, scene } = useThree();
   const timeKey = useGameValue((s) => s.settings.timeOfDay);
   const weatherKey = useGameValue((s) => s.settings.weather);
   const weatherBand = useGameValue((s) => s.weatherBand); // L2: re-render reflections only when the weather really changes
+  const baker = useRef(null); // made on the first bake, disposed on unmount (or a new GL context)
+  useEffect(
+    () => () => {
+      baker.current?.dispose();
+      baker.current = null;
+    },
+    [gl],
+  );
   useEffect(() => {
     if (!enabled) {
       scene.environment = null;
       return undefined;
     }
     const env = computeEnvironment(timeKey, weatherKey, 1500, weatherKey === 'changing' ? game.weatherRun?.live : null);
-    const pmrem = new THREE.PMREMGenerator(gl);
-    const envScene = new THREE.Scene();
-    const mat = makeSkyMaterial();
-    mat.uniforms.horizon.value.copy(env.horizon);
-    mat.uniforms.zenith.value.copy(env.zenith);
-    mat.uniforms.sunDir.value.copy(env.sunDir);
-    mat.uniforms.sunColor.value.copy(env.sunGlow);
-    mat.uniforms.sunVisible.value = env.sunVisible;
-    mat.uniforms.night.value = env.night;
-    mat.uniforms.cloud.value = env.cloud * (1 - 0.95 * env.fog);
-    const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 32, 16), mat);
-    const groundMat = new THREE.MeshBasicMaterial({ color: new THREE.Color('#7d7a5a').multiplyScalar(0.25 + 0.75 * (1 - env.night)) });
-    const ground = new THREE.Mesh(new THREE.CircleGeometry(100, 16), groundMat);
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -5;
-    envScene.add(sky, ground);
-    const rt = pmrem.fromScene(envScene, 0.02);
+    baker.current ??= makeEnvBaker(gl);
+    const rt = baker.current.bake(env);
     scene.environment = rt.texture;
     scene.environmentIntensity = envState.envIntensity;
     return () => {
       scene.environment = null;
       rt.dispose();
-      pmrem.dispose();
-      sky.geometry.dispose();
-      mat.dispose();
-      ground.geometry.dispose();
-      groundMat.dispose();
     };
   }, [enabled, gl, scene, timeKey, weatherKey, weatherBand]);
   return null;
