@@ -3,4 +3,4 @@ Allow: /
 # game models and sounds: nothing for a search engine to index, and costly to crawl
 Disallow: /assets/
 
-Sitemap: https://bharat-rail-simulator.vercel.app/sitemap.xml
+Sitemap: https://bharat-rail-simulator.app/sitemap.xml

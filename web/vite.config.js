@@ -66,6 +66,8 @@ export default defineConfig(({ command }) => {
       __ASSET_VERSIONS__: JSON.stringify(versions),
       // paths under assets/ that have a `.gz` sibling in the build (assetGzUrl in assetUrl.js)
       __ASSET_GZ__: JSON.stringify([...gz.keys()].sort()),
+      // True only when Vercel builds the site (it sets VERCEL=1); false on Cloudflare and locally.
+      __ON_VERCEL__: JSON.stringify(Boolean(process.env.VERCEL)),
     },
     build: {
       // Vite's content-hashed JS/CSS go to /bundles/ (cached forever, see vercel.json), kept apart
