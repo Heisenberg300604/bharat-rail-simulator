@@ -413,6 +413,12 @@ export default function StartScreen({ settings, bests, routeId, schoolDone = [],
             ⓘ About &amp; credits
           </button>
         </footer>
+        <nav className="title-links" aria-label="Site pages">
+          <a href="/about">About</a>
+          <a href="/how-to-play">How to play guide</a>
+          <a href="/privacy">Privacy policy</a>
+          <a href="/contact">Contact</a>
+        </nav>
       </div>
 
       {modal === 'how' && (

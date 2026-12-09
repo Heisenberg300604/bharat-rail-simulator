@@ -978,6 +978,22 @@ input[type='range'] {
   gap: 8px;
   margin-top: auto;
 }
+/* Plain text links to the static pages (public/*.html), quiet under the footer buttons. */
+.title-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  font-size: 0.78rem;
+}
+.title-links a {
+  color: var(--ink-dim);
+  text-decoration: none;
+}
+.title-links a:hover,
+.title-links a:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+}
 .btn--ghost {
   background: rgba(14, 17, 21, 0.6);
   border: 1px solid var(--line);
