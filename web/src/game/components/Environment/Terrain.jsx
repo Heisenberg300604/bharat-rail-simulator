@@ -12,6 +12,8 @@ import { biomeFor } from '../../world/biomes.js';
 import { makeNoiseTexture } from '../../world/textures.js';
 import { onEnvironmentChange } from '../../world/environment.js';
 import { mainLine } from '../../world/trackLayout.js';
+import { litMaterial, cheapFor } from '../../world/litMaterial.js';
+import { useQuality } from '../../state/gameStore.js';
 
 const CHUNK_ROWS = 40;
 const EXTEND = 1600; // terrain continues this far beyond both ends of the line
@@ -96,7 +98,10 @@ function buildTerrain() {
       n.crossVectors(b, a).normalize();
       if (n.y < 0) n.negate();
       if (!Number.isFinite(n.y)) n.set(0, 1, 0);
-      nrm.set([n.x, n.y, n.z], (i * nc + j) * 3);
+      const o = (i * nc + j) * 3; // plain stores: no small array per vertex
+      nrm[o] = n.x;
+      nrm[o + 1] = n.y;
+      nrm[o + 2] = n.z;
     }
   }
 
@@ -121,7 +126,9 @@ function buildTerrain() {
       }
       if (Math.abs(lat) < 5 && Math.abs(h - tyRow[i] + 0.05) < 0.02) c.lerp(pal.dust, 0.5); // trodden cess beside the track
       c.lerp(pal.far, smoothstep(900, CORRIDOR, Math.abs(lat)) * 0.8);
-      col.set([c.r, c.g, c.b], k * 3);
+      col[k * 3] = c.r;
+      col[k * 3 + 1] = c.g;
+      col[k * 3 + 2] = c.b;
     }
   }
   // river beds (non-sea routes): sand where the ground dips under the river level
@@ -135,7 +142,9 @@ function buildTerrain() {
         const t = smoothstep(br.river.level + 2.5, br.river.level + 0.4, h);
         if (t > 0) {
           c.setRGB(col[k * 3], col[k * 3 + 1], col[k * 3 + 2]).lerp(h < br.river.level - 0.3 ? pal.bed : pal.sand, t);
-          col.set([c.r, c.g, c.b], k * 3);
+          col[k * 3] = c.r;
+          col[k * 3 + 1] = c.g;
+          col[k * 3 + 2] = c.b;
         }
       }
     }
@@ -250,6 +259,7 @@ function makeWaterMaterial(color) {
 }
 
 export default function Terrain() {
+  const cheap = cheapFor(useQuality()); // Low/Ultra Low: Lambert ground (litMaterial.js)
   const built = useMemo(buildTerrain, []);
   const water = useMemo(() => buildWater(built.bounds), [built]);
   const mats = useMemo(() => {
@@ -259,11 +269,11 @@ export default function Terrain() {
     farTex.repeat.set(built.bounds.size / 24, built.bounds.size / 24);
     farTex.needsUpdate = true;
     return {
-      ground: new THREE.MeshStandardMaterial({ map: tex, vertexColors: true, roughness: 1 }),
-      far: new THREE.MeshStandardMaterial({ map: farTex, color: built.farColor, roughness: 1 }),
-      water: makeWaterMaterial(biomeFor(ROUTE).water),
+      ground: litMaterial({ map: tex, vertexColors: true, roughness: 1 }, cheap),
+      far: litMaterial({ map: farTex, color: built.farColor, roughness: 1 }, cheap),
+      water: makeWaterMaterial(biomeFor(ROUTE).water), // stays Standard: its look is specular
     };
-  }, [built]);
+  }, [built, cheap]);
 
   // Rain darkens the soil a little (wet look) without any extra shader work.
   useEffect(
@@ -282,12 +292,18 @@ export default function Terrain() {
       built.chunks.forEach((g) => g.dispose());
       built.far.dispose();
       water.forEach((g) => g.dispose());
+    },
+    [built, water],
+  );
+  // materials on their own: a preset switch (cheapMaterials) rebuilds only them
+  useEffect(
+    () => () => {
       for (const m of Object.values(mats)) {
         m.map?.dispose();
         m.dispose();
       }
     },
-    [built, water, mats],
+    [mats],
   );
 
   return (

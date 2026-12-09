@@ -99,7 +99,7 @@ export default function IncidentBoards() {
         pos: [p.x + p.lx * LAT, p.y, p.z + p.lz * LAT],
         yaw: -p.heading + Math.PI / 2 + Math.PI,
         tex,
-        mat: new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }),
+        mat: new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.5, side: THREE.DoubleSide }), // cut out, opaque: one pass
         postMat: b.kind === 'caution' ? bandedMat : greyMat,
       };
     });

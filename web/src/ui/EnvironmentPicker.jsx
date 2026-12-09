@@ -1,5 +1,4 @@
-// Time of day and weather: segmented buttons, used on the title screen and in
-// the pause menu. Changing them mid-journey blends the sky and lights over ~2 s.
+// Time of day and weather: sharp segmented buttons for Dispatch & Pause menus.
 import { updateSettings } from '../game/state/gameStore.js';
 import { TIME_OF_DAY, WEATHER } from '../game/world/environment.js';
 
@@ -21,7 +20,7 @@ function Segmented({ label, options, value, onChange, icons }) {
             onClick={() => onChange(id)}
             title={o.label}
           >
-            <span aria-hidden>{icons[id]}</span> {o.label.split(' · ')[0]}
+            <span aria-hidden="true">{icons[id]}</span> {o.label.split(' · ')[0]}
           </button>
         ))}
       </div>

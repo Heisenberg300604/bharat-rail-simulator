@@ -1,5 +1,5 @@
 import GameCanvas from '../game/GameCanvas.jsx';
-import { useGameSnapshot, game, publish, route, selectRoute, startJourney, setCamera, updateSettings } from '../game/state/gameStore.js';
+import { useGameSnapshot, useGameValue, game, publish, route, selectRoute, startJourney, setCamera, updateSettings } from '../game/state/gameStore.js';
 import { useKeyboardControls } from '../game/hooks/useKeyboardControls.js';
 import StartScreen from '../ui/StartScreen.jsx';
 import LoadingScreen from '../ui/LoadingScreen.jsx';
@@ -63,22 +63,36 @@ if (import.meta.env.DEV) {
   });
 }
 
+/**
+ * The driving HUD and the driver-school panel: the only UI that follows the
+ * whole ~10 Hz snapshot. Kept apart so App and the menus don't re-render with it.
+ */
+function InGameHud({ screen }) {
+  const s = useGameSnapshot();
+  return (
+    <>
+      <HUD s={s} />
+      {s.lesson && (screen === 'playing' || screen === 'paused') && <LessonPanel lesson={s.lesson} />}
+    </>
+  );
+}
+
 export default function App() {
   useKeyboardControls();
-  const s = useGameSnapshot();
-  const inGame = s.screen === 'playing' || s.screen === 'paused' || s.screen === 'confirmRestart' || s.screen === 'completed';
+  // only the screen: each screen subscribes to its own fields
+  const screen = useGameValue((s) => s.screen);
+  const inGame = screen === 'playing' || screen === 'paused' || screen === 'confirmRestart' || screen === 'completed';
 
   return (
     <div className="app">
       <GameCanvas />
-      {s.screen === 'loading' && <LoadingScreen />}
-      {s.screen === 'title' && <StartScreen settings={s.settings} bests={s.bests} routeId={s.routeId} schoolDone={s.schoolDone} locoModels={s.locoModels} />}
-      {inGame && <HUD s={s} />}
-      {s.lesson && (s.screen === 'playing' || s.screen === 'paused') && <LessonPanel lesson={s.lesson} />}
-      {s.screen === 'paused' && <PauseMenu settings={s.settings} locoModels={s.locoModels} />}
-      {s.screen === 'photo' && <PhotoMode settings={s.settings} />}
-      {s.screen === 'confirmRestart' && <RestartConfirm />}
-      {s.screen === 'completed' && <JourneyComplete result={s.result} stats={s.stats} record={s.runRecord} settings={s.settings} />}
+      {screen === 'loading' && <LoadingScreen />}
+      {screen === 'title' && <StartScreen />}
+      {inGame && <InGameHud screen={screen} />}
+      {screen === 'paused' && <PauseMenu />}
+      {screen === 'photo' && <PhotoMode />}
+      {screen === 'confirmRestart' && <RestartConfirm />}
+      {screen === 'completed' && <JourneyComplete />}
     </div>
   );
 }

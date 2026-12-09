@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { NETWORK } from './indiaNetwork.js';
 import { generateLeg, orientLeg, legId, rngFor, TERRAIN_KINDS, MAX_LEG_M, MIN_LEG_M } from './generateLeg.js';
-import { planTrip, shortestPath, allLegs, findLeg, legRouteDef, parseLegId, legLengthM, legHighlight, hubLinks } from './planner.js';
+import { planTrip, planConnectingTrip, neighborsOf, shortestPath, allLegs, findLeg, legRouteDef, parseLegId, legLengthM, legHighlight, hubLinks } from './planner.js';
 import { createTrips, timeOfDayAt, formatClock, DEPART_MIN } from './trip.js';
 import { hubXY } from './mapLayout.js';
 import { buildRoute, junctionBranchSpans, branchOffset, BRANCH } from '../routes/buildRoute.js';
@@ -257,4 +257,49 @@ test('station facts reach the legs: real platform counts, Kharagpur\'s long plat
   const halts = legs.flatMap(({ leg }) => buildRoute(legRouteDef(NETWORK, legId(leg.from, leg.to))).stations.slice(1, -1));
   const country = halts.filter((s) => s.layoutId === 'countryHalt');
   assert.ok(country.length > 0 && country.every((s) => / Road$/.test(s.name)), 'country halts are the "Road" stations');
+});
+
+test('connecting routes: neighborsOf, multi-via planConnectingTrip, round trips, and saved routes persistence', () => {
+  const ndlsAdj = neighborsOf(NETWORK, 'NDLS');
+  assert.ok(ndlsAdj.length >= 2 && ndlsAdj.some((n) => n.code === 'AGC'), 'NDLS connects to Agra Cantt');
+  assert.deepEqual(neighborsOf(NETWORK, 'XXXX'), []);
+
+  // Invalid / single-stop inputs return null
+  assert.equal(planConnectingTrip(NETWORK, ['NDLS']), null);
+  assert.equal(planConnectingTrip(NETWORK, ['NDLS', 'NDLS']), null);
+  assert.equal(planConnectingTrip(NETWORK, ['NDLS', 'XXXX']), null);
+
+  // Multi-via trip across corridors: New Delhi -> Howrah -> Chennai Central
+  const direct = planTrip(NETWORK, 'NDLS', 'MAS');
+  const viaHwh = planConnectingTrip(NETWORK, ['NDLS', 'HWH', 'MAS']);
+  assert.ok(viaHwh, 'multi-via connecting plan built');
+  assert.deepEqual(viaHwh.stops, ['NDLS', 'HWH', 'MAS']);
+  assert.equal(viaHwh.segments.length, 2);
+  assert.ok(viaHwh.hubs.includes('HWH'));
+  assert.ok(viaHwh.realKm > direct.realKm, 'via Howrah is longer than direct Grand Trunk');
+  assert.ok(viaHwh.legs.some((l) => l.viaHub === 'HWH'), 'marks junction transfer leg departing Via hub');
+
+  // Round trip visiting an intermediate station and returning to origin
+  const rt = planConnectingTrip(NETWORK, ['NDLS', 'AGC', 'NDLS']);
+  assert.ok(rt);
+  assert.equal(rt.from, 'NDLS');
+  assert.equal(rt.to, 'NDLS');
+  assert.equal(rt.legs.length, 2);
+  assert.equal(rt.legs[1].viaHub, 'AGC');
+
+  // Saved custom connecting routes persist cleanly in localStorage
+  const storage = memoryStorage();
+  const t1 = createTrips(storage);
+  const saved = t1.saveRoute({ name: 'Eastern Swing', stops: viaHwh.stops, realKm: viaHwh.realKm, legCount: viaHwh.legs.length });
+  assert.ok(saved && saved.id);
+  assert.equal(t1.savedRoutes.length, 1);
+  assert.equal(t1.savedRoutes[0].name, 'Eastern Swing');
+  t1.renameSavedRoute(saved.id, 'Golden Eastern Loop');
+  const t2 = createTrips(storage);
+  assert.equal(t2.savedRoutes.length, 1);
+  assert.equal(t2.savedRoutes[0].name, 'Golden Eastern Loop');
+  t2.start(viaHwh, { name: 'Golden Eastern Loop' });
+  assert.deepEqual(t2.trip.stops, ['NDLS', 'HWH', 'MAS']);
+  assert.equal(t2.deleteSavedRoute(saved.id), true);
+  assert.equal(createTrips(storage).savedRoutes.length, 0);
 });

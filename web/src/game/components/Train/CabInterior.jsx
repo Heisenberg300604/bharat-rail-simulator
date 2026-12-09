@@ -369,12 +369,27 @@ export function buildCabMoving() {
   lamp.position.set(HL - 1.4, 4.0, -0.2);
   group.add(lamp);
 
-  const st = { speed: 0, wipe: 0, redraw: 1, t: 0, lastBp: null, flow: 0, flowLamp: false };
+  const st = { speed: 0, wipe: 0, redraw: 1, t: 0, lastBp: null, flow: 0, flowLamp: false, mips: true };
+  /**
+   * Preset `cabMipmaps: false` (ultraLow): upload the canvas without regenerating its mipmaps on every
+   * redraw. Anything else keeps three's CanvasTexture defaults (mipmaps, trilinear), as before. If the
+   * preset changes after the texture was uploaded, the GPU copy is dropped (dispose) and made again
+   * with the new filtering on its next use (one re-upload).
+   */
+  const applyMipmaps = (mips) => {
+    if (mips === st.mips) return;
+    st.mips = mips;
+    tex.generateMipmaps = mips;
+    tex.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+    tex.dispose();
+    tex.needsUpdate = true;
+  };
   return {
     group,
     lamp,
     /**
-     * ctx: { train, kavach, kavachOn, vcd, headlight, cabLight, horn, env, hotelLoad }
+     * ctx: { train, kavach, kavachOn, vcd, headlight, cabLight, horn, env, hotelLoad, quality }
+     * (quality: the active QUALITY_PRESETS entry; only cabRedraw / cabMipmaps are read)
      */
     update(dt, c) {
       const tr = c.train;
@@ -398,10 +413,11 @@ export function buildCabMoving() {
         st.flow += (Math.max(0, Math.min(1, rise / 0.45)) - st.flow) * Math.min(1, dt * 3);
       }
       st.lastBp = tr.bp;
-      // redraw the canvas ~8× a second
+      // redraw the canvas ~8× a second (preset `cabRedraw` may space it out, e.g. ultraLow 0.2 s = 5×)
+      applyMipmaps(c.quality?.cabMipmaps !== false);
       st.redraw -= dt;
       if (st.redraw > 0) return;
-      st.redraw = 0.12;
+      st.redraw = c.quality?.cabRedraw ?? 0.12;
       const mr = 9.3 + 0.45 * Math.sin(st.t / 37) - 0.8 * st.flow; // GAME ASSUMPTION: compressor cycle 8.5–9.8 kg/cm²
       const oheKv = 25.0 + 0.35 * Math.sin(st.t * 0.13) + 0.12 * Math.sin(st.t * 0.71); // GAME ASSUMPTION
       const vcdWarn = c.vcd?.phase === 'warning';

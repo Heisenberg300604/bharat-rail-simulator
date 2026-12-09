@@ -6,7 +6,8 @@
 //    per span down to the ground or sea bed (instanced), steel through-truss
 //    spans (one instanced unit truss), the lift-span towers of the Pamban
 //    bridge, the old bridge alongside and the road bridge beyond.
-// Every route's structures cost ~8 draw calls in total.
+// Every route's structures cost ~8 draw calls in total (each bridge deck is its
+// own mesh, so only decks in view are drawn).
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { ROUTE } from '../../config/gameConfig.js';
@@ -16,6 +17,7 @@ import { buildRibbonGeometry, mergeGeometries } from '../../world/geometry.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { useQuality } from '../../state/gameStore.js';
+import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 
 const DECK_DEPTH = { girder: 2.6, viaduct: 2.4, sea: 1.8, truss: 1.4 };
 
@@ -133,7 +135,8 @@ function buildTruss(lo, hi, length, height = 7.2) {
 function buildBridges() {
   const T = terrain;
   const [lo, hi] = deckLats(ROUTE.double);
-  const decks = [];
+  const decks = []; // the current bridge's deck parts
+  const deckMeshes = []; // one merged deck per bridge: each is culled on its own (also from the shadow pass)
   const piers = { concrete: [], stone: [] };
   const trusses = new Map(); // span length → instances
   const addTruss = (len, item) => {
@@ -144,6 +147,7 @@ function buildBridges() {
   const extra = new ModelBuilder();
   const p = {};
   for (const b of ROUTE.bridges) {
+    if (decks.length) deckMeshes.push(mergeGeometries(decks.splice(0)));
     if (b.track !== false) {
       const D = DECK_DEPTH[b.type] ?? 2.4;
       decks.push(
@@ -258,21 +262,36 @@ function buildBridges() {
       }
     }
   }
+  if (decks.length) deckMeshes.push(mergeGeometries(decks.splice(0)));
   const truss = [...trusses].map(([len, items]) => ({ geometry: buildTruss(lo, hi, len), items }));
-  return { deck: decks.length ? mergeGeometries(decks) : null, piers, truss, extra: extra.groups.size ? extra.build() : null };
+  return { decks: deckMeshes, piers, truss, extra: extra.groups.size ? extra.build() : null };
 }
 
 export default function Structures() {
   const quality = useQuality();
   const tunnels = useMemo(buildTunnels, []);
   const bridges = useMemo(buildBridges, []);
+  // rough stone/concrete: Lambert on presets with cheapMaterials (litMaterial.js); a preset
+  // switch rebuilds only these materials. The truss steel stays MeshStandardMaterial.
+  const cheap = cheapFor(quality);
+  const rough = useMemo(
+    () => ({
+      tube: litMaterial({ color: '#4a463f', roughness: 1, side: THREE.DoubleSide, envMapIntensity: 0 }, cheap),
+      floor: litMaterial({ color: '#2f2c28', roughness: 1, envMapIntensity: 0 }, cheap),
+      stone: litMaterial({ vertexColors: true, roughness: 0.95 }, cheap),
+      concrete: litMaterial({ color: '#b9b4aa', roughness: 0.9, side: THREE.DoubleSide }, cheap),
+      oldStone: litMaterial({ color: '#8f8577', roughness: 1 }, cheap),
+    }),
+    [cheap],
+  );
+  useEffect(
+    () => () => {
+      for (const m of Object.values(rough)) m.dispose();
+    },
+    [rough],
+  );
   const mats = useMemo(
     () => ({
-      tube: new THREE.MeshStandardMaterial({ color: '#4a463f', roughness: 1, side: THREE.DoubleSide, envMapIntensity: 0 }),
-      floor: new THREE.MeshStandardMaterial({ color: '#2f2c28', roughness: 1, envMapIntensity: 0 }),
-      stone: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }),
-      concrete: new THREE.MeshStandardMaterial({ color: '#b9b4aa', roughness: 0.9, side: THREE.DoubleSide }),
-      oldStone: new THREE.MeshStandardMaterial({ color: '#8f8577', roughness: 1 }),
       steel: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.45 }),
       unitBox: new THREE.BoxGeometry(1, 1, 1),
     }),
@@ -280,7 +299,7 @@ export default function Structures() {
   );
   useEffect(
     () => () => {
-      [tunnels.tube, tunnels.floor, bridges.deck, mats.unitBox, ...bridges.truss.map((t) => t.geometry)].forEach((g) => g?.dispose());
+      [tunnels.tube, tunnels.floor, ...bridges.decks, mats.unitBox, ...bridges.truss.map((t) => t.geometry)].forEach((g) => g?.dispose());
       for (const set of [tunnels.portals, bridges.extra]) if (set) Object.values(set).forEach((g) => g.dispose());
       for (const m of Object.values(mats)) m.dispose?.();
     },
@@ -290,13 +309,15 @@ export default function Structures() {
   const far = quality.sceneryDistance + 600;
   return (
     <group>
-      {tunnels.tube && <mesh geometry={tunnels.tube} material={mats.tube} />}
-      {tunnels.floor && <mesh geometry={tunnels.floor} material={mats.floor} />}
-      {tunnels.portals && Object.entries(tunnels.portals).map(([k, g]) => <mesh key={k} geometry={g} material={mats.stone} receiveShadow />)}
-      {bridges.deck && <mesh geometry={bridges.deck} material={mats.concrete} receiveShadow castShadow />}
-      {bridges.extra && Object.entries(bridges.extra).map(([k, g]) => <mesh key={k} geometry={g} material={mats.stone} castShadow />)}
-      {bridges.piers.concrete.length > 0 && <ChunkedInstances items={bridges.piers.concrete} geometry={mats.unitBox} material={mats.concrete} cellSize={400} maxDistance={far} />}
-      {bridges.piers.stone.length > 0 && <ChunkedInstances items={bridges.piers.stone} geometry={mats.unitBox} material={mats.oldStone} cellSize={400} maxDistance={far} />}
+      {tunnels.tube && <mesh geometry={tunnels.tube} material={rough.tube} />}
+      {tunnels.floor && <mesh geometry={tunnels.floor} material={rough.floor} />}
+      {tunnels.portals && Object.entries(tunnels.portals).map(([k, g]) => <mesh key={k} geometry={g} material={rough.stone} receiveShadow />)}
+      {bridges.decks.map((g) => (
+        <mesh key={g.uuid} geometry={g} material={rough.concrete} receiveShadow castShadow />
+      ))}
+      {bridges.extra && Object.entries(bridges.extra).map(([k, g]) => <mesh key={k} geometry={g} material={rough.stone} castShadow />)}
+      {bridges.piers.concrete.length > 0 && <ChunkedInstances items={bridges.piers.concrete} geometry={mats.unitBox} material={rough.concrete} cellSize={400} maxDistance={far} />}
+      {bridges.piers.stone.length > 0 && <ChunkedInstances items={bridges.piers.stone} geometry={mats.unitBox} material={rough.oldStone} cellSize={400} maxDistance={far} />}
       {bridges.truss.map((t) => (
         <ChunkedInstances key={t.geometry.uuid} items={t.items} geometry={t.geometry} material={mats.steel} cellSize={400} maxDistance={far} castShadow />
       ))}

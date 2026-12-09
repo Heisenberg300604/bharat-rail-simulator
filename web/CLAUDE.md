@@ -22,7 +22,7 @@ React Three Fiber 9.** Plus `@vercel/analytics` and `@vercel/speed-insights` (pa
 
 ```bash
 npm run dev      # http://localhost:5173
-npm test         # node --test — 167 tests, all passing; run before claiming done
+npm test         # node --test — 177 tests, all passing; run before claiming done
 npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 ```
 
@@ -42,7 +42,9 @@ npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
    originals (see `world/models/`) are the always-safe fallback.
 5. **Performance is a constraint, not a goal.** Low preset must stay 58+ FPS;
    the whole train is ~15 draw calls, the scene 46–88. State the draw-call
-   cost of anything new.
+   cost of anything new. Owner, 2026-12-09: **the game must run at 60 FPS on any
+   hardware**. Performance switches may therefore change the look on the lower presets
+   (distance LODs, cheaper materials, auto quality drop), stated in §5.
 6. **Background ambience must come and go**, never loop for the whole journey
    (`ambience: 'occasional'` is the default and the intended feel).
 7. Keep simulation logic pure and unit-tested, separate from rendering (§4).
@@ -67,8 +69,11 @@ npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 - Physics advances in **fixed 1/60 s steps** regardless of frame rate; frame
   deltas over 0.1 s are discarded, so the train never teleports. Drawing
   interpolates between the last two steps.
-- **React never re-renders per frame.** `publish()` pushes a snapshot ~10×/s;
-  the HUD subscribes via `useGameSnapshot()` / `useGameValue(selector)`.
+- **React never re-renders per frame.** `publish()` pushes a snapshot ~10×/s
+  **only while `screen === 'playing'`**; on every other screen each state change must call
+  `publish()` itself (toasts re-publish at expiry). App reads only `screen`; each screen and
+  the in-game HUD (`InGameHud`) subscribe to their own fields via `useGameValue(selector)`.
+  `snapshot.settings` and the run-card `stats` keep the same object until they really change.
 - Each vehicle sits at `s − offset`, its body chorded between its two bogie
   points, so it leans into curves like a real coach.
 - Repeated objects (≈11k sleepers, trees, OHE masts, crowds) are **instanced**
@@ -77,7 +82,8 @@ npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 - Audio is a hand-built Web Audio graph; every rail joint under all 38
   wheelsets is scheduled sample-accurately.
 - Quality is auto-detected from the GPU, then render resolution adapts if FPS
-  drops below ~48.
+  drops below ~48 (preset `fpsDown`). If FPS stays low at minimum resolution, the preset steps
+  down one level (`autoQuality`, see §5).
 
 ## 4. File map
 
@@ -106,20 +112,20 @@ can be unit-tested with `node --test`. Keep it that way.
 | `simulation/hornCodes.js` | Reads horn presses as IRFCA codes (`o`, `--`, `-----`, e.g. `o o --`) |
 | `audio/announcements.js` | D1 spoken platform announcement (Web Speech API, Hindi + English); pure text builder is tested |
 | `state/records.js` | Personal records + driving log (localStorage `brs-records`) |
-| `simulation/roadTraffic.js` | Intelligent Driver Model for road vehicles |
+| `simulation/roadTraffic.js` | Intelligent Driver Model for road vehicles; allocation-free `stepTraffic` (scratch lists per lane) checked bit-identical to the old version in `roadTraffic.test.js` |
 | `simulation/simulation.test.js` | Physics / route / journey tests |
 | `state/gameStore.js` | `game` object, settings load/save, snapshot store, all actions (start, pause, restart, camera, settings) |
-| `state/detectQuality.js` | GPU string → `high` / `medium` / `low` |
+| `state/detectQuality.js` | GPU string (+ `deviceMemory`, cores) → `high` / `medium` / `low` / `ultraLow`; pure `qualityFor` (+test). Unknown/masked GPUs → `low`; phones, old Intel HD, software rendering, ≤2 GB or ≤2 cores → `ultraLow` |
 | `state/renderCaps.js` | Reversed vs logarithmic depth buffer, decided once before the Canvas |
 | `state/sceneRefs.js` | Escape hatch for Three.js objects the frame loop needs |
 | `state/loadGate.js` | `whenLoadAllowed()`: every model download waits for it (tab visible; a bot-like visitor also needs a first real input). Dev: open at once. `looksAutomated` is pure (+test) |
 | `state/modelNeeds.js`, `state/useStickyKeys.js` | Which model keys are needed now, by distance from the player (`neededModelKeys`, `modelLoadRadius`; pure, +test), and the hook that re-checks ~1×/s and only ever grows the set (Train.jsx, Station.jsx) |
 | `audio/audioEngine.js` | The Web Audio graph: rolling beds, joints, horn, loco, ambience, mixing |
-| `audio/railAcoustics.js` | Pure: axle positions, rail-joint schedule, turnouts, inverter tone (tested) |
+| `audio/railAcoustics.js` | Pure: axle positions, rail-joint schedule, turnouts, inverter tone, `nearestLineS` (the listener's local search along the line) (tested) |
 | `audio/railSounds.js` | Pure (+test): the rail name rules (`RAIL_RULES`, `classifyRailSound`) and `planRailSounds(index)`, which decides from `sounds.json` what to download BEFORE fetching (no unused files, one file per single slot, pass-bys held for the `aiPass` group) |
 | `audio/audioManifest.js` | File URLs + mix levels; `ON_DEMAND` groups (sounds fetched only when first needed); rail recordings are **discovered at runtime** from `rail/sounds.json` |
-| `world/` (rich scenery) | `richScenery.js` (placement: houses, towns, slums, walls, poles, towers, kilns, trees, animals, villagers → per-600 m `Kit`s), `kit.js` (merged flat-shaded mesh builder, 1 draw call per patch), `sceneryAtlas.js` (canvas atlas + the kit material, night windows), `ChunkedMeshes.jsx`, `occupancy.js` (+test), `placement.js` (yard/town/bridge/footprint helpers shared with `Scenery.jsx`), `models/houses.js`, `models/props.js`, `models/plants.js`, `models/animals.js` |
-| `world/` | `modelBuilder`, `geometry`, `textures` (canvas-drawn), `trackLayout` (rebuilt per route), `roadLayout`, `terrain` (height in route coords: zones, cuttings, tunnels hills, rivers, sea), `biomes` (per-route scenery kits), `environment`, `glow`, `ChunkedInstances.jsx` |
+| `world/` (rich scenery) | `richScenery.js` (placement: houses, towns, slums, walls, poles, towers, kilns, trees, animals, villagers → per-600 m `Kit`s), `kit.js` (merged flat-shaded mesh builder, 1 draw call per patch; `finish()` makes the one exact-size geometry and drops the working arrays, so add nothing after it), `sceneryAtlas.js` (canvas atlas + the kit material, night windows), `ChunkedMeshes.jsx`, `occupancy.js` (+test; 64×64 byte tiles, levels must be whole numbers 1–255), `placement.js` (yard/town/bridge/footprint helpers shared with `Scenery.jsx`), `models/houses.js`, `models/props.js`, `models/plants.js`, `models/animals.js` |
+| `world/` | `modelBuilder`, `geometry`, `textures` (canvas-drawn), `trackLayout` (rebuilt per route), `roadLayout`, `terrain` (height in route coords: zones, cuttings, tunnels hills, rivers, sea), `biomes` (per-route scenery kits), `environment`, `glow`, `ChunkedInstances.jsx`, `litMaterial` (`litMaterial(params, cheap)`: MeshLambertMaterial for rough non-metal surfaces when the preset has `cheapMaterials`, else the same MeshStandardMaterial as before; the `cheap` flag must be in each material memo's deps so a preset switch rebuilds it) |
 | `world/models/` | `trainModels` (bogies, wheelsets, fallback loco), `coaches` (original ICF/LHB bodies; destination boards follow the route), `coachLiveries` (repaints chosen colours of a GLB coach in the shader: liveries by position, colour swaps), `liveryArt` (Tejas/Duronto side artwork painted once on a canvas, built on first use), `loadGlbModel` (+ `measureLampAnchors`: lamps sit on the model's real nose; downloads the `.glb.gz` copy first, plain `.glb` on any problem), `glbBytes` (pure, +test: gzip/GLB sniffing and gunzip), `roadVehicles`, `people` (GPU-animated crowd materials; v1 = Classic, v2 = Realistic + its near/depth materials, `styleFor`, `SEATED` poses), `peopleGeometry` (v2 far + near person meshes, part/limb codes shared with the shader) |
 | `components/Train/` | `Train.jsx` (the rake), `CabInterior` (WAP-7/WAG-9 cab after IRFCA/RDSO, sources in ASSET_CREDITS; `buildCabMoving().update(dt, ctx)` moves the TE/BE stick, reverser, A9, horn stick, wipers), `cabDisplays.js` (ONE live canvas for every gauge, lamp, DDU, speedometer and the Kavach DMI, redrawn ~8×/s in cab view), `CoachInterior` |
 | `components/Track/TrackRoute.jsx` | Rails, sleepers, ballast, OHE |
@@ -178,9 +184,17 @@ can be unit-tested with `node --test`. Keep it that way.
   `RAIL_RULES` (`audio/railSounds.js`): a file that matches no rule is never
   downloaded. Single-slot sounds (squeal, brake squeal, each loco sound, the
   onboard horn) use the alphabetically first file; a second one is only a spare.
+- **Graphics presets** (`QUALITY_PRESETS`): `ultraLow` (listed first) has extra switches the other presets leave out (missing = old behaviour): `forceClassic` (Classic scenery + people drawn, stored settings untouched; StartScreen greys the selects), `coachModelLod: 0` (procedural coaches only), `maxAnisotropy` (GameCanvas `AnisotropyCap` wraps `gl.capabilities.getMaxAnisotropy`), `hudBlur: false` (`html[data-hud-blur='off']` drops every CSS backdrop blur), `headlightLight: 'night'`, `cabRedraw`, `cabMipmaps`, `fpsDown`/`fpsUp` (AdaptiveResolution, default 48/57). Coach liveries (`getCoachVariants`) are built lazily on first access by key: never enumerate their values. Ultra Low is not yet measured on real weak hardware. Performance switches shared by several presets (2026-12-09, owner: "60 FPS on any hardware"; the comment above `QUALITY_PRESETS` lists them): `locoModelLod`, `wagonModelLod`, `maxTextureSize`, `cheapMaterials`, and `headlightLight: 'night'` also on Low/Medium.
+- **`autoQuality`** (setting, on|off, default on): `AdaptiveResolution` (GameCanvas, `FALLBACK`) calls `lowerQualityAuto()` (gameStore) after 5 s below `fpsDown` at minimum DPR while playing, at least 8 s after the world mounts and 15 s after the last change (frames > 0.25 s are ignored). It steps down one preset and shows a toast. A 50 Hz monitor would be stepped down repeatedly (known).
 - **Changing antialias recreates the WebGL context** (the `<Canvas key>` flips).
-  Expected, not a leak.
-- When paused, `frameloop` becomes `'demand'` to save battery.
+  Expected, not a leak. A Canvas remount mid-run is NOT safe (it rebuilds the world for seconds), so an
+  automatic antialias change made while playing/in photo mode is held until the title, loading or
+  completed screen; the rest of the new preset applies at once. Per-run driver state (whistle,
+  announcement, kids, horn reader) lives in `runFor(resetVersion)`, so a remount does not replay it.
+- **WebGL context loss:** `webglcontextlost` pauses the run; `webglcontextrestored` bumps an epoch in
+  the Canvas key, so everything rebuilds behind the pause menu. CPU copies of geometry must stay
+  (never free them in `onUpload`).
+- When paused or on the run card (`completed`), `frameloop` becomes `'demand'` to save battery.
 - **CDN budget (Vercel Hobby: 100 GB transfer, 1 M requests a month)** — Vercel warned about CDN overuse in 2026-12; keep to these:
   - never fetch an asset without `assetUrl()`/`audioUrl()` (an unversioned URL is cached only 1 day); never probe files with HEAD requests;
   - **models:** every download waits for `whenLoadAllowed()` (`state/loadGate.js`). The player's own loco and coaches load at once; a model used only by another train, or the wayside station building, loads once it is within `MODEL_LOAD_RADIUS_M` (`gameConfig.js`) of the player: 800 m on the loading/title screens, the whole route once a journey starts (set a finite `playing` radius only after measuring the mid-run hitch). Never unload; never set React state per frame for this (a ~1 s timer, `useStickyKeys`). Never remove the plain `.glb` from the build: the `.glb.gz` copy is only the preferred download;
@@ -188,12 +202,33 @@ can be unit-tested with `node --test`. Keep it that way.
   - a loco model added later: remove its `standIn` flag (nothing probes for the file).
 - Settings live in `localStorage` under **`brs-settings`** (incl. `route`),
   validated on load so retired values fall back safely (incl. `difficulty`:
-  trainee|pilot|realistic, default pilot; `kavach`: auto|on|off). Best scores
+  trainee|pilot|realistic, default pilot; `kavach`: auto|on|off; `autoQuality`: on|off). Best scores
   per route: **`brs-best`**; records + driving log: **`brs-records`**; driver
   school progress: **`brs-school`**.
 - `SimulationDriver` calls `gl.compile(scene, camera)` on its first frame so
-  far-away/culled objects don't hitch when first seen; `ChunkedInstances`
-  re-culls immediately after a camera jump > 150 m.
+  far-away/culled objects don't hitch when first seen, then `uploadScene()` draws everything once
+  (all visible, no culling, no shadow pass) into a 4×4 scissored corner so buffers and textures are on
+  the GPU before the journey; `ChunkedInstances` re-culls immediately after a camera jump > 150 m.
+  A GLB that arrives mid-run goes through `warmModel` (Train.jsx: textures one per frame,
+  `compileAsync`, one off-screen draw 100 km below the world for its buffers) before it is shown.
+- `loadMergedModel` parts are **indexed** (the loader no longer calls `toNonIndexed`; non-indexed
+  primitives get a trivial index via `ensureIndexed`). Code that walks a part's triangles must go
+  through `geometry.index` (see `foldBerth` in Train.jsx), and anything merged with them must be indexed too.
+- **Instanced vehicles are packed, never zero-scaled:** road cars within `sceneryDistance + 60 m`
+  go in the first slots with `mesh.count` (Road.jsx); far road traffic steps at 5 Hz. Night glows and
+  light pools hide themselves (`material.visible`) at zero brightness.
+- **Audio:** per-frame `AudioParam` writes go through `setT` (skips unchanged targets; anything
+  that sets a param another way must use `setV`/`forgetT`). Synth fallbacks are stopped once their
+  recording loads (the horn synth is built only if no recording exists), and loops that stay silent
+  are stopped and restarted at a random offset (`fadeVoice`). `update()` does nothing while paused or
+  suspended.
+- **Crowds are frustum-culled:** bounds cover each walker's whole beat plus `PERSON_REACH` (3 m) for
+  the animated poses; a new pose that reaches further needs a bigger reach. Crowds share the base
+  person buffers (`sharedGeometry`; its `dispose()` frees only per-crowd attributes). The trackside
+  crowd is split into 1 km cells. The near crowd casts its shadow with the far person mesh. Each
+  people shader variant has its own `customProgramCacheKey` (v1 `brs-people-v1`).
+- Bridges and landmarks are one mesh each (culled separately). The reflection map reuses one
+  PMREM generator per GL context (`makeEnvBaker`).
 - Tested modules must stay import-clean of Three.js/React.
 - **Couplings:** coaches sit `gap` apart; the first one behind a loco uses `firstCoachGap(loco, type)`,
   which closes the slack when the loco's model ends at its length (WAP-4, WCAM-1), so couplers/buffers
@@ -205,7 +240,7 @@ can be unit-tested with `node --test`. Keep it that way.
 - **Exactly one `<SimulationDriver />`, inside `RouteWorld`.** A second copy
   steps the physics twice per frame (the game ran at 2× real time from the
   routes commit until 2026-11-14 because of this).
-- **Depth buffer:** reversed (`reversedDepthBuffer`, keeps early-Z) where `EXT_clip_control` exists, else logarithmic as before (`state/renderCaps.js`; `localStorage['brs-depth']='log'` forces the old one). **Custom `ShaderMaterial`s must still include the `logdepthbuf` chunks** (no-ops with the reversed buffer, required with the log one). Polygon offsets keep their normal sign (negative = towards the camera); flipping them hid the light pools.
+- **Depth buffer:** reversed (`reversedDepthBuffer`, keeps early-Z) where `EXT_clip_control` exists, else logarithmic as before (`state/renderCaps.js`; `localStorage['brs-depth']='log'` forces the old one). **Custom `ShaderMaterial`s must still include the `logdepthbuf` chunks** (no-ops with the reversed buffer, required with the log one) — except the sky (`Atmosphere.jsx`), which is deliberately drawn last (`renderOrder` 10) and pinned to the far plane in its vertex shader so early-Z skips covered sky pixels; any new opaque material must write depth or it will be painted over by the sky. Polygon offsets keep their normal sign (negative = towards the camera); flipping them hid the light pools.
 - The player's speed limits are `game.runLimits` (route limits + this run's
   caution order) plus `incidentLimitAt` — use `currentSpeedLimit()`, never
   `SPEED_LIMITS` directly, for the player's train. Settings `incidents`
@@ -237,6 +272,11 @@ with the CPU throttled 4×. **Re-measured 2026-12-04 (all six routes, 5 points e
 everywhere; High dips to 38.5 FPS (Howrah–Bandel orbit) and 49.7 (Bhor Ghat orbit).**
 
 **Known limitations and quirks** (don't "fix" these by surprise):
+- **Performance pass 2026-12-09** (60 FPS on any hardware: see §2 rule 5 and the §5 bullets on presets, autoQuality, packing, audio, crowds).
+  - Tests and build passed before the final edits: the Train.jsx GLB/LOD/warm-up work, the `cheapMaterials` (Lambert) path and the coach-interior wiring.
+  - Those edits were checked only by reading.
+  - Nothing is measured in a browser yet; re-measure draw calls and FPS (§6) before claiming gains.
+  - Audible change: the synth compressor no longer chugs under the recorded one all run.
 - Only tested in Chrome on macOS. Windows, Safari and Firefox unverified.
 - Signals are live but there is no same-direction traffic, so automatic
   signals only go to danger when an incident fails one (GR 9.02 is modelled

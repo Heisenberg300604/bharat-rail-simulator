@@ -188,6 +188,48 @@ export function buildCoachExtras(gap, length = COACH_DIM.halfLength * 2, type = 
   return b.build().body;
 }
 
+// ---------------------------------------------------------------- distant freight wagons
+/**
+ * Cheap stand-in body for a licensed GLB wagon seen from far away (preset `wagonModelLod`): a few
+ * boxes / one tank in the model's main colours (BCNA brown, BTPN dark-green tank, BVZI silver van),
+ * 100–300 triangles against 25k–41k for the GLB. No running gear: the bogies and wheelsets are the
+ * procedural freight ones (Train.jsx). Vehicle frame as above; `length` over couplers.
+ * Colours are the GLB materials' base colours (sRGB); the shapes are approximations.
+ */
+export function buildWagonProxy(type, length) {
+  const b = new ModelBuilder();
+  const HL = length / 2 - 0.3; // body ends (couplers excluded)
+  const W = 1.55;
+  const y0 = 1.12; // floor
+  const UNDER = '#1f1d1c';
+  b.box([-HL, HL], [y0 - 0.25, y0], [-W + 0.15, W - 0.15], UNDER); // underframe
+  for (const e of [-1, 1]) b.box(e > 0 ? [HL, HL + 0.3] : [-HL - 0.3, -HL], [0.95, 1.18], [-0.18, 0.18], '#1d1d1d'); // couplers
+  if (type === 'btpn') {
+    // petrol tank wagon: a long tank on a low frame, a dome on top, walkway frames at the ends
+    const TANK = '#304b19';
+    b.cylinder({ radius: 1.3, length: 2 * HL - 1.0, axis: 'x', segments: 18, position: [0, y0 + 1.42, 0], color: TANK });
+    for (const e of [-1, 1]) b.cylinder({ radius: 1.22, length: 0.2, axis: 'x', segments: 18, position: [e * (HL - 0.4), y0 + 1.42, 0], color: '#26391a' }); // dished ends
+    b.cylinder({ radius: 0.45, length: 0.45, segments: 12, position: [0, y0 + 2.8, 0], color: TANK }); // dome
+    b.box([-HL, HL], [y0, y0 + 0.12], [-W, W], UNDER); // frame
+  } else if (type === 'bvzi') {
+    // brake van: silver body, grey roof, end platforms and dark windows
+    const BODY = '#e0e2e4';
+    b.box([-HL + 1.1, HL - 1.1], [y0, 3.45], [-1.45, 1.45], BODY);
+    b.box([-HL + 1.0, HL - 1.0], [3.45, 3.6], [-1.5, 1.5], '#d4d7da'); // roof
+    b.box([-HL, HL], [y0, y0 + 0.12], [-W, W], '#3a3b3d'); // platforms
+    for (const z of [-1, 1]) b.box([-1.6, 1.6], [2.3, 2.9], z > 0 ? [1.45, 1.47] : [-1.47, -1.45], '#2a3238'); // side windows
+    for (const e of [-1, 1]) b.box(e > 0 ? [HL - 1.12, HL - 1.08] : [-HL + 1.08, -HL + 1.12], [2.3, 2.9], [-0.9, 0.9], '#2a3238'); // end windows
+  } else {
+    // BCNA covered wagon: tall brown box, low-arched roof, darker sliding doors
+    const BODY = '#5e3a1c';
+    b.box([-HL, HL], [y0, 3.55], [-W, W], BODY);
+    b.box([-HL + 0.05, HL - 0.05], [3.55, 3.72], [-W + 0.08, W - 0.08], '#4a2e17'); // roof
+    b.box([-HL + 0.1, HL - 0.1], [3.72, 3.82], [-W + 0.6, W - 0.6], '#4a2e17');
+    for (const z of [-1, 1]) b.box([-1.3, 1.3], [y0 + 0.1, 3.35], z > 0 ? [W, W + 0.04] : [-W - 0.04, -W], '#3e2613'); // doors
+  }
+  return b.build().body;
+}
+
 // ---------------------------------------------------------------- bogies & wheels
 export function buildBogieFrame(kind) {
   const b = new ModelBuilder();

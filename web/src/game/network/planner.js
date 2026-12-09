@@ -27,19 +27,42 @@ export function findLeg(network, from, to) {
   return null;
 }
 
+const adjCache = new WeakMap();
+/** Cached adjacency map: { CODE -> [{ to, km, corridorId }] }. */
+function networkAdjacency(network) {
+  let adj = adjCache.get(network);
+  if (!adj) {
+    adj = new Map();
+    for (const { leg, corridor } of allLegs(network)) {
+      for (const [a, b] of [
+        [leg.from, leg.to],
+        [leg.to, leg.from],
+      ]) {
+        if (!adj.has(a)) adj.set(a, []);
+        adj.get(a).push({ to: b, km: leg.realKm, corridorId: corridor.id });
+      }
+    }
+    adjCache.set(network, adj);
+  }
+  return adj;
+}
+
+/** Direct rail-connected neighbour hubs of `code`, deduplicated and sorted by realKm. */
+export function neighborsOf(network, code) {
+  if (!network?.hubs?.[code]) return [];
+  const list = networkAdjacency(network).get(code) ?? [];
+  const byCode = new Map();
+  for (const e of list) {
+    const prev = byCode.get(e.to);
+    if (!prev || e.km < prev.realKm) byCode.set(e.to, { code: e.to, realKm: e.km, corridorId: e.corridorId });
+  }
+  return [...byCode.values()].sort((a, b) => a.realKm - b.realKm);
+}
+
 /** Shortest path (real km) between two hubs: { hubs: [codes], km } or null. Dijkstra; the network is small. */
 export function shortestPath(network, from, to) {
   if (!network.hubs[from] || !network.hubs[to]) return null;
-  const adj = new Map();
-  for (const { leg } of allLegs(network)) {
-    for (const [a, b] of [
-      [leg.from, leg.to],
-      [leg.to, leg.from],
-    ]) {
-      if (!adj.has(a)) adj.set(a, []);
-      adj.get(a).push({ to: b, km: leg.realKm });
-    }
-  }
+  const adj = networkAdjacency(network);
   const dist = new Map([[from, 0]]);
   const prev = new Map();
   const open = new Set([from]);
@@ -78,24 +101,93 @@ export function legHighlight(leg) {
 }
 
 /**
- * Plan a trip: { from, to, hubs, legs: [{ id, from, to, realKm, gameKm, minutes, corridor, highlight }], realKm, gameKm, minutes }
- * or null when the hubs are not connected.
+ * Plan a multi-stop / connecting trip through an ordered list of hub codes
+ * `[from, ...vias, to]`. Adjacent waypoints can be 1 hop apart (direct leg) or
+ * multiple legs apart (shortest connecting corridor path).
+ */
+export function planConnectingTrip(network, stops) {
+  const cleanStops = [];
+  for (const s of stops ?? []) {
+    if (!s || !network?.hubs?.[s]) return null;
+    if (cleanStops.at(-1) !== s) cleanStops.push(s);
+  }
+  if (cleanStops.length < 2) return null;
+
+  const hubName = (c) => network.hubs[c]?.short ?? network.hubs[c]?.name ?? c;
+  const hubs = [];
+  const legs = [];
+  const segments = [];
+  let totalKm = 0;
+
+  for (let segIdx = 0; segIdx < cleanStops.length - 1; segIdx++) {
+    const segFrom = cleanStops[segIdx];
+    const segTo = cleanStops[segIdx + 1];
+    const path = shortestPath(network, segFrom, segTo);
+    if (!path) return null;
+
+    totalKm += path.km;
+    if (segIdx === 0) hubs.push(...path.hubs);
+    else hubs.push(...path.hubs.slice(1));
+
+    let segMinutes = 0;
+    for (let i = 1; i < path.hubs.length; i++) {
+      const { leg, corridor } = findLeg(network, path.hubs[i - 1], path.hubs[i]);
+      const halts = Math.min(3, Math.max(1, Math.floor(legLengthM(leg.realKm) / 7000)));
+      const minutes = legMinutes(leg.realKm, Math.ceil(halts / 2));
+      segMinutes += minutes;
+      legs.push({
+        id: legId(leg.from, leg.to),
+        from: leg.from,
+        to: leg.to,
+        realKm: leg.realKm,
+        gameKm: legLengthM(leg.realKm) / 1000,
+        minutes,
+        corridor: corridor.id,
+        highlight: legHighlight(leg),
+        segmentIndex: segIdx,
+        viaHub: segIdx > 0 && i === 1 ? segFrom : null,
+      });
+    }
+
+    if (cleanStops.length > 2 && segIdx < cleanStops.length - 2 && legs.length > 0) {
+      legs.at(-1).highlight ??= `Connect at ${hubName(segTo)}`;
+    }
+
+    segments.push({
+      index: segIdx,
+      from: segFrom,
+      to: segTo,
+      realKm: Math.round(path.km),
+      legCount: path.hubs.length - 1,
+      minutes: segMinutes,
+      hubs: path.hubs,
+    });
+  }
+
+  legs[0].highlight ??= `Leaving ${hubName(cleanStops[0])}`;
+  legs.at(-1).highlight ??= `Arriving at ${hubName(cleanStops.at(-1))}`;
+
+  const sum = (k) => legs.reduce((n, l) => n + l[k], 0);
+  return {
+    from: cleanStops[0],
+    to: cleanStops.at(-1),
+    stops: cleanStops,
+    hubs,
+    segments,
+    legs,
+    realKm: Math.round(totalKm),
+    gameKm: Math.round(sum('gameKm') * 10) / 10,
+    minutes: sum('minutes'),
+  };
+}
+
+/**
+ * Plan a trip: { from, to, stops, hubs, segments, legs, realKm, gameKm, minutes }
+ * or null when the hubs are identical or not connected.
  */
 export function planTrip(network, from, to) {
   if (from === to) return null;
-  const path = shortestPath(network, from, to);
-  if (!path) return null;
-  const legs = [];
-  for (let i = 1; i < path.hubs.length; i++) {
-    const { leg, corridor } = findLeg(network, path.hubs[i - 1], path.hubs[i]);
-    const halts = Math.min(3, Math.max(1, Math.floor(legLengthM(leg.realKm) / 7000)));
-    legs.push({ id: legId(leg.from, leg.to), from: leg.from, to: leg.to, realKm: leg.realKm, gameKm: legLengthM(leg.realKm) / 1000, minutes: legMinutes(leg.realKm, Math.ceil(halts / 2)), corridor: corridor.id, highlight: legHighlight(leg) });
-  }
-  const hubName = (c) => network.hubs[c]?.short ?? network.hubs[c]?.name ?? c;
-  legs[0].highlight ??= `Leaving ${hubName(from)}`;
-  legs.at(-1).highlight ??= `Arriving at ${hubName(to)}`;
-  const sum = (k) => legs.reduce((n, l) => n + l[k], 0);
-  return { from, to, hubs: path.hubs, legs, realKm: Math.round(path.km), gameKm: Math.round(sum('gameKm') * 10) / 10, minutes: sum('minutes') };
+  return planConnectingTrip(network, [from, to]);
 }
 
 const LEG_ID = /^net-([a-z0-9]+)-([a-z0-9]+)$/;

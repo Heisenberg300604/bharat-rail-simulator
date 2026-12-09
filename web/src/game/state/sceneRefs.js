@@ -4,4 +4,6 @@
 export const sceneRefs = {
   locomotive: null, // THREE.Group of the locomotive, updated every frame
   gl: null, // WebGLRenderer (for debug stats)
+  contextLost: false, // true while the browser has taken the WebGL context away (GameCanvas)
+  nextSignal: null, // next signal ahead, set only while a driver-school lesson runs (SimulationDriver)
 };

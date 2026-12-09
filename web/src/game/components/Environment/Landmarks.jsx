@@ -2,7 +2,7 @@
 // from the line (a Taj-like mausoleum by the Yamuna, a red sandstone fort,
 // white Goan churches, a South-Indian gopuram, a lighthouse, a ghat rock
 // spire), monsoon waterfalls on the ghat and fishing boats on the water.
-// All static models merge into one draw call; waterfalls and boats add one each.
+// Each landmark is one merged mesh (culled on its own); waterfalls and boats add one each.
 import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -145,7 +145,8 @@ const MODELS = {
 };
 
 function buildLandmarks() {
-  const b = new ModelBuilder();
+  const geos = {}; // '<n>:<material key>' → geometry, one set per landmark
+  let nGeo = 0;
   const glows = [];
   const waterfalls = [];
   const boats = [];
@@ -182,10 +183,14 @@ function buildLandmarks() {
     const yaw = -p.heading + (lm.lat < 0 ? Math.PI : 0);
     const sc = lm.scale ?? 1;
     const m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw), new THREE.Vector3(sc, sc, sc));
-    build(b, m, rand);
+    // one mesh per landmark (not one for the route), so each is frustum-culled,
+    // also from the shadow pass; landmarks stand km apart, so few draw at once
+    const lb = new ModelBuilder();
+    build(lb, m, rand);
+    for (const [k, g] of Object.entries(lb.build())) geos[`${nGeo++}:${k}`] = g;
     if (lm.type === 'lighthouse') glows.push({ x, y: y + 31.5 * sc, z, size: 9, color: '#fff2c4' });
   }
-  return { geos: b.groups.size ? b.build() : {}, glows, waterfalls, boats };
+  return { geos, glows, waterfalls, boats };
 }
 
 /** Scrolling streaks of falling water (canvas texture, offset animated). */

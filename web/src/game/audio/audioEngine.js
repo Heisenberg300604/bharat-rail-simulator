@@ -24,15 +24,58 @@
 // index before fetching (railSounds.js), only the horn in use is loaded, and
 // condition-only sounds (ON_DEMAND) wait for their trigger (requestOnDemand).
 import { AUDIO_FILES, LOOPED, MIX, HORN, RAIL_INDEX_URL, HORN_INDEX_URL, ON_DEMAND, audioUrl } from './audioManifest.js';
-import { trainAxles, nextJoint, specialJoints, timeToJoint, inverterTone, bandWeights, RAIL_JOINTS, dopplerFactor, nearestOnSpan } from './railAcoustics.js';
+import { trainAxles, nextJoint, specialJoints, timeToJoint, inverterTone, bandWeights, RAIL_JOINTS, dopplerFactor, nearestOnSpan, nearestLineS } from './railAcoustics.js';
 import { planRailSounds } from './railSounds.js';
 import { onRouteChange } from '../routes/activeRoute.js';
 
 let SPECIALS = [];
+let TURNOUT_JOINTS = []; // the heels and frogs of SPECIALS (sorted), for the flange squeal
 onRouteChange(() => {
   SPECIALS = specialJoints(RAIL_JOINTS);
+  TURNOUT_JOINTS = SPECIALS.filter((j) => j.kind === 'frog' || j.kind === 'heel');
 });
 const MIX_SEA = 0.5;
+const NO_ENV = { night: 0, rain: 0 };
+// A looping voice whose target gain has been silent (below SILENT) for
+// SLEEP_TAUS fade time constants stops its source; it restarts when needed.
+const SILENT = 1e-5;
+const SLEEP_TAUS = 5;
+// setT skips a target within this fraction of the last one sent (gains and
+// filters; pitch is kept tighter: 3e-4 ≈ 0.5 cent).
+const REL_GAIN = 1e-3;
+const REL_PITCH = 3e-4;
+
+// The last target setT sent to each AudioParam: [value, tau] (tau −1: set exactly by setV).
+const lastTarget = new WeakMap();
+
+/**
+ * param.setTargetAtTime(value, now, tau), skipped when the param is already
+ * heading to (almost) the same value with the same time constant — re-sending
+ * it would draw the same curve. Anything else that schedules a param setT
+ * handles must go through setV, or call forgetT first.
+ */
+function setT(param, value, now, tau, rel = REL_GAIN) {
+  let last = lastTarget.get(param);
+  if (!last) lastTarget.set(param, (last = [NaN, 0]));
+  else if ((last[1] === tau || last[1] < 0) && Math.abs(value - last[0]) <= rel * Math.abs(last[0])) return;
+  last[0] = value;
+  last[1] = tau;
+  param.setTargetAtTime(value, now, tau);
+}
+
+/** param.setValueAtTime, remembered by setT. */
+function setV(param, value, now) {
+  let last = lastTarget.get(param);
+  if (!last) lastTarget.set(param, (last = [0, 0]));
+  last[0] = value;
+  last[1] = -1;
+  param.setValueAtTime(value, now);
+}
+
+/** Forget setT's last target (the param is about to be scheduled some other way). */
+function forgetT(param) {
+  lastTarget.delete(param);
+}
 const SPEED_OF_SOUND = 343;
 const LOOKAHEAD = 0.14; // s: schedule joint impacts this far ahead
 const MAX_VOICES = 48;
@@ -92,13 +135,11 @@ function makeSeamless(ctx, buffer, fadeSeconds = 0.6) {
   for (let c = 0; c < ch; c++) {
     const s = buffer.getChannelData(c);
     const o = out.getChannelData(c);
-    for (let j = 0; j < L; j++) {
+    o.set(s.subarray(a + X, a + L)); // o[j] = s[a + j + X] up to the crossfade
+    for (let j = L - X; j < L; j++) {
       const k = j - (L - X);
-      if (k < 0) o[j] = s[a + j + X];
-      else {
-        const t = k / X;
-        o[j] = s[a + j + X] * Math.cos(t * Math.PI * 0.5) + s[a + k] * Math.sin(t * Math.PI * 0.5);
-      }
+      const t = k / X;
+      o[j] = s[a + j + X] * Math.cos(t * Math.PI * 0.5) + s[a + k] * Math.sin(t * Math.PI * 0.5);
     }
   }
   return out;
@@ -210,48 +251,43 @@ class AudioEngine {
     this.brown = makeBrownNoise(ctx, 4);
     this.white = makeWhiteNoise(ctx, 2);
 
-    // Synth rolling fallback (brown noise = rumble, never hiss)
+    // Synth rolling fallback (brown noise = rumble, never hiss); stopped once exterior beds load
     this.synthRoll = this.loopVoice(this.brown, this.trainBus.in, { filter: 'lowpass', freq: 250 });
 
-    // Sea surf (synthesized): low-passed rumble swelling with slow "waves"
-    {
-      const src = ctx.createBufferSource();
-      src.buffer = this.brown;
-      src.loop = true;
-      const f = ctx.createBiquadFilter();
-      f.type = 'lowpass';
-      f.frequency.value = 900;
-      const wave = ctx.createGain();
-      wave.gain.value = 0.55;
-      const lfo = ctx.createOscillator();
-      lfo.frequency.value = 0.09;
-      const lfoAmt = ctx.createGain();
-      lfoAmt.gain.value = 0.45;
-      lfo.connect(lfoAmt).connect(wave.gain);
-      const level = ctx.createGain();
-      level.gain.value = 0;
-      src.connect(f).connect(wave).connect(level).connect(this.ambBus.in);
-      src.start(0, Math.random() * 3);
-      lfo.start();
-      this.sea = { gain: level };
-    }
+    // Sea surf: made on the first frame with water nearby (makeSea)
 
     // Loco machinery (synth layers; recordings replace them when available)
+    // Transformer hum: 100 Hz and its harmonics. One oscillator with the same
+    // partials as a PeriodicWave (unnormalized, so the levels are exactly these);
+    // the prefixed webkitAudioContext may ignore disableNormalization, so it
+    // keeps one sine oscillator per partial.
     this.hum = ctx.createGain();
     this.hum.gain.value = 0;
     this.hum.connect(this.locoBus.in);
-    for (const [f, g] of [
+    const HUM = [
       [100, 0.55],
       [200, 0.3],
       [300, 0.16],
       [400, 0.06],
-    ]) {
+    ];
+    if (Ctx === window.AudioContext && ctx.createPeriodicWave) {
+      const real = new Float32Array(HUM.length + 1);
+      const imag = new Float32Array(HUM.length + 1);
+      HUM.forEach(([, g], i) => (imag[i + 1] = g)); // sine partials (k × 100 Hz)
       const o = ctx.createOscillator();
-      o.frequency.value = f;
-      const og = ctx.createGain();
-      og.gain.value = g;
-      o.connect(og).connect(this.hum);
+      o.setPeriodicWave(ctx.createPeriodicWave(real, imag, { disableNormalization: true }));
+      o.frequency.value = HUM[0][0];
+      o.connect(this.hum);
       o.start();
+    } else {
+      for (const [f, g] of HUM) {
+        const o = ctx.createOscillator();
+        o.frequency.value = f;
+        const og = ctx.createGain();
+        og.gain.value = g;
+        o.connect(og).connect(this.hum);
+        o.start();
+      }
     }
     this.blower = this.loopVoice(this.brown, this.locoBus.in, { filter: 'bandpass', freq: 420, q: 0.7 });
     this.compressor = this.loopVoice(this.brown, this.locoBus.in, { filter: 'lowpass', freq: 220 });
@@ -285,24 +321,11 @@ class AudioEngine {
     // Brake air hiss (A9 exhaust) — high-passed noise
     this.hiss = this.loopVoice(this.white, this.locoBus.in, { filter: 'highpass', freq: 2600 });
 
-    // Squeals (synth fallbacks): flange squeal and brake-block squeal
+    // Squeals (synth fallbacks): flange squeal and brake-block squeal; stopped once the recordings load
     this.flange = this.makeSqueal([2850, 4120, 5600]);
     this.brakeSq = this.makeSqueal([1930, 3870]);
 
-    // Horn synth fallback
-    this.hornGain = ctx.createGain();
-    this.hornGain.gain.value = 0;
-    const hornFilter = ctx.createBiquadFilter();
-    hornFilter.type = 'lowpass';
-    hornFilter.frequency.value = 2200;
-    hornFilter.connect(this.hornGain).connect(this.locoBus.in);
-    for (const f of HORN.synthFrequencies) {
-      const osc = ctx.createOscillator();
-      osc.type = 'sawtooth';
-      osc.frequency.value = f;
-      osc.connect(hornFilter);
-      osc.start();
-    }
+    // Horn synth fallback: made on first use, only while no horn recording has loaded (hornSynth)
 
     this.announcementGain = ctx.createGain();
     this.announcementGain.gain.value = 0;
@@ -316,27 +339,95 @@ class AudioEngine {
     this.loadSamples();
   }
 
-  /** A looping source → filter → gain (gain starts at 0). */
+  /**
+   * A looping source → filter → gain (gain starts at 0). The source can be
+   * stopped while silent and restarted (fadeVoice); `head` is the node it
+   * feeds. fromStart: restart at the start of the loop instead of anywhere.
+   */
   loopVoice(buffer, dest, { filter, freq = 1000, q = 0.7, rate = 1 } = {}) {
     const ctx = this.ctx;
-    const src = ctx.createBufferSource();
-    src.buffer = buffer;
-    src.loop = true;
-    src.playbackRate.value = rate;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    let node = src;
     let f = null;
     if (filter) {
       f = ctx.createBiquadFilter();
       f.type = filter;
       f.frequency.value = freq;
       f.Q.value = q;
-      node = node.connect(f);
+      f.connect(gain);
     }
-    node.connect(gain).connect(dest);
-    src.start(0, Math.random() * Math.max(0, buffer.duration - 0.1));
-    return { src, gain, filter: f };
+    gain.connect(dest);
+    const voice = { src: null, gain, filter: f, head: f ?? gain, buffer, rate, fromStart: false, quietSince: null };
+    this.wakeVoice(voice, rate);
+    return voice;
+  }
+
+  /** (Re)start a loop voice's source, at a random point of the loop (or its start), at playback rate `rate`. */
+  wakeVoice(voice, rate = voice.rate) {
+    const src = this.ctx.createBufferSource();
+    src.buffer = voice.buffer;
+    src.loop = true;
+    src.playbackRate.value = rate;
+    src.connect(voice.head);
+    src.start(0, voice.fromStart ? 0 : Math.random() * Math.max(0, voice.buffer.duration - 0.1));
+    voice.src = src;
+    voice.quietSince = null;
+  }
+
+  /** Stop a loop voice's source (its gain has long been ~0); wakeVoice restarts it. */
+  sleepVoice(voice) {
+    try {
+      voice.src.stop();
+    } catch {
+      /* already stopped */
+    }
+    voice.src.disconnect();
+    voice.src = null;
+    voice.quietSince = null;
+  }
+
+  /**
+   * Fade a loop voice to `level` (setTargetAtTime with time constant tau).
+   * While the target stays silent for SLEEP_TAUS × tau the source is stopped;
+   * when it rises again the source restarts (at `rate`) and fades in from
+   * silence exactly as before.
+   */
+  fadeVoice(voice, level, now, tau, rate = voice?.rate) {
+    if (!voice) return;
+    if (level > SILENT) {
+      voice.quietSince = null;
+      if (!voice.src) this.wakeVoice(voice, rate);
+    } else if (voice.src) {
+      if (voice.quietSince === null) voice.quietSince = now;
+      else if (now - voice.quietSince > SLEEP_TAUS * tau) this.sleepVoice(voice);
+    }
+    setT(voice.gain.gain, level, now, tau);
+  }
+
+  /** Stop a loop voice for good and unhook it. */
+  dropVoice(voice) {
+    if (voice.src) this.sleepVoice(voice);
+    voice.gain.disconnect();
+  }
+
+  /**
+   * A synth fallback that a recording has replaced: fade `gains` to 0 with
+   * time constant tau (as update() did), then stop `sources` and unhook `outs`.
+   */
+  retire(sources, gains, outs, tau) {
+    const now = this.ctx.currentTime;
+    for (const g of gains) {
+      forgetT(g);
+      g.setTargetAtTime(0, now, tau);
+    }
+    const end = now + Math.max(0.5, tau * 10);
+    sources.forEach((s, i) => {
+      s.stop(end);
+      if (i === 0)
+        s.onended = () => {
+          for (const n of [...sources, ...outs]) n.disconnect();
+        };
+    });
   }
 
   makeSqueal(freqs) {
@@ -350,6 +441,7 @@ class AudioEngine {
     lfoGain.gain.value = 25;
     lfo.connect(lfoGain);
     lfo.start();
+    const oscs = [lfo];
     freqs.forEach((f, i) => {
       const o = ctx.createOscillator();
       o.frequency.value = f;
@@ -358,8 +450,60 @@ class AudioEngine {
       og.gain.value = 0.5 / (i + 1);
       o.connect(og).connect(g);
       o.start();
+      oscs.push(o);
     });
-    return { gain: g, sample: null };
+    return { gain: g, sample: null, oscs };
+  }
+
+  /** Sea surf (synthesized): low-passed rumble swelling with slow "waves". A loop voice (fadeVoice). */
+  makeSea() {
+    const ctx = this.ctx;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 900;
+    const wave = ctx.createGain();
+    wave.gain.value = 0.55;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.09;
+    const lfoAmt = ctx.createGain();
+    lfoAmt.gain.value = 0.45;
+    lfo.connect(lfoAmt).connect(wave.gain);
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    f.connect(wave).connect(level).connect(this.ambBus.in);
+    lfo.start();
+    const voice = { src: null, gain: level, filter: f, head: f, buffer: this.brown, rate: 1, fromStart: false, quietSince: null };
+    this.wakeVoice(voice);
+    return voice;
+  }
+
+  /** The synthesized three-chime horn (gain node), made the first time it is needed. */
+  hornSynth() {
+    if (this.hornGain) return this.hornGain;
+    const ctx = this.ctx;
+    this.hornGain = ctx.createGain();
+    this.hornGain.gain.value = 0;
+    const hornFilter = ctx.createBiquadFilter();
+    hornFilter.type = 'lowpass';
+    hornFilter.frequency.value = 2200;
+    hornFilter.connect(this.hornGain).connect(this.locoBus.in);
+    this.hornOscs = HORN.synthFrequencies.map((f) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sawtooth';
+      osc.frequency.value = f;
+      osc.connect(hornFilter);
+      osc.start();
+      return osc;
+    });
+    return this.hornGain;
+  }
+
+  /** A horn recording is playing: the synth horn (if it was ever made) is not needed any more. */
+  dropHornSynth() {
+    if (!this.hornGain) return;
+    this.retire(this.hornOscs, [this.hornGain.gain], [this.hornGain], 0.12);
+    this.hornGain = null;
+    this.hornOscs = null;
   }
 
   async fetchBuffer(url) {
@@ -400,6 +544,8 @@ class AudioEngine {
     for (const key of keys) {
       if (!LOOPED.has(key) || a[key] || !this.buffers[key]) continue;
       a[key] = this.loopVoice(this.buffers[key], dest[key] ?? this.ambBus.in);
+      // the bell and the buzzer start from the top when they restart after sleeping (fadeVoice)
+      if (key === 'lcBell' || key === 'buzzer') a[key].fromStart = true;
     }
   }
 
@@ -437,9 +583,9 @@ class AudioEngine {
    * Fetch each ON_DEMAND group shortly before it can first be heard. Cheap: a
    * group's check stops once it has been requested. e = the live environment.
    */
-  requestOnDemand(env, v, front, L) {
+  requestOnDemand(env, v, front, L, now) {
     const asked = this.demandLoaded;
-    const e = env.env ?? { night: 0, rain: 0 };
+    const e = env.env ?? NO_ENV;
     const quiet = env.ambienceMode === 'off'; // birds, insects and kids are silent then
     if (!asked.has('rain') && e.rain > 0.005) this.loadOnDemand('rain');
     if (!asked.has('night') && !quiet && e.night > 0.005) this.loadOnDemand('night');
@@ -449,17 +595,23 @@ class AudioEngine {
     if (!asked.has('wind') && v >= 0.5) this.loadOnDemand('wind');
     // traffic/honks/bell: a road within ~1.6 km of the listener, or a level crossing
     // within 2 km of the train (its gates close 600–650 m ahead) or already ringing
-    if (!asked.has('road') && (env.lcBell || (env.lcDistance ?? Infinity) < 2000 || this.roadNear(env, L.s))) this.loadOnDemand('road');
+    if (!asked.has('road') && (env.lcBell || (env.lcDistance ?? Infinity) < 2000 || this.roadNear(env, L.s, now))) this.loadOnDemand('road');
     // pass-by recordings and distant horns: an opposing train within 4 km (it starts
     // running only ≥ 2.5 km from the train, so there are always tens of seconds to spare)
     if (!asked.has('aiPass') && this.aiTrainNear(env.aiTrains, front, L.s, 4000)) this.loadOnDemand('aiPass');
   }
 
-  /** Is there a road within ~1.6 km of route position s? (roadProximity is > 0 within 250 m of the road.) */
-  roadNear(env, s) {
+  /**
+   * Is there a road within ~1.6 km of route position s? (roadProximity is > 0
+   * within 250 m of the road.) The 9-point scan runs at most every 0.5 s
+   * (audio clock `now`): a road is found ≥ 1.6 km out, far more than 0.5 s ahead.
+   */
+  roadNear(env, s, now) {
     if ((env.roadProximity ?? 0) > 0) return true;
     const at = env.roadProximityAt;
     if (!at) return false;
+    if (now - (this.roadScanAt ?? -Infinity) < 0.5) return false;
+    this.roadScanAt = now;
     // the non-zero zone is ≥ 500 m long, so samples 400 m apart cannot step over it
     for (let d = -1600; d <= 1600; d += 400) if (at(s + d) > 0) return true;
     return false;
@@ -503,8 +655,39 @@ class AudioEngine {
     if (r.locoIdle) this.locoIdle = this.loopVoice(r.locoIdle, this.locoBus.in);
     if (r.locoBlower) this.locoBlower = this.loopVoice(r.locoBlower, this.locoBus.in);
     if (r.locoCompressor) this.locoCompressor = this.loopVoice(r.locoCompressor, this.locoBus.in);
+    this.retireSynthFallbacks();
     if (r.rollExt.length || r.jointExt.length) {
       console.info(`Rail audio: ${r.rollExt.length} exterior beds, ${r.rollInt.length} interior beds, ${r.jointExt.length}+${r.jointInt.length} joint impacts, ${r.turnout.length} turnout`);
+    }
+  }
+
+  /**
+   * Stop each synth fallback whose recording has loaded (they used to run at
+   * gain 0 all game). A recording that failed leaves its synth in place, so
+   * the game is never silent. The fades are the ones update() used to apply.
+   */
+  retireSynthFallbacks() {
+    if (this.synthRoll && this.bedsExt.length) {
+      // (with exterior beds, every view has a bed set: the synth roll is never used again)
+      const v = this.synthRoll;
+      this.retire([v.src], [v.gain.gain], [v.gain], 0.3);
+      this.synthRoll = null;
+    }
+    if (this.blower && this.locoBlower) {
+      const v = this.blower;
+      this.retire([v.src], [v.gain.gain], [v.gain], 0.5);
+      this.blower = null;
+    }
+    if (this.compressor && this.locoCompressor) {
+      // update() never faded this one out (it kept the level it had while the files loaded)
+      const v = this.compressor;
+      this.retire([v.src, this.compressorLfo], [v.gain.gain, this.compressorLfoGain.gain], [v.gain, this.compressorLfoGain], 0.6);
+      this.compressor = this.compressorLfo = this.compressorLfoGain = null;
+    }
+    for (const sq of [this.flange, this.brakeSq]) {
+      if (!sq.sample || !sq.oscs) continue;
+      this.retire(sq.oscs, [sq.gain.gain], [sq.gain], 0.1);
+      sq.oscs = null;
     }
   }
 
@@ -694,9 +877,10 @@ class AudioEngine {
     }
     const h = this.hornRecording();
     if (!h) {
-      this.hornGain.gain.setTargetAtTime(MIX.hornSynth, now, 0.03);
+      this.hornSynth().gain.setTargetAtTime(MIX.hornSynth, now, 0.03);
       return;
     }
+    this.dropHornSynth();
     // per-horn loudness trim from horns.json ("gain", default 1)
     this.hornVoice = this.startHornVoice(h, MIX.horn * (Number(h.gain) || 1), this.locoBus.in, now);
   }
@@ -720,7 +904,7 @@ class AudioEngine {
    * never into whatever else the recording contains. Otherwise a short fade.
    */
   hornStop(now) {
-    this.hornGain.gain.setTargetAtTime(0, now, 0.12);
+    this.hornGain?.gain.setTargetAtTime(0, now, 0.12);
     const v = this.hornVoice;
     if (!v) return;
     this.hornVoice = null;
@@ -781,9 +965,11 @@ class AudioEngine {
     if (!this.ready) return;
     const now = this.ctx.currentTime;
     const g = this.hiss.gain.gain;
+    forgetT(g);
     g.cancelScheduledValues(now);
     g.setValueAtTime(MIX.brakeHiss * 2.5, now);
-    g.setTargetAtTime(0, now + 0.3, 0.35);
+    // 0.3 s: update()'s own fade (it used to re-send it every frame, which overrode a different constant here)
+    g.setTargetAtTime(0, now + 0.3, 0.3);
   }
 
   setVolume(volume, muted) {
@@ -792,6 +978,7 @@ class AudioEngine {
   }
 
   setPaused(paused) {
+    this.paused = paused; // update() does no audio work while paused (every screen but 'playing')
     if (!this.ready) return;
     if (paused) this.ctx.suspend();
     else this.ctx.resume();
@@ -889,7 +1076,8 @@ class AudioEngine {
     if (on) this.buzzers.add(key);
     else this.buzzers.delete(key);
     if (!this.ready || !this.amb?.buzzer) return;
-    this.amb.buzzer.gain.gain.setTargetAtTime(this.buzzers.size ? MIX.buzzer : 0, this.ctx.currentTime, 0.02);
+    // (while off, updateAmbience keeps fading it so that it can sleep)
+    this.fadeVoice(this.amb.buzzer, this.buzzers.size ? MIX.buzzer : 0, this.ctx.currentTime, 0.02);
   }
 
   /** Lower the background announcement recording while a spoken one plays (D1). */
@@ -905,9 +1093,9 @@ class AudioEngine {
   // ----------------------------------------------------------- joints
   /** Rebuild the axle list when the coach type changes. */
   setFormation(coachType, count) {
-    const key = `${coachType}:${count}`;
-    if (key === this.formationKey) return;
-    this.formationKey = key;
+    if (this.formationSet && coachType === this.coachType && count === this.coachCount) return;
+    this.formationSet = true;
+    this.coachCount = count;
     this.coachType = coachType;
     this.axles = trainAxles(coachType, count);
     this.lastFront = null; // re-seed every axle's next joint
@@ -917,9 +1105,10 @@ class AudioEngine {
 
   /**
    * Schedule every axle's impacts that fall inside the lookahead window.
-   * L = listener { s, lat, h, ext } in route coordinates.
+   * L = listener { s, lat, h, ext } in route coordinates. route/camera: for
+   * panning in outside views (panFor).
    */
-  scheduleJoints(front, v, dir, L, persp, panFn) {
+  scheduleJoints(front, v, dir, L, persp, route, camera) {
     const now = this.ctx.currentTime;
     // Restart/teleport or direction change → re-seed every axle's next joint
     const jumped = this.lastFront === null || Math.abs(front - this.lastFront) > 30 || dir !== this.lastDir;
@@ -953,7 +1142,7 @@ class AudioEngine {
         const buf = j.kind === 'frog' ? rand(frogs) : rand(joints);
         // loco axles are heavier (20.5 t vs ~13 t); the turnout recording is a tram, so lower it
         const rate = (ax.kind === 'loco' ? 0.9 : 1) * (j.kind === 'frog' && r.turnout.length ? 0.85 : 1) * (0.94 + Math.random() * 0.1);
-        const pan = L.ext ? panFn(j.s) : 0;
+        const pan = L.ext && route && camera ? this.panFor(route, camera, j.s) : 0;
         const src = this.playOneShot(buf, g, this.trainBus.in, { when: now + t + delay, rate, pan });
         if (src) {
           this.voices++;
@@ -972,6 +1161,27 @@ class AudioEngine {
    */
   update(train, input, maxSpeedMps, env = {}) {
     if (!this.ready) return;
+    // horn choice (even on silent screens: loadHorns waits for the first update to know it).
+    // The wanted horn depends only on the choice and the index, and loadHorns syncs when the index arrives.
+    const hornChoice = env.hornChoice ?? null;
+    if (!this.updated || hornChoice !== this.hornChoice) {
+      this.hornChoice = hornChoice;
+      this.updated = true;
+      this.syncHorn(); // loads a horn picked in the pause menu (the previous one plays until it arrives)
+    }
+    this.ambienceMode = env.ambienceMode;
+    // horn (H, held): press/release events only, handled on every screen as before
+    // (pausing releases every input, so a held horn is released as the game pauses)
+    if (input.horn !== this.hornOn) {
+      this.hornOn = input.horn;
+      if (input.horn) this.hornStart(this.ctx.currentTime);
+      else this.hornStop(this.ctx.currentTime);
+    }
+    // No per-frame audio work on silent screens: every screen but 'playing'
+    // suspends the context (setPaused), so targets set now would only pile up
+    // at a frozen time.
+    if (this.paused || this.ctx.state !== 'running') return;
+    this.frame = (this.frame ?? 0) + 1;
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const v = train.speedMps;
@@ -986,12 +1196,18 @@ class AudioEngine {
     const mode = env.cameraMode;
     const pKey = mode === 'cab' ? 'cab' : mode === 'interior' ? (coachType === 'icf' ? 'interiorOpen' : 'interiorAc') : 'exterior';
     const P = PERSPECTIVE[pKey];
-    let L;
-    let panFn = () => 0;
-    if (pKey === 'cab') L = { s: front - 1.4, lat: 0.4, h: 2.2, ext: false };
-    else if (pKey !== 'exterior') L = { s: front - this.firstCoachCenter + (env.coachEyeX ?? 0), lat: 0.6, h: 1.6, ext: false };
-    else L = this.projectListener(env.route, env.camera, front, env.listenerHintS);
-    if (L.ext && env.route && env.camera) panFn = (s) => this.panFor(env.route, env.camera, s);
+    const L = (this._L ??= { s: 0, lat: 0, h: 0, ext: false }); // reused every frame
+    if (pKey === 'cab') {
+      L.s = front - 1.4;
+      L.lat = 0.4;
+      L.h = 2.2;
+      L.ext = false;
+    } else if (pKey !== 'exterior') {
+      L.s = front - this.firstCoachCenter + (env.coachEyeX ?? 0);
+      L.lat = 0.6;
+      L.h = 1.6;
+      L.ext = false;
+    } else this.projectListener(env.route, env.camera, front, env.listenerHintS, L);
 
     // the rest of the train relative to the listener (for outside views)
     const rear = front - (this.axles.at(-1)?.offset ?? 200);
@@ -1004,41 +1220,43 @@ class AudioEngine {
     if (pKey !== this.perspectiveKey) this.perspectiveKey = pKey;
     const k = 0.12;
     const encl = env.enclosure ?? 0; // 1 inside a tunnel: louder, echoing train, no outside world
-    this.trainBus.gain.gain.setTargetAtTime(P.train * trainAtten * (1 + 0.85 * encl), now, k);
-    this.echoSend.gain.setTargetAtTime(0.5 * encl, now, 0.2);
-    this.trainBus.filter.frequency.setTargetAtTime(L.ext ? P.trainLp / (1 + dTrain / 400) : P.trainLp, now, k);
-    this.locoBus.gain.gain.setTargetAtTime(P.loco * locoAtten, now, k);
-    this.locoBus.filter.frequency.setTargetAtTime(P.locoLp, now, k);
-    this.ambBus.gain.gain.setTargetAtTime(P.amb * (1 - 0.88 * encl), now, k);
-    this.ambBus.filter.frequency.setTargetAtTime(P.ambLp, now, k);
-    this.roofBus.gain.setTargetAtTime(P.roof, now, k);
+    setT(this.trainBus.gain.gain, P.train * trainAtten * (1 + 0.85 * encl), now, k);
+    setT(this.echoSend.gain, 0.5 * encl, now, 0.2);
+    setT(this.trainBus.filter.frequency, L.ext ? P.trainLp / (1 + dTrain / 400) : P.trainLp, now, k);
+    setT(this.locoBus.gain.gain, P.loco * locoAtten, now, k);
+    setT(this.locoBus.filter.frequency, P.locoLp, now, k);
+    setT(this.ambBus.gain.gain, P.amb * (1 - 0.88 * encl), now, k);
+    setT(this.ambBus.filter.frequency, P.ambLp, now, k);
+    setT(this.roofBus.gain, P.roof, now, k);
 
-    // ---- 1. rolling beds, crossfaded by speed
+    // ---- 1. rolling beds, crossfaded by speed (a bed silent for a while sleeps: fadeVoice)
     const moving = smoothstep(0.3, 4, v);
     // open-deck bridges drum: the rolling sound swells while the train is on one
     const bedLevel = MIX.rolling * moving * (0.35 + 0.65 * smoothstep(0, 30, v)) * (env.onBridge ? 1.3 : 1);
     const beds = pKey.startsWith('interior') && this.bedsInt?.length ? this.bedsInt : this.bedsExt ?? [];
     const otherBeds = beds === this.bedsInt ? this.bedsExt ?? [] : this.bedsInt ?? [];
-    for (const b of otherBeds) b.voice.gain.gain.setTargetAtTime(0, now, 0.25);
+    for (const b of otherBeds) this.fadeVoice(b.voice, 0, now, 0.25);
     if (beds.length) {
-      const w = bandWeights(beds, Math.max(vk, 1));
-      beds.forEach((b, i) => {
-        b.voice.gain.gain.setTargetAtTime(bedLevel * w[i], now, 0.2);
-        b.voice.src.playbackRate.setTargetAtTime(clamp(Math.sqrt(Math.max(vk, 5) / b.speed), 0.82, 1.18), now, 0.3);
-      });
-      this.synthRoll.gain.gain.setTargetAtTime(0, now, 0.3);
-    } else {
-      this.synthRoll.gain.gain.setTargetAtTime(bedLevel * 0.9, now, 0.2);
-      this.synthRoll.filter.frequency.setTargetAtTime(160 + 9 * vk, now, 0.2);
-      this.synthRoll.src.playbackRate.setTargetAtTime(0.7 + 0.5 * r, now, 0.3);
+      const w = bandWeights(beds, Math.max(vk, 1), (this._w ??= []));
+      for (let i = 0; i < beds.length; i++) {
+        const b = beds[i];
+        const rate = clamp(Math.sqrt(Math.max(vk, 5) / b.speed), 0.82, 1.18);
+        this.fadeVoice(b.voice, bedLevel * w[i], now, 0.2, rate);
+        if (b.voice.src) setT(b.voice.src.playbackRate, rate, now, 0.3, REL_PITCH);
+      }
+      if (this.synthRoll) setT(this.synthRoll.gain.gain, 0, now, 0.3);
+    } else if (this.synthRoll) {
+      setT(this.synthRoll.gain.gain, bedLevel * 0.9, now, 0.2);
+      setT(this.synthRoll.filter.frequency, 160 + 9 * vk, now, 0.2);
+      setT(this.synthRoll.src.playbackRate, 0.7 + 0.5 * r, now, 0.3, REL_PITCH);
     }
 
     // ---- 2. joint impacts
-    this.scheduleJoints(front, v, dir, L, pKey, panFn);
+    this.scheduleJoints(front, v, dir, L, pKey, env.route, env.camera);
 
     // ---- 3. squeals
     const curveR = env.curveRadius ?? Infinity;
-    const onTurnout = SPECIALS.some((j) => (j.kind === 'frog' || j.kind === 'heel') && front - j.s > -5 && front - j.s < 250);
+    const onTurnout = this.onTurnout(front);
     const flange = MIX.squeal * (curveR < 1700 ? smoothstep(3, 8, v) * (1 - smoothstep(18, 28, v)) * 0.6 : 0) + (onTurnout ? MIX.squeal * smoothstep(1.5, 4, v) * (1 - smoothstep(9, 14, v)) : 0);
     this.setSqueal(this.flange, flange, now);
     const stopping = train.bc > 0.6 && v > 0.05 && v < 3.2;
@@ -1053,31 +1271,41 @@ class AudioEngine {
     // ---- 4. loco machinery
     const te = Math.abs(train.teActual ?? 0) / 322;
     const humLevel = MIX.hum * (this.locoIdle ? 0.3 : 1);
-    this.hum.gain.setTargetAtTime(humLevel, now, 0.4);
-    if (this.locoIdle) this.locoIdle.gain.gain.setTargetAtTime(0.5, now, 0.4);
+    setT(this.hum.gain, humLevel, now, 0.4);
+    if (this.locoIdle) setT(this.locoIdle.gain.gain, 0.5, now, 0.4);
     const blowerLevel = MIX.blower * (0.55 + 0.45 * smoothstep(0, 0.4, te));
-    if (this.locoBlower) {
-      this.locoBlower.gain.gain.setTargetAtTime(blowerLevel * 1.6, now, 0.8);
-      this.blower.gain.gain.setTargetAtTime(0, now, 0.5);
-    } else {
-      this.blower.gain.gain.setTargetAtTime(blowerLevel, now, 0.8);
-      this.blower.filter.frequency.setTargetAtTime(380 + 160 * te, now, 0.8);
+    // (a synth fallback is faded out and stopped by retireSynthFallbacks once its recording loads)
+    if (this.locoBlower) setT(this.locoBlower.gain.gain, blowerLevel * 1.6, now, 0.8);
+    else if (this.blower) {
+      setT(this.blower.gain.gain, blowerLevel, now, 0.8);
+      setT(this.blower.filter.frequency, 380 + 160 * te, now, 0.8);
     }
     // compressor runs ~25 s in every 90 s (main reservoir topping up)
     const comp = (now % 90) < 25 ? 1 : 0;
-    if (this.locoCompressor) this.locoCompressor.gain.gain.setTargetAtTime(comp * MIX.compressor * 2, now, 0.6);
-    else {
-      this.compressor.gain.gain.setTargetAtTime(comp * MIX.compressor * 0.5, now, 0.6);
-      this.compressorLfoGain.gain.setTargetAtTime(comp * MIX.compressor * 0.5, now, 0.6);
+    if (this.locoCompressor) setT(this.locoCompressor.gain.gain, comp * MIX.compressor * 2, now, 0.6);
+    else if (this.compressor) {
+      setT(this.compressor.gain.gain, comp * MIX.compressor * 0.5, now, 0.6);
+      setT(this.compressorLfoGain.gain, comp * MIX.compressor * 0.5, now, 0.6);
     }
     // converter "song": discrete pulse-mode jumps, glide within a mode
-    const tone = inverterTone(v);
+    const tone = inverterTone(v, (this._tone ??= {}));
     const invLevel = MIX.inverter * smoothstep(0.02, 0.25, te) * (1 - smoothstep(30, 40, v) * 0.6);
-    this.inverter.gain.setTargetAtTime(invLevel, now, 0.08);
-    const set = (o, f) => (tone.pulses !== this.pulses ? o.frequency.setValueAtTime(f, now) : o.frequency.setTargetAtTime(f, now, 0.05));
-    set(this.invOsc[0], tone.freq);
-    set(this.invOsc[1], Math.max(30, tone.freq - 2 * tone.motorHz));
-    set(this.invOsc[2], tone.freq + 2 * tone.motorHz);
+    setT(this.inverter.gain, invLevel, now, 0.08);
+    const f0 = tone.freq;
+    const f1 = Math.max(30, tone.freq - 2 * tone.motorHz);
+    const f2 = tone.freq + 2 * tone.motorHz;
+    const o0 = this.invOsc[0];
+    const o1 = this.invOsc[1];
+    const o2 = this.invOsc[2];
+    if (tone.pulses !== this.pulses) {
+      setV(o0.frequency, f0, now);
+      setV(o1.frequency, f1, now);
+      setV(o2.frequency, f2, now);
+    } else {
+      setT(o0.frequency, f0, now, 0.05, REL_PITCH);
+      setT(o1.frequency, f1, now, 0.05, REL_PITCH);
+      setT(o2.frequency, f2, now, 0.05, REL_PITCH);
+    }
     this.pulses = tone.pulses;
 
     // brake hiss while the A9 handle moves; "pssh" on release
@@ -1090,28 +1318,17 @@ class AudioEngine {
     if (brakeMoving && Math.abs(this.lastBrake - train.brake) > 0 && !this.brakeWasMoving) this.playClick('handle');
     this.brakeWasMoving = brakeMoving;
     this.lastBrake = train.brake;
-    this.hiss.gain.gain.setTargetAtTime(brakeMoving ? MIX.brakeHiss : 0, now, brakeMoving ? 0.05 : 0.3);
+    setT(this.hiss.gain.gain, brakeMoving ? MIX.brakeHiss : 0, now, brakeMoving ? 0.05 : 0.3);
     // TE/BE lever detent clicks every 10 %
     const notch = Math.round((train.lever ?? 0) * 10);
     if (notch !== this.lastLever && pKey === 'cab') this.playClick('lever');
     this.lastLever = notch;
 
-    // horn (H, held)
-    this.hornChoice = env.hornChoice ?? null;
-    this.updated = true;
-    this.syncHorn(); // loads a horn picked in the pause menu (the previous one plays until it arrives)
-    if (input.horn !== this.hornOn) {
-      this.hornOn = input.horn;
-      if (input.horn) this.hornStart(now);
-      else this.hornStop(now);
-    }
-
     // wind past the train
-    if (this.amb?.wind) this.amb.wind.gain.gain.setTargetAtTime(MIX.wind * P.wind * Math.pow(smoothstep(4, 34, v), 1.6), now, 0.3);
+    this.fadeVoice(this.amb?.wind, MIX.wind * P.wind * Math.pow(smoothstep(4, 34, v), 1.6), now, 0.3);
 
     // ---- 5. world ambience
-    this.ambienceMode = env.ambienceMode;
-    this.requestOnDemand(env, v, front, L);
+    this.requestOnDemand(env, v, front, L, now);
     this.updateAiPass(env, L, now, v * dir);
     this.updateAmbience(env, now, v, pKey, L);
   }
@@ -1129,6 +1346,7 @@ class AudioEngine {
     if (!route || !this.ctx) return;
     const LAT = -5.3;
     let best = null;
+    let bestS = 0;
     let bestD = Infinity;
     for (const tr of env.aiTrains ?? []) {
       if (tr.state !== 'running' || tr.speed < 1) continue;
@@ -1136,27 +1354,13 @@ class AudioEngine {
       const d = Math.hypot(L.s - sN, L.lat - LAT, (L.h ?? 2) - 1);
       if (d < bestD) {
         bestD = d;
-        best = { tr, sN };
+        best = tr;
+        bestS = sN;
       }
     }
-    const p = this._dp ?? (this._dp = {});
-    const q = this._dq ?? (this._dq = {});
-    const world = (s, lat, out) => {
-      route.sample(s, p);
-      route.sample(s + 1, q);
-      out.x = p.x + p.lx * lat;
-      out.z = p.z + p.lz * lat;
-      out.fx = q.x - p.x;
-      out.fz = q.z - p.z;
-      return out;
-    };
     // start on synthesized noise; switch to a recorded rolling bed once the rail recordings have loaded
     if (this.aiRoll?.synthetic && this.rail.rollExt.length) {
-      try {
-        this.aiRoll.src.stop();
-      } catch {
-        /* already stopped */
-      }
+      this.dropVoice(this.aiRoll);
       this.aiRoll = null;
     }
     if (!this.aiRoll) {
@@ -1166,31 +1370,64 @@ class AudioEngine {
       this.aiRoll.synthetic = !bed;
     }
     if (!best || bestD > 700) {
-      this.aiRoll.gain.gain.setTargetAtTime(0, now, 0.4);
+      this.fadeVoice(this.aiRoll, 0, now, 0.4); // sleeps once silent
       this.aiHornRate = 1;
       return;
     }
-    const lis = world(L.s, L.lat, this._dl ?? (this._dl = {}));
+    const lis = this.worldAt(route, L.s, L.lat, (this._dl ??= {}));
     const still = env.cameraMode === 'trackside';
-    const lisVel = still ? { x: 0, z: 0 } : { x: lis.fx * vSigned, z: lis.fz * vSigned };
-    const src = world(best.sN, LAT, this._ds ?? (this._ds = {}));
-    const vel = { x: -src.fx * best.tr.speed, z: -src.fz * best.tr.speed };
+    const lisVel = (this._lv ??= { x: 0, z: 0 });
+    lisVel.x = still ? 0 : lis.fx * vSigned;
+    lisVel.z = still ? 0 : lis.fz * vSigned;
+    const src = this.worldAt(route, bestS, LAT, (this._ds ??= {}));
+    const vel = (this._sv ??= { x: 0, z: 0 });
+    vel.x = -src.fx * best.speed;
+    vel.z = -src.fz * best.speed;
     const doppler = dopplerFactor(src, vel, lis, lisVel);
     // the horn comes from the locomotive at the train's leading end
-    const loco = world(best.tr.front, LAT, this._dh ?? (this._dh = {}));
-    this.aiHornRate = dopplerFactor(loco, { x: -loco.fx * best.tr.speed, z: -loco.fz * best.tr.speed }, lis, lisVel);
-    if (this.aiHornSrc) this.aiHornSrc.playbackRate.setTargetAtTime(this.aiHornRate, now, 0.03);
-    const speedRate = clamp((best.tr.speed * 3.6) / this.aiRoll.recordedKmh, 0.6, 1.4);
-    this.aiRoll.src.playbackRate.setTargetAtTime(speedRate * doppler, now, 0.05);
-    const level = (MIX.aiRoll ?? 0.55) * clamp(best.tr.speed / 25, 0, 1.2) / (1 + bestD / 30) * (L.ext ? 1 : 0.55) * (1 - (env.enclosure ?? 0) * 0.7);
-    this.aiRoll.gain.gain.setTargetAtTime(level, now, 0.08);
+    const loco = this.worldAt(route, best.front, LAT, (this._dh ??= {}));
+    vel.x = -loco.fx * best.speed;
+    vel.z = -loco.fz * best.speed;
+    this.aiHornRate = dopplerFactor(loco, vel, lis, lisVel);
+    if (this.aiHornSrc) setT(this.aiHornSrc.playbackRate, this.aiHornRate, now, 0.03, REL_PITCH);
+    const rate = clamp((best.speed * 3.6) / this.aiRoll.recordedKmh, 0.6, 1.4) * doppler;
+    const level = (MIX.aiRoll ?? 0.55) * clamp(best.speed / 25, 0, 1.2) / (1 + bestD / 30) * (L.ext ? 1 : 0.55) * (1 - (env.enclosure ?? 0) * 0.7);
+    this.fadeVoice(this.aiRoll, level, now, 0.08, rate); // (restarts at `rate` if it was asleep)
+    if (this.aiRoll.src) setT(this.aiRoll.src.playbackRate, rate, now, 0.05, REL_PITCH);
   }
 
+  /** Route point at distance s, `lat` metres to the left, with the forward vector (per metre) as fx, fz. */
+  worldAt(route, s, lat, out) {
+    const p = (this._dp ??= {});
+    const q = (this._dq ??= {});
+    route.sample(s, p);
+    route.sample(s + 1, q);
+    out.x = p.x + p.lx * lat;
+    out.z = p.z + p.lz * lat;
+    out.fx = q.x - p.x;
+    out.fz = q.z - p.z;
+    return out;
+  }
+
+  /** Squeal level: the recording when loaded (its synth was retired then), else the synth. */
   setSqueal(sq, level, now) {
-    if (sq.sample) {
-      sq.sample.gain.gain.setTargetAtTime(level * 2.2, now, 0.15);
-      sq.gain.gain.setTargetAtTime(0, now, 0.1);
-    } else sq.gain.gain.setTargetAtTime(level * 0.25, now, 0.15);
+    if (sq.sample) this.fadeVoice(sq.sample, level * 2.2, now, 0.15);
+    else setT(sq.gain.gain, level * 0.25, now, 0.15);
+  }
+
+  /**
+   * Is the front between 5 m short of a turnout's heel/frog and 250 m past it
+   * (the squeal zone)? A cursor into the sorted TURNOUT_JOINTS replaces a scan
+   * of every special joint each frame.
+   */
+  onTurnout(front) {
+    const T = TURNOUT_JOINTS;
+    let i = Math.min(this.turnoutCursor ?? 0, T.length);
+    // i = the first turnout joint with front − s < 250 (front − s falls as i rises)
+    while (i < T.length && !(front - T[i].s < 250)) i++;
+    while (i > 0 && front - T[i - 1].s < 250) i--;
+    this.turnoutCursor = i;
+    return i < T.length && front - T[i].s > -5;
   }
 
   /**
@@ -1213,7 +1450,7 @@ class AudioEngine {
   }
 
   updateAmbience(env, now, v, pKey, L) {
-    const e = env.env ?? { night: 0, rain: 0 };
+    const e = env.env ?? NO_ENV;
     const a = this.amb;
     const mode = env.ambienceMode ?? 'occasional';
     const dt = clamp(now - (this.lastAmbTime ?? now), 0, 0.25);
@@ -1223,7 +1460,7 @@ class AudioEngine {
     const road = env.roadProximityAt ? env.roadProximityAt(L.s) : (env.roadProximity ?? 0);
     if (env.passingAiTrain) this.playPassby(L.ext ? 1 : 0.8);
     if (station > 0.65 && v < 12) this.playAnnouncement();
-    this.announcementGain.gain.setTargetAtTime(station > 0.04 ? MIX.announcement * Math.pow(station, 1.8) * (this.announcementDuck ?? 1) : 0, now, 0.25);
+    setT(this.announcementGain.gain, station > 0.04 ? MIX.announcement * Math.pow(station, 1.8) * (this.announcementDuck ?? 1) : 0, now, 0.25);
     if (station <= 0.02 && this.announcementSource) {
       try {
         this.announcementSource.stop();
@@ -1234,27 +1471,31 @@ class AudioEngine {
     }
     if (!a) return;
     const rural = 1 - station;
-    const t = (voice, level, tau = 1.2) => voice?.gain.gain.setTargetAtTime(level, now, tau);
+    // every bed is a loop voice: fadeVoice stops it while silent and restarts it when it comes back
     // nature and road beds fade in and out over a few seconds per episode
     const birdsEp = this.episode('birds', mode, dt);
     const insectsEp = this.episode('insects', mode, dt, [25, 55], [40, 100]);
     const trafficEp = this.episode('traffic', mode, dt, [25, 50], [30, 80]);
-    t(a.birds, MIX.birds * birdsEp * (1 - e.night) * (1 - e.rain * 0.85) * (0.3 + 0.7 * rural) * (1 - road * 0.4), 3);
-    t(a.insects, MIX.insects * insectsEp * e.night * (1 - e.rain * 0.7) * (0.35 + 0.65 * rural), 3);
-    t(a.rain, MIX.rain * e.rain);
-    t(a.rainRoof, MIX.rainRoof * e.rain * (pKey === 'exterior' ? 0 : 1));
-    t(a.traffic, MIX.traffic * trafficEp * road * (1 - e.night * 0.5), 3);
+    this.fadeVoice(a.birds, MIX.birds * birdsEp * (1 - e.night) * (1 - e.rain * 0.85) * (0.3 + 0.7 * rural) * (1 - road * 0.4), now, 3);
+    this.fadeVoice(a.insects, MIX.insects * insectsEp * e.night * (1 - e.rain * 0.7) * (0.35 + 0.65 * rural), now, 3);
+    this.fadeVoice(a.rain, MIX.rain * e.rain, now, 1.2);
+    this.fadeVoice(a.rainRoof, MIX.rainRoof * e.rain * (pKey === 'exterior' ? 0 : 1), now, 1.2);
+    this.fadeVoice(a.traffic, MIX.traffic * trafficEp * road * (1 - e.night * 0.5), now, 3);
     // stations: big city termini get the busy concourse recording, others the quieter platform
     const atOrigin = !!env.stationBusy;
-    // the sea (Pamban, the Konkan estuaries): surf comes and goes like the other beds
+    // the sea (Pamban, the Konkan estuaries): surf comes and goes like the other beds; made the first time it is heard
     const seaEp = this.episode('sea', mode, dt, [35, 75], [25, 60]);
-    t(this.sea, MIX_SEA * (env.water ?? 0) * seaEp * (1 - e.rain * 0.4), 2.5);
-    t(a.station, MIX.station * station * (atOrigin ? 1 : 0.35));
-    t(a.stationBusy1, MIX.station * 0.8 * station * (atOrigin ? 0.7 : 0.2));
-    t(a.stationBusy2, MIX.station * 0.9 * station * (atOrigin ? 0.15 : 1));
+    const seaLevel = MIX_SEA * (env.water ?? 0) * seaEp * (1 - e.rain * 0.4);
+    if (!this.sea && seaLevel > SILENT) this.sea = this.makeSea();
+    this.fadeVoice(this.sea, seaLevel, now, 2.5);
+    this.fadeVoice(a.station, MIX.station * station * (atOrigin ? 1 : 0.35), now, 1.2);
+    this.fadeVoice(a.stationBusy1, MIX.station * 0.8 * station * (atOrigin ? 0.7 : 0.2), now, 1.2);
+    this.fadeVoice(a.stationBusy2, MIX.station * 0.9 * station * (atOrigin ? 0.15 : 1), now, 1.2);
     // level-crossing bell while the gates close/are closed, by distance
     const lcD = env.lcDistance ?? Infinity;
-    t(a.lcBell, env.lcBell ? MIX.lcBell / (1 + lcD / 60) : 0, 0.15);
+    this.fadeVoice(a.lcBell, env.lcBell ? MIX.lcBell / (1 + lcD / 60) : 0, now, 0.15);
+    // the cab buzzer is set by setBuzzer; while it is off, keep fading it here so that it can sleep
+    if (a.buzzer && !this.buzzers?.size) this.fadeVoice(a.buzzer, 0, now, 0.02);
     // horns on the road: more often when traffic queues at the closed gates
     this.nextHonk -= dt;
     // casual honking only while the traffic bed is audible; queues at the gates always honk
@@ -1265,34 +1506,38 @@ class AudioEngine {
     }
   }
 
-  /** Nearest point on the line to the camera, as { s, lat, h } (outside views). */
-  projectListener(route, camera, front, hintS = null) {
-    if (!route || !camera) return { s: front - 40, lat: 12, h: 3, ext: true };
-    const p = this._p ?? (this._p = {});
+  /**
+   * Nearest point on the line to the camera, as { s, lat, h, ext } written
+   * into `out` (outside views). Searches ±24 m around last frame's answer
+   * (railAcoustics.nearestLineS); the full ±320 m search runs on the first
+   * frame, after the camera or `around` jumps more than 50 m, when the last
+   * answer is from an earlier frame, and every 32nd frame.
+   */
+  projectListener(route, camera, front, hintS = null, out = {}) {
+    out.ext = true;
+    if (!route || !camera) {
+      out.s = front - 40;
+      out.lat = 12;
+      out.h = 3;
+      return out;
+    }
+    const p = (this._p ??= {});
     const cx = camera.position.x;
     const cz = camera.position.z;
     const around = hintS ?? front; // the drone knows where it is along the line
-    let best = around;
-    let bestD = Infinity;
-    for (let s = around - 320; s <= around + 320; s += 16) {
-      route.sample(s, p);
-      const d = (p.x - cx) ** 2 + (p.z - cz) ** 2;
-      if (d < bestD) {
-        bestD = d;
-        best = s;
-      }
-    }
-    for (let s = best - 16; s <= best + 16; s += 1) {
-      route.sample(s, p);
-      const d = (p.x - cx) ** 2 + (p.z - cz) ** 2;
-      if (d < bestD) {
-        bestD = d;
-        best = s;
-      }
-    }
+    const last = (this._lis ??= { s: 0, around: 0, cx: 0, cz: 0, frame: -10, n: 0 });
+    const local = last.frame === this.frame - 1 && Math.abs(around - last.around) <= 50 && Math.hypot(cx - last.cx, cz - last.cz) <= 50 && ++last.n % 32 !== 0;
+    const best = nearestLineS(route, cx, cz, around, local ? last.s : null, p);
+    last.s = best;
+    last.around = around;
+    last.cx = cx;
+    last.cz = cz;
+    last.frame = this.frame;
     route.sample(best, p);
-    const lat = (cx - p.x) * p.lx + (cz - p.z) * p.lz;
-    return { s: best, lat, h: camera.position.y - RAIL_TOP, ext: true };
+    out.s = best;
+    out.lat = (cx - p.x) * p.lx + (cz - p.z) * p.lz;
+    out.h = camera.position.y - RAIL_TOP;
+    return out;
   }
 
   /** −1 (left) … +1 (right) for a point on the line, as heard by the camera. */

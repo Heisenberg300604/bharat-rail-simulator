@@ -16,6 +16,9 @@ import { audioEngine } from '../../audio/audioEngine.js';
 
 const BOX = 70; // metres around the camera (x/z)
 const HEIGHT = 32;
+// rain colour by day / at night, parsed once (the environment listener runs every frame of a transition)
+const RAIN_DAY = new THREE.Color('#c9d4e0');
+const RAIN_NIGHT = new THREE.Color('#7d8796');
 
 function makeRain(count) {
   const rand = seededRandom(5);
@@ -41,7 +44,7 @@ function makeRain(count) {
       uVel: { value: new THREE.Vector3() },
       uAmount: { value: 0 },
       uInner: { value: 0 },
-      uColor: { value: new THREE.Color('#c9d4e0') },
+      uColor: { value: RAIN_DAY.clone() },
     },
     vertexShader: /* glsl */ `
       #include <common>
@@ -105,7 +108,7 @@ export default function Weather() {
   useEffect(
     () =>
       onEnvironmentChange((env) => {
-        rain.material.uniforms.uColor.value.set(env.night > 0.5 ? '#7d8796' : '#c9d4e0');
+        rain.material.uniforms.uColor.value.copy(env.night > 0.5 ? RAIN_NIGHT : RAIN_DAY);
       }),
     [rain],
   );

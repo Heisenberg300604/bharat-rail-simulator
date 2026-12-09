@@ -65,9 +65,11 @@ const droneFlying = () => game.cameraMode === 'drone' && game.drone.mode === 'fl
 export function useKeyboardControls() {
   useEffect(() => {
     function onKeyDown(e) {
-      // Let form controls (e.g. the volume slider) keep their own keys.
+      // Let form controls (native inputs or custom select comboboxes/listboxes) keep their own keys.
       const tag = e.target?.tagName;
-      const inForm = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA';
+      const inCustomMenu = !!e.target?.closest?.('[data-ui-control="select"], [role="listbox"]');
+      const hasOpenCustomSelect = !!document.querySelector('[data-custom-select-open="true"]');
+      const inForm = tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || inCustomMenu;
 
       if (game.screen === 'photo') {
         if (e.code === 'Escape' || e.code === 'KeyP') {
@@ -88,6 +90,8 @@ export function useKeyboardControls() {
       }
 
       if (e.code === 'Escape') {
+        if (hasOpenCustomSelect) return;
+        if (game.screen === 'title') return;
         if (game.cameraPicker && game.screen === 'playing') toggleCameraPicker(false);
         else if (game.screen === 'confirmRestart') cancelRestart();
         else togglePause();
@@ -122,7 +126,7 @@ export function useKeyboardControls() {
         e.preventDefault(); // stop Space/arrows scrolling the page
         if (!game.input[held]) {
           game.input[held] = true;
-          if (held === 'horn') publish();
+          publish();
         }
         return;
       }
@@ -139,7 +143,7 @@ export function useKeyboardControls() {
       const held = HELD_KEYS[e.code];
       if (held && game.input[held]) {
         game.input[held] = false;
-        if (held === 'horn') publish();
+        publish();
       }
     }
 

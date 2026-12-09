@@ -9,6 +9,7 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { game, route, useGameValue, useQuality } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { STATIONS, DOWN_LINE_OFFSET, DOUBLE_LINE, LEVEL_CROSSINGS, TUNNELS, BRIDGES } from '../../config/gameConfig.js';
@@ -16,7 +17,7 @@ import { mainLine } from '../../world/trackLayout.js';
 import { terrain } from '../../world/terrain.js';
 import { seededRandom } from '../../world/geometry.js';
 import { onEnvironmentChange } from '../../world/environment.js';
-import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM, ANIM2 } from '../../world/models/people.js';
+import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, beatEnds, randomPerson, ANIM, ANIM2, PERSON_REACH } from '../../world/models/people.js';
 import { buildPersonGeometryFar, buildPersonGeometryNear } from '../../world/models/peopleGeometry.js';
 import { getFloorPlan } from '../../world/floorPlans.js';
 import { amenitiesFor } from '../../routes/stationRules.js';
@@ -302,10 +303,18 @@ function localNow(pp, t, out) {
   return out.set(pp.x + Math.cos(yaw) * travel, pp.y, pp.z - Math.sin(yaw) * travel);
 }
 
-function makeNearCrowd(geometry, material) {
+/**
+ * The near crowd. Its geometry holds the detailed person followed by the far (box) person: the
+ * main pass draws the detailed one, the shadow pass only the far one (~600 instead of ~3.2k
+ * triangles per person; the same codes and joints, so the same depth material animates it).
+ */
+function makeNearCrowd(nearGeometry, farGeometry, material) {
+  const geometry = mergeGeometries([nearGeometry, farGeometry]);
+  const nNear = nearGeometry.attributes.position.count;
+  const nFar = farGeometry.attributes.position.count;
+  geometry.setDrawRange(0, nNear);
   const mesh = new THREE.InstancedMesh(geometry, material, NEAR_MAX);
   const attr = (n) => new THREE.InstancedBufferAttribute(new Float32Array(NEAR_MAX * n), n);
-  mesh.geometry = geometry.clone();
   for (const [name, n] of [['aTop', 3], ['aBottom', 3], ['aSkin', 3], ['aAnim', 4], ['aFlags', 3], ['aStyle', 4], ['aHide', 1]]) {
     const a = attr(n);
     a.setUsage(THREE.DynamicDrawUsage);
@@ -313,10 +322,12 @@ function makeNearCrowd(geometry, material) {
   }
   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   mesh.count = 0;
-  mesh.frustumCulled = false;
+  mesh.boundingSphere = new THREE.Sphere(); // empty until updateNearCrowd picks people (world space)
   mesh.castShadow = true; // real shadows for the nearest people (shadow box is 180 m)
   mesh.receiveShadow = true;
   mesh.customDepthMaterial = material.userData.depth;
+  mesh.onBeforeShadow = () => geometry.setDrawRange(nNear, nFar);
+  mesh.onAfterShadow = () => geometry.setDrawRange(0, nNear);
   mesh.userData.slots = []; // [{ mesh, i }]
   return mesh;
 }
@@ -324,6 +335,7 @@ function makeNearCrowd(geometry, material) {
 const _v = new THREE.Vector3();
 const _m4 = new THREE.Matrix4();
 const _m4b = new THREE.Matrix4();
+const _box = new THREE.Box3();
 
 /** Pick the nearest people, hide them in their far crowd and draw them in the near one. */
 function updateNearCrowd(near, groups, cam, t) {
@@ -371,6 +383,25 @@ function updateNearCrowd(near, groups, cam, t) {
   for (const name of ['aTop', 'aBottom', 'aSkin', 'aAnim', 'aFlags', 'aStyle']) ga[name].needsUpdate = true;
   near.instanceMatrix.needsUpdate = true;
   near.count = chosen.length;
+  // bounds (world space) over every animated position of the chosen people, for frustum culling
+  // in both the main and the shadow pass; they stay valid until the next change of people
+  _box.makeEmpty();
+  const ends = chosen.map((c) => {
+    const w = c.mesh.parent.matrixWorld;
+    const a = new THREE.Vector3();
+    const b = new THREE.Vector3();
+    beatEnds(c.mesh.userData.people[c.i], a, b);
+    a.applyMatrix4(w);
+    b.applyMatrix4(w);
+    _box.expandByPoint(a).expandByPoint(b);
+    return [a, b];
+  });
+  const bs = near.boundingSphere;
+  if (_box.isEmpty()) bs.makeEmpty();
+  else {
+    _box.getCenter(bs.center);
+    bs.radius = PERSON_REACH + ends.reduce((r, [a, b]) => Math.max(r, bs.center.distanceTo(a), bs.center.distanceTo(b)), 0);
+  }
   near.userData.slots = chosen.map(({ mesh, i }) => ({ mesh, i }));
 }
 
@@ -420,11 +451,52 @@ function tracksidePeople(density) {
   return out;
 }
 
+const TRACKSIDE_CELL = 1000; // m
+const TRACKSIDE_SEEN = 2000; // m: a person is under a pixel beyond this (1080p)
+
+/** Furthest reach of a crowd from c (horizontal), walker beats included. */
+const extentOf = (people, c) => people.reduce((m, pp) => Math.max(m, Math.hypot(pp.x - c.x, pp.z - c.z) + (pp.range ?? 0)), 0);
+
+function crowdMaker(geometry, material, v2) {
+  const script = STATIONS[0]?.regionalScript;
+  return (people, sc = script) => {
+    const m = makeCrowdMesh(people, geometry, material, { v2, script: sc });
+    m.receiveShadow = v2; // shaded under the canopy like the platform (no sunlit "glow")
+    return m;
+  };
+}
+
+/** World-space people grouped by square cells of `size` metres. */
+function cellsOf(people, size) {
+  const cells = new Map();
+  for (const pp of people) {
+    const k = `${Math.floor(pp.x / size)},${Math.floor(pp.z / size)}`;
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(pp);
+  }
+  return cells.values();
+}
+
+/** A group holding one world-space crowd, with the centre and extent the distance culling uses. */
+function cellGroup(people, mesh) {
+  const g = new THREE.Group();
+  g.add(mesh);
+  const c = people.reduce((v, pp) => v.add(new THREE.Vector3(pp.x, pp.y, pp.z)), new THREE.Vector3()).multiplyScalar(1 / people.length);
+  g.userData.center = c;
+  g.userData.extent = extentOf(people, c);
+  return g;
+}
+
+function disposeCrowds(groups) {
+  for (const g of groups) for (const m of g.children) m.geometry.dispose();
+}
+
 export default function Crowds() {
   const quality = useQuality();
   const enabled = useGameValue((s) => s.settings.crowd);
   // people v2 (LIVING_WORLD_PLAN L1) unless the player chose the original people
-  const v2 = useGameValue((s) => s.settings.people) !== 'classic';
+  // or the preset forces Classic (Ultra Low)
+  const v2 = useGameValue((s) => s.settings.people) !== 'classic' && !quality.forceClassic;
   const stationsMode = useGameValue((s) => s.settings.stations) !== 'classic' ? 'real' : 'classic';
   const geometry = useMemo(() => (v2 ? buildPersonGeometryFar() : buildPersonGeometry()), [v2]);
   const nearGeometry = useMemo(() => (v2 ? buildPersonGeometryNear() : null), [v2]);
@@ -454,15 +526,11 @@ export default function Crowds() {
   );
 
   const villagers = useSyncExternalStore(subscribeRichPeople, getRichPeople);
-  const groups = useMemo(() => {
+  // Station and trackside crowds, and the villagers' crowds, are built separately: Scenery
+  // publishes the villagers after mount, and that must not rebuild every station crowd.
+  const stationGroups = useMemo(() => {
     const density = quality.crowdDensity;
-    const script = STATIONS[0]?.regionalScript;
-    const crowd = (people, sc = script) => {
-      const m = makeCrowdMesh(people, geometry, material, { v2, script: sc });
-      m.receiveShadow = v2; // shaded under the canopy like the platform (no sunlit "glow")
-      return m;
-    };
-    const extentOf = (people, c) => people.reduce((m, pp) => Math.max(m, Math.hypot(pp.x - c.x, pp.z - c.z) + (pp.range ?? 0)), 0);
+    const crowd = crowdMaker(geometry, material, v2);
     const list = STATIONS.map((st, i) => {
       const centerS = (st.platformStart + st.platformEnd) / 2;
       const pose = route.sample(centerS, {});
@@ -476,37 +544,38 @@ export default function Crowds() {
       g.userData.extent = extentOf(people, { x: 0, z: 0 });
       return g;
     });
-    const t = new THREE.Group();
-    t.add(crowd(tracksidePeople(density)));
-    t.userData.radius = Infinity;
-    list.push(t);
-    // rich scenery: villagers, shopkeepers, farmers and walkers, one crowd per 600 m patch
-    const cells = new Map();
-    for (const pp of villagers) {
-      if (pp.anim === undefined) continue;
-      const k = `${Math.floor(pp.x / 600)},${Math.floor(pp.z / 600)}`;
-      if (!cells.has(k)) cells.set(k, []);
-      cells.get(k).push(v2 ? { ...pp, light: pp.light ?? 0.1 } : pp); // villages are dark at night: a little light from doorways
-    }
-    for (const people of cells.values()) {
-      const g = new THREE.Group();
-      g.add(crowd(people));
-      const c = people.reduce((v, pp) => v.add(new THREE.Vector3(pp.x, pp.y, pp.z)), new THREE.Vector3()).multiplyScalar(1 / people.length);
-      g.userData.center = c;
-      g.userData.radius = Math.min(quality.detailDistance, 650) + 450;
-      g.userData.extent = extentOf(people, c);
+    // level-crossing bystanders and village kids, one crowd per 1 km patch (they used to be one
+    // route-long crowd, always drawn); a patch shows while anyone in it is within TRACKSIDE_SEEN
+    for (const people of cellsOf(tracksidePeople(density), TRACKSIDE_CELL)) {
+      const g = cellGroup(people, crowd(people));
+      g.userData.radius = TRACKSIDE_SEEN + g.userData.extent;
       list.push(g);
     }
     return list;
-  }, [quality.crowdDensity, quality.detailDistance, geometry, material, villagers, v2, stationsMode]);
-  const near = useMemo(() => (nearGeometry ? makeNearCrowd(nearGeometry, nearMaterial) : null), [nearGeometry, nearMaterial]);
-  useEffect(
-    () => () => {
-      for (const g of groups) for (const m of g.children) m.geometry.dispose(); // per-crowd geometry copies
-      if (near) near.userData.slots = [];
-    },
-    [groups, near],
-  );
+  }, [quality.crowdDensity, geometry, material, v2, stationsMode]);
+  // rich scenery: villagers, shopkeepers, farmers and walkers, one crowd per 600 m patch
+  const villagerGroups = useMemo(() => {
+    const crowd = crowdMaker(geometry, material, v2);
+    const list = [];
+    const people = [];
+    for (const pp of villagers) {
+      if (pp.anim === undefined) continue;
+      people.push(v2 ? { ...pp, light: pp.light ?? 0.1 } : pp); // villages are dark at night: a little light from doorways
+    }
+    for (const cell of cellsOf(people, 600)) {
+      const g = cellGroup(cell, crowd(cell));
+      g.userData.radius = Math.min(quality.detailDistance, 650) + 450;
+      list.push(g);
+    }
+    return list;
+  }, [quality.detailDistance, geometry, material, villagers, v2]);
+  const groups = useMemo(() => [...stationGroups, ...villagerGroups], [stationGroups, villagerGroups]);
+  const near = useMemo(() => (nearGeometry ? makeNearCrowd(nearGeometry, geometry, nearMaterial) : null), [nearGeometry, geometry, nearMaterial]);
+  // per-crowd geometries (their own instance attributes; the person mesh's buffers are shared and
+  // freed with `geometry`). The near crowd may still list people of a disposed crowd: harmless,
+  // the next pick (≤ 0.2 s) drops them.
+  useEffect(() => () => disposeCrowds(stationGroups), [stationGroups]);
+  useEffect(() => () => disposeCrowds(villagerGroups), [villagerGroups]);
   useEffect(() => () => near?.geometry.dispose(), [near]);
 
   const pick = useRef({ at: 0, cam: new THREE.Vector3(1e9, 0, 0) });
@@ -517,6 +586,7 @@ export default function Crowds() {
     if (loco) u.uTrainPos.value.copy(loco.position);
     u.uTrainMoving.value = game.train.speedMps > 2 ? 1 : 0;
     const cam = state.camera.position;
+    // distance culling here; three frustum-culls each visible crowd (bounds include the GPU animation)
     for (const g of groups) g.visible = enabled && (g.userData.radius === Infinity || cam.distanceTo(g.userData.center) < g.userData.radius);
     // the nearest people get the detailed model; re-picked 5×/s (walkers move ~0.3 m in that time)
     if (near) {
@@ -533,8 +603,8 @@ export default function Crowds() {
 
   return (
     <>
-      {groups.map((g, i) => (
-        <primitive key={i} object={g} />
+      {groups.map((g) => (
+        <primitive key={g.uuid} object={g} />
       ))}
       {near && <primitive object={near} />}
     </>

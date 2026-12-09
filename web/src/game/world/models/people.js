@@ -190,8 +190,9 @@ export function createPeopleMaterial({ v2 = false, near = false, uniforms: share
       .replace('#include <common>', '#include <common>\nuniform float uFill;')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * uFill;');
   };
-  // all instances share one program; cache key keeps it separate from plain Lambert
-  mat.customProgramCacheKey = () => 'brs-people-v2';
+  // all instances share one program; the cache key keeps it separate from plain Lambert AND from
+  // the v2 far crowd (same Lambert base, different shader: a shared key would share one program)
+  mat.customProgramCacheKey = () => 'brs-people-v1';
   return mat;
 }
 
@@ -480,6 +481,81 @@ const _p = new THREE.Vector3();
 const _s = new THREE.Vector3();
 const _c = new THREE.Color();
 const UP = new THREE.Vector3(0, 1, 0);
+const _a = new THREE.Vector3();
+const _b = new THREE.Vector3();
+const _box = new THREE.Box3();
+
+/**
+ * How far any vertex of a person can be from its feet (instance position + walker travel), in any
+ * pose the vertex shader makes: head-load top ~2.3 m (scaled), a waving arm, legs out when sitting,
+ * plus margin. Used for the crowds' bounding spheres (frustum culling).
+ */
+export const PERSON_REACH = 3;
+
+/**
+ * The two ends of a person's beat in its crowd's local frame: `a` where it stands (the instance
+ * position), `b` the far end of a walker's beat (local +X after yaw, scaled like the instance).
+ * Non-walkers: b = a.
+ */
+export function beatEnds(pp, a, b) {
+  const yaw = pp.yaw ?? 0;
+  const travel = (pp.anim === ANIM.walk ? pp.range ?? 0 : 0) * (pp.person?.scale ?? 1.1);
+  a.set(pp.x, pp.y, pp.z);
+  return b.set(pp.x + Math.cos(yaw) * travel, pp.y, pp.z - Math.sin(yaw) * travel);
+}
+
+/**
+ * Sphere around every animated position of `people` (local frame; `toWorld` optional matrix).
+ * Written into `out`.
+ */
+export function peopleBounds(people, out, toWorld) {
+  _box.makeEmpty();
+  for (const pp of people) {
+    beatEnds(pp, _a, _b);
+    if (toWorld) {
+      _a.applyMatrix4(toWorld);
+      _b.applyMatrix4(toWorld);
+    }
+    _box.expandByPoint(_a).expandByPoint(_b);
+  }
+  if (_box.isEmpty()) return out.makeEmpty();
+  _box.getCenter(out.center);
+  let r = 0;
+  for (const pp of people) {
+    beatEnds(pp, _a, _b);
+    if (toWorld) {
+      _a.applyMatrix4(toWorld);
+      _b.applyMatrix4(toWorld);
+    }
+    r = Math.max(r, out.center.distanceTo(_a), out.center.distanceTo(_b));
+  }
+  out.radius = r + PERSON_REACH;
+  return out;
+}
+
+/**
+ * A geometry that draws `base` through the SAME vertex buffers (no copy: the person mesh is ~80 KB
+ * and there is a crowd per station and per village cell) and carries its own per-crowd instance
+ * attributes. Its dispose() frees only what it owns; the shared buffers belong to `base`, whose
+ * owner disposes it (after the crowds, or with them).
+ */
+export function sharedGeometry(base) {
+  const geo = new THREE.BufferGeometry();
+  const shared = { ...base.attributes };
+  for (const [name, attr] of Object.entries(shared)) geo.setAttribute(name, attr);
+  const index = base.index;
+  if (index) geo.setIndex(index);
+  for (const g of base.groups) geo.addGroup(g.start, g.count, g.materialIndex);
+  if (base.boundingSphere) geo.boundingSphere = base.boundingSphere.clone();
+  if (base.boundingBox) geo.boundingBox = base.boundingBox.clone();
+  geo.dispose = function dispose() {
+    // three deletes the GL buffer of every attribute still on a disposed geometry: drop the shared ones first
+    for (const [name, attr] of Object.entries(shared)) if (this.attributes[name] === attr) this.deleteAttribute(name);
+    if (index && this.index === index) this.setIndex(null);
+    THREE.BufferGeometry.prototype.dispose.call(this);
+  };
+  return geo;
+}
 
 /**
  * Build an InstancedMesh crowd.
@@ -488,7 +564,8 @@ const UP = new THREE.Vector3(0, 1, 0);
  */
 export function makeCrowdMesh(people, geometry, material, { v2 = false, script } = {}) {
   const n = Math.max(1, people.length);
-  const mesh = new THREE.InstancedMesh(geometry, material, n);
+  // instance attributes live on a per-crowd geometry that shares the person mesh's vertex buffers
+  const mesh = new THREE.InstancedMesh(sharedGeometry(geometry), material, n);
   const top = new Float32Array(n * 3);
   const bottom = new Float32Array(n * 3);
   const skin = new Float32Array(n * 3);
@@ -506,8 +583,6 @@ export function makeCrowdMesh(people, geometry, material, { v2 = false, script }
     anim.set([pp.speed ?? 0, pp.range ?? 0, pp.phase ?? 0, pp.anim ?? ANIM.stand], i * 4);
     flags.set([per.sari, per.headLoad, per.bag], i * 3);
   });
-  geometry = mesh.geometry;
-  mesh.geometry = geometry.clone(); // instance attributes live on a per-crowd copy (shares no buffers to dispose twice)
   mesh.geometry.setAttribute('aTop', new THREE.InstancedBufferAttribute(top, 3));
   mesh.geometry.setAttribute('aBottom', new THREE.InstancedBufferAttribute(bottom, 3));
   mesh.geometry.setAttribute('aSkin', new THREE.InstancedBufferAttribute(skin, 3));
@@ -525,6 +600,10 @@ export function makeCrowdMesh(people, geometry, material, { v2 = false, script }
   }
   mesh.count = people.length;
   mesh.instanceMatrix.needsUpdate = true;
-  mesh.frustumCulled = false; // walkers roam; the owner culls by distance instead
+  // bounds cover every animated position (walker beats + limbs), so the crowd is frustum culled
+  // (the owner still culls by distance); the vertex shader moves people, so never recompute these
+  // from the instance matrices alone
+  mesh.boundingSphere = peopleBounds(people, new THREE.Sphere());
+  mesh.frustumCulled = true;
   return mesh;
 }

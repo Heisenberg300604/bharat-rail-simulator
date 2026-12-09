@@ -73,7 +73,8 @@ const pick = (rand, a) => a[Math.floor(rand() * a.length)];
  * Build the rich scenery for the active route.
  * classic: the output of Scenery.jsx generate() (items carry s/lat).
  * density: the quality preset's sceneryDensity (0.45 Low … 1 High).
- * Returns { far: Map<cell, Kit>, near: Map<cell, Kit>, removed: Set<classic item>, people: [] }.
+ * Returns { far: Map<cell, Kit>, near: Map<cell, Kit>, removed: Set<classic item>, people: [] };
+ * every Kit is already finished (kit.build() returns its geometry, or null).
  */
 export function buildRichScenery(classic, density = 1) {
   const rand = seededRandom(9001);
@@ -616,6 +617,9 @@ export function buildRichScenery(classic, density = 1) {
   for (const list of [classic.roundTrees, classic.tallTrees, classic.palms]) {
     for (const t of list) if (!removed.has(t) && occ.at(t.s, t.lat) >= 2) removed.add(t);
   }
+  // Turn every patch into its finished geometry now and drop the kits' working
+  // arrays (kit.build() then returns the same geometry; see Kit.finish).
+  for (const map of [far, near]) for (const kit of map.values()) kit.finish();
   return { far, near, removed, people };
 }
 

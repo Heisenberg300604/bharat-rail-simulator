@@ -3,8 +3,9 @@
 //   2. update journey rules (stop zone, completion)
 //   3. compute a smoothed "render distance" for drawing
 //   4. feed the audio engine
-//   5. publish a HUD snapshot ~10 times per second (not every frame)
+//   5. publish a HUD snapshot ~10 times per second while driving (not every frame)
 import { useFrame } from '@react-three/fiber';
+import { Vector4 } from 'three';
 import { useMemo, useRef } from 'react';
 import { game, publish, completeJourney, sceneReady, showToast, route, currentSpeedLimit, formation, journeyCfg } from './state/gameStore.js';
 import { updateRunStats } from './simulation/runStats.js';
@@ -120,34 +121,71 @@ const JOURNEY_TOASTS = {
   early: (st) => `Left ${st.name} before the right-away (−8)`,
 };
 
+// Objects reused every physics step / frame instead of allocating new ones (no
+// garbage-collection pauses). None of the receivers keeps a reference to them:
+// stepTrain, updateKavach, updateSignalling, stepAiTrains and audioEngine.update
+// only read them during the call. A field set to `undefined` reads exactly like
+// a missing one there (`env.mu`, `env.extraBrake ?? 0`, `!!env.cutTraction`).
+const STEP_ENV = { curveRadius: Infinity, grade: 0, bankerTE_kN: 0, mu: undefined, extraBrake: undefined, cutTraction: undefined, ventBp: undefined };
+const LIMITS_AHEAD = [];
+const LIMIT_POOL = [];
+const RED_AHEAD = { distance: 0, name: '' };
+const KAVACH_CTX = { speedMps: 0, front: 0, lineLimitKmh: 0, limitsAhead: LIMITS_AHEAD, redAhead: RED_AHEAD, passedRedBy: 0 };
+const AI_SPANS = [];
+const SPAN_POOL = [];
+const SIGNAL_CTX = { front: 0, speed: 0, dt: 0, stopIndex: 0, rightAway: null, dwellDone: false, aiSpans: AI_SPANS };
+const AI_OPTS = { limits: null, playerFront: 0 };
+const EMPTY = [];
+const AUDIO_ENV = {};
+
 /**
  * Kavach, the vigilance device and adhesion, per difficulty/settings. Runs
- * every physics step; returns the extra inputs for stepTrain.
+ * every physics step; returns the extra inputs for stepTrain (STEP_ENV: the
+ * same object every step, so use it before the next call).
  */
 const prev = { lever: 0, buzz: false };
 function protection(train, dt) {
   const diff = difficultyFor(game.settings.difficulty);
-  const out = {};
+  const out = STEP_ENV;
+  out.extraBrake = undefined;
+  out.cutTraction = undefined;
+  out.ventBp = undefined;
   // adhesion: wet rail in rain, damp in fog; sand restores grip
-  if (diff.adhesion) out.mu = adhesionMu({ rain: envState.rain ?? 0, fog: game.settings.weather === 'fog' ? 1 : (envState.fog ?? 0), sanding: game.input.sand });
+  out.mu = diff.adhesion ? adhesionMu({ rain: envState.rain ?? 0, fog: game.settings.weather === 'fog' ? 1 : (envState.fog ?? 0), sanding: game.input.sand }) : undefined;
 
   // Kavach: supervise the line speed, restrictions ahead and the end of authority
   const k = game.kavach;
   if (kavachActive()) {
     const front = train.routeDistance;
-    const limitsAhead = [];
-    for (const l of game.runLimits ?? SPEED_LIMITS) if (l.from > front && l.from - front < 2000) limitsAhead.push({ distance: l.from - front, kmh: l.kmh, label: l.reason });
-    let redAhead = { distance: JOURNEY.bufferStop - front, name: 'Buffer stop' };
+    let n = 0;
+    for (const l of game.runLimits ?? SPEED_LIMITS) {
+      if (l.from > front && l.from - front < 2000) {
+        const o = (LIMIT_POOL[n] ??= { distance: 0, kmh: 0, label: null });
+        o.distance = l.from - front;
+        o.kmh = l.kmh;
+        o.label = l.reason;
+        LIMITS_AHEAD[n++] = o;
+      }
+    }
+    LIMITS_AHEAD.length = n;
+    RED_AHEAD.distance = JOURNEY.bufferStop - front;
+    RED_AHEAD.name = 'Buffer stop';
     let passedRedBy = 0;
-    for (const sig of game.signalling?.up ?? []) {
+    for (const sig of game.signalling?.up ?? EMPTY) {
       if (sig.spad) passedRedBy = Math.max(passedRedBy, front - sig.s);
       // a failed automatic signal passed with GR 9.02 authority is no longer the end of authority
-      if (sig.s > front && sig.aspect === 'red' && !sig.authorised && sig.s - front < redAhead.distance) {
-        redAhead = { distance: sig.s - front, name: sig.name };
+      if (sig.s > front && sig.aspect === 'red' && !sig.authorised && sig.s - front < RED_AHEAD.distance) {
+        RED_AHEAD.distance = sig.s - front;
+        RED_AHEAD.name = sig.name;
         break;
       }
     }
-    const ev = updateKavach(k, { speedMps: train.speedMps, front, lineLimitKmh: currentSpeedLimit(train), limitsAhead, redAhead, passedRedBy });
+    const kc = KAVACH_CTX;
+    kc.speedMps = train.speedMps;
+    kc.front = front;
+    kc.lineLimitKmh = currentSpeedLimit(train);
+    kc.passedRedBy = passedRedBy;
+    const ev = updateKavach(k, kc);
     if (ev === 'intervene') {
       game.stats.kavachInterventions++;
       showToast(`Kavach: overspeed — brakes applied (permitted ${Math.round(k.permittedKmh)} km/h)`, 2600);
@@ -259,22 +297,88 @@ function handleSignalEvent(ev) {
   }
 }
 
+/**
+ * What this run has already done (guard's whistle, announcements, children,
+ * horn reader). Kept outside the component and keyed by game.resetVersion, so a
+ * <Canvas> remount mid-run (graphics change, GPU context restored) neither
+ * replays the guard's whistle nor repeats an announcement. A new run (restart,
+ * new route) bumps resetVersion and starts a fresh one.
+ */
+let runState = null;
+function runFor(version) {
+  if (!runState || runState.resetVersion !== version) {
+    runState = { resetVersion: version, horn: createHornReader(), depart: null, playing: 0, whistled: false, kids: new Set(), announced: new Set() };
+  }
+  return runState;
+}
+
+/**
+ * Upload every buffer and texture of the scene to the GPU now, behind the
+ * loading screen. gl.compile() only builds shader programs; without this,
+ * each scenery/terrain/instanced chunk uploads its geometry and textures the
+ * first time it comes into view while driving (the mid-run 49–67 ms hitches).
+ *
+ * Draws the whole scene once, every object shown and frustum culling off, into
+ * a 4×4 corner of the canvas (scissored). The canvas rather than a render
+ * target on purpose: three.js builds different shader programs for a render
+ * target (no tone mapping, linear output), so a render target would compile a
+ * second copy of every shader. The real frame drawn right after covers the
+ * corner, and the loading screen covers the canvas anyway.
+ * Lights keep their real on/off state (a different light count would also
+ * mean different shader programs), the shadow pass is skipped (only the
+ * uploads matter), and every flag is restored exactly.
+ */
+const _viewport = new Vector4();
+const _scissor = new Vector4();
+function uploadScene(gl, scene, camera) {
+  if (gl.getRenderTarget() !== null) return;
+  const saved = []; // object, visible, frustumCulled — flat, in order
+  const show = (o, parentShown) => {
+    const shown = parentShown && o.visible;
+    saved.push(o, o.visible, o.frustumCulled);
+    o.visible = o.isLight ? shown : true; // a light stays exactly as lit as it is now
+    o.frustumCulled = false;
+    for (const c of o.children) show(c, shown);
+  };
+  const sm = gl.shadowMap;
+  const autoUpdate = sm.autoUpdate;
+  const needsUpdate = sm.needsUpdate;
+  const scissorTest = gl.getScissorTest();
+  gl.getViewport(_viewport);
+  gl.getScissor(_scissor);
+  try {
+    show(scene, true);
+    sm.autoUpdate = false;
+    sm.needsUpdate = false;
+    gl.setViewport(0, 0, 4, 4);
+    gl.setScissor(0, 0, 4, 4);
+    gl.setScissorTest(true);
+    gl.render(scene, camera);
+  } finally {
+    for (let i = 0; i < saved.length; i += 3) {
+      saved[i].visible = saved[i + 1];
+      saved[i].frustumCulled = saved[i + 2];
+    }
+    sm.autoUpdate = autoUpdate;
+    sm.needsUpdate = needsUpdate;
+    gl.setViewport(_viewport);
+    gl.setScissor(_scissor);
+    gl.setScissorTest(scissorTest);
+  }
+}
+
 export default function SimulationDriver() {
   const stepper = useMemo(() => createFixedStepper(FIXED_TIMESTEP, MAX_FRAME_DELTA), []);
-  const timers = useRef({ horn: createHornReader(), depart: null, hud: 0, fpsTime: 0, fpsFrames: 0, frames: 0, resetVersion: game.resetVersion, playing: 0, whistled: false, kids: new Set(), water: 0, waterT: 0, tunnelCam: 0, tunnelTrain: 0 });
+  // per mount (frame counters, smoothing); the run's own progress is in runFor()
+  const timers = useRef({ hud: 0, fpsTime: 0, fpsFrames: 0, frames: 0, resetVersion: game.resetVersion, water: 0, waterT: 0, tunnelCam: 0, tunnelTrain: 0 });
 
   useFrame((state, delta) => {
     const t = timers.current;
     if (t.resetVersion !== game.resetVersion) {
       t.resetVersion = game.resetVersion;
       stepper.reset();
-      t.playing = 0;
-      t.whistled = false;
-      t.kids.clear();
-      t.horn = createHornReader();
-      t.depart = null;
-      t.announced = new Set();
     }
+    const r = runFor(game.resetVersion);
 
     const train = game.train;
     if (game.screen === 'playing' && game.weatherRun) {
@@ -290,44 +394,53 @@ export default function SimulationDriver() {
         const grade = (route.heightAt(train.routeDistance) - route.heightAt(train.routeDistance - len)) / len;
         const b = game.banker;
         const bankerTE = b && train.routeDistance > b.from && train.routeDistance < b.to ? b.count * maxTractiveEffort(train.speedMps, b.loco) : 0;
-        const prot = protection(train, dt);
-        stepTrain(train, game.input, dt, game.trainCfg, { curveRadius: k > 0 ? 1 / k : Infinity, grade, bankerTE_kN: bankerTE, ...prot });
+        const env = protection(train, dt); // mu, extraBrake, cutTraction, ventBp
+        env.curveRadius = k > 0 ? 1 / k : Infinity;
+        env.grade = grade;
+        env.bankerTE_kN = bankerTE;
+        stepTrain(train, game.input, dt, game.trainCfg, env);
         updateJourney(game.journey, train, dt, journeyCfg, currentSpeedLimit(train));
         updateRunStats(game.stats, train, dt);
         // horn codes (IRFCA notation) and the incidents that listen for them
-        const hornCode = updateHornReader(t.horn, game.input.horn, dt);
+        const hornCode = updateHornReader(r.horn, game.input.horn, dt);
         const fs = game.incidents?.failedSignal;
         const waitingAtFailed = !!fs && !fs.passed && fs.s - train.routeDistance > 0 && fs.s - train.routeDistance < 450 && train.speedMps < 0.5;
         for (const ev of updateIncidents(game.incidents, { front: train.routeDistance, rear: train.routeDistance - formation.totalLength, speed: train.speedMps, dt, hornCode, waitingAtFailed })) handleIncidentEvent(ev);
         // D1: the driver acknowledges the guard's right-away with a long blast ('--', IRFCA)
-        if (t.depart) {
+        if (r.depart) {
           if (hornCode && hasLongBlast(hornCode)) {
             game.stats.guardAcks++;
-            t.depart = null;
+            r.depart = null;
             showToast("Horn '--' — right-away acknowledged", 1800);
-          } else if (game.journey.elapsed - t.depart.at > 30 && train.routeDistance - t.depart.s > 300) t.depart = null;
+          } else if (game.journey.elapsed - r.depart.at > 30 && train.routeDistance - r.depart.s > 300) r.depart = null;
         }
         if (game.signalling) {
           const j = game.journey;
-          const spans = [];
-          for (const ai of game.aiTrains ?? []) if (ai.state !== 'waiting') spans.push([ai.front, ai.front + ai.length]);
-          const evs = updateSignalling(game.signalling, {
-            front: train.routeDistance,
-            speed: train.speedMps,
-            dt,
-            stopIndex: j.stopIndex,
-            rightAway: j.rightAway,
-            // the starter clears a few seconds before the guard's whistle
-            dwellDone: j.state === JOURNEY_STATE.DWELL && j.dwellTimer < 4,
-            aiSpans: spans,
-          });
+          // opposing trains on the down line as [sMin, sMax] spans (pooled arrays)
+          let n = 0;
+          for (const ai of game.aiTrains ?? EMPTY) {
+            if (ai.state === 'waiting') continue;
+            const span = (SPAN_POOL[n] ??= [0, 0]);
+            span[0] = ai.front;
+            span[1] = ai.front + ai.length;
+            AI_SPANS[n++] = span;
+          }
+          AI_SPANS.length = n;
+          const sc = SIGNAL_CTX;
+          sc.front = train.routeDistance;
+          sc.speed = train.speedMps;
+          sc.dt = dt;
+          sc.stopIndex = j.stopIndex;
+          sc.rightAway = j.rightAway;
+          // the starter clears a few seconds before the guard's whistle
+          sc.dwellDone = j.state === JOURNEY_STATE.DWELL && j.dwellTimer < 4;
+          const evs = updateSignalling(game.signalling, sc);
           for (const ev of evs) handleSignalEvent(ev);
         }
         if (game.aiTrains) {
-          stepAiTrains(game.aiTrains, dt, game.journey.elapsed, {
-            limits: SPEED_LIMITS,
-            playerFront: train.routeDistance,
-          });
+          AI_OPTS.limits = SPEED_LIMITS;
+          AI_OPTS.playerFront = train.routeDistance;
+          stepAiTrains(game.aiTrains, dt, game.journey.elapsed, AI_OPTS);
         }
         if (train.hitBufferStop && speedBefore > 0.5) showToast('End of the line — the train hit the buffer stop');
       });
@@ -343,21 +456,22 @@ export default function SimulationDriver() {
         const st = ev === 'arrived' ? stops[i] : stops[Math.max(0, i - 1)];
         if (ev === 'rightAway') {
           audioEngine.playGuardWhistle(game.cameraMode === 'cab' ? 0.45 : 0.8);
-          t.depart = { at: game.journey.elapsed, s: train.routeDistance };
+          r.depart = { at: game.journey.elapsed, s: train.routeDistance };
           game.stats.guardSignals++;
           sceneRefs.guardSignal = { s: train.routeDistance - formation.totalLength, until: performance.now() + 14000 };
         }
         if (ev === 'arrived') audioEngine.playClick('switch');
         showToast(JOURNEY_TOASTS[ev](st, stops[i]), 3200);
       }
-      sceneRefs.nextSignal = game.signalling ? nextSignal(game.signalling, train.routeDistance) : null;
+      // only the driver-school lesson reads the next signal (copying it is ~20 fields per frame)
+      sceneRefs.nextSignal = game.lesson && game.signalling ? nextSignal(game.signalling, train.routeDistance) : null;
       if (game.lesson && game.signalling) game.lesson.passed = game.signalling.passed;
       // driver school: advance the lesson when its step condition holds
       if (game.lesson && !game.lesson.done) {
-        const r = updateLesson(game.lesson, { train, journey: game.journey, signal: sceneRefs.nextSignal ?? null }, delta);
-        if (r) {
+        const step = updateLesson(game.lesson, { train, journey: game.journey, signal: sceneRefs.nextSignal ?? null }, delta);
+        if (step) {
           audioEngine.playClick('lever');
-          if (r === 'done') {
+          if (step === 'done') {
             markLessonDone(game.lesson.id);
             showToast(`Lesson complete: ${lessonById(game.lesson.id).title}`, 4000);
           }
@@ -396,29 +510,28 @@ export default function SimulationDriver() {
 
     const front = train.routeDistance;
     if (game.screen === 'playing') {
-      t.playing += delta;
+      r.playing += delta;
       // the guard's "right away" whistle from the rear, shortly after the start
-      if (!t.whistled && t.playing > 2.5) {
-        t.whistled = true;
+      if (!r.whistled && r.playing > 2.5) {
+        r.whistled = true;
         audioEngine.playGuardWhistle(game.cameraMode === 'cab' ? 0.45 : 0.8);
-        t.depart = { at: game.journey.elapsed, s: front };
+        r.depart = { at: game.journey.elapsed, s: front };
         game.stats.guardSignals++;
         sceneRefs.guardSignal = { s: front - formation.totalLength, until: performance.now() + 14000 };
       }
       // D1: arrival announcement as the train runs in to each halt (and the destination)
-      if (!t.announced) t.announced = new Set();
       const stops = stopsOf(JOURNEY);
       const nextStop = stops[game.journey.stopIndex];
       const stn = nextStop && STATIONS.find((x) => x.id === nextStop.stationId);
-      if (stn && !t.announced.has(stn.id) && train.speedMps > 1 && front > stn.platformStart - 300 && front < stn.platformEnd) {
-        t.announced.add(stn.id);
+      if (stn && !r.announced.has(stn.id) && train.speedMps > 1 && front > stn.platformStart - 300 && front < stn.platformEnd) {
+        r.announced.add(stn.id);
         announceArrival(stn);
       }
       // village children shouting as the train goes by
       for (const ks of KID_SPOTS) {
-        if (!t.kids.has(ks) && Math.abs(front - ks) < 1500) audioEngine.loadOnDemand('kids'); // fetch the shouts well before the first group (once)
-        if (!t.kids.has(ks) && train.speedMps > 4 && Math.abs(front - 30 - ks) < 25) {
-          t.kids.add(ks);
+        if (!r.kids.has(ks) && Math.abs(front - ks) < 1500) audioEngine.loadOnDemand('kids'); // fetch the shouts well before the first group (once)
+        if (!r.kids.has(ks) && train.speedMps > 4 && Math.abs(front - 30 - ks) < 25) {
+          r.kids.add(ks);
           audioEngine.playKids(game.cameraMode === 'interior' && consistFor(game.settings.coachLivery).type !== 'icf' ? 0.25 : 0.8);
         }
       }
@@ -427,7 +540,7 @@ export default function SimulationDriver() {
     // nearest level crossing (its bell rings while its gates are closing/closed)
     let lcBell = false;
     let lcDistance = Infinity;
-    for (const lc of sceneRefs.lcState ?? []) {
+    for (const lc of sceneRefs.lcState ?? EMPTY) {
       const d = Math.abs(front - lc.s);
       if (d < lcDistance) {
         lcDistance = d;
@@ -449,31 +562,32 @@ export default function SimulationDriver() {
       t.water = waterProximity(front);
     }
     const nearSt = nearestStation(front);
-    audioEngine.update(train, game.input, MAX_SPEED_MPS, {
-      route,
-      camera: state.camera,
-      stationProximity: stationProximity(front),
-      stationProximityAt: stationProximity, // evaluated at the listener's position by the engine
-      roadProximityAt: roadProximity,
-      stationBusy: nearSt?.sound === 'city' || nearSt === STATIONS[0],
-      enclosure: game.cameraMode === 'orbit' || game.cameraMode === 'trackside' ? t.tunnelTrain * 0.5 : t.tunnelTrain,
-      onBridge: !!bridgeAt(front - 40),
-      water: t.water,
-      roadProximity: roadProximity(front),
-      lcBell,
-      lcDistance,
-      passingAiTrain,
-      aiTrains: game.aiTrains,
-      cameraMode: game.cameraMode,
-      listenerHintS: game.cameraMode === 'drone' && game.drone.ready ? game.drone.s : null, // the drone can be km from the train
-      coachType: consistFor(game.settings.coachLivery).type,
-      coachCount: consistFor(game.settings.coachLivery).count,
-      coachEyeX: sceneRefs.coachEye?.eye[0] ?? 0,
-      curveRadius: k > 0 ? 1 / k : Infinity,
-      env: envState,
-      ambienceMode: game.settings.ambience,
-      hornChoice: hornChoice(game.settings),
-    });
+    const consist = consistFor(game.settings.coachLivery);
+    const a = AUDIO_ENV; // same object every frame (the engine reads it only during the call)
+    a.route = route;
+    a.camera = state.camera;
+    a.stationProximity = stationProximity(front);
+    a.stationProximityAt = stationProximity; // evaluated at the listener's position by the engine
+    a.roadProximityAt = roadProximity;
+    a.stationBusy = nearSt?.sound === 'city' || nearSt === STATIONS[0];
+    a.enclosure = game.cameraMode === 'orbit' || game.cameraMode === 'trackside' ? t.tunnelTrain * 0.5 : t.tunnelTrain;
+    a.onBridge = !!bridgeAt(front - 40);
+    a.water = t.water;
+    a.roadProximity = roadProximity(front);
+    a.lcBell = lcBell;
+    a.lcDistance = lcDistance;
+    a.passingAiTrain = passingAiTrain;
+    a.aiTrains = game.aiTrains;
+    a.cameraMode = game.cameraMode;
+    a.listenerHintS = game.cameraMode === 'drone' && game.drone.ready ? game.drone.s : null; // the drone can be km from the train
+    a.coachType = consist.type;
+    a.coachCount = consist.count;
+    a.coachEyeX = sceneRefs.coachEye?.eye[0] ?? 0;
+    a.curveRadius = k > 0 ? 1 / k : Infinity;
+    a.env = envState;
+    a.ambienceMode = game.settings.ambience;
+    a.hornChoice = hornChoice(game.settings);
+    audioEngine.update(train, game.input, MAX_SPEED_MPS, a);
 
     // FPS counter (cheap)
     t.fpsFrames++;
@@ -484,20 +598,33 @@ export default function SimulationDriver() {
       t.fpsTime = 0;
     }
 
-    t.hud += delta;
-    if (t.hud >= HUD_INTERVAL) {
-      t.hud = 0;
-      publish();
-    }
+    // HUD snapshot ~10×/s, only while driving. Every other screen changes only
+    // through actions that publish themselves (setScreen, updateSettings,
+    // showToast, setLocoModelAvailable…); publishing there just re-rendered the
+    // title screen 10×/s. (Paused/completed screens draw on demand: no frames.)
+    if (game.screen === 'playing') {
+      t.hud += delta;
+      if (t.hud >= HUD_INTERVAL) {
+        t.hud = 0;
+        publish();
+      }
+    } else t.hud = 0;
 
     // Compile every shader now (behind the loading screen), including objects
     // that are culled or far down the line, so nothing hitches when it first
     // comes into view mid-journey. Runs before the chunk culling hides them.
+    // Then upload every buffer and texture too (uploadScene), once per route
+    // world / WebGL context: this component remounts with both.
     if (t.frames === 0) {
       try {
         state.gl.compile(state.scene, state.camera);
       } catch {
         /* older three.js: shaders compile lazily instead */
+      }
+      try {
+        uploadScene(state.gl, state.scene, state.camera);
+      } catch {
+        /* uploads then happen lazily, as before */
       }
     }
     if (++t.frames === 3) sceneReady();

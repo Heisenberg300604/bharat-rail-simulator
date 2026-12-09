@@ -10,7 +10,9 @@
 // (Signals moved to Signals.jsx, with live aspects.)
 // Performance: one InstancedMesh per vehicle type for bodies (per-vehicle paint
 // colour via a shader mask) + one for lamps; streetlights are chunked
-// instances; night headlights are one dynamic glow layer.
+// instances; night headlights are one dynamic glow layer. Only vehicles within
+// sceneryDistance of the camera are drawn (packed into the first instance
+// slots); far from every road nothing is drawn and the traffic steps at 5 Hz.
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -27,13 +29,13 @@ import { VEHICLE_TYPES, createVehicleMaterial } from '../../world/models/roadVeh
 import { createTraffic, stepTraffic, placeAlongLane } from '../../simulation/roadTraffic.js';
 import { createGlowMaterial, createPoolMaterial, makeGlowMesh, setGlow, disposeGlowMaterial } from '../../world/glow.js';
 import { envState, onEnvironmentChange } from '../../world/environment.js';
+import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 
 const _mat = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
 const _qRot = new THREE.Quaternion();
 const _scale = new THREE.Vector3(1, 1, 1);
-const _zero = new THREE.Vector3(0, 0, 0);
 const _up = new THREE.Vector3(0, 1, 0);
 const _zAxis = new THREE.Vector3(0, 0, 1);
 const _v = new THREE.Vector3();
@@ -41,6 +43,86 @@ const _v = new THREE.Vector3();
 const LANE = 1.8;
 const GATE_UP = 4.6; // boom post lateral on the up (left) side
 const GATE_DOWN = -10.2; // and beyond the down line
+
+// Drawing only the traffic near the camera (the IDM still runs for every vehicle).
+const CULL_MARGIN = 60; // m beyond the preset's sceneryDistance, like the streetlights
+const GLOW_RANGE = 1400; // m (|dx| + |dz|): vehicle lamps glow this far at night
+const FAR_STEP = 0.2; // s: the traffic steps at 5 Hz while the camera is far from every road
+const NO_STOPS = Object.freeze([]);
+
+/**
+ * Bounding circles [cx, cz, r, …] of every lane in runs of 16 points (runs share
+ * their end point, so each circle holds whole segments): a cheap per-frame test
+ * of how far the camera is from the nearest piece of road.
+ */
+function laneBounds(lanes) {
+  const out = [];
+  for (const lane of Object.values(lanes)) {
+    const pts = lane.points;
+    for (let i = 0; i < pts.length - 1 || i === 0; i += 15) {
+      const end = Math.min(pts.length, i + 16);
+      let minX = Infinity;
+      let maxX = -Infinity;
+      let minZ = Infinity;
+      let maxZ = -Infinity;
+      for (let k = i; k < end; k++) {
+        minX = Math.min(minX, pts[k][0]);
+        maxX = Math.max(maxX, pts[k][0]);
+        minZ = Math.min(minZ, pts[k][1]);
+        maxZ = Math.max(maxZ, pts[k][1]);
+      }
+      const cx = (minX + maxX) / 2;
+      const cz = (minZ + maxZ) / 2;
+      let r = 0;
+      for (let k = i; k < end; k++) r = Math.max(r, Math.hypot(pts[k][0] - cx, pts[k][1] - cz));
+      out.push(cx, cz, r);
+    }
+  }
+  return new Float64Array(out);
+}
+
+/** Horizontal distance from (x, z) to the nearest lane (never more than the true distance). */
+function distanceToRoad(bounds, x, z) {
+  let best = Infinity;
+  for (let i = 0; i < bounds.length; i += 3) {
+    const d = Math.hypot(bounds[i] - x, bounds[i + 1] - z) - bounds[i + 2];
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+/**
+ * Upload only the changed part of an instanced attribute. The pending range is
+ * cleared when three actually uploads it (a hidden mesh is not uploaded, so its
+ * changes wait until it is drawn again).
+ */
+function dirtyTracker(attr) {
+  const t = { lo: Infinity, hi: -1, range: { start: 0, count: 0 } };
+  attr.onUpload(() => {
+    t.lo = Infinity;
+    t.hi = -1;
+  });
+  return t;
+}
+function markDirty(t, lo, hi) {
+  if (lo < t.lo) t.lo = lo;
+  if (hi > t.hi) t.hi = hi;
+}
+function flushDirty(attr, t) {
+  if (t.hi < 0) return;
+  t.range.start = t.lo * attr.itemSize;
+  t.range.count = (t.hi - t.lo + 1) * attr.itemSize;
+  attr.updateRanges.length = 0;
+  attr.updateRanges.push(t.range);
+  attr.needsUpdate = true;
+}
+
+/** Head and tail lamp of one side of a vehicle (dynamic glow layer). */
+function vehicleLamps(mesh, gi, x, y, z, c, sn, reach, offX, offZ, head, tail) {
+  setGlow(mesh, gi, x + c * reach + offX, y + 0.8, z + sn * reach + offZ, 1.6, head);
+  setGlow(mesh, gi + 1, x - c * reach + offX, y + 0.85, z - sn * reach + offZ, 0.7, tail);
+  return gi + 2;
+}
 
 /** A polyline with cumulative length and fast sampling. */
 function makePath(points) {
@@ -244,7 +326,7 @@ function buildRoadNetwork() {
     // stop lines in front of each boom while the gates are down
     stops[a] = [hi - (GATE_UP + 3.2)];
     stops[b] = [-(GATE_DOWN - 3.2) + lo];
-    return { ...lc, index: i, x: p.x, z: p.z, lx: p.lx, lz: p.lz, heading: p.heading };
+    return { ...lc, index: i, x: p.x, z: p.z, lx: p.lx, lz: p.lz, heading: p.heading, laneA: a, laneB: b };
   });
   // streetlights on the track side of the highway, arm reaching over the road
   const lights = [];
@@ -332,8 +414,7 @@ export default function Road() {
   const assets = useMemo(() => {
     const vc = (o) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, ...o });
     const mats = {
-      road: new THREE.MeshStandardMaterial({ color: '#2f3134', roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
-      marking: new THREE.MeshStandardMaterial({ color: '#ece8dc', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      // road + marking are made below (`surface`), so a preset switch rebuilds only them
       vc: vc(),
       vehicle: createVehicleMaterial(),
       lamp: new THREE.MeshBasicMaterial({ vertexColors: true }),
@@ -350,33 +431,68 @@ export default function Road() {
     };
   }, []);
 
+  // road surface + markings: Lambert on presets with cheapMaterials (litMaterial.js)
+  const cheap = cheapFor(quality);
+  const surface = useMemo(
+    () => ({
+      road: litMaterial({ color: '#2f3134', roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }, cheap),
+      marking: litMaterial({ color: '#ece8dc', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, cheap),
+    }),
+    [cheap],
+  );
+  useEffect(
+    () => () => {
+      surface.road.dispose();
+      surface.marking.dispose();
+    },
+    [surface],
+  );
+
   const net = useMemo(buildRoadNetwork, []);
   const furniture = useMemo(() => crossingFurniture(net.crossings), [net]);
   const traffic = useMemo(() => buildFleet(net.lanes, quality.sceneryDensity), [net, quality.sceneryDensity]);
 
-  // per-type instance slots + paint colours
+  // One InstancedMesh per vehicle type. Only the vehicles near the camera are
+  // drawn: they are packed into the first slots and mesh.count is set (a
+  // zero-scaled instance still costs every vertex, CLAUDE.md §5).
   const fleet = useMemo(() => {
     const byType = {};
     traffic.vehicles.forEach((veh) => {
       byType[veh.type] ??= [];
-      veh.slot = byType[veh.type].length;
       byType[veh.type].push(veh);
     });
-    const meshes = {};
     const c = new THREE.Color();
-    for (const [type, list] of Object.entries(byType)) {
+    return Object.entries(byType).map(([type, list]) => {
       const geos = assets.vehicles[type];
       const body = new THREE.InstancedMesh(geos.body, assets.mats.vehicle, list.length);
-      list.forEach((veh, i) => body.setColorAt(i, c.set(veh.color)));
+      const rgb = new Float32Array(list.length * 3); // each vehicle's paint, copied into whichever slot it gets
+      list.forEach((veh, i) => {
+        body.setColorAt(i, c.set(veh.color));
+        c.toArray(rgb, i * 3);
+      });
       body.instanceColor.needsUpdate = true;
       body.castShadow = true;
       body.receiveShadow = true;
       body.frustumCulled = false;
+      body.count = 0; // filled by the frame loop (left visible so the first-frame compile sees it)
       const lamp = geos.lamp ? new THREE.InstancedMesh(geos.lamp, assets.mats.lamp, list.length) : null;
-      if (lamp) lamp.frustumCulled = false;
-      meshes[type] = { body, lamp, list };
-    }
-    return meshes;
+      if (lamp) {
+        lamp.frustumCulled = false;
+        lamp.count = 0;
+      }
+      return {
+        type,
+        body,
+        lamp,
+        list,
+        rgb,
+        slotVeh: new Int32Array(list.length).fill(-1), // which list entry each slot holds
+        last: new Float64Array(list.length * 4), // x, y, z, yaw last written to each slot
+        dBody: dirtyTracker(body.instanceMatrix),
+        dColor: dirtyTracker(body.instanceColor),
+        dLamp: lamp ? dirtyTracker(lamp.instanceMatrix) : null,
+      };
+    });
   }, [traffic, assets]);
 
   // night: streetlight glows + pools, flashing LC lamps, vehicle lamps
@@ -407,6 +523,16 @@ export default function Road() {
       flash: makeGlowMesh(flashItems, flashMat),
     };
   }, [net, traffic, furniture]);
+  // vehicle lamp colours (the same values setGlow made from the strings) and upload tracking
+  const vehLamps = useMemo(
+    () => ({
+      head: new THREE.Color('#fff1cf'),
+      tail: new THREE.Color('#ff2a14'),
+      dMatrix: dirtyTracker(night.veh.instanceMatrix),
+      dColor: dirtyTracker(night.veh.instanceColor),
+    }),
+    [night],
+  );
 
   useEffect(
     () =>
@@ -444,7 +570,7 @@ export default function Road() {
   );
   useEffect(
     () => () => {
-      for (const f of Object.values(fleet)) {
+      for (const f of fleet) {
         f.body.dispose();
         f.lamp?.dispose();
       }
@@ -456,15 +582,26 @@ export default function Road() {
 
   const booms = useRef([]);
   const gates = useRef(net.crossings.map(() => ({ angle: 1.35, closing: false })));
-  const o = useMemo(() => ({}), []);
+  const o = useMemo(() => ({ x: 0, z: 0, yaw: 0 }), []);
+  const bounds = useMemo(() => laneBounds(net.lanes), [net]);
+  // reused every frame: the bell state the audio engine reads, and the stop lines handed to the IDM
+  const gateOut = useMemo(
+    () => ({
+      lcState: net.crossings.map((lc) => ({ s: lc.s, closing: false })),
+      stops: Object.fromEntries(net.crossings.flatMap((lc) => [[lc.laneA, NO_STOPS], [lc.laneB, NO_STOPS]])),
+    }),
+    [net],
+  );
+  // near = drawn and stepped every frame; far = not drawn, stepped at 5 Hz with the time saved up
+  const rate = useRef({ saved: 0, hidden: null });
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.1);
     const playerS = game.renderDistance;
-    const lcState = [];
+    const { lcState, stops } = gateOut;
     let anyShut = false;
-    const stops = {};
-    net.crossings.forEach((lc, i) => {
+    for (let i = 0; i < net.crossings.length; i++) {
+      const lc = net.crossings[i];
       // Is any train approaching or on this level crossing?
       let closing = false;
       // Gates stay shut until the REAR of the player's train has cleared the
@@ -474,7 +611,8 @@ export default function Road() {
       if (lc.s > playerRear - 30 && lc.s < playerS + lc.closeAhead) closing = true;
       if ((game.train.direction ?? 1) < 0 && lc.s > playerRear - lc.closeAhead && lc.s < playerS + 30) closing = true;
       if (game.aiTrains) {
-        for (const ai of game.aiTrains) {
+        for (let a = 0; a < game.aiTrains.length; a++) {
+          const ai = game.aiTrains[a];
           if (ai.state !== 'running') continue;
           const aiDist = ai.front - lc.s;
           if (aiDist > -ai.length - 30 && aiDist < lc.closeAhead) closing = true;
@@ -483,12 +621,15 @@ export default function Road() {
       const g = gates.current[i];
       g.closing = closing;
       g.angle += ((closing ? 0 : 1.35) - g.angle) * Math.min(1, dt * 1.8);
-      lcState.push({ s: lc.s, closing });
+      lcState[i].closing = closing;
       // gates count as a red light for road traffic from the moment they start to close
       if (closing || g.angle < 1.2) {
         anyShut = true;
-        stops[`x${i}A`] = net.stops[`x${i}A`];
-        stops[`x${i}B`] = net.stops[`x${i}B`];
+        stops[lc.laneA] = net.stops[lc.laneA];
+        stops[lc.laneB] = net.stops[lc.laneB];
+      } else {
+        stops[lc.laneA] = NO_STOPS;
+        stops[lc.laneB] = NO_STOPS;
       }
       const fx = Math.cos(lc.heading);
       const fz = Math.sin(lc.heading);
@@ -506,15 +647,15 @@ export default function Road() {
         _qRot.setFromAxisAngle(_zAxis, -g.angle);
         down.quaternion.copy(_quat).multiply(_qRot);
       }
-    });
+    }
     sceneRefs.lcState = lcState; // the audio engine rings the nearest crossing's bell
     // alternating red flashers while any gate is closing/closed
     const blink = Math.floor(state.clock.elapsedTime * 2.5) % 2;
-    night.flash.material.uniforms.uIntensity.value = 0;
+    let flashIntensity = 0;
     if (anyShut) {
       // per-crossing on/off by scaling the sprites (cheap: few instances)
       let k = 0;
-      net.crossings.forEach((lc, i) => {
+      for (let i = 0; i < net.crossings.length; i++) {
         const on = gates.current[i].closing || gates.current[i].angle < 1.2;
         for (let j = 0; j < 4; j++) {
           night.flash.getMatrixAt(k, _mat);
@@ -523,53 +664,129 @@ export default function Road() {
           _v.setScalar(lit ? 1.4 : 0.0001);
           night.flash.setMatrixAt(k++, _mat.compose(_pos, _quat, _v));
         }
-      });
+      }
       night.flash.instanceMatrix.needsUpdate = true;
-      night.flash.material.uniforms.uIntensity.value = 0.9 + 1.2 * envState.lamps;
+      flashIntensity = 0.9 + 1.2 * envState.lamps;
     }
+    night.flash.material.uniforms.uIntensity.value = flashIntensity;
+    // additive layers at zero brightness add nothing: skip their draw calls (and overdraw) by day
+    night.flash.material.visible = flashIntensity > 0.001;
+    night.glows.visible = night.glows.material.uniforms.uIntensity.value > 0.001;
+    night.pools.visible = night.pools.material.uniforms.uIntensity.value > 0.001;
 
-    stepTraffic(traffic, dt, anyShut ? stops : undefined);
-
-    // Draw every vehicle; lamps glow at night
+    const shutStops = anyShut ? stops : undefined;
     const lit = envState.lamps > 0.05;
-    let gi = 0;
     const cam = state.camera.position;
-    for (const f of Object.values(fleet)) {
-      for (const veh of f.list) {
+    const drawR = quality.sceneryDistance + CULL_MARGIN;
+    // Is any vehicle (or, at night, any vehicle lamp) possibly in view?
+    const reach = lit ? Math.max(drawR, Math.min(GLOW_RANGE, state.camera.far)) : drawR;
+    const r = rate.current;
+    if (distanceToRoad(bounds, cam.x, cam.z) > reach) {
+      // Far from every road: nothing to draw. Keep the traffic moving at 5 Hz
+      // (same total time, saved up), so it is where it should be on return.
+      r.saved += dt;
+      if (r.saved >= FAR_STEP) {
+        stepTraffic(traffic, r.saved, shutStops);
+        r.saved = 0;
+      }
+      if (r.hidden !== fleet) {
+        r.hidden = fleet; // hide once (again if the fleet is rebuilt while far)
+        for (const f of fleet) {
+          f.body.count = 0;
+          f.body.visible = false;
+          if (f.lamp) {
+            f.lamp.count = 0;
+            f.lamp.visible = false;
+          }
+        }
+        night.veh.count = 0;
+        night.veh.visible = false;
+      }
+      return;
+    }
+    r.hidden = null;
+    stepTraffic(traffic, r.saved + dt, shutStops); // first frame back also uses up the saved time
+    r.saved = 0;
+
+    // Draw the vehicles within drawR (packed into the first slots); lamps glow at night
+    const drawR2 = drawR * drawR;
+    const glowMax = night.veh.instanceMatrix.count - 4;
+    let gi = 0;
+    for (let fi = 0; fi < fleet.length; fi++) {
+      const f = fleet[fi];
+      let n = 0;
+      for (let vi = 0; vi < f.list.length; vi++) {
+        const veh = f.list[vi];
+        if (!veh.active) continue;
         const lane = net.lanes[veh.lane];
-        const visible = veh.active && veh.d - veh.length / 2 <= lane.length;
+        if (veh.d - veh.length / 2 > lane.length) continue; // left the lane, waiting to re-enter
         lane.sample(veh.d, o);
         let y = 0.05;
         if (lane.crossing) {
           const cr = lane.crossing;
           y = crossingY(cr.dir < 0 ? cr.hi - veh.d : cr.lo + veh.d);
         }
-        _pos.set(o.x, y, o.z);
-        _quat.setFromAxisAngle(_up, o.yaw);
-        _mat.compose(_pos, _quat, visible ? _scale : _zero);
-        f.body.setMatrixAt(veh.slot, _mat);
-        f.lamp?.setMatrixAt(veh.slot, _mat);
-        if (lit && visible && gi < night.veh.instanceMatrix.count - 4 && Math.abs(o.x - cam.x) + Math.abs(o.z - cam.z) < 1400) {
-          const half = veh.length / 2;
+        if (lit && gi < glowMax && Math.abs(o.x - cam.x) + Math.abs(o.z - cam.z) < GLOW_RANGE) {
+          const reachL = veh.length / 2 + 0.1;
           const c = Math.cos(o.yaw);
           const sn = -Math.sin(o.yaw); // local +X in world = (cos yaw, 0, −sin yaw)
           const sideX = -sn; // local +Z in world = (sin yaw, 0, cos yaw)
           const sideZ = c;
           const wide = veh.type === 'bike' || veh.type === 'auto' ? 0 : 0.7;
-          for (const side of wide ? [-1, 1] : [0]) {
-            setGlow(night.veh, gi++, o.x + c * (half + 0.1) + sideX * side * wide, y + 0.8, o.z + sn * (half + 0.1) + sideZ * side * wide, 1.6, '#fff1cf');
-            setGlow(night.veh, gi++, o.x - c * (half + 0.1) + sideX * side * wide, y + 0.85, o.z - sn * (half + 0.1) + sideZ * side * wide, 0.7, '#ff2a14');
+          if (wide) {
+            gi = vehicleLamps(night.veh, gi, o.x, y, o.z, c, sn, reachL, -sideX * wide, -sideZ * wide, vehLamps.head, vehLamps.tail);
+            gi = vehicleLamps(night.veh, gi, o.x, y, o.z, c, sn, reachL, sideX * wide, sideZ * wide, vehLamps.head, vehLamps.tail);
+          } else {
+            gi = vehicleLamps(night.veh, gi, o.x, y, o.z, c, sn, reachL, 0, 0, vehLamps.head, vehLamps.tail);
           }
         }
+        const dx = o.x - cam.x;
+        const dz = o.z - cam.z;
+        if (dx * dx + dz * dz > drawR2) continue;
+        // slot n: rewrite only if it now holds another vehicle or the vehicle moved
+        const j = n * 4;
+        if (f.slotVeh[n] !== vi || f.last[j] !== o.x || f.last[j + 1] !== y || f.last[j + 2] !== o.z || f.last[j + 3] !== o.yaw) {
+          if (f.slotVeh[n] !== vi) {
+            f.slotVeh[n] = vi;
+            const col = f.body.instanceColor.array;
+            col[n * 3] = f.rgb[vi * 3];
+            col[n * 3 + 1] = f.rgb[vi * 3 + 1];
+            col[n * 3 + 2] = f.rgb[vi * 3 + 2];
+            markDirty(f.dColor, n, n);
+          }
+          f.last[j] = o.x;
+          f.last[j + 1] = y;
+          f.last[j + 2] = o.z;
+          f.last[j + 3] = o.yaw;
+          _pos.set(o.x, y, o.z);
+          _quat.setFromAxisAngle(_up, o.yaw);
+          _mat.compose(_pos, _quat, _scale);
+          f.body.setMatrixAt(n, _mat);
+          markDirty(f.dBody, n, n);
+          if (f.lamp) {
+            f.lamp.setMatrixAt(n, _mat);
+            markDirty(f.dLamp, n, n);
+          }
+        }
+        n++;
       }
-      f.body.instanceMatrix.needsUpdate = true;
-      if (f.lamp) f.lamp.instanceMatrix.needsUpdate = true;
+      f.body.count = n;
+      f.body.visible = n > 0;
+      flushDirty(f.body.instanceMatrix, f.dBody);
+      flushDirty(f.body.instanceColor, f.dColor);
+      if (f.lamp) {
+        f.lamp.count = n;
+        f.lamp.visible = n > 0;
+        flushDirty(f.lamp.instanceMatrix, f.dLamp);
+      }
     }
-    if (lit || night.veh.count) {
-      night.veh.count = gi;
-      night.veh.instanceMatrix.needsUpdate = true;
-      night.veh.instanceColor.needsUpdate = true;
-      night.veh.frustumCulled = false;
+    night.veh.count = gi;
+    night.veh.visible = gi > 0;
+    if (gi) {
+      markDirty(vehLamps.dMatrix, 0, gi - 1);
+      markDirty(vehLamps.dColor, 0, gi - 1);
+      flushDirty(night.veh.instanceMatrix, vehLamps.dMatrix);
+      flushDirty(night.veh.instanceColor, vehLamps.dColor);
     }
   });
 
@@ -579,10 +796,10 @@ export default function Road() {
       {/* the road network sits at its own (level) base height */}
       <group position={[0, terrain.roadBase, 0]}>
       {net.surfaces.map((geo, i) => (
-        <mesh key={`road${i}`} geometry={geo} material={assets.mats.road} receiveShadow />
+        <mesh key={`road${i}`} geometry={geo} material={surface.road} receiveShadow />
       ))}
       {net.markings.map((geo, i) => (
-        <mesh key={`mk${i}`} geometry={geo} material={assets.mats.marking} />
+        <mesh key={`mk${i}`} geometry={geo} material={surface.marking} />
       ))}
       <ChunkedInstances items={lightItems} geometry={assets.streetlight.body} material={assets.mats.vc} cellSize={600} maxDistance={far} />
       <ChunkedInstances items={lightItems} geometry={assets.streetlight.lamp} material={assets.mats.lamp} cellSize={600} maxDistance={far} />
@@ -606,8 +823,8 @@ export default function Road() {
         </group>
       ))}
 
-      {Object.entries(fleet).map(([type, f]) => (
-        <group key={type}>
+      {fleet.map((f) => (
+        <group key={f.type}>
           <primitive object={f.body} />
           {f.lamp && <primitive object={f.lamp} />}
         </group>

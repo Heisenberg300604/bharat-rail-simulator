@@ -112,7 +112,11 @@ export function createGlowMaterial({ day = 0, night = 1, manual = false } = {}) 
   });
   mat.userData.unsubscribe = onEnvironmentChange((env) => {
     // manual: the owner drives uIntensity itself (e.g. a flashing tail lamp)
-    if (!manual) mat.uniforms.uIntensity.value = day + (night - day) * env.lamps;
+    if (!manual) {
+      mat.uniforms.uIntensity.value = day + (night - day) * env.lamps;
+      // unlit (e.g. street lamps by day): skip the draw call and its blended pixels
+      mat.visible = mat.uniforms.uIntensity.value > 0.001;
+    }
     mat.uniforms.uHalo.value = env.halo;
   });
   return mat;
@@ -185,6 +189,7 @@ export function createPoolMaterial({ strength = 1 } = {}) {
     // fixed weathers: lit pools in fog/rain by day; Changing: they fade in with the haze (L2)
     const murk = env.weatherKey === 'changing' ? Math.min(1, Math.max(0, (0.8 - env.sunVisible) / 0.35)) : env.weatherKey === 'clear' ? 0 : 1;
     mat.uniforms.uIntensity.value = strength * env.lamps * Math.max(env.night, murk * (env.night * 0.5 + 0.15));
+    mat.visible = mat.uniforms.uIntensity.value > 0.001; // nothing to add by day: skip the draw
   });
   return mat;
 }
