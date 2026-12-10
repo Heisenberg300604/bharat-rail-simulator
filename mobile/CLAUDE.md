@@ -28,18 +28,25 @@ Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
 **Status (2026-12-11):** the project opens in **Unity 6000.7.0f1** (Android Build Support installed),
-compiles with 0 errors, and all 16 EditMode tests pass. Nothing has been built for a phone yet,
-the scenes/prefabs are not created yet (`Bharat Rail > Setup Project` not run), GLB models and
-sounds are not imported (needs glTFast, not added yet), and `Data/Network/india-network.json` is
-still the 11-hub starter network (the web game has 49 hubs). `LegGenerator.cs` is a simple random
-generator, NOT yet a port of web `network/generateLeg.js`.
+compiles with 0 errors, and all 16 EditMode tests pass. `Bharat Rail > Setup Project` has run (procedural
+materials, meshes saved as assets, prefabs, Boot + Driving scenes). Test builds boot straight into
+NDLS-AGC (`BootScene.quickStartCorridor`) with a plain IMGUI panel (`Scripts/Debug/TestDriveHud.cs`;
+`-autodrive <dir>` = self-test with screenshots). The simulation runs. Known: the cab camera sits ~8 m
+ahead of the loco (train never in view), rails don't render, UI Toolkit screens not wired, no GLB models
+or sounds (needs glTFast, not approved yet), `Data/Network/india-network.json` is the 11-hub starter
+(web: 49 hubs), `LegGenerator.cs` is NOT a port of web `generateLeg.js`. The multi-agent plan to reach
+web parity is `prompts/PORT_ORCHESTRATOR.md`.
 
 Headless commands (from `mobile/`):
 ```bash
 U=/Applications/Unity/Hub/Editor/6000.7.0f1/Unity.app/Contents/MacOS/Unity
 $U -batchmode -nographics -projectPath "$PWD" -buildTarget Android -logFile Logs/compile.log -quit   # compile
 $U -batchmode -nographics -projectPath "$PWD" -runTests -testPlatform EditMode -testResults Logs/editmode-results.xml -logFile Logs/tests.log
+$U -batchmode -nographics -projectPath "$PWD" -buildTarget Android -executeMethod BharatRailSim.Editor.BuildTools.BuildTestApk -logFile Logs/build.log -quit   # Builds/BharatRail-test.apk
+$U -batchmode -nographics -projectPath "$PWD" -buildTarget OSXUniversal -executeMethod BharatRailSim.Editor.BuildToolsMac.BuildMac -logFile Logs/build-mac.log -quit
+"Builds/Mac/BharatRail.app/Contents/MacOS/Bharat Rail Simulator" -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -logFile <dir>/player.log -autodrive <dir>
 ```
+Only one Unity process may open the project at a time.
 
 ---
 

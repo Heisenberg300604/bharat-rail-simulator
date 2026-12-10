@@ -44,9 +44,13 @@ namespace BharatRailSim.Core
             }
 
             // Load network data
-            var networkJson = Resources.Load<TextAsset>("Data/Network/india-network");
-            if (networkJson != null)
-                IndiaNetwork.Load(networkJson.text);
+            // Loaded once at boot (BootScene); Resources is only a fallback.
+            if (!IndiaNetwork.IsLoaded)
+            {
+                var networkJson = Resources.Load<TextAsset>("Data/Network/india-network");
+                if (networkJson != null)
+                    IndiaNetwork.Load(networkJson.text);
+            }
 
             // Build the leg
             string corridorId = gm.State.tripId ?? "NDLS-AGC";
@@ -237,7 +241,7 @@ namespace BharatRailSim.Core
                 trainController.locoLength, trainController.TotalLength);
 
             // Feed touch input to game state
-            if (touchInput != null)
+            if (touchInput != null && touchInput.isActiveAndEnabled)
             {
                 var input = touchInput.ToGameInput();
                 gm.State.input.leverUp = input.leverUp;

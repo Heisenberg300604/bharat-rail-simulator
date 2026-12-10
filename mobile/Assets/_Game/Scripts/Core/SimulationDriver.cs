@@ -34,6 +34,9 @@ namespace BharatRailSim.Core
 
         private void FixedUpdate()
         {
+            // DrivingScene sets `state` after this component may already be enabled (OnEnable ran
+            // with state == null), so pick it up here too.
+            if (game == null) game = state;
             if (game == null || game.screen != GameScreen.Driving) return;
             if (game.train == null || game.trainCfg == null) return;
 

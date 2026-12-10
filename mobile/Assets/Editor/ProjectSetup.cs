@@ -252,7 +252,9 @@ namespace BharatRailSim.Editor
 
             // BootScene controller
             var bootGo = new GameObject("BootController");
-            bootGo.AddComponent<BootScene>();
+            var boot = bootGo.AddComponent<BootScene>();
+            boot.networkData = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/_Game/Data/Network/india-network.json");
+            boot.gameConfig = AssetDatabase.LoadAssetAtPath<TextAsset>("Assets/_Game/Data/Config/game-config.json");
 
             // Directional light
             var lightGo = new GameObject("Sun");
@@ -382,6 +384,8 @@ namespace BharatRailSim.Editor
             // ── FPS Counter ──
             var fpsGo = new GameObject("FPSCounter");
             fpsGo.AddComponent<BharatRailSim.Diagnostics.FPSCounter>();
+            var testHud = fpsGo.AddComponent<BharatRailSim.Diagnostics.TestDriveHud>();
+            testHud.cameraRig = cameraRig;
 
             // ── DrivingScene controller ──
             var drivingGo = new GameObject("DrivingScene");
@@ -471,6 +475,20 @@ namespace BharatRailSim.Editor
             // Ensure parent folder exists
             var dir = System.IO.Path.GetDirectoryName(path);
             EnsureFolder(dir);
+
+            // Procedural meshes live only in memory: save each one as an asset first, or the
+            // prefab keeps an empty mesh reference and the object is invisible in the game.
+            EnsureFolder(MeshPath);
+            string baseName = relativeName.Replace('/', '_');
+            int n = 0;
+            foreach (var mf in go.GetComponentsInChildren<MeshFilter>(true))
+            {
+                var mesh = mf.sharedMesh;
+                if (mesh == null || AssetDatabase.Contains(mesh)) continue;
+                string meshPath = $"{MeshPath}/{baseName}_{mf.gameObject.name}_{n++}.asset";
+                AssetDatabase.DeleteAsset(meshPath);
+                AssetDatabase.CreateAsset(mesh, meshPath);
+            }
 
             var prefab = PrefabUtility.SaveAsPrefabAssetAndConnect(go, path,
                 InteractionMode.AutomatedAction);
