@@ -176,21 +176,21 @@ namespace BharatRailSim.Network
                     float arcLen = 300f + rand() * 500f;
                     arcLen = Mathf.Min(arcLen, remaining - 100f);
                     float radius = 800f + rand() * 2000f;
-                    float sign = rand() < 0.5f ? 1f : -1f;
-                    segs.Add(new SegmentDef { type = "arc", length = arcLen, radius = radius, sign = sign });
+                    bool left = rand() < 0.5f;
+                    segs.Add(new SegmentDef { type = SegmentDef.SegType.Arc, length = arcLen, radius = radius, turnLeft = left });
                     remaining -= arcLen;
                 }
                 else
                 {
                     float straightLen = 500f + rand() * 1500f;
                     straightLen = Mathf.Min(straightLen, remaining);
-                    segs.Add(new SegmentDef { type = "straight", length = straightLen });
+                    segs.Add(new SegmentDef { type = SegmentDef.SegType.Straight, length = straightLen });
                     remaining -= straightLen;
                 }
             }
 
             if (remaining > 0f)
-                segs.Add(new SegmentDef { type = "straight", length = remaining });
+                segs.Add(new SegmentDef { type = SegmentDef.SegType.Straight, length = remaining });
 
             return segs.ToArray();
         }
@@ -211,7 +211,7 @@ namespace BharatRailSim.Network
             for (float s = 0; s <= totalM; s += step)
             {
                 float grade = (rand() - 0.5f) * 2f * maxGrade;
-                points.Add(new ProfilePoint { s = s, h = h, grade = grade / 1000f });
+                points.Add(new ProfilePoint { s = s, z = h });
                 h += grade / 1000f * step;
             }
 

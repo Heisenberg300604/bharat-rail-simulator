@@ -67,7 +67,13 @@ namespace BharatRailSim.Network
         public static void Load(TextAsset asset)
         {
             if (asset == null) return;
-            data = JsonUtility.FromJson<NetworkData>(asset.text);
+            Load(asset.text);
+        }
+
+        public static void Load(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return;
+            data = JsonUtility.FromJson<NetworkData>(json);
 
             hubMap.Clear();
             foreach (var h in data.hubs)
@@ -101,6 +107,12 @@ namespace BharatRailSim.Network
         {
             string id = $"{fromCode}-{toCode}";
             return corridorMap.TryGetValue(id, out var c) ? c : null;
+        }
+
+        /// <summary>A corridor by id "FROM-TO" (either direction).</summary>
+        public static NetworkCorridor GetCorridor(string corridorId)
+        {
+            return corridorId != null && corridorMap.TryGetValue(corridorId, out var c) ? c : null;
         }
 
         public static NetworkHub[] AllHubs() => data?.hubs ?? Array.Empty<NetworkHub>();

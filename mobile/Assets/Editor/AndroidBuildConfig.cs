@@ -53,8 +53,8 @@ namespace BharatRailSim.Editor
             }
 
             // Use the default renderer
-            var rendererData = UniversalRenderPipelineAsset.CreateRendererAsset(
-                $"{SettingsPath}/{name}_Renderer.asset", RendererType.UniversalRenderer);
+            var rendererData = ScriptableObject.CreateInstance<UniversalRendererData>();
+            AssetDatabase.CreateAsset(rendererData, $"{SettingsPath}/{name}_Renderer.asset");
 
             var pipelineAsset = UniversalRenderPipelineAsset.Create(rendererData);
             pipelineAsset.name = name;
@@ -78,7 +78,7 @@ namespace BharatRailSim.Editor
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
 
             // .NET Standard 2.1
-            PlayerSettings.SetApiCompatibilityLevel(BuildTargetGroup.Android, ApiCompatibilityLevel.NET_Standard_2_1);
+            // API compatibility: Unity 6 default (.NET Standard), nothing to set
 
             // Graphics APIs: Vulkan first, then GLES3 fallback
             PlayerSettings.SetGraphicsAPIs(BuildTarget.Android,

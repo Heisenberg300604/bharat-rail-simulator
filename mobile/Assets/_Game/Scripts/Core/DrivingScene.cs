@@ -32,6 +32,7 @@ namespace BharatRailSim.Core
         private GameManager gm;
         private Route route;
         private GeneratedLeg generatedLeg;
+        private Signal[] playerSignals; // the player's line (signalling "up" list), same objects every frame
 
         private void Start()
         {
@@ -75,7 +76,9 @@ namespace BharatRailSim.Core
 
             // Load train config
             string locoId = gm.State.settings.locomotive;
-            var trainCfg = ConfigLoader.TrainConfigFor(locoId, 8); // 8 coaches default
+            string consistId = gm.State.settings.coachLivery;
+            int coachCount = ConfigLoader.CoachCountFor(consistId);
+            var trainCfg = ConfigLoader.TrainConfigFor(locoId, consistId);
             gm.State.trainCfg = trainCfg;
 
             // Build the world
@@ -134,7 +137,8 @@ namespace BharatRailSim.Core
                     generatedLeg.journey.stops, destId,
                     generatedLeg.doubleLine, false, generatedLeg.seed);
                 gm.State.signalling = sigs;
-                signals.Build(route, sigs.signals);
+                playerSignals = sigs.up.ToArray();
+                signals.Build(route, playerSignals);
             }
 
             // Build train
@@ -143,11 +147,11 @@ namespace BharatRailSim.Core
             // Initialize simulation state
             float startS = generatedLeg.journey.startDistance;
             gm.State.train = TrainSimulation.CreateState(
-                startS, 0f, route.length, 8, trainCfg);
+                startS, 0f, route.length, coachCount, trainCfg);
 
             // Initialize journey
             gm.State.journeyCfg = generatedLeg.journey;
-            gm.State.journey = JourneyManager.Create(generatedLeg.journey);
+            gm.State.journey = new Journey();
 
             // Initialize protection systems
             gm.State.kavach = Kavach.Create();
@@ -184,7 +188,7 @@ namespace BharatRailSim.Core
             route = new Route(segs, start, profile);
             CameraRig.SetRouteSampler(s => ToRouteSample(route.Sample(s)));
 
-            var trainCfg = ConfigLoader.TrainConfigFor("wap7", 8);
+            var trainCfg = ConfigLoader.TrainConfigFor("wap7", "red");
             gm.State.trainCfg = trainCfg;
 
             terrain.Generate(route, "north-plains");
@@ -222,7 +226,7 @@ namespace BharatRailSim.Core
             {
                 signals.CullByDistance(cameraS, 800f);
                 if (gm.State.signalling != null)
-                    signals.UpdateLamps(gm.State.signalling.signals);
+                    signals.UpdateLamps(playerSignals);
             }
 
             // Update camera

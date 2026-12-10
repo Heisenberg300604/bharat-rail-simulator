@@ -29,15 +29,14 @@ namespace BharatRailSim.Core
         public string type; // "straight", "arc"
         public float length;
         public float radius;
-        public float sign;
+        public string turn; // "left" | "right" (arc only), as in web routeMath.js
     }
 
     [Serializable]
     public class ProfilePointJson
     {
         public float s;
-        public float h;
-        public float grade;
+        public float z; // elevation in metres, as in web routeMath.js
     }
 
     [Serializable]
@@ -123,10 +122,10 @@ namespace BharatRailSim.Core
             {
                 segs[i] = new SegmentDef
                 {
-                    type = route.segments[i].type,
+                    type = route.segments[i].type == "arc" ? SegmentDef.SegType.Arc : SegmentDef.SegType.Straight,
                     length = route.segments[i].length,
                     radius = route.segments[i].radius,
-                    sign = route.segments[i].sign
+                    turnLeft = route.segments[i].turn == "left"
                 };
             }
             return segs;
@@ -140,8 +139,7 @@ namespace BharatRailSim.Core
                 pts[i] = new ProfilePoint
                 {
                     s = route.profile[i].s,
-                    h = route.profile[i].h,
-                    grade = route.profile[i].grade
+                    z = route.profile[i].z
                 };
             }
             return pts;

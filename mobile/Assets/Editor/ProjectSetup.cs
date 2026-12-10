@@ -381,7 +381,7 @@ namespace BharatRailSim.Editor
 
             // ── FPS Counter ──
             var fpsGo = new GameObject("FPSCounter");
-            fpsGo.AddComponent<BharatRailSim.Debug.FPSCounter>();
+            fpsGo.AddComponent<BharatRailSim.Diagnostics.FPSCounter>();
 
             // ── DrivingScene controller ──
             var drivingGo = new GameObject("DrivingScene");
@@ -426,7 +426,7 @@ namespace BharatRailSim.Editor
             PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
             PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
-            PlayerSettings.SetApiCompatibilityLevel(BuildTargetGroup.Android, ApiCompatibilityLevel.NET_Standard_2_1);
+            // API compatibility: Unity 6 default (.NET Standard), nothing to set
 
             // Bundle identifier
             PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.bharatrailsim.game");

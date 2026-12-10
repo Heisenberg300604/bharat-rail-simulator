@@ -1,5 +1,5 @@
 {
-  "_generated": "2026-12-04T16:15:16.504Z",
+  "_generated": "2026-12-10T21:24:12.607Z",
   "_description": "C# simulation must produce identical outputs within 1e-6 tolerance",
   "cases": [
     {
@@ -18,7 +18,7 @@
       }
     },
     {
-      "name": "coasting at 110 km/h loses speed slowly",
+      "name": "coasting at 110 km/h for 10 s loses 3.99 km/h (web)",
       "input": {
         "speedMps": 30.555555555555554,
         "lever": 0,
@@ -29,20 +29,20 @@
       },
       "expected": {
         "speedLossKmh": {
-          "min": 0.5,
-          "max": 3
+          "min": 3.885747779484498,
+          "max": 4.085747779484498
         }
       }
     },
     {
-      "name": "emergency brake at 100 km/h: speed still > 97 after 1 second",
+      "name": "emergency brake at 100 km/h: 97.94 km/h after 1 s (web)",
       "input": {
         "speedMps": 27.77777777777778,
         "emergency": true,
         "dt": 1
       },
       "expected": {
-        "speedKmhMin": 97
+        "speedKmhMin": 97.83901466132878
       }
     },
     {

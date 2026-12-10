@@ -8,14 +8,13 @@ condensed legs between them.
 
 ## Status
 
-**M1-M3 code complete.** All 14 simulation modules ported with golden tests.
-Network, world builders, camera rig, touch UI, audio engine — all done in C#.
-Ready for Unity Editor setup.
+**2026-12-11: opens and compiles in Unity 6000.7.0f1; 16/16 EditMode tests pass.**
+Not yet: scenes/prefabs, imported models and sounds, a phone build. See CLAUDE.md §1 status.
 
 ## Quick Start
 
 ### 1. Prerequisites
-- Unity 6 LTS (2024.x) with Android Build Support + URP
+- Unity 6000.7.0f1 (Unity 6) with Android Build Support (OpenJDK, SDK & NDK)
 - Android SDK (API 28+)
 
 ### 2. Import assets from the web project

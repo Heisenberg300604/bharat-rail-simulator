@@ -1,118 +1,399 @@
 {
-  "_generated": "2026-12-04T16:15:16.503Z",
-  "_source": "web/scripts/export-shared.mjs",
+  "_generated": "2026-12-10T21:21:12.641Z",
+  "_source": "web/scripts/export-shared.mjs (from src/game/config/gameConfig.js)",
+  "train": {
+    "loco": {
+      "massT": 123,
+      "rotFactor": 1.15,
+      "axles": 6
+    },
+    "coach": {
+      "massT": 50,
+      "rotFactor": 1.04
+    },
+    "startingTE_kN": 322,
+    "power_kW": 4500,
+    "teRamp_kNps": 50,
+    "leverRate": 0.45,
+    "regenMax_kN": 260,
+    "regenFadeBelowKmh": 10,
+    "coachRes": [
+      0.6855,
+      0.02112,
+      0.000082
+    ],
+    "locoRes": [
+      1.2894390243902438,
+      0.00933,
+      0.0004634146341463415
+    ],
+    "startResCoach_kgpt": 4,
+    "startResLoco_kgpt": 6,
+    "curveRes_kgpt_R": 700,
+    "bpNormal": 5,
+    "bpMinReduction": 4.4,
+    "bpFullService": 3.4,
+    "bpChargeRate": 1.5,
+    "bpServiceRate": 0.7,
+    "bpEmergencyRate": 8,
+    "bpAlarmVentRate": 0.5,
+    "bcServiceMax": 3,
+    "bcEmergencyMax": 3.8,
+    "bcPerBpDrop": 2.14,
+    "signalTau": 0.7,
+    "bcApplyTau": 1.5,
+    "bcReleaseTau": 5,
+    "decelAtEmergency": 0.7,
+    "brakeHandleRate": 0.55,
+    "tractionCutBp": 4.75,
+    "sectionalSpeedKmh": 110,
+    "designMaxKmh": 140,
+    "locoMaxKmh": 140,
+    "directionChangeMaxSpeed": 0.1,
+    "stopSnapSpeed": 0.03
+  },
   "locomotives": [
     {
       "id": "wap7",
       "label": "WAP-7 · passenger",
       "length": 20.56,
-      "physics": {
-        "massT": 123,
-        "axles": 6,
-        "maxSpeedKmh": 140,
+      "standIn": false,
+      "config": {
+        "loco": {
+          "massT": 123,
+          "rotFactor": 1.15,
+          "axles": 6
+        },
+        "coach": {
+          "massT": 50,
+          "rotFactor": 1.04
+        },
+        "startingTE_kN": 322,
+        "power_kW": 4500,
+        "teRamp_kNps": 50,
+        "leverRate": 0.45,
+        "regenMax_kN": 260,
+        "regenFadeBelowKmh": 10,
+        "coachRes": [
+          0.6855,
+          0.02112,
+          0.000082
+        ],
+        "locoRes": [
+          1.2894390243902438,
+          0.00933,
+          0.0004634146341463415
+        ],
+        "startResCoach_kgpt": 4,
+        "startResLoco_kgpt": 6,
+        "curveRes_kgpt_R": 700,
+        "bpNormal": 5,
+        "bpMinReduction": 4.4,
+        "bpFullService": 3.4,
+        "bpChargeRate": 1.5,
+        "bpServiceRate": 0.7,
+        "bpEmergencyRate": 8,
+        "bpAlarmVentRate": 0.5,
+        "bcServiceMax": 3,
+        "bcEmergencyMax": 3.8,
+        "bcPerBpDrop": 2.14,
+        "signalTau": 0.7,
+        "bcApplyTau": 1.5,
+        "bcReleaseTau": 5,
+        "decelAtEmergency": 0.7,
+        "brakeHandleRate": 0.55,
+        "tractionCutBp": 4.75,
         "sectionalSpeedKmh": 110,
-        "startingTe": 322,
-        "continuousTe": 258,
-        "continuousSpeed": 61.5,
-        "maxRegenBrake": 260,
-        "regenFadeSpeed": 10,
-        "powerKw": 4500
+        "designMaxKmh": 140,
+        "locoMaxKmh": 140,
+        "directionChangeMaxSpeed": 0.1,
+        "stopSnapSpeed": 0.03
       }
     },
     {
       "id": "wag9",
       "label": "WAG-9 · freight",
       "length": 20.56,
-      "physics": {
-        "massT": 123,
-        "axles": 6,
-        "maxSpeedKmh": 100,
-        "sectionalSpeedKmh": 100,
-        "startingTe": 460,
-        "continuousTe": 350,
-        "continuousSpeed": 43,
-        "maxRegenBrake": 300,
-        "regenFadeSpeed": 10,
-        "powerKw": 4350
+      "standIn": false,
+      "config": {
+        "loco": {
+          "massT": 123,
+          "rotFactor": 1.15,
+          "axles": 6
+        },
+        "coach": {
+          "massT": 50,
+          "rotFactor": 1.04
+        },
+        "startingTE_kN": 460,
+        "power_kW": 4350,
+        "teRamp_kNps": 70,
+        "leverRate": 0.45,
+        "regenMax_kN": 260,
+        "regenFadeBelowKmh": 10,
+        "coachRes": [
+          0.6855,
+          0.02112,
+          0.000082
+        ],
+        "locoRes": [
+          1.2894390243902438,
+          0.00933,
+          0.0004634146341463415
+        ],
+        "startResCoach_kgpt": 4,
+        "startResLoco_kgpt": 6,
+        "curveRes_kgpt_R": 700,
+        "bpNormal": 5,
+        "bpMinReduction": 4.4,
+        "bpFullService": 3.4,
+        "bpChargeRate": 1.5,
+        "bpServiceRate": 0.7,
+        "bpEmergencyRate": 8,
+        "bpAlarmVentRate": 0.5,
+        "bcServiceMax": 3,
+        "bcEmergencyMax": 3.8,
+        "bcPerBpDrop": 2.14,
+        "signalTau": 0.7,
+        "bcApplyTau": 1.5,
+        "bcReleaseTau": 5,
+        "decelAtEmergency": 0.7,
+        "brakeHandleRate": 0.55,
+        "tractionCutBp": 4.75,
+        "sectionalSpeedKmh": 110,
+        "designMaxKmh": 140,
+        "locoMaxKmh": 100,
+        "directionChangeMaxSpeed": 0.1,
+        "stopSnapSpeed": 0.03
+      }
+    },
+    {
+      "id": "wap5",
+      "label": "WAP-5 · 160 km/h",
+      "length": 20.56,
+      "standIn": true,
+      "config": {
+        "loco": {
+          "massT": 78,
+          "rotFactor": 1.15,
+          "axles": 4
+        },
+        "coach": {
+          "massT": 50,
+          "rotFactor": 1.04
+        },
+        "startingTE_kN": 258,
+        "power_kW": 4474,
+        "teRamp_kNps": 45,
+        "leverRate": 0.45,
+        "regenMax_kN": 160,
+        "regenFadeBelowKmh": 10,
+        "coachRes": [
+          0.6855,
+          0.02112,
+          0.000082
+        ],
+        "locoRes": [
+          1.2894390243902438,
+          0.00933,
+          0.0004634146341463415
+        ],
+        "startResCoach_kgpt": 4,
+        "startResLoco_kgpt": 6,
+        "curveRes_kgpt_R": 700,
+        "bpNormal": 5,
+        "bpMinReduction": 4.4,
+        "bpFullService": 3.4,
+        "bpChargeRate": 1.5,
+        "bpServiceRate": 0.7,
+        "bpEmergencyRate": 8,
+        "bpAlarmVentRate": 0.5,
+        "bcServiceMax": 3,
+        "bcEmergencyMax": 3.8,
+        "bcPerBpDrop": 2.14,
+        "signalTau": 0.7,
+        "bcApplyTau": 1.5,
+        "bcReleaseTau": 5,
+        "decelAtEmergency": 0.7,
+        "brakeHandleRate": 0.55,
+        "tractionCutBp": 4.75,
+        "sectionalSpeedKmh": 110,
+        "designMaxKmh": 140,
+        "locoMaxKmh": 160,
+        "directionChangeMaxSpeed": 0.1,
+        "stopSnapSpeed": 0.03
       }
     },
     {
       "id": "wap4",
-      "label": "WAP-4 · classic DC",
+      "label": "WAP-4 · classic DC, no regen",
       "length": 18.75,
-      "physics": {
-        "massT": 112.8,
-        "axles": 6,
-        "maxSpeedKmh": 140,
-        "sectionalSpeedKmh": 130,
-        "startingTe": 258,
-        "continuousTe": 206,
-        "continuousSpeed": 61.5,
-        "maxRegenBrake": 220,
-        "regenFadeSpeed": 12,
-        "powerKw": 3640
+      "standIn": false,
+      "config": {
+        "loco": {
+          "massT": 112.8,
+          "rotFactor": 1.15,
+          "axles": 6
+        },
+        "coach": {
+          "massT": 50,
+          "rotFactor": 1.04
+        },
+        "startingTE_kN": 302,
+        "power_kW": 3766,
+        "teRamp_kNps": 35,
+        "leverRate": 0.45,
+        "regenMax_kN": 0,
+        "regenFadeBelowKmh": 10,
+        "coachRes": [
+          0.6855,
+          0.02112,
+          0.000082
+        ],
+        "locoRes": [
+          1.2894390243902438,
+          0.00933,
+          0.0004634146341463415
+        ],
+        "startResCoach_kgpt": 4,
+        "startResLoco_kgpt": 6,
+        "curveRes_kgpt_R": 700,
+        "bpNormal": 5,
+        "bpMinReduction": 4.4,
+        "bpFullService": 3.4,
+        "bpChargeRate": 1.5,
+        "bpServiceRate": 0.7,
+        "bpEmergencyRate": 8,
+        "bpAlarmVentRate": 0.5,
+        "bcServiceMax": 3,
+        "bcEmergencyMax": 3.8,
+        "bcPerBpDrop": 2.14,
+        "signalTau": 0.7,
+        "bcApplyTau": 1.5,
+        "bcReleaseTau": 5,
+        "decelAtEmergency": 0.7,
+        "brakeHandleRate": 0.55,
+        "tractionCutBp": 4.75,
+        "sectionalSpeedKmh": 110,
+        "designMaxKmh": 140,
+        "locoMaxKmh": 140,
+        "directionChangeMaxSpeed": 0.1,
+        "stopSnapSpeed": 0.03
       }
     },
     {
       "id": "wcam1",
-      "label": "WCAM-1 · heritage dual-current",
+      "label": "WCAM-1 · heritage dual-current (AC mode)",
       "length": 18.28,
-      "physics": {
-        "massT": 112.8,
-        "axles": 6,
-        "maxSpeedKmh": 100,
-        "sectionalSpeedKmh": 100,
-        "startingTe": 258,
-        "continuousTe": 206,
-        "continuousSpeed": 43,
-        "maxRegenBrake": 180,
-        "regenFadeSpeed": 12,
-        "powerKw": 2715
+      "standIn": false,
+      "config": {
+        "loco": {
+          "massT": 112.8,
+          "rotFactor": 1.15,
+          "axles": 6
+        },
+        "coach": {
+          "massT": 50,
+          "rotFactor": 1.04
+        },
+        "startingTE_kN": 331.9,
+        "power_kW": 2714,
+        "teRamp_kNps": 35,
+        "leverRate": 0.45,
+        "regenMax_kN": 0,
+        "regenFadeBelowKmh": 10,
+        "coachRes": [
+          0.6855,
+          0.02112,
+          0.000082
+        ],
+        "locoRes": [
+          1.2894390243902438,
+          0.00933,
+          0.0004634146341463415
+        ],
+        "startResCoach_kgpt": 4,
+        "startResLoco_kgpt": 6,
+        "curveRes_kgpt_R": 700,
+        "bpNormal": 5,
+        "bpMinReduction": 4.4,
+        "bpFullService": 3.4,
+        "bpChargeRate": 1.5,
+        "bpServiceRate": 0.7,
+        "bpEmergencyRate": 8,
+        "bpAlarmVentRate": 0.5,
+        "bcServiceMax": 3,
+        "bcEmergencyMax": 3.8,
+        "bcPerBpDrop": 2.14,
+        "signalTau": 0.7,
+        "bcApplyTau": 1.5,
+        "bcReleaseTau": 5,
+        "decelAtEmergency": 0.7,
+        "brakeHandleRate": 0.55,
+        "tractionCutBp": 4.75,
+        "sectionalSpeedKmh": 110,
+        "designMaxKmh": 140,
+        "locoMaxKmh": 120,
+        "directionChangeMaxSpeed": 0.1,
+        "stopSnapSpeed": 0.03
       }
     }
   ],
   "consists": [
     {
-      "id": "red",
-      "type": "lhb",
-      "count": 8,
-      "massT": 50
-    },
-    {
       "id": "icfBlue",
       "type": "icf",
       "count": 8,
-      "massT": 50
+      "massT": 50,
+      "passenger": true,
+      "brakeVan": ""
+    },
+    {
+      "id": "red",
+      "type": "lhb",
+      "count": 8,
+      "massT": 50,
+      "passenger": true,
+      "brakeVan": ""
     },
     {
       "id": "humsafar",
       "type": "lhb",
       "count": 8,
-      "massT": 50
+      "massT": 50,
+      "passenger": true,
+      "brakeVan": ""
     },
     {
       "id": "shatabdi",
       "type": "lhb",
       "count": 8,
-      "massT": 50
+      "massT": 50,
+      "passenger": true,
+      "brakeVan": ""
     },
     {
       "id": "tejas",
       "type": "lhb",
       "count": 8,
-      "massT": 50
+      "massT": 50,
+      "passenger": true,
+      "brakeVan": ""
     },
     {
       "id": "duronto",
       "type": "lhb",
       "count": 8,
-      "massT": 50
+      "massT": 50,
+      "passenger": true,
+      "brakeVan": ""
     },
     {
       "id": "freight",
       "type": "boxn",
       "count": 20,
       "massT": 81,
+      "passenger": false,
       "brakeVan": "bvzi"
     },
     {
@@ -120,7 +401,32 @@
       "type": "bcna",
       "count": 20,
       "massT": 81.28,
+      "passenger": false,
       "brakeVan": "bvzi"
+    },
+    {
+      "id": "freightBtpn",
+      "type": "btpn",
+      "count": 20,
+      "massT": 81.28,
+      "passenger": false,
+      "brakeVan": "bvzi"
+    },
+    {
+      "id": "icfBrick",
+      "type": "icf",
+      "count": 8,
+      "massT": 50,
+      "passenger": true,
+      "brakeVan": ""
+    },
+    {
+      "id": "icfUtkrisht",
+      "type": "icf",
+      "count": 8,
+      "massT": 50,
+      "passenger": true,
+      "brakeVan": ""
     }
   ],
   "coachTypes": [

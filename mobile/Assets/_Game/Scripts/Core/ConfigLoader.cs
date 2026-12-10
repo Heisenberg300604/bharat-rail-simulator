@@ -13,24 +13,9 @@ namespace BharatRailSim.Core
     {
         public string id;
         public string label;
-        public string horn;
         public float length;
-        public PhysicsJson physics;
-    }
-
-    [Serializable]
-    public class PhysicsJson
-    {
-        public float massT;
-        public int axles;
-        public float maxSpeedKmh;
-        public float sectionalSpeedKmh;
-        public float startingTe;
-        public float continuousTe;
-        public float continuousSpeed;
-        public float maxRegenBrake;
-        public float regenFadeSpeed;
-        public float powerKw;
+        public bool standIn;
+        public TrainConfig config; // web trainConfigFor(id): TRAIN with this loco's figures
     }
 
     [Serializable]
@@ -39,7 +24,8 @@ namespace BharatRailSim.Core
         public string id;
         public string type;    // "lhb", "icf", "boxn", etc.
         public int count;
-        public float massT;    // per coach
+        public float massT;    // per vehicle, loaded
+        public bool passenger;
         public string brakeVan;
     }
 
@@ -54,6 +40,7 @@ namespace BharatRailSim.Core
     [Serializable]
     public class GameConfigJson
     {
+        public TrainConfig train;
         public LocomotiveJson[] locomotives;
         public ConsistJson[] consists;
         public CoachTypeJson[] coachTypes;
@@ -69,6 +56,7 @@ namespace BharatRailSim.Core
         {
             if (configAsset == null) return;
             var cfg = JsonUtility.FromJson<GameConfigJson>(configAsset.text);
+            trainDefaults = cfg.train;
 
             locos.Clear();
             if (cfg.locomotives != null)
@@ -86,32 +74,40 @@ namespace BharatRailSim.Core
                     coachTypes[ct.id] = ct;
         }
 
+        private static TrainConfig trainDefaults;
+
+        /// <summary>A fresh copy (callers may change it).</summary>
+        private static TrainConfig Copy(TrainConfig c) => JsonUtility.FromJson<TrainConfig>(JsonUtility.ToJson(c));
+
+        /// <summary>Like web trainConfigFor(loco, consist): the loco's full config plus the consist's vehicle mass.
+        /// Every number comes from shared/config/game-config.json (exported from the web game).</summary>
         public static TrainConfig TrainConfigFor(string locoId, string consistId = "red")
         {
-            var cfg = new TrainConfig();
-
-            if (locos.TryGetValue(locoId, out var loco) && loco.physics != null)
+            TrainConfig cfg;
+            if (locos.TryGetValue(locoId ?? "", out var loco) && loco.config != null) cfg = Copy(loco.config);
+            else if (trainDefaults != null) cfg = Copy(trainDefaults);
+            else
             {
-                var p = loco.physics;
-                cfg.massT = p.massT;
-                cfg.axles = p.axles;
-                cfg.maxSpeedKmh = p.maxSpeedKmh;
-                cfg.sectionalSpeedKmh = p.sectionalSpeedKmh;
-                cfg.startingTe = p.startingTe;
-                cfg.continuousTe = p.continuousTe;
-                cfg.continuousSpeed = p.continuousSpeed;
-                cfg.maxRegenBrake = p.maxRegenBrake;
-                cfg.regenFadeSpeed = p.regenFadeSpeed;
-                cfg.powerKw = p.powerKw;
+                Debug.LogError("[ConfigLoader] game-config.json not loaded");
+                cfg = new TrainConfig();
             }
 
-            if (consists.TryGetValue(consistId, out var consist))
-            {
-                cfg.coachCount = consist.count;
-                cfg.coachMassT = consist.massT;
-            }
-
+            if (consistId != null && consists.TryGetValue(consistId, out var consist) && cfg.coach != null)
+                cfg.coach.massT = consist.massT;
             return cfg;
+        }
+
+        /// <summary>Number of vehicles in a consist (8 if unknown).</summary>
+        public static int CoachCountFor(string consistId)
+        {
+            return consistId != null && consists.TryGetValue(consistId, out var c) ? c.count : 8;
+        }
+
+        /// <summary>Load from a JSON string (e.g. Resources TextAsset.text).</summary>
+        public static void LoadFromJson(string json)
+        {
+            if (string.IsNullOrEmpty(json)) return;
+            Load(new TextAsset(json));
         }
 
         public static LocomotiveJson GetLocomotive(string id)

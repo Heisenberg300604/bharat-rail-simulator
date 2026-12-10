@@ -254,7 +254,8 @@ namespace BharatRailSim.Simulation
             locoKgpt = cfg.startResLoco_kgpt * (1f - blend) + locoKgpt * blend;
             coachKgpt = cfg.startResCoach_kgpt * (1f - blend) + coachKgpt * blend;
 
-            float curveKgpt = float.IsFinite(curveRadius) ? cfg.curveRes_kgpt_R / curveRadius : 0f;
+            // 0 or less means "no curve" (a default TrainEnv has curveRadius 0; web passes Infinity)
+            float curveKgpt = float.IsFinite(curveRadius) && curveRadius > 0f ? cfg.curveRes_kgpt_R / curveRadius : 0f;
 
             return ((locoKgpt + curveKgpt) * locoT + (coachKgpt + curveKgpt) * coachT)
                    * KGF_PER_T_TO_KN_PER_T;

@@ -26,73 +26,32 @@ for (const dir of ['config', 'routes', 'golden-tests', 'network']) {
 console.log('Exporting shared data from web game...\n');
 
 // ── 1. Game config ──
-// We can't directly import gameConfig.js without a browser environment,
-// so we extract the key constants as JSON.
-console.log('1. Game config (locomotive physics, consists, coach types)');
+// Read straight from src/game/config/gameConfig.js (it imports cleanly in Node), so the
+// mobile app always gets the game's real figures. Never hand-copy numbers here.
+console.log('1. Game config (train physics, locomotives, consists, coach types)');
+
+const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, locoLength, trainConfigFor } =
+  await import('../src/game/config/gameConfig.js');
+const { createTrainState, stepTrain } = await import('../src/game/simulation/trainSimulation.js');
+const { HORN_CODE_MEANING } = await import('../src/game/simulation/hornCodes.js');
 
 const configOut = {
   _generated: new Date().toISOString(),
-  _source: 'web/scripts/export-shared.mjs',
-  locomotives: [
-    {
-      id: 'wap7',
-      label: 'WAP-7 · passenger',
-      length: 20.56,
-      physics: {
-        massT: 123, axles: 6, maxSpeedKmh: 140, sectionalSpeedKmh: 110,
-        startingTe: 322, continuousTe: 258, continuousSpeed: 61.5,
-        maxRegenBrake: 260, regenFadeSpeed: 10, powerKw: 4500
-      }
-    },
-    {
-      id: 'wag9',
-      label: 'WAG-9 · freight',
-      length: 20.56,
-      physics: {
-        massT: 123, axles: 6, maxSpeedKmh: 100, sectionalSpeedKmh: 100,
-        startingTe: 460, continuousTe: 350, continuousSpeed: 43,
-        maxRegenBrake: 300, regenFadeSpeed: 10, powerKw: 4350
-      }
-    },
-    {
-      id: 'wap4',
-      label: 'WAP-4 · classic DC',
-      length: 18.75,
-      physics: {
-        massT: 112.8, axles: 6, maxSpeedKmh: 140, sectionalSpeedKmh: 130,
-        startingTe: 258, continuousTe: 206, continuousSpeed: 61.5,
-        maxRegenBrake: 220, regenFadeSpeed: 12, powerKw: 3640
-      }
-    },
-    {
-      id: 'wcam1',
-      label: 'WCAM-1 · heritage dual-current',
-      length: 18.28,
-      physics: {
-        massT: 112.8, axles: 6, maxSpeedKmh: 100, sectionalSpeedKmh: 100,
-        startingTe: 258, continuousTe: 206, continuousSpeed: 43,
-        maxRegenBrake: 180, regenFadeSpeed: 12, powerKw: 2715
-      }
-    }
-  ],
-  consists: [
-    { id: 'red', type: 'lhb', count: 8, massT: 50 },
-    { id: 'icfBlue', type: 'icf', count: 8, massT: 50 },
-    { id: 'humsafar', type: 'lhb', count: 8, massT: 50 },
-    { id: 'shatabdi', type: 'lhb', count: 8, massT: 50 },
-    { id: 'tejas', type: 'lhb', count: 8, massT: 50 },
-    { id: 'duronto', type: 'lhb', count: 8, massT: 50 },
-    { id: 'freight', type: 'boxn', count: 20, massT: 81, brakeVan: 'bvzi' },
-    { id: 'freightBcna', type: 'bcna', count: 20, massT: 81.28, brakeVan: 'bvzi' }
-  ],
-  coachTypes: [
-    { id: 'lhb', length: 23.54, gap: 0.5 },
-    { id: 'icf', length: 21.337, gap: 0.7 },
-    { id: 'boxn', length: 10.713, gap: 0.3 },
-    { id: 'bvzi', length: 10.34, gap: 0.3 },
-    { id: 'bcna', length: 16.89, gap: 0.3 },
-    { id: 'btpn', length: 12.42, gap: 0.1 }
-  ]
+  _source: 'web/scripts/export-shared.mjs (from src/game/config/gameConfig.js)',
+  // TRAIN defaults; field names match the C# TrainConfig.
+  train: TRAIN,
+  locomotives: Object.entries(LOCOMOTIVES).map(([id, l]) => ({
+    id,
+    label: l.label,
+    length: locoLength(id),
+    standIn: Boolean(l.standIn),
+    // TRAIN with this loco's figures applied (web trainConfigFor); the consist's coach mass is set at runtime.
+    config: trainConfigFor(id),
+  })),
+  consists: Object.entries(CONSISTS).map(([id, c]) => ({
+    id, type: c.type, count: c.count, massT: c.massT, passenger: Boolean(c.passenger), brakeVan: c.brakeVan ?? '',
+  })),
+  coachTypes: Object.entries(COACH_TYPES).map(([id, t]) => ({ id, length: t.length, gap: t.gap })),
 };
 
 writeFileSync(
@@ -135,6 +94,26 @@ const goldenPhysics = {
     }
   ]
 };
+
+// Expected values for the stepping cases come from running the web physics itself
+// (WAP-7 + 8 LHB, 1/60 s steps), so the C# port is checked against the real game.
+{
+  const cfg = trainConfigFor('wap7', 'red');
+  const run = (setup, secs) => {
+    const t = createTrainState({ startDistance: 5000, minDistance: 0, maxDistance: 100000, coachCount: 8, cfg });
+    setup(t);
+    for (let i = 0; i < Math.round(secs * 60); i++) stepTrain(t, {}, 1 / 60, cfg);
+    return t.speedMps * 3.6;
+  };
+  const coast = goldenPhysics.cases[1];
+  const lossKmh = coast.input.speedMps * 3.6 - run((t) => Object.assign(t, coast.input, { dt: undefined }), coast.input.dt);
+  coast.name = `coasting at 110 km/h for 10 s loses ${lossKmh.toFixed(2)} km/h (web)`;
+  coast.expected = { speedLossKmh: { min: lossKmh - 0.1, max: lossKmh + 0.1 } };
+  const emerg = goldenPhysics.cases[2];
+  const kmh = run((t) => { t.speedMps = emerg.input.speedMps; t.emergency = true; }, emerg.input.dt);
+  emerg.name = `emergency brake at 100 km/h: ${kmh.toFixed(2)} km/h after 1 s (web)`;
+  emerg.expected = { speedKmhMin: kmh - 0.1 };
+}
 
 writeFileSync(
   join(sharedRoot, 'golden-tests', 'physics-cases.json'),
@@ -233,12 +212,16 @@ const goldenHorn = {
       expected: { code: 'o o', meaning: "Calling for the guard's signal" }
     },
     {
-      name: 'two longs = "-- --" (normal departure)',
-      input: { sequence: [1.5, 1.5], gaps: [0.5] },
-      expected: { code: '-- --', meaning: 'Normal departure' }
+      name: 'one long = "--" (normal departure)',
+      input: { sequence: [1.5], gaps: [] },
+      expected: { code: '--' }
     }
   ]
 };
+// Meanings come from the game itself (hornCodes.js), never typed here.
+for (const c of goldenHorn.cases) {
+  if (c.expected.code) c.expected.meaning = HORN_CODE_MEANING[c.expected.code] ?? '';
+}
 
 writeFileSync(
   join(sharedRoot, 'golden-tests', 'horn-cases.json'),

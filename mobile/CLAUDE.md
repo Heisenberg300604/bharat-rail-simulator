@@ -1,7 +1,7 @@
 # CLAUDE.md — Bharat Rail Simulator Mobile (Unity 6)
 
 Read this first. It is the full context for the mobile app project.
-Updated: 2026-12-04.
+Updated: 2026-12-11.
 
 ---
 
@@ -27,6 +27,20 @@ UI:     Unity UI Toolkit, touch-first, thumb-zone design
 Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
+**Status (2026-12-11):** the project opens in **Unity 6000.7.0f1** (Android Build Support installed),
+compiles with 0 errors, and all 16 EditMode tests pass. Nothing has been built for a phone yet,
+the scenes/prefabs are not created yet (`Bharat Rail > Setup Project` not run), GLB models and
+sounds are not imported (needs glTFast, not added yet), and `Data/Network/india-network.json` is
+still the 11-hub starter network (the web game has 49 hubs). `LegGenerator.cs` is a simple random
+generator, NOT yet a port of web `network/generateLeg.js`.
+
+Headless commands (from `mobile/`):
+```bash
+U=/Applications/Unity/Hub/Editor/6000.7.0f1/Unity.app/Contents/MacOS/Unity
+$U -batchmode -nographics -projectPath "$PWD" -buildTarget Android -logFile Logs/compile.log -quit   # compile
+$U -batchmode -nographics -projectPath "$PWD" -runTests -testPlatform EditMode -testResults Logs/editmode-results.xml -logFile Logs/tests.log
+```
+
 ---
 
 ## 2. Hard rules
@@ -35,8 +49,12 @@ Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 2. **Web is the source of truth.** If physics, a rule or a route number differs
    between web and mobile, web is correct. Fix mobile.
 3. **Golden tests must pass.** `Tests/EditMode/GoldenTestRunner.cs` loads
-   `shared/golden-tests/*.json` and asserts the C# simulation matches the JS
-   output. A failing golden test means the port is wrong.
+   `Tests/EditMode/TestData/*.json` (copies of `shared/golden-tests/`) and asserts the C# simulation
+   matches the JS output. Expected values must be COMPUTED by running the web code in
+   `web/scripts/export-shared.mjs` (physics and horn cases are; kavach/vcd are still hand-written),
+   never typed by hand. A failing golden test means the port is wrong. Train config comes from
+   `Data/Config/game-config.json`, exported straight from `web/src/game/config/gameConfig.js`
+   (`train` = TRAIN, `locomotives[].config` = `trainConfigFor(id)`); field names match C# `TrainConfig`.
 4. **Shared data, not duplicated data.** Route JSON, config JSON and assets come
    from `../shared/`. Never hand-edit route data in the Unity project. Run
    `export-shared.mjs` in the web repo to regenerate.

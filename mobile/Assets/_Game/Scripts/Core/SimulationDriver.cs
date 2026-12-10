@@ -67,7 +67,7 @@ namespace BharatRailSim.Core
             // Reverser toggle
             if (input.reverser)
             {
-                TrainSimulation.CycleDirection(train);
+                TrainSimulation.CycleDirection(train, game.trainCfg);
                 input.reverser = false;
             }
 
@@ -239,7 +239,7 @@ namespace BharatRailSim.Core
                 var stop = Journey.CurrentStop(game.journey, game.journeyCfg);
                 hud.nextStopName = stop?.name;
                 hud.stoppingDistanceM = TrainSimulation.EstimateStoppingDistance(
-                    train.speedMps, game.trainCfg);
+                    train, game.trainCfg);
             }
 
             if (game.signalling != null)

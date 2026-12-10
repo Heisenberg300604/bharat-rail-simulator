@@ -80,7 +80,7 @@ namespace BharatRailSim.Core
             TripManager.StartTrip(trip);
             State.screen = GameScreen.Loading;
             var leg = trip.legs[0];
-            StartCoroutine(LoadDrivingScene(leg.corridorId, leg.index + 1));
+            StartCoroutine(LoadDrivingScene($"{leg.fromHub}-{leg.toHub}", leg.index + 1));
         }
 
         public void StartNextLeg()
@@ -88,7 +88,7 @@ namespace BharatRailSim.Core
             TripManager.NextLeg();
             var leg = TripManager.currentTrip.legs[TripManager.currentLegIndex];
             State.screen = GameScreen.Loading;
-            StartCoroutine(LoadDrivingScene(leg.corridorId, leg.index + 1));
+            StartCoroutine(LoadDrivingScene($"{leg.fromHub}-{leg.toHub}", leg.index + 1));
         }
 
         public void CompleteLeg(float score, float elapsed, float energyKwh)
