@@ -73,8 +73,8 @@ namespace BharatRailSim.Core
 
         /// <summary>
         /// Build the scene and set up the run from a web route, as the web gameStore.resetJourney does:
-        /// signalling from the route's signals/stations/stops, run limits = the route's speed limits (no
-        /// incidents yet), train placed at journey.startDistance, fresh journey/Kavach/VCD/stats.
+        /// the whole run comes from RunSetup.Create (signalling, incidents, run limits, Kavach, VCD, the train at
+        /// journey.startDistance, AI trains); this method builds the world around it.
         /// </summary>
         private void BuildFromRoute(RouteJson r)
         {
@@ -87,12 +87,18 @@ namespace BharatRailSim.Core
             cameraRig.train = trainController;
             CameraRig.SetGroundSampler((s, lat) => terrain.GroundHeight(s, lat, route.Sample(s).y, biome));
 
-            // Load train config
-            string locoId = gm.State.settings.locomotive;
-            string consistId = gm.State.settings.coachLivery;
-            int coachCount = ConfigLoader.CoachCountFor(consistId);
-            var trainCfg = ConfigLoader.TrainConfigFor(locoId, consistId);
-            gm.State.trainCfg = trainCfg;
+            // The run, as the web resetJourney makes it: formation, journey with the difficulty's stop zone,
+            // signalling and incidents from two fresh random seeds (web: Math.random), run limits, Kavach, VCD,
+            // the train at journey.startDistance, AI trains (Simulation/RunLoop.cs RunSetup).
+            int signalSeed = UnityEngine.Random.Range(0, 1000000000);
+            int incidentSeed = UnityEngine.Random.Range(0, 1000000000);
+            var run = RunSetup.Create(ConfigLoader.RunInputFor(r, gm.State.settings, signalSeed, incidentSeed));
+            gm.State.AttachRun(run);
+            Debug.Log($"[DrivingScene] Run: {gm.State.settings.locomotive} + {gm.State.settings.coachLivery} " +
+                      $"({run.formationLength:0.0} m, {run.train.mass.staticT:0} t), difficulty {run.difficulty.id}, " +
+                      $"Kavach {(run.kavachActive ? "on" : "off")}, VCD {(run.difficulty.vcd ? "on" : "off")}, " +
+                      $"incidents {gm.State.settings.incidents}, {run.signalling.up.Count} signals, " +
+                      $"{run.aiTrains.Count} AI trains, seeds {signalSeed}/{incidentSeed}");
 
             // Build the world
             terrain.Generate(route, biome);
@@ -103,46 +109,15 @@ namespace BharatRailSim.Core
             if (scenery != null)
                 scenery.Build(route, biome, stationCfgs);   // station data for yard avoidance
 
-            // Journey (web route.journey) and signalling (web createSignalling(route, { seed, holdChance: 0.35 }))
-            var journeyCfg = RouteLoader.ToJourneyConfig(r);
-            if (journeyCfg != null)
-            {
-                var sigs = Signalling.Create(
-                    RouteLoader.ToSignalDefs(r), RouteLoader.ToStationDefs(r),
-                    journeyCfg.stops, r.journey.destinationId,
-                    r.@double, r.journey.bufferStop > 0f,
-                    UnityEngine.Random.Range(0, 1000000000), 0.35f);   // web: a fresh random seed per run
-                gm.State.signalling = sigs;
-                playerSignals = sigs.up.ToArray();
-                signals.Build(route, playerSignals);
-            }
+            // Signals on the player's line (the run's own objects: the lamps follow their aspects)
+            playerSignals = run.signalling.up.ToArray();
+            signals.Build(route, playerSignals);
 
             // Build train
             trainController.BuildConsist();
 
-            // Initialize simulation state (web newTrain: start at journey.startDistance, the rear may not
-            // pass the route start, the front stops at the buffer stop)
-            float startS = journeyCfg != null ? journeyCfg.startDistance : 200f;
-            float maxS = r.journey != null && r.journey.bufferStop > 0f ? r.journey.bufferStop : route.length;
-            float minS = Mathf.Min(trainController.TotalLength + 5f, startS);
-            gm.State.train = TrainSimulation.CreateState(startS, minS, maxS, coachCount, trainCfg);
-
-            // Initialize journey
-            gm.State.journeyCfg = journeyCfg;
-            gm.State.journey = new Journey();
-
-            // Initialize protection systems
-            gm.State.kavach = Kavach.Create();
-            gm.State.vcd = Vcd.Create();
-            gm.State.hornReader = new HornReader();
-            gm.State.runStats = RunStats.Create();
-
-            // Speed limits (web runSpeedLimits(SPEED_LIMITS, incidents); no incidents yet, so the route's own)
-            gm.State.runLimits = RouteLoader.ToSpeedLimits(r);
-
-            // AI trains (r.aiTrains) are parsed but not run yet: nothing draws them, and invisible trains would
-            // still occupy blocks through the signalling aiSpans.
-            gm.State.aiTrains = null;
+            // AI trains run in the simulation (they occupy blocks and set the opposite line's signals, as on the
+            // web); nothing draws them yet.
 
             // Wire SimulationDriver
             simDriver.state = gm.State;
@@ -202,14 +177,32 @@ namespace BharatRailSim.Core
             cameraRig.train = trainController;
             CameraRig.SetGroundSampler((s, lat) => terrain.GroundHeight(s, lat, route.Sample(s).y, "north-plains"));
 
-            var trainCfg = ConfigLoader.TrainConfigFor("wap7", "red");
-            gm.State.trainCfg = trainCfg;
+            // A bare run on the straight: no stations, signals, limits or traffic; the stop marker near the end.
+            var journey = new JourneyConfig
+            {
+                startDistance = 300f, stopMarker = 9800f, stopZoneHalfLength = 30f, approachDistance = 3000f,
+                stopHoldSeconds = 3f, destinationId = "end",
+                stops = new[] { new JourneyStop { stationId = "end", name = "End of the test track", marker = 9800f, halfLength = 30f, dwell = 0f, final = true } }
+            };
+            var run = RunSetup.Create(new RunSetupInput
+            {
+                segmentLength = new[] { 10000.0 }, segmentCurvature = new[] { 0.0 },
+                profileS = new[] { 0.0, 10000.0 }, profileZ = new[] { 0.0, 0.0 },
+                journey = journey, bufferStop = route.length - 40f,
+                trainCfg = ConfigLoader.TrainConfigExactFor("wap7", "red"),
+                coachCount = ConfigLoader.CoachCountFor("red"),
+                formationLength = ConfigLoader.FormationLength("wap7", "red"),
+                difficulty = ConfigLoader.DifficultyFor(gm.State.settings.difficulty),
+                kavach = gm.State.settings.kavach,
+                signalSeed = UnityEngine.Random.Range(0, 1000000000),
+                incidentSeed = UnityEngine.Random.Range(0, 1000000000),
+            });
+            gm.State.AttachRun(run);
 
             terrain.Generate(route, "north-plains");
             track.Build(route);
 
             trainController.BuildConsist();
-            gm.State.train = TrainSimulation.CreateState(200f, 0f, route.length, 8, trainCfg);
 
             simDriver.state = gm.State;
             simDriver.route = route;

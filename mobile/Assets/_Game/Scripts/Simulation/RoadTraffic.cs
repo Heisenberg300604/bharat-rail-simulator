@@ -1,28 +1,30 @@
-// Road Traffic — C# port of web/src/game/simulation/roadTraffic.js
-// Pure logic: no Unity imports except Mathf. Testable without a scene.
+// Road Traffic - C# port of web/src/game/simulation/roadTraffic.js (line by line; the JS is the truth).
+// Pure logic: no UnityEngine. double throughout (like the JS): a vehicle advances by v*dt (~0.2 m) along lanes up to
+// 5 km long, and the IDM is a feedback loop, so float rounding would not stay inside a tight golden tolerance.
 //
-// Vehicles following lanes with the Intelligent Driver Model (IDM).
-// Queues build naturally at level-crossing gates and dissolve when they lift.
+// Vehicles follow lanes with the Intelligent Driver Model (IDM), the standard car-following model. Each vehicle
+// accelerates towards its own cruising speed, keeps a safe time gap to the vehicle ahead, and brakes smoothly for
+// red stop lines (the level-crossing gates), so queues build up naturally when a train is coming and dissolve
+// when the gates lift.
 
 using System;
 using System.Collections.Generic;
-using UnityEngine;
 
 namespace BharatRailSim.Simulation
 {
     public static class IdmConstants
     {
-        public const float A = 1.3f;   // max acceleration m/s^2
-        public const float B = 2.2f;   // comfortable deceleration m/s^2
-        public const float T = 1.2f;   // desired time gap s
-        public const float S0 = 2.2f;  // minimum bumper gap m
+        public const double A = 1.3;   // max acceleration m/s^2
+        public const double B = 2.2;   // comfortable deceleration m/s^2
+        public const double T = 1.2;   // desired time gap s
+        public const double S0 = 2.2;  // minimum bumper gap m
     }
 
     [Serializable]
     public class TrafficLane
     {
         public string id;
-        public float length;
+        public double length;
     }
 
     [Serializable]
@@ -31,22 +33,39 @@ namespace BharatRailSim.Simulation
         public int id;
         public string type;
         public string lane;
-        public float d;       // distance along lane
-        public float length;
-        public float v0;      // desired cruising speed
-        public float v;       // current speed
+        public double d;       // distance along the lane
+        public double length;
+        public double v0;      // desired cruising speed (m/s)
+        public double v;       // current speed
         public bool active;
-        public float waiting;
+        public double waiting; // seconds spent (almost) standing
     }
 
     public class TrafficState
     {
         public List<TrafficLane> lanes;
         public List<TrafficVehicle> vehicles;
+
+        // Per-lane working lists, reused every step so stepping allocates nothing (JS: scratchOf WeakMap).
+        internal Dictionary<string, LaneScratch> scratchById;
+        internal List<LaneScratch> scratchEntries;
+        internal int scratchLaneCount = -1;
+    }
+
+    internal sealed class LaneScratch
+    {
+        public string id;
+        public int count;
+        public List<TrafficVehicle> list = new List<TrafficVehicle>();
     }
 
     public static class RoadTraffic
     {
+        private static readonly List<double> NoStops = new List<double>();
+
+        /// <summary>
+        /// lanes: [{ id, length }]. vehicles: [{ type, lane, d, length, v0 }] initial placement (d = distance along the lane).
+        /// </summary>
         public static TrafficState Create(TrafficLane[] lanes, TrafficVehicle[] vehicles)
         {
             var state = new TrafficState
@@ -54,9 +73,7 @@ namespace BharatRailSim.Simulation
                 lanes = new List<TrafficLane>(),
                 vehicles = new List<TrafficVehicle>()
             };
-            foreach (var l in lanes)
-                state.lanes.Add(new TrafficLane { id = l.id, length = l.length });
-
+            foreach (var l in lanes) state.lanes.Add(new TrafficLane { id = l.id, length = l.length });
             for (int i = 0; i < vehicles.Length; i++)
             {
                 var v = vehicles[i];
@@ -68,108 +85,146 @@ namespace BharatRailSim.Simulation
                     d = v.d,
                     length = v.length,
                     v0 = v.v0,
-                    v = v.v0 * 0.8f,
+                    v = v.v0 * 0.8,
                     active = true,
-                    waiting = 0f
+                    waiting = 0.0
                 });
             }
             return state;
         }
 
-        private static float IdmAccel(float v, float v0, float gap, float dv)
+        private static double IdmAccel(double v, double v0, double gap, double dv)
         {
-            float sStar = IdmConstants.S0 + Mathf.Max(0f, v * IdmConstants.T + (v * dv) / (2f * Mathf.Sqrt(IdmConstants.A * IdmConstants.B)));
-            float free = 1f - Mathf.Pow(v / Mathf.Max(v0, 0.1f), 4f);
-            float inter = gap > 0.01f ? (sStar / gap) * (sStar / gap) : 100f;
+            double sStar = IdmConstants.S0 + Math.Max(0.0, v * IdmConstants.T + (v * dv) / (2.0 * Math.Sqrt(IdmConstants.A * IdmConstants.B)));
+            double free = 1.0 - Math.Pow(v / Math.Max(v0, 0.1), 4.0);
+            double ratio = sStar / gap;
+            double inter = gap > 0.01 ? ratio * ratio : 100.0;
             return IdmConstants.A * (free - inter);
+        }
+
+        private static void EnsureScratch(TrafficState traffic)
+        {
+            if (traffic.scratchById != null && traffic.scratchLaneCount == traffic.lanes.Count) return;
+            traffic.scratchById = new Dictionary<string, LaneScratch>();
+            traffic.scratchEntries = new List<LaneScratch>();
+            foreach (var lane in traffic.lanes)
+            {
+                if (traffic.scratchById.ContainsKey(lane.id)) continue;
+                var e = new LaneScratch { id = lane.id };
+                traffic.scratchById[lane.id] = e;
+                traffic.scratchEntries.Add(e);
+            }
+            traffic.scratchLaneCount = traffic.lanes.Count;
+        }
+
+        /// <summary>Leader-first order: larger d first; equal d keeps the order of traffic.vehicles (as a stable sort would).</summary>
+        private static bool GoesBefore(List<TrafficVehicle> vehicles, TrafficVehicle a, TrafficVehicle b)
+        {
+            if (a.d != b.d) return a.d > b.d;
+            return vehicles.IndexOf(a) < vehicles.IndexOf(b);
+        }
+
+        /// <summary>Bring each lane's list up to date (members, then order) without allocating.</summary>
+        private static List<TrafficVehicle> LaneList(TrafficState traffic, LaneScratch e)
+        {
+            var vehicles = traffic.vehicles;
+            var list = e.list;
+            bool valid = list.Count == e.count;
+            for (int i = 0; valid && i < list.Count; i++) valid = list[i].active && list[i].lane == e.id;
+            if (!valid)
+            {
+                list.Clear();
+                for (int i = 0; i < vehicles.Count; i++)
+                    if (vehicles[i].active && vehicles[i].lane == e.id) list.Add(vehicles[i]);
+            }
+            for (int i = 1; i < list.Count; i++)
+            {
+                var x = list[i];
+                int j = i - 1;
+                while (j >= 0 && GoesBefore(vehicles, x, list[j]))
+                {
+                    list[j + 1] = list[j];
+                    j--;
+                }
+                list[j + 1] = x;
+            }
+            return list;
         }
 
         /// <summary>
         /// Advance traffic by dt.
-        /// stops: lane ID -> list of stop-line distances where vehicles must stop now.
+        /// stops: lane id -> distances along that lane where vehicles must stop right now (red lights / closed gates).
+        /// A vehicle that is already past a stop line (or too close to stop) keeps going. May be null.
         /// </summary>
-        public static void Step(TrafficState traffic, float dt, Dictionary<string, List<float>> stops = null)
+        public static TrafficState Step(TrafficState traffic, double dt, Dictionary<string, List<double>> stops = null)
         {
-            stops ??= new Dictionary<string, List<float>>();
-
-            var byLane = new Dictionary<string, List<TrafficVehicle>>();
-            foreach (var veh in traffic.vehicles)
+            EnsureScratch(traffic);
+            var vehicles = traffic.vehicles;
+            for (int i = 0; i < traffic.scratchEntries.Count; i++) traffic.scratchEntries[i].count = 0;
+            for (int i = 0; i < vehicles.Count; i++)
             {
+                var veh = vehicles[i];
                 if (!veh.active) continue;
-                if (!byLane.ContainsKey(veh.lane))
-                    byLane[veh.lane] = new List<TrafficVehicle>();
-                byLane[veh.lane].Add(veh);
+                if (traffic.scratchById.TryGetValue(veh.lane ?? "", out var e)) e.count++;
             }
-
-            foreach (var lane in traffic.lanes)
+            for (int li = 0; li < traffic.lanes.Count; li++)
             {
-                if (!byLane.TryGetValue(lane.id, out var list)) continue;
-                list.Sort((a, b) => b.d.CompareTo(a.d)); // leader first
-
-                stops.TryGetValue(lane.id, out var laneStops);
-                laneStops ??= new List<float>();
-
+                var lane = traffic.lanes[li];
+                var list = LaneList(traffic, traffic.scratchById[lane.id]); // leader first
+                List<double> laneStops = null;
+                if (stops != null) stops.TryGetValue(lane.id, out laneStops);
+                if (laneStops == null) laneStops = NoStops;
                 for (int i = 0; i < list.Count; i++)
                 {
                     var veh = list[i];
-                    var leader = i > 0 ? list[i - 1] : null;
-
-                    float gap = leader != null
-                        ? leader.d - leader.length / 2f - (veh.d + veh.length / 2f)
-                        : float.PositiveInfinity;
-                    float dv = leader != null ? veh.v - leader.v : 0f;
-
-                    // Closest stop line ahead
-                    foreach (float sd in laneStops)
+                    TrafficVehicle leader = i > 0 ? list[i - 1] : null;
+                    double gap = leader != null ? leader.d - leader.length / 2.0 - (veh.d + veh.length / 2.0) : double.PositiveInfinity;
+                    double dv = leader != null ? veh.v - leader.v : 0.0;
+                    // closest stop line ahead that we can still stop for
+                    for (int k = 0; k < laneStops.Count; k++)
                     {
-                        float toLine = sd - (veh.d + veh.length / 2f);
-                        bool canStop = toLine > (veh.v * veh.v) / (2f * 4.5f) - 0.5f;
-                        if (toLine > -0.5f && canStop && toLine < gap)
+                        double toLine = laneStops[k] - (veh.d + veh.length / 2.0);
+                        bool canStop = toLine > (veh.v * veh.v) / (2.0 * 4.5) - 0.5;
+                        if (toLine > -0.5 && canStop && toLine < gap)
                         {
-                            gap = Mathf.Max(0.01f, toLine + IdmConstants.S0 * 0.4f);
+                            gap = Math.Max(0.01, toLine + IdmConstants.S0 * 0.4);
                             dv = veh.v;
                         }
                     }
-
-                    float acc = Mathf.Max(-7f, IdmAccel(veh.v, veh.v0, gap, dv));
-                    veh.v = Mathf.Max(0f, veh.v + acc * dt);
+                    double acc = Math.Max(-7.0, IdmAccel(veh.v, veh.v0, gap, dv));
+                    veh.v = Math.Max(0.0, veh.v + acc * dt);
                     veh.d += veh.v * dt;
-                    veh.waiting = veh.v < 0.3f ? veh.waiting + dt : 0f;
+                    veh.waiting = veh.v < 0.3 ? veh.waiting + dt : 0.0;
                 }
-
-                // Vehicles leaving the end re-enter at the start
-                foreach (var veh in list)
+                // vehicles leaving the end of the lane re-enter at the start (out of sight),
+                // as long as the entry isn't blocked
+                for (int i = 0; i < list.Count; i++)
                 {
-                    if (veh.d - veh.length / 2f <= lane.length) continue;
+                    var veh = list[i];
+                    if (veh.d - veh.length / 2.0 <= lane.length) continue;
                     bool entryClear = true;
-                    foreach (var o in list)
+                    for (int k = 0; entryClear && k < list.Count; k++)
                     {
-                        if (o == veh) continue;
-                        if (o.d <= veh.length + 12f + o.length / 2f && o.d <= lane.length)
-                        {
-                            entryClear = false;
-                            break;
-                        }
+                        var o = list[k];
+                        entryClear = ReferenceEquals(o, veh) || o.d > veh.length + 12.0 + o.length / 2.0 || o.d > lane.length;
                     }
                     if (entryClear)
                     {
-                        veh.d = 0f;
-                        veh.v = veh.v0 * 0.85f;
+                        veh.d = 0.0;
+                        veh.v = veh.v0 * 0.85;
                     }
                 }
             }
+            return traffic;
         }
 
-        /// <summary>
-        /// Spread count vehicles evenly (with jitter) along a lane.
-        /// </summary>
-        public static float[] PlaceAlongLane(float laneLength, int count, Func<float> rand)
+        /// <summary>Spread `count` vehicles evenly (with jitter) along a lane.</summary>
+        public static double[] PlaceAlongLane(double laneLength, int count, Func<double> rand)
         {
-            var @out = new float[count];
-            float spacing = laneLength / Mathf.Max(1f, count);
-            for (int i = 0; i < count; i++)
-                @out[i] = i * spacing + rand() * spacing * 0.5f;
-            return @out;
+            var result = new double[Math.Max(0, count)];
+            double spacing = laneLength / Math.Max(1.0, count);
+            for (int i = 0; i < count; i++) result[i] = i * spacing + rand() * spacing * 0.5;
+            return result;
         }
     }
 }

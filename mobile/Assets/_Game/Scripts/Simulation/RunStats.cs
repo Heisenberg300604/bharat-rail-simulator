@@ -1,103 +1,108 @@
-// Run statistics — C# port of web/src/game/simulation/runStats.js
-// Pure logic: no Unity imports except Mathf. Testable without a scene.
+// Run statistics - C# port of web/src/game/simulation/runStats.js (line by line; the JS is the truth).
+// Pure logic: no UnityEngine.
 //
-// Energy: TE * v (kN * m/s = kW), integrated to kWh.
-// Comfort: longitudinal acceleration (smoothed 0.4 s) and jerk (m/s^3).
-
-using UnityEngine;
+// Energy: traction power = TE x v (kN x m/s = kW), integrated to kWh at the wheel. Regenerative braking is counted
+//   the same way (energy returned to the 25 kV line, before converter losses).
+// Comfort: what passengers feel is longitudinal acceleration and how quickly it changes (jerk, m/s^3).
+//   Acceleration is smoothed (0.4 s) so a single physics step can't spike it.
+//
+// Precision: the accumulators and the smoothing state are double (like the JS). Energy is a sum of ~2e5 tiny
+// terms and jerk is a difference of differences of the speed, both of which float rounds visibly. The public
+// energyKWh / regenKWh / peak* members stay float-typed READ-ONLY properties so existing callers compile
+// (hud.energyKwh = runStats.energyKWh); the *Exact members give the double values (golden tests).
 
 namespace BharatRailSim.Simulation
 {
     public class RunStats
     {
-        public float energyKWh;
-        public float regenKWh;
-        public float distanceM;
-        public float peakAccel;   // m/s^2, forward
-        public float peakDecel;   // m/s^2, braking (positive)
-        public float peakJerk;    // m/s^3
+        private const double AccelTau = 0.4; // s
+
+        private double _energyKWh;
+        private double _regenKWh;
+        private double _distanceM;
+        private double _peakAccel;   // m/s^2, forward
+        private double _peakDecel;   // m/s^2, braking (positive number)
+        private double _peakJerk;    // m/s^3
+        private double _slipSeconds;
+
+        public float energyKWh => (float)_energyKWh;
+        public float regenKWh => (float)_regenKWh;
+        public float distanceM => (float)_distanceM;
+        public float peakAccel => (float)_peakAccel;
+        public float peakDecel => (float)_peakDecel;
+        public float peakJerk => (float)_peakJerk;
+        public float slipSeconds => (float)_slipSeconds;
+
+        public double EnergyKWhExact => _energyKWh;
+        public double RegenKWhExact => _regenKWh;
+        public double DistanceMExact => _distanceM;
+        public double PeakAccelExact => _peakAccel;
+        public double PeakDecelExact => _peakDecel;
+        public double PeakJerkExact => _peakJerk;
+        public double SlipSecondsExact => _slipSeconds;
+
         public int spads;
         public int emergencies;
         public int vcdPenalties;
         public int kavachInterventions;
-        public float slipSeconds;
-        public int guardSignals;
-        public int guardAcks;
+        public int guardSignals;  // right-away signals given by the guard (D1)
+        public int guardAcks;     // ...acknowledged by the driver with a long horn blast
 
-        // Private smoothing state
-        internal float? prevV;
-        internal float smoothA;
-        internal bool wasEmergency;
-
-        private const float AccelTau = 0.4f;
+        // private smoothing state (JS _v, _a, _wasEmergency; _v === null before the first update)
+        private bool _hasV;
+        private double _v;
+        private double _a;
+        private bool _wasEmergency;
 
         public static RunStats Create()
         {
-            return new RunStats
-            {
-                energyKWh = 0f,
-                regenKWh = 0f,
-                distanceM = 0f,
-                peakAccel = 0f,
-                peakDecel = 0f,
-                peakJerk = 0f,
-                spads = 0,
-                emergencies = 0,
-                vcdPenalties = 0,
-                kavachInterventions = 0,
-                slipSeconds = 0f,
-                guardSignals = 0,
-                guardAcks = 0,
-                prevV = null,
-                smoothA = 0f,
-                wasEmergency = false
-            };
+            return new RunStats();
         }
 
-        public void Update(TrainState train, float dt)
+        public void Update(TrainState train, double dt)
         {
-            float v = train.speedMps;
-            energyKWh += train.forceTraction * v * dt / 3600f;
-            regenKWh += train.forceRegen * v * dt / 3600f;
-            distanceM += v * dt;
-
-            // Skip teleports (> 4 m/s^2 jump)
-            if (prevV.HasValue && dt > 0f && Mathf.Abs(v - prevV.Value) / dt > 4f)
-                prevV = v;
-
-            if (prevV.HasValue && dt > 0f)
+            // the exact (double) state, as the JS reads it: the float properties round the speed to 7 digits,
+            // and the jerk (a second difference of the speed over 1/60 s) then comes out ~4e-5 off
+            double v = train.speedMpsD;
+            // JS: (f.traction ?? 0) - TrainState always has the forces
+            _energyKWh += (train.forceTractionD * v * dt) / 3600.0;
+            _regenKWh += (train.forceRegenD * v * dt) / 3600.0;
+            _distanceM += v * dt;
+            // a jump in speed no train can produce (> 4 m/s^2: a restart, a teleport) is not a jolt - skip it
+            if (_hasV && dt > 0.0 && System.Math.Abs(v - _v) / dt > 4.0) _v = v;
+            if (_hasV && dt > 0.0)
             {
-                float raw = (v - prevV.Value) / dt;
-                float a = smoothA + (raw - smoothA) * Mathf.Min(1f, dt / AccelTau);
-
-                // Only count jerk while moving
-                if (v > 0.5f)
-                    peakJerk = Mathf.Max(peakJerk, Mathf.Abs(a - smoothA) / dt);
-
-                smoothA = a;
-                if (a > 0f) peakAccel = Mathf.Max(peakAccel, a);
-                else peakDecel = Mathf.Max(peakDecel, -a);
+                double raw = (v - _v) / dt;
+                double a = _a + (raw - _a) * System.Math.Min(1.0, dt / AccelTau);
+                // only count jerk while moving: the final "settle" at standstill isn't felt as a jerk
+                if (v > 0.5) _peakJerk = System.Math.Max(_peakJerk, System.Math.Abs(a - _a) / dt);
+                _a = a;
+                if (a > 0.0) _peakAccel = System.Math.Max(_peakAccel, a);
+                else _peakDecel = System.Math.Max(_peakDecel, -a);
             }
-
-            prevV = v;
-
-            if (train.emergency && !wasEmergency && v > 0.5f)
-                emergencies++;
-            wasEmergency = train.emergency;
-
-            if (train.slipping) slipSeconds += dt;
+            _v = v;
+            _hasV = true;
+            if (train.emergency && !_wasEmergency && v > 0.5) emergencies++;
+            _wasEmergency = train.emergency;
+            if (train.slipping) _slipSeconds += dt;
         }
 
+        /// <summary>
+        /// Ride quality for passengers. Thresholds follow common rail-comfort practice: ~0.5 m/s^3 jerk and
+        /// ~1 m/s^2 deceleration are where standing passengers start to notice.
+        /// </summary>
         public string ComfortRating()
         {
-            float j = peakJerk;
-            float d = Mathf.Max(peakDecel, peakAccel);
-            if (j < 0.35f && d < 0.75f) return "Smooth";
-            if (j < 0.7f && d < 1.0f) return "Comfortable";
-            if (j < 1.2f && d < 1.3f) return "Noticeable jolts";
+            double j = _peakJerk;
+            double d = System.Math.Max(_peakDecel, _peakAccel);
+            if (j < 0.35 && d < 0.75) return "Smooth";
+            if (j < 0.7 && d < 1.0) return "Comfortable";
+            if (j < 1.2 && d < 1.3) return "Noticeable jolts";
             return "Rough ride";
         }
 
-        public float RegenShare => energyKWh > 0f ? regenKWh / energyKWh : 0f;
+        /// <summary>JS summarizeRunStats().regenShare</summary>
+        public float RegenShare => _energyKWh > 0.0 ? (float)(_regenKWh / _energyKWh) : 0f;
+        public double RegenShareExact => _energyKWh > 0.0 ? _regenKWh / _energyKWh : 0.0;
     }
 }

@@ -1,14 +1,32 @@
-// Signalling — C# port of web/src/game/simulation/signalling.js
+// Signalling — C# port of web/src/game/simulation/signalling.js (line by line).
 // Pure logic: no Unity imports except Mathf. Testable without a scene.
+// Golden test: Tests/EditMode/SignallingJourneyGoldenTests.cs (data from
+// web/scripts/golden/signalling-journey.mjs).
 //
 // Live colour-light signalling (Multiple Aspect Colour Light Signalling).
-// Aspects: RED (stop), YELLOW (caution), YY (double yellow / attention), GREEN (proceed).
-// Each signal's aspect chains from the one after it.
+// Aspects, as on Indian Railways:
+//   RED      stop — never pass it (a SPAD: Signal Passed At Danger)
+//   YELLOW   caution — proceed, prepared to stop at the next signal
+//   YY       attention (double yellow) — the next signal is at caution
+//   GREEN    proceed at line speed
+// Each signal's aspect follows from the one after it (next red → yellow,
+// next yellow → double yellow on 4-aspect lines, else green), unless the
+// signal itself is held at danger:
+//   • the STARTER of a station where the train is booked to stop stays red
+//     until the right-away (the station master clears it to dispatch you);
+//   • a HOME signal may be held at danger when the platform is occupied; it
+//     clears once the train has waited at it (or after a while, regardless);
+//   • at a terminus the buffer stop counts as a red ahead;
+//   • for the opposite direction, any block occupied by an AI train is red.
+//
+// Numbers: positions stay float (route data, train front), but every
+// computation and every timer is double, exactly like the JS (so held-signal
+// and GR 9.02 waits end on the same step as on the web).
 
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using UnityEngine;
+using System.Globalization;
+using System.Numerics;
 
 namespace BharatRailSim.Simulation
 {
@@ -58,31 +76,31 @@ namespace BharatRailSim.Simulation
         public float lat;
         public bool rev;
         public SignalKind kind;
-        public string stationId;
+        public string stationId;      // null: an automatic signal (web: null)
         public string name;
-        public int stopIdx;
+        public int stopIdx;           // index in journey.stops of the halt this signal belongs to (-1: none)
         public bool final;
         public string aspect = Aspect.GREEN;
         public bool held;
-        public float holdWait;
-        public float waited;
-        public float approachTime;
+        public double holdWait;       // seconds the driver must wait at a held home
+        public double waited;
+        public double approachTime;
         public bool spad;
-        public bool failed;
-        public float failWait;
-        public float failWaited;
-        public bool authorised;
+        public bool failed;           // an automatic signal stuck at 'on' (Incidents, GR 9.02)
+        public double failWait;
+        public double failWaited;
+        public bool authorised;       // may be passed at 'on' after the GR 9.02 wait
     }
 
     public class SignallingState
     {
-        public List<Signal> up;
-        public List<Signal> down;
-        public bool fourAspect;
-        public bool bufferStop;
-        public int passed;
-        public int version;
-        public float? lastFront;
+        public List<Signal> up;       // player's direction, ascending s
+        public List<Signal> down;     // opposite direction, descending s
+        public bool fourAspect;       // automatic 4-aspect on double lines, 3-aspect on single
+        public float bufferStop;      // web route.journey.bufferStop (NaN when created through the legacy bool overload)
+        public int passed;            // signals passed at a proceed aspect (driver school uses it)
+        public int version;           // bumps whenever any aspect changes (rendering updates then)
+        public double? lastFront;
     }
 
     public class SignalEvent
@@ -91,15 +109,25 @@ namespace BharatRailSim.Simulation
         public Signal signal;
     }
 
+    /// <summary>
+    /// One step's inputs. Fill it exactly like web SimulationDriver.jsx does, AFTER
+    /// updateJourney (and updateIncidents) in the same physics step:
+    /// front = train.routeDistance, speed = train.speedMps, dt, stopIndex = journey.stopIndex,
+    /// rightAway = journey.rightAway, dwellDone = journey.state == Dwell &amp;&amp; journey.dwellTimer &lt; 4,
+    /// aiSpans = [ai.front, ai.front + ai.length] for every AI train not 'waiting'.
+    /// </summary>
     public struct SignallingContext
     {
-        public float front;
-        public float speed;
-        public float dt;
+        public double front;   // double like the web (TrainState.routeDistanceD); a float still converts
+        public double speed;
+        public double dt;
         public int stopIndex;
         public bool dwellDone;
         public List<int> rightAway;
         public List<float[]> aiSpans; // [sMin, sMax] pairs
+        /// <summary>The same spans in double, as the web has them; used instead of aiSpans when set
+        /// (the run loop passes these, so an opposing train enters a block on the same step as on the web).</summary>
+        public List<double[]> aiSpansExact;
     }
 
     public struct NextSignalResult
@@ -110,57 +138,69 @@ namespace BharatRailSim.Simulation
 
     public static class Signalling
     {
-        private static readonly Dictionary<SignalKind, string> KindLabel = new()
+        private static readonly IReadOnlyList<SignalEvent> NoEvents = Array.Empty<SignalEvent>();
+
+        private static string KindLabel(SignalKind k) => k switch
         {
-            { SignalKind.Home, "Home" },
-            { SignalKind.Distant, "Distant" },
-            { SignalKind.Starter, "Starter" },
-            { SignalKind.Auto, "Automatic" }
+            SignalKind.Home => "Home",
+            SignalKind.Distant => "Distant",
+            SignalKind.Starter => "Starter",
+            _ => "Automatic"
         };
 
-        public static Func<float> Seeded(int seed)
+        /// <summary>The web's seeded PRNG (mulberry32), bit for bit; returns doubles in [0, 1).</summary>
+        public static Func<double> Seeded(int seed)
         {
-            uint a = (uint)seed;
+            uint a = unchecked((uint)seed); // seed >>> 0
             return () =>
             {
-                a = (a + 0x6d2b79f5);
-                uint t = a;
-                t = (uint)((long)(t ^ (t >> 15)) * (long)(t | 1));
-                t ^= (uint)((long)(t + (long)((long)(t ^ (t >> 7)) * (long)(t | 61))));
-                return ((t ^ (t >> 14))) / 4294967296f;
+                unchecked
+                {
+                    a += 0x6d2b79f5u;
+                    uint t = a;
+                    t = (t ^ (t >> 15)) * (t | 1u);              // Math.imul
+                    t ^= t + (t ^ (t >> 7)) * (t | 61u);
+                    return (t ^ (t >> 14)) / 4294967296.0;
+                }
             };
         }
 
+        /// <summary>What a signal is, from where it stands relative to the stations.</summary>
         private static (SignalKind kind, StationDef station) Classify(SignalDef sig, StationDef[] stations)
         {
+            double s = sig.s;
             foreach (var st in stations)
             {
+                double ps = st.platformStart, pe = st.platformEnd;
                 if (!sig.rev)
                 {
-                    if (sig.s < st.platformStart && sig.s > st.platformStart - 700)
-                        return (SignalKind.Home, st);
-                    if (sig.s <= st.platformStart - 700 && sig.s > st.platformStart - 2200)
-                        return (SignalKind.Distant, st);
-                    if (sig.s >= st.platformEnd - 5 && sig.s < st.platformEnd + 400)
-                        return (SignalKind.Starter, st);
+                    if (s < ps && s > ps - 700) return (SignalKind.Home, st);
+                    if (s <= ps - 700 && s > ps - 2200) return (SignalKind.Distant, st);
+                    if (s >= pe - 5 && s < pe + 400) return (SignalKind.Starter, st);
                 }
                 else
                 {
-                    if (sig.s > st.platformEnd && sig.s < st.platformEnd + 700)
-                        return (SignalKind.Home, st);
-                    if (sig.s <= st.platformStart + 5 && sig.s > st.platformStart - 400)
-                        return (SignalKind.Starter, st);
+                    if (s > pe && s < pe + 700) return (SignalKind.Home, st);
+                    if (s <= ps + 5 && s > ps - 400) return (SignalKind.Starter, st);
                 }
             }
             return (SignalKind.Auto, null);
         }
 
+        /// <summary>
+        /// web createSignalling(route, { seed, holdChance }): signals = route.signals,
+        /// stations = route.stations, stops = route.journey.stops, destinationId =
+        /// route.journey.destinationId, doubleLine = route.double, bufferStop =
+        /// route.journey.bufferStop. holdChance = probability that a station's home
+        /// signal is held at danger (web passes 0.35; pass the double 0.35, not 0.35f).
+        /// </summary>
         public static SignallingState Create(SignalDef[] signals, StationDef[] stations,
             JourneyStop[] stops, string destinationId, bool doubleLine,
-            bool bufferStop = false, int seed = 1, float holdChance = 0.35f)
+            float bufferStop, int seed = 1, double holdChance = 0.35)
         {
             var rand = Seeded(seed);
-            var all = new List<Signal>();
+            stops ??= Array.Empty<JourneyStop>();
+            var all = new List<Signal>(signals.Length);
 
             for (int i = 0; i < signals.Length; i++)
             {
@@ -169,12 +209,7 @@ namespace BharatRailSim.Simulation
                 int stopIdx = -1;
                 if (station != null)
                     stopIdx = Array.FindIndex(stops, x => x.stationId == station.id);
-
-                bool isOrigin = station != null && stations.Length > 0 && station.id == stations[0].id;
-
-                string name = station != null
-                    ? $"{KindLabel[kind]} · {station.code}"
-                    : $"Automatic {Mathf.Round(def.s / 100f) / 10f} km";
+                bool isOrigin = station != null && station.id == stations[0].id;
 
                 var sig = new Signal
                 {
@@ -184,40 +219,60 @@ namespace BharatRailSim.Simulation
                     rev = def.rev,
                     kind = kind,
                     stationId = station?.id,
-                    name = name,
+                    name = station != null
+                        ? KindLabel(kind) + " · " + station.code
+                        : "Automatic " + RulesJs.TenthsString(RulesJs.Round(def.s / 100.0)) + " km",
                     stopIdx = stopIdx,
-                    final = station?.id == destinationId,
+                    final = station != null && station.id == destinationId,
                     aspect = Aspect.GREEN,
-                    held = false,
-                    holdWait = 0f,
-                    waited = 0f,
-                    approachTime = 0f,
-                    spad = false,
-                    failed = false,
-                    failWait = 0f,
-                    failWaited = 0f,
-                    authorised = false
                 };
-
                 if (!sig.rev && kind == SignalKind.Home && !isOrigin && stopIdx >= 0 && rand() < holdChance)
                 {
                     sig.held = true;
-                    sig.holdWait = 12f + rand() * 18f;
+                    sig.holdWait = 12 + rand() * 18;
                 }
-
                 all.Add(sig);
             }
 
+            var up = new List<Signal>();
+            var down = new List<Signal>();
+            foreach (var x in all)
+            {
+                if (x.rev) down.Add(x);
+                else up.Add(x);
+            }
+            StableSort(up, (a, b) => a.s.CompareTo(b.s));
+            StableSort(down, (a, b) => b.s.CompareTo(a.s));
             return new SignallingState
             {
-                up = all.Where(x => !x.rev).OrderBy(x => x.s).ToList(),
-                down = all.Where(x => x.rev).OrderByDescending(x => x.s).ToList(),
+                up = up,
+                down = down,
                 fourAspect = doubleLine,
                 bufferStop = bufferStop,
                 passed = 0,
                 version = 0,
                 lastFront = null
             };
+        }
+
+        /// <summary>Legacy overload (bufferStop as a flag). Prefer the float overload with route.journey.bufferStop.</summary>
+        public static SignallingState Create(SignalDef[] signals, StationDef[] stations,
+            JourneyStop[] stops, string destinationId, bool doubleLine,
+            bool bufferStop, int seed = 1, double holdChance = 0.35)
+        {
+            return Create(signals, stations, stops, destinationId, doubleLine, float.NaN, seed, holdChance);
+        }
+
+        // JS Array.prototype.sort is stable; List.Sort is not.
+        private static void StableSort(List<Signal> list, Comparison<Signal> cmp)
+        {
+            for (int i = 1; i < list.Count; i++)
+            {
+                var x = list[i];
+                int j = i - 1;
+                while (j >= 0 && cmp(list[j], x) > 0) { list[j + 1] = list[j]; j--; }
+                list[j + 1] = x;
+            }
         }
 
         private static string Chain(string next, bool four)
@@ -227,141 +282,214 @@ namespace BharatRailSim.Simulation
             return Aspect.GREEN;
         }
 
-        public static List<SignalEvent> Update(SignallingState st, SignallingContext ctx)
+        private static bool Contains(List<int> xs, int v)
         {
-            var events = new List<SignalEvent>();
-            float front = ctx.front;
-            float speed = ctx.speed;
-            float dt = ctx.dt;
+            if (xs == null) return false;
+            for (int i = 0; i < xs.Count; i++) if (xs[i] == v) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Advance one step. Returns events in web order (cleared, authorised, then
+        /// passedAuthorised / spad / passed). The returned list is read-only and may be shared.
+        /// </summary>
+        public static IReadOnlyList<SignalEvent> Update(SignallingState st, SignallingContext ctx)
+        {
+            List<SignalEvent> events = null;
+            void Emit(string type, Signal sig) => (events ??= new List<SignalEvent>()).Add(new SignalEvent { type = type, signal = sig });
+            double front = ctx.front;
+            double speed = ctx.speed;
+            double dt = ctx.dt;
             bool changed = false;
 
-            void Set(Signal sig, string a)
-            {
-                if (sig.aspect != a)
-                {
-                    sig.aspect = a;
-                    changed = true;
-                }
-            }
-
-            // Held home signals: clear once the driver has waited
+            // held home signals: clear once the driver has waited at it (or after a while)
             foreach (var sig in st.up)
             {
                 if (!sig.held) continue;
-                float d = sig.s - front;
+                double d = sig.s - front;
                 if (d > 0 && d < 1500) sig.approachTime += dt;
-                if (d > 0 && d < 450 && speed < 0.1f) sig.waited += dt;
-                if (sig.waited >= sig.holdWait || sig.approachTime > 150f || d < -50f)
+                if (d > 0 && d < 450 && speed < 0.1) sig.waited += dt;
+                if (sig.waited >= sig.holdWait || sig.approachTime > 150 || d < -50)
                 {
                     sig.held = false;
-                    events.Add(new SignalEvent { type = "cleared", signal = sig });
+                    Emit("cleared", sig);
                 }
             }
 
-            // Failed automatic signal: GR 9.02 wait
+            // failed automatic signal: stop in rear, wait 1 min by day / 2 by night (GR 9.02)
             foreach (var sig in st.up)
             {
                 if (!sig.failed || sig.authorised) continue;
-                float d = sig.s - front;
-                if (d > 0 && d < 450 && speed < 0.1f) sig.failWaited += dt;
+                double d = sig.s - front;
+                if (d > 0 && d < 450 && speed < 0.1) sig.failWaited += dt;
                 if (sig.failWaited >= sig.failWait)
                 {
                     sig.authorised = true;
-                    events.Add(new SignalEvent { type = "authorised", signal = sig });
+                    Emit("authorised", sig);
                 }
             }
 
-            // Player's direction: walk back from the end of the line
-            string next = Aspect.RED; // buffer stop beyond last signal
+            // player's direction: walk back from the end of the line
+            string next = Aspect.RED; // the buffer stop beyond the last signal
             for (int i = st.up.Count - 1; i >= 0; i--)
             {
                 var sig = st.up[i];
                 bool danger = sig.held || sig.failed;
-
+                // the starter at a booked halt stays at danger until the right-away
+                // (leaving early or running through doesn't clear it — passing it then is a SPAD)
                 if (sig.kind == SignalKind.Starter && sig.stopIdx >= 0)
                 {
-                    if (sig.final)
-                        danger = true;
-                    else if (!(ctx.rightAway?.Contains(sig.stopIdx) ?? false)
-                             && !(ctx.stopIndex == sig.stopIdx && ctx.dwellDone))
-                        danger = true;
+                    if (sig.final) danger = true;
+                    else if (!Contains(ctx.rightAway, sig.stopIdx) && !(ctx.stopIndex == sig.stopIdx && ctx.dwellDone)) danger = true;
                 }
-
                 string a = danger ? Aspect.RED : Chain(next, st.fourAspect);
-                Set(sig, a);
+                if (sig.aspect != a) { sig.aspect = a; changed = true; }
                 next = a;
             }
 
-            // Opposite direction: blocks occupied by AI trains
+            // opposite direction: blocks occupied by AI trains are protected by red
             next = Aspect.GREEN;
-            var spans = ctx.aiSpans ?? new List<float[]>();
+            var spans = ctx.aiSpans;
             for (int i = st.down.Count - 1; i >= 0; i--)
             {
-                var sig = st.down[i];
+                var sig = st.down[i]; // down is sorted by descending s; walk from the far end (low s)
                 float blockEnd = i + 1 < st.down.Count ? st.down[i + 1].s : float.NegativeInfinity;
-                bool occupied = spans.Any(span => span[1] >= blockEnd && span[0] <= sig.s);
+                bool occupied = false;
+                if (ctx.aiSpansExact != null)
+                {
+                    var exact = ctx.aiSpansExact;
+                    for (int k = 0; k < exact.Count && !occupied; k++)
+                        occupied = exact[k][1] >= blockEnd && exact[k][0] <= sig.s;
+                }
+                else if (spans != null)
+                    for (int k = 0; k < spans.Count && !occupied; k++)
+                        occupied = spans[k][1] >= blockEnd && spans[k][0] <= sig.s;
                 string a = occupied ? Aspect.RED : Chain(next, st.fourAspect);
-                Set(sig, a);
+                if (sig.aspect != a) { sig.aspect = a; changed = true; }
                 next = a;
             }
 
-            // Passing signals: SPAD if at danger
+            // passing signals: SPAD if at danger
             if (st.lastFront.HasValue && front > st.lastFront.Value)
             {
+                double last = st.lastFront.Value;
                 foreach (var sig in st.up)
                 {
-                    if (sig.s > st.lastFront.Value && sig.s <= front)
+                    if (sig.s > last && sig.s <= front)
                     {
                         if (sig.aspect == Aspect.RED && sig.authorised)
-                            events.Add(new SignalEvent { type = "passedAuthorised", signal = sig });
+                            Emit("passedAuthorised", sig);
                         else if (sig.aspect == Aspect.RED && !sig.spad)
                         {
                             sig.spad = true;
-                            events.Add(new SignalEvent { type = "spad", signal = sig });
+                            Emit("spad", sig);
                         }
                         else if (sig.aspect != Aspect.RED)
                         {
                             st.passed++;
-                            events.Add(new SignalEvent { type = "passed", signal = sig });
+                            Emit("passed", sig);
                         }
                     }
                 }
             }
-
-            st.lastFront = front;
+            st.lastFront = ctx.front;
             if (changed) st.version++;
-            return events;
+            return (IReadOnlyList<SignalEvent>)events ?? NoEvents;
         }
 
-        public static Signal FailSignal(SignallingState st, float s, float waitSeconds)
+        /// <summary>Make the automatic signal at route distance s fail at 'on' (B5 incidents).</summary>
+        public static Signal FailSignal(SignallingState st, float s, double waitSeconds)
         {
-            var sig = st.up.FirstOrDefault(x => Mathf.Approximately(x.s, s) && x.kind == SignalKind.Auto);
+            Signal sig = null;
+            foreach (var x in st.up) if (x.s == s && x.kind == SignalKind.Auto) { sig = x; break; }
             if (sig == null) return null;
             sig.failed = true;
             sig.failWait = waitSeconds;
-            sig.failWaited = 0f;
+            sig.failWaited = 0;
             sig.authorised = false;
             return sig;
         }
 
-        public static Signal NextStopSignalAfter(SignallingState st, float s)
+        /// <summary>The next stop signal beyond route distance s (where a GR 9.02 cautious run ends).</summary>
+        public static Signal NextStopSignalAfter(SignallingState st, double s)
         {
-            return st.up.FirstOrDefault(x => x.s > s + 0.5f && x.kind != SignalKind.Distant);
+            foreach (var x in st.up) if (x.s > s + 0.5 && x.kind != SignalKind.Distant) return x;
+            return null;
         }
 
-        public static NextSignalResult? NextSignal(SignallingState st, float front, float range = 2500f)
+        /// <summary>The next signal ahead of the train (player's direction), with its distance.</summary>
+        public static NextSignalResult? NextSignal(SignallingState st, double front, double range = 2500)
         {
             foreach (var sig in st.up)
             {
-                if (sig.s > front + 0.5f)
+                if (sig.s > front + 0.5)
                 {
-                    float distance = sig.s - front;
-                    if (distance <= range)
-                        return new NextSignalResult { signal = sig, distance = distance };
-                    return null;
+                    double distance = sig.s - front;
+                    return distance <= range ? new NextSignalResult { signal = sig, distance = (float)distance } : (NextSignalResult?)null;
                 }
             }
             return null;
+        }
+
+        /// <summary>web: game.signalling.up.filter((x) => x.kind === 'auto') — the autoSignals planIncidents needs.</summary>
+        public static AutoSignalInfo[] AutoSignals(SignallingState st)
+        {
+            var list = new List<AutoSignalInfo>();
+            foreach (var x in st.up) if (x.kind == SignalKind.Auto) list.Add(new AutoSignalInfo { s = x.s, name = x.name });
+            return list.ToArray();
+        }
+    }
+
+    /// <summary>JavaScript number semantics the rules modules need (Math.round, toFixed, number → string).</summary>
+    internal static class RulesJs
+    {
+        /// <summary>JS Math.round: nearest integer, halves towards +∞ (Mathf.Round rounds halves to even).</summary>
+        public static double Round(double x)
+        {
+            double r = Math.Floor(x);
+            if (x - r >= 0.5) r += 1;
+            return r;
+        }
+
+        /// <summary>String(k / 10) for an integer k, as JS prints it ("6.9", "8", "11.3").</summary>
+        public static string TenthsString(double k)
+        {
+            long n = (long)k;
+            string sign = n < 0 ? "-" : "";
+            n = Math.Abs(n);
+            long whole = n / 10, tenth = n % 10;
+            return sign + whole.ToString(CultureInfo.InvariantCulture) + (tenth != 0 ? "." + tenth.ToString(CultureInfo.InvariantCulture) : "");
+        }
+
+        /// <summary>String(x) for the integer-valued numbers these modules print; other values use round-trip format.</summary>
+        public static string Num(double x)
+        {
+            if (x == Math.Floor(x) && Math.Abs(x) < 1e15) return ((long)x).ToString(CultureInfo.InvariantCulture);
+            return x.ToString("R", CultureInfo.InvariantCulture);
+        }
+
+        /// <summary>
+        /// Number.prototype.toFixed(digits), exactly: the binary value of x is used
+        /// (12.35 → "12.3" because the double is 12.3499…), ties pick the larger n.
+        /// </summary>
+        public static string ToFixed(double x, int digits)
+        {
+            if (double.IsNaN(x)) return "NaN";
+            if (x < 0) return "-" + ToFixed(-x, digits);
+            long bits = BitConverter.DoubleToInt64Bits(x);
+            int exp = (int)((bits >> 52) & 0x7FF);
+            long man = bits & 0xFFFFFFFFFFFFFL;
+            if (exp == 0) exp = 1; else man |= 1L << 52;
+            exp -= 1075; // x = man · 2^exp
+            BigInteger num = man * BigInteger.Pow(10, digits);
+            BigInteger den = BigInteger.One;
+            if (exp >= 0) num <<= exp; else den <<= -exp;
+            BigInteger n = BigInteger.DivRem(num, den, out BigInteger rem);
+            if (rem * 2 >= den) n += 1;
+            string s = n.ToString(CultureInfo.InvariantCulture);
+            if (digits == 0) return s;
+            s = s.PadLeft(digits + 1, '0');
+            return s.Substring(0, s.Length - digits) + "." + s.Substring(s.Length - digits);
         }
     }
 }

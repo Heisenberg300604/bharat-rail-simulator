@@ -1,5 +1,5 @@
 {
-  "_generated": "2026-12-11T04:42:56.464Z",
+  "_generated": "2026-12-11T05:25:42.493Z",
   "_source": "web/scripts/export-shared.mjs (from src/game/config/gameConfig.js)",
   "train": {
     "loco": {
@@ -459,6 +459,41 @@
       "id": "btpn",
       "length": 12.42,
       "gap": 0.1
+    }
+  ],
+  "difficulty": [
+    {
+      "id": "trainee",
+      "label": "Trainee",
+      "stopZoneHalf": 45,
+      "spad": "warn",
+      "kavach": true,
+      "vcd": false,
+      "adhesion": false,
+      "stoppingHud": true,
+      "hints": true
+    },
+    {
+      "id": "pilot",
+      "label": "Loco Pilot",
+      "stopZoneHalf": 0,
+      "spad": "penalty",
+      "kavach": false,
+      "vcd": false,
+      "adhesion": false,
+      "stoppingHud": true,
+      "hints": true
+    },
+    {
+      "id": "realistic",
+      "label": "Realistic",
+      "stopZoneHalf": 15,
+      "spad": "end",
+      "kavach": false,
+      "vcd": true,
+      "adhesion": true,
+      "stoppingHud": false,
+      "hints": false
     }
   ]
 }

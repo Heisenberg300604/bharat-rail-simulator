@@ -27,8 +27,9 @@ UI:     Unity UI Toolkit, touch-first, thumb-zone design
 Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
-**Status (2026-12-11, after P1 of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
-27/27 EditMode tests. The app drives the web game's REAL Bharat Network legs: 49 hubs, 52 legs, 104 routes (each leg
+**Status (2026-12-11, after P2 of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
+53/53 EditMode tests. P2: every simulation module and the whole step loop (`Simulation/RunLoop.cs`, web
+`SimulationDriver.jsx` + `resetJourney`) match the web; `RecordedRunTests` replays 4 recorded web drives step by step. The app drives the web game's REAL Bharat Network legs: 49 hubs, 52 legs, 104 routes (each leg
 both ways, ids `net-<from>-<to>`), exported by `web/scripts/export-shared.mjs` and loaded by `RouteLoader.LoadById`;
 `RouteDataTests` checks every route against the web (length, stations, signals, stops, start, 8 track samples: worst
 error 4 mm) and `NetworkDataTests` checks the graph and that the trip planner gives the web's NDLS→MAS plan.
@@ -36,8 +37,7 @@ error 4 mm) and `NetworkDataTests` checks the graph and that the trip planner gi
 `-route <id>` overrides) with a plain IMGUI panel (`Scripts/Debug/TestDriveHud.cs`, also shows toasts). All 8
 cameras, rails/sleepers/ballast/OHE, platforms (web canopy length, platform 1 at its web lat) and name boards work.
 Still missing: UI Toolkit screens not wired, no GLB models or sounds (needs glTFast, not approved), single track only
-(no second line, station tracks or other platforms yet), flat terrain, placeholder scenery, AI trains parsed but not
-run, `GameManager.CompleteLeg` not called yet (trips don't advance), classic web routes not exported (owner: network
+(no second line, station tracks or other platforms yet), flat terrain, placeholder scenery, AI trains run but are not drawn, `GameManager.CompleteLeg` not called yet (trips don't advance), classic web routes not exported (owner: network
 only).
 
 **Coordinates (important):** `Core/RouteSpace.cs` is the ONLY bridge from route samples (web numbers, Three.js
@@ -70,13 +70,12 @@ lookLat lookH` (web `__BRS__.view` meaning), logging speed/signal/camera per sho
 1. **C#, Unity 6, URP only.** No experimental packages without asking.
 2. **Web is the source of truth.** If physics, a rule or a route number differs
    between web and mobile, web is correct. Fix mobile.
-3. **Golden tests must pass.** `Tests/EditMode/GoldenTestRunner.cs` loads
-   `Tests/EditMode/TestData/*.json` (copies of `shared/golden-tests/`) and asserts the C# simulation
-   matches the JS output. Expected values must be COMPUTED by running the web code in
-   `web/scripts/export-shared.mjs` (physics and horn cases are; kavach/vcd are still hand-written),
-   never typed by hand. A failing golden test means the port is wrong. Train config comes from
-   `Data/Config/game-config.json`, exported straight from `web/src/game/config/gameConfig.js`
-   (`train` = TRAIN, `locomotives[].config` = `trainConfigFor(id)`); field names match C# `TrainConfig`.
+3. **Golden tests must pass.** `Tests/EditMode/*GoldenTests.cs`, `RouteDataTests`, `NetworkDataTests` and
+   `RecordedRunTests` load `Tests/EditMode/TestData/*.json` (copies of `shared/golden-tests/`) and assert the C#
+   matches the JS. Expected values are COMPUTED by running the web code — `web/scripts/export-shared.mjs` and
+   `web/scripts/golden/*.mjs` (one recorder per area; `scripts/sync-shared.sh` runs them all) — never typed by
+   hand. A failing golden test means the port is wrong. Train config and the difficulty flags come from
+   `Data/Config/game-config.json`, exported straight from `web/src/game/config/gameConfig.js`.
 4. **Shared data, not duplicated data.** Route JSON, config JSON and assets come
    from `../shared/`. Never hand-edit route data in the Unity project. Run
    `export-shared.mjs` in the web repo to regenerate.
@@ -180,25 +179,21 @@ web/simulation/*.js  -->  export-shared.mjs  -->  shared/
 Every `simulation/*.js` module from the web game is ported to C#, one file at a
 time. The golden test system ensures they produce identical results.
 
-| JS source | C# target | Golden test |
+| JS source | C# target | Golden data (`web/scripts/golden/…` → `TestData/…`) |
 | :-- | :-- | :-- |
-| `trainSimulation.js` | `TrainSimulation.cs` | `physics-cases.json` |
-| `routeMath.js` | `RouteMath.cs` | via physics cases |
-| `journeyManager.js` | `JourneyManager.cs` | `journey-cases.json` |
-| `signalling.js` | `Signalling.cs` | `signalling-cases.json` |
-| `kavach.js` | `Kavach.cs` | `kavach-cases.json` |
-| `vcd.js` | `Vcd.cs` | `vcd-cases.json` |
-| `aiTraffic.js` | `AiTraffic.cs` | manual |
-| `incidents.js` | `Incidents.cs` | manual |
-| `hornCodes.js` | `HornCodes.cs` | manual |
-| `runStats.js` | `RunStats.cs` | manual |
-| `roadTraffic.js` | `RoadTraffic.cs` | manual |
+| `trainSimulation.js`, `kavach.js`, `vcd.js`, driver `protection()` | `TrainSimulation.cs`, `Kavach.cs` (+ `Protection`), `Vcd.cs` | `protection.mjs` → `physics-run-cases`, `kavach-run-cases`, `vcd-run-cases` |
+| `signalling.js`, `journeyManager.js`, `incidents.js` | `Signalling.cs`, `JourneyManager.cs`, `Incidents.cs` | `signalling-journey.mjs` → `signalling-journey` |
+| `aiTraffic.js`, `roadTraffic.js`, `runStats.js`, `hornCodes.js`, `weatherTimeline.js` | same names `.cs` | `traffic-stats.mjs` → `traffic-stats` |
+| `routeMath.js` + `buildRoute` | `RouteMath.cs`, `Core/RouteLoader.cs` | `export-shared.mjs` → `route-cases` |
+| `SimulationDriver.jsx` step + `gameStore.js` `resetJourney` | `RunLoop.cs` (driven by `Core/SimulationDriver.cs`) | `recorded-run.mjs` → `recorded-runs` (spec: `docs/RECORDED_RUN_SPEC.md`) |
 
 **Porting rules:**
 - Keep the same function signatures (adapted to C# conventions).
-- Use `float` not `double` (matches Unity and GPU precision).
+- Simulation state is `double` (as JS numbers are): float drifts over a 20-minute run and moves threshold
+  events (VCD 60 s, Kavach stages) by a step. Float properties stay for rendering/HUD callers.
 - No Unity-specific imports in simulation files except `Mathf`.
-- Every public method gets a `[Test]` with golden test data.
+- Every public method gets a `[Test]` with golden test data. `JsonUtility` may parse a 17-digit double 1 ulp
+  off, so "bit-identical" checks allow ~1e-15 relative.
 - If in doubt, the JS version is correct.
 
 ---

@@ -29,6 +29,11 @@ if [ -f "scripts/export-shared.mjs" ]; then
 else
     echo "WARNING: export-shared.mjs not found. Using existing shared/ data."
 fi
+# Golden data recorded by running the web simulation modules (one script per area).
+for g in scripts/golden/*.mjs; do
+    echo "  golden: $g"
+    node "$g"
+done
 
 # Step 2: Copy route and config data
 echo "[2/4] Copying routes and config..."

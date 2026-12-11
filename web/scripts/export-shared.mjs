@@ -31,7 +31,7 @@ console.log('Exporting shared data from web game...\n');
 // mobile app always gets the game's real figures. Never hand-copy numbers here.
 console.log('1. Game config (train physics, locomotives, consists, coach types)');
 
-const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, locoLength, trainConfigFor } =
+const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, DIFFICULTY, locoLength, trainConfigFor } =
   await import('../src/game/config/gameConfig.js');
 const { createTrainState, stepTrain } = await import('../src/game/simulation/trainSimulation.js');
 const { HORN_CODE_MEANING } = await import('../src/game/simulation/hornCodes.js');
@@ -53,6 +53,11 @@ const configOut = {
     id, type: c.type, count: c.count, massT: c.massT, passenger: Boolean(c.passenger), brakeVan: c.brakeVan ?? '',
   })),
   coachTypes: Object.entries(COACH_TYPES).map(([id, t]) => ({ id, length: t.length, gap: t.gap })),
+  // DIFFICULTY flags (web gameConfig.js); stopZoneHalf null (use the stop's own zone) is exported as 0.
+  difficulty: Object.entries(DIFFICULTY).map(([id, d]) => ({
+    id, label: d.label, stopZoneHalf: d.stopZoneHalf ?? 0, spad: d.spad, kavach: d.kavach, vcd: d.vcd,
+    adhesion: d.adhesion, stoppingHud: d.stoppingHud, hints: d.hints,
+  })),
 };
 
 writeFileSync(
@@ -122,71 +127,7 @@ writeFileSync(
 );
 console.log('   -> shared/golden-tests/physics-cases.json');
 
-// ── 3. Golden tests (Kavach) ──
-const goldenKavach = {
-  _generated: new Date().toISOString(),
-  cases: [
-    {
-      name: 'normal: speed below permitted',
-      input: { speedMps: 20, lineLimitKmh: 110, permittedKmh: 110 },
-      expected: { state: 'Normal', brakeDemand: 0 }
-    },
-    {
-      name: 'warning: 3 km/h over permitted',
-      input: { speedMps: 113/3.6, lineLimitKmh: 110, permittedKmh: 110 },
-      expected: { state: 'Warning', brakeDemand: 0 }
-    },
-    {
-      name: 'service: 6 km/h over permitted',
-      input: { speedMps: 116/3.6, lineLimitKmh: 110, permittedKmh: 110 },
-      expected: { state: 'Service', brakeDemand: 0.45 }
-    },
-    {
-      name: 'trip: 31 m past red signal',
-      input: { speedMps: 5, passedRedBy: 31, lineLimitKmh: 110 },
-      expected: { state: 'Trip', emergency: true }
-    }
-  ]
-};
-
-writeFileSync(
-  join(sharedRoot, 'golden-tests', 'kavach-cases.json'),
-  JSON.stringify(goldenKavach, null, 2)
-);
-console.log('   -> shared/golden-tests/kavach-cases.json');
-
-// ── 4. Golden tests (VCD) ──
-const goldenVcd = {
-  _generated: new Date().toISOString(),
-  cases: [
-    {
-      name: 'ok phase: timer increments',
-      input: { phase: 'ok', speedKmh: 80, ack: false, dt: 1 },
-      expected: { phase: 'ok', timerDelta: 1 }
-    },
-    {
-      name: 'warn after 60s without ack',
-      input: { phase: 'ok', timer: 59.9, speedKmh: 80, ack: false, dt: 0.2 },
-      expected: { phase: 'warning', event: 'warn' }
-    },
-    {
-      name: 'penalty after 8s warning without ack',
-      input: { phase: 'warning', warnT: 7.9, speedKmh: 80, ack: false, dt: 0.2 },
-      expected: { phase: 'penalty', event: 'penalty' }
-    },
-    {
-      name: 'ack resets to ok',
-      input: { phase: 'warning', speedKmh: 80, ack: true, dt: 0.016 },
-      expected: { phase: 'ok', timer: 0 }
-    }
-  ]
-};
-
-writeFileSync(
-  join(sharedRoot, 'golden-tests', 'vcd-cases.json'),
-  JSON.stringify(goldenVcd, null, 2)
-);
-console.log('   -> shared/golden-tests/vcd-cases.json');
+// ── 3–4. Kavach and VCD golden data: computed by scripts/golden/protection.mjs (web modules). ──
 
 // ── 5. Golden tests (Horn codes) ──
 const goldenHorn = {
