@@ -131,9 +131,19 @@ namespace BharatRailSim.Core
             State.tripId = corridorId;
             State.currentLeg = seed;
 
+            Debug.Log($"[GameManager] Loading driving scene for {corridorId}");
             var op = SceneManager.LoadSceneAsync(drivingScene, LoadSceneMode.Single);
+            float lastLog = Time.realtimeSinceStartup;
             while (!op.isDone)
+            {
+                if (Time.realtimeSinceStartup - lastLog > 5f)
+                {
+                    lastLog = Time.realtimeSinceStartup;
+                    Debug.Log($"[GameManager] still loading: {op.progress:0.00}");
+                }
                 yield return null;
+            }
+            Debug.Log("[GameManager] Driving scene loaded");
 
             State.screen = GameScreen.Driving;
         }

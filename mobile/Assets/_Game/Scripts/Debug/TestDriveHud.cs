@@ -16,18 +16,49 @@ namespace BharatRailSim.Diagnostics
         private GUIStyle button, label, big;
         private float scale = 1f;
 
-        // Self-test for desktop/dev builds: "-autodrive <dir>" releases the brakes, powers up,
-        // and saves screenshots to <dir> at a few moments, then quits. Never active on a phone.
+        // Self-test for desktop/dev builds (never active on a phone):
+        //   -autodrive <dir>   release the brakes, power up, then save one screenshot per camera
+        //                      mode to <dir>/cam-<Mode>.png, log train/camera positions, and quit.
+        //   -view s lat h lookS lookLat lookH   also save <dir>/view.png from a pinned camera at
+        //                      web route coordinates (same meaning as the web dev helper
+        //                      window.__BRS__.view: lat > 0 = left of the line, h = metres above
+        //                      the track at s).
+        //   -drive <seconds>   how long to drive before the camera tour (default 14).
         private string autoDir;
         private float autoT;
-        private int shot;
-        private static readonly float[] ShotTimes = { 3f, 12f, 20f, 28f };
+        private float driveSeconds = 14f;
+        private float[] pinned; // s, lat, h, lookS, lookLat, lookH
+        private int tourIndex = -1;
+        private float nextShotAt;
+        private bool viewDone;
+        private const float ShotGap = 1.5f;
+        private bool shotTaken;
+
+        private static readonly CameraMode[] Tour =
+        {
+            CameraMode.Cab, CameraMode.Coach, CameraMode.Door, CameraMode.LastCoach,
+            CameraMode.Orbit, CameraMode.Trackside, CameraMode.Chase, CameraMode.Drone
+        };
 
         private void Start()
         {
             var args = System.Environment.GetCommandLineArgs();
+            var ci = System.Globalization.CultureInfo.InvariantCulture;
             for (int i = 0; i < args.Length - 1; i++)
+            {
                 if (args[i] == "-autodrive") autoDir = args[i + 1];
+                if (args[i] == "-drive") float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, ci, out driveSeconds);
+                if (args[i] == "-view" && i + 6 < args.Length)
+                {
+                    pinned = new float[6];
+                    for (int k = 0; k < 6; k++)
+                        float.TryParse(args[i + 1 + k], System.Globalization.NumberStyles.Float, ci, out pinned[k]);
+                }
+            }
+
+            // Game messages (SPAD, VCD penalty, station calls…) have no UI yet: show them here.
+            if (GameManager.Instance != null)
+                GameManager.Instance.State.OnToast += OnToast;
 
             // The invisible touch-zone controls would fight these buttons for the same thumbs.
             var touch = FindFirstObjectByType<TouchInput>();
@@ -48,28 +79,114 @@ namespace BharatRailSim.Diagnostics
             autoT += Time.deltaTime;
             if (autoT < 10f) input.brakeRelease = true;               // charge the brake pipe
             else if (autoT < 14f) input.leverUp = true;               // notch up
-            if (autoT > 18f && autoT < 18.2f && cameraRig != null) cameraRig.CycleMode(1);
-            if (autoT > 24f && autoT < 24.2f && cameraRig != null) cameraRig.CycleMode(1);
-            if (shot < ShotTimes.Length && autoT >= ShotTimes[shot])
+            if (autoT < driveSeconds || cameraRig == null) return;
+
+            if (Time.time < nextShotAt) return;
+
+            // Two steps, one frame apart, so a shot never sees the next mode's camera:
+            // 1) queue the shot of the current (settled) view; LateUpdate takes it this frame.
+            if (!shotTaken)
             {
-                var t = gm.State.train;
-                Debug.Log($"[AutoDrive] t={autoT:0.0}s speed={(t != null ? t.speedMps * 3.6f : -1):0.0} km/h bp={(t != null ? t.bp : -1):0.00} " +
-                          $"s={(t != null ? t.routeDistance : -1):0} cam={(cameraRig != null ? cameraRig.mode.ToString() : "-")}");
-                var loco = GameObject.Find("Loco");
-                var cam = Camera.main;
-                if (loco != null)
+                if (tourIndex >= 0 && tourIndex < Tour.Length)
+                    pendingShot = $"cam-{Tour[tourIndex]}.png";
+                else if (tourIndex >= Tour.Length && pinned != null && !viewDone)
                 {
-                    var rs = loco.GetComponentsInChildren<Renderer>(true);
-                    string rinfo = "";
-                    foreach (var r in rs) rinfo += $" [{r.name} on={r.enabled}/{r.gameObject.activeInHierarchy} mat={(r.sharedMaterial != null ? r.sharedMaterial.shader.name : "null")} b={r.bounds.center}/{r.bounds.size}]";
-                    Debug.Log($"[AutoDrive] loco pos={loco.transform.position} active={loco.activeInHierarchy} renderers={rs.Length}{rinfo}");
+                    pendingShot = "view.png";
+                    viewDone = true;
                 }
-                else Debug.Log("[AutoDrive] no GameObject named Loco");
-                if (cam != null) Debug.Log($"[AutoDrive] camera pos={cam.transform.position} fwd={cam.transform.forward}");
-                ScreenCapture.CaptureScreenshot(System.IO.Path.Combine(autoDir, $"shot-{shot}.png"));
-                shot++;
+                shotTaken = true;
+                return;
             }
-            if (autoT > ShotTimes[ShotTimes.Length - 1] + 1f) Application.Quit();
+            shotTaken = false;
+
+            // 2) next frame: move on to the next mode (each gets ShotGap seconds to settle).
+            cameraRig.UnpinView();
+            tourIndex++;
+            if (tourIndex < Tour.Length)
+            {
+                cameraRig.SetMode(Tour[tourIndex]);
+            }
+            else if (pinned != null && !viewDone)
+            {
+                var sd = FindFirstObjectByType<SimulationDriver>();
+                var route = sd != null ? sd.route : null;
+                if (route != null)
+                {
+                    var a = route.Sample(pinned[0]);
+                    var b = route.Sample(pinned[3]);
+                    cameraRig.PinView(RouteSpace.At(a, pinned[1], pinned[2]), RouteSpace.At(b, pinned[4], pinned[5]));
+                }
+                else viewDone = true;
+            }
+            else
+            {
+                quitAfterShot = true;
+                return;
+            }
+            nextShotAt = Time.time + ShotGap;
+        }
+
+        private void Capture(GameManager gm, string file)
+        {
+            var t = gm.State.train;
+            Debug.Log($"[AutoDrive] {file} t={autoT:0.0}s speed={(t != null ? t.speedMps * 3.6f : -1):0.0} km/h bp={(t != null ? t.bp : -1):0.00} " +
+                      $"s={(t != null ? t.routeDistance : -1):0} cam={cameraRig.mode} signal={gm.State.hud.nextSignalAspect} in {gm.State.hud.nextSignalDistanceM:0} m emergency={gm.State.hud.emergency}");
+            var loco = GameObject.Find("Loco");
+            if (loco != null) Debug.Log($"[AutoDrive] loco pos={loco.transform.position} fwd={loco.transform.forward}");
+            var cam = Camera.main;
+            if (cam != null) Debug.Log($"[AutoDrive] camera pos={cam.transform.position} fwd={cam.transform.forward} fov={cam.fieldOfView:0}");
+            string path = System.IO.Path.Combine(autoDir, file);
+            if (offscreen == null || cam == null) { ScreenCapture.CaptureScreenshot(path); return; }
+            // Batch mode (no window, e.g. the Mac is locked): the camera draws into a RenderTexture.
+            cam.Render(); // batch mode draws nothing by itself
+            var prev = RenderTexture.active;
+            RenderTexture.active = offscreen;
+            var tex = new Texture2D(offscreen.width, offscreen.height, TextureFormat.RGB24, false);
+            tex.ReadPixels(new Rect(0, 0, offscreen.width, offscreen.height), 0, 0);
+            tex.Apply();
+            RenderTexture.active = prev;
+            System.IO.File.WriteAllBytes(path, tex.EncodeToPNG());
+            Destroy(tex);
+        }
+
+        // In batch mode there is no window to present to, so the main camera renders off-screen.
+        private RenderTexture offscreen;
+        private string pendingShot;
+        private bool quitAfterShot;
+
+        // Captures run here, after every Update (instanced sleepers/masts queue their draws in Update).
+        // The mode only changes on the frame after a shot (see Update), so the shot is the settled view.
+        private void LateUpdate()
+        {
+            if (autoDir == null) return;
+            var gm = GameManager.Instance;
+            if (pendingShot != null && gm != null)
+            {
+                Capture(gm, pendingShot);
+                pendingShot = null;
+            }
+            if (quitAfterShot) { Application.Quit(); return; }
+            if (!Application.isBatchMode || offscreen != null) return;
+            var cam = Camera.main;
+            if (cam == null) return;
+            offscreen = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32) { name = "AutoDriveShot" };
+            offscreen.Create();
+            cam.targetTexture = offscreen;
+        }
+
+        private string toast;
+        private float toastUntil;
+        private void OnToast(string message)
+        {
+            toast = message;
+            toastUntil = Time.unscaledTime + 5f;
+            Debug.Log($"[Toast] {message}");
+        }
+
+        private void OnDestroy()
+        {
+            if (GameManager.Instance != null)
+                GameManager.Instance.State.OnToast -= OnToast;
         }
 
         private void MakeStyles()
@@ -106,6 +223,18 @@ namespace BharatRailSim.Diagnostics
                 $"Next: {hud.nextStopName ?? "-"}  {hud.remainingM / 1000f:0.0} km", label);
             GUI.Label(new Rect(pad * 2, pad + 112 * scale, 300 * scale, 24 * scale),
                 $"Reverser {hud.direction}{(hud.emergency ? "  EMERGENCY" : "")}", label);
+
+            // ── Message (top centre) ──
+            if (toast != null && Time.unscaledTime < toastUntil)
+            {
+                float tw = Mathf.Min(Screen.width - 2 * pad, 560 * scale), th = 40 * scale;
+                var r = new Rect((Screen.width - tw) / 2f, pad, tw, th);
+                GUI.color = new Color(0, 0, 0, 0.7f);
+                GUI.DrawTexture(r, Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                var centred = new GUIStyle(label) { alignment = TextAnchor.MiddleCenter, fontStyle = FontStyle.Bold };
+                GUI.Label(r, toast, centred);
+            }
 
             // ── Right column: power and brake (hold) ──
             if (GUI.RepeatButton(new Rect(right, bottom - 3 * (h + pad), w, h), "POWER +", button)) input.leverUp = true;

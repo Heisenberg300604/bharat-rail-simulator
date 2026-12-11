@@ -9,6 +9,7 @@
 using System.Collections.Generic;
 using UnityEngine;
 using BharatRailSim.Simulation;
+using BharatRailSim.Core;
 
 namespace BharatRailSim.World
 {
@@ -348,13 +349,9 @@ namespace BharatRailSim.World
             if (prefab == null || route == null) return;
 
             var sample = route.Sample(s);
-            float wx = sample.x + sample.lx * lat;
-            float wz = sample.z + sample.lz * lat;
-            float wy = sample.y; // TODO: use terrain.GroundHeight when available
-
-            Vector3 pos = new(wx, wy, wz);
-            float trackYaw = -sample.heading * Mathf.Rad2Deg + 90f;
-            Quaternion rot = Quaternion.Euler(0f, trackYaw + yawDeg, 0f);
+            // TODO: use terrain.GroundHeight when available (height is the track's for now)
+            Vector3 pos = RouteSpace.At(sample, lat, 0f);
+            Quaternion rot = RouteSpace.Rotation(sample) * Quaternion.Euler(0f, yawDeg, 0f);
 
             var go = Instantiate(prefab, pos, rot, parent.transform);
             if (Mathf.Abs(scale - 1f) > 0.01f)

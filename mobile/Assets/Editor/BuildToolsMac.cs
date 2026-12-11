@@ -14,6 +14,10 @@ namespace BharatRailSim.Editor
 
         public static void BuildMac()
         {
+            // The self-test is launched from a shell, so its window may never get focus; without this
+            // the player pauses right after boot. Only for this debug build: restored afterwards.
+            bool runInBackground = PlayerSettings.runInBackground;
+            PlayerSettings.runInBackground = true;
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = new[] { "Assets/_Game/Scenes/Boot.unity", "Assets/_Game/Scenes/Driving.unity" },
@@ -21,6 +25,7 @@ namespace BharatRailSim.Editor
                 target = BuildTarget.StandaloneOSX,
                 options = BuildOptions.Development,
             });
+            PlayerSettings.runInBackground = runInBackground;
             Debug.Log($"[BuildToolsMac] Result: {report.summary.result} -> {AppPath}");
             if (Application.isBatchMode && report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
                 EditorApplication.Exit(1);

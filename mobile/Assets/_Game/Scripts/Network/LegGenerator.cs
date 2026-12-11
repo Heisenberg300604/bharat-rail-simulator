@@ -119,10 +119,12 @@ namespace BharatRailSim.Network
 
             // ── Journey config ──
             var journeyStops = new List<JourneyStop>();
-            for (int i = 0; i < stations.Count; i++)
+            // As web buildRoute: the origin is not a stop (stations.slice(1)), else its starter would wait
+            // for a right-away that never comes; the stop marker is platformEnd - 25.
+            for (int i = 1; i < stations.Count; i++)
             {
                 bool isFinal = i == stations.Count - 1;
-                float marker = (stations[i].platformStart + stations[i].platformEnd) / 2f;
+                float marker = stations[i].platformEnd - 25f;
                 journeyStops.Add(new JourneyStop
                 {
                     stationId = stations[i].id,
@@ -136,8 +138,8 @@ namespace BharatRailSim.Network
 
             var journey = new JourneyConfig
             {
-                startDistance = stations[0].platformStart + 10f,
-                stopMarker = (stations[^1].platformStart + stations[^1].platformEnd) / 2f,
+                startDistance = stations[0].platformEnd - 30f, // web buildRoute: origin.platformEnd - 30
+                stopMarker = stations[^1].platformEnd - 25f,
                 stopZoneHalfLength = PlatformLength / 2f,
                 approachDistance = ApproachDistance,
                 stopHoldSeconds = StopHoldSeconds,

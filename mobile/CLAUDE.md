@@ -27,15 +27,21 @@ UI:     Unity UI Toolkit, touch-first, thumb-zone design
 Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
-**Status (2026-12-11):** the project opens in **Unity 6000.7.0f1** (Android Build Support installed),
-compiles with 0 errors, and all 16 EditMode tests pass. `Bharat Rail > Setup Project` has run (procedural
-materials, meshes saved as assets, prefabs, Boot + Driving scenes). Test builds boot straight into
-NDLS-AGC (`BootScene.quickStartCorridor`) with a plain IMGUI panel (`Scripts/Debug/TestDriveHud.cs`;
-`-autodrive <dir>` = self-test with screenshots). The simulation runs. Known: the cab camera sits ~8 m
-ahead of the loco (train never in view), rails don't render, UI Toolkit screens not wired, no GLB models
-or sounds (needs glTFast, not approved yet), `Data/Network/india-network.json` is the 11-hub starter
-(web: 49 hubs), `LegGenerator.cs` is NOT a port of web `generateLeg.js`. The multi-agent plan to reach
-web parity is `prompts/PORT_ORCHESTRATOR.md`.
+**Status (2026-12-11, after P0 of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
+16/16 EditMode tests. Test builds boot straight into NDLS-AGC (`BootScene.quickStartCorridor`) with a plain IMGUI
+panel (`Scripts/Debug/TestDriveHud.cs`, also shows game messages/toasts). Working and checked by self-test
+screenshots: all 8 cameras (cab, coach, door, last coach, orbit, trackside, chase, drone) placed from the web's
+numbers and showing the train; continuous 60 kg rails, sleepers, ballast, OHE masts/wires; platforms with coping,
+yellow line, canopy and name boards; the train starts on the origin platform and leaves on a green starter.
+Still missing: UI Toolkit screens not wired, no GLB models or sounds (needs glTFast, not approved),
+`Data/Network/india-network.json` is the 11-hub starter (web: 49 hubs), `LegGenerator.cs` is NOT a port of web
+`generateLeg.js` (P1 replaces it), terrain is flat, scenery is placeholder boxes.
+
+**Coordinates (important):** `Core/RouteSpace.cs` is the ONLY bridge from route samples (web numbers, Three.js
+right-handed) to Unity (left-handed): Unity z = -web z, rotation yaw = heading + 90°, `Left()` / `At(s, lat, h)`
+with lat > 0 = LEFT of the line as on the web. Copying x/z straight across mirrors the world. Meshes built from
+(s, lat) grids must be wound clockwise seen from above (tl -> tr -> bl). Route y is the formation (ground);
+rail top is `TrackBuilder.RailTop` (0.66, web `TRACK.railTop`) and vehicles are lifted to it in `TrainController`.
 
 Headless commands (from `mobile/`):
 ```bash
@@ -44,9 +50,15 @@ $U -batchmode -nographics -projectPath "$PWD" -buildTarget Android -logFile Logs
 $U -batchmode -nographics -projectPath "$PWD" -runTests -testPlatform EditMode -testResults Logs/editmode-results.xml -logFile Logs/tests.log
 $U -batchmode -nographics -projectPath "$PWD" -buildTarget Android -executeMethod BharatRailSim.Editor.BuildTools.BuildTestApk -logFile Logs/build.log -quit   # Builds/BharatRail-test.apk
 $U -batchmode -nographics -projectPath "$PWD" -buildTarget OSXUniversal -executeMethod BharatRailSim.Editor.BuildToolsMac.BuildMac -logFile Logs/build-mac.log -quit
-"Builds/Mac/BharatRail.app/Contents/MacOS/Bharat Rail Simulator" -screen-width 1280 -screen-height 720 -screen-fullscreen 0 -logFile <dir>/player.log -autodrive <dir>
+"Builds/Mac/BharatRail.app/Contents/MacOS/Bharat Rail Simulator" -batchmode -screen-width 1280 -screen-height 720 -logFile <dir>/player.log -autodrive <dir> -drive 40 -view 300 12 6 420 0 2
+$U -batchmode -nographics -projectPath "$PWD" -buildTarget Android -executeMethod BharatRailSim.Editor.ProjectSetup.CreatePrefabsOnly -logFile Logs/prefabs.log -quit   # re-save prefabs after a ProceduralMeshFactory change
 ```
-Only one Unity process may open the project at a time.
+Only one Unity process may open the project at a time. Self-test (`-autodrive <dir>`): releases the brakes, powers
+up, drives `-drive` seconds, then saves `cam-<Mode>.png` for every camera and `view.png` for `-view s lat h lookS
+lookLat lookH` (web `__BRS__.view` meaning), logging speed/signal/camera per shot, then quits. Run it with
+`-batchmode` (renders off-screen, works when the Mac is locked); a windowed run stalls if its window never shows.
+`BuildToolsMac` turns on run-in-background for that build only. Don't run the web game for comparisons
+(owner, 2026-12-11: work only on mobile); read the web source instead.
 
 ---
 
@@ -138,12 +150,12 @@ web/simulation/*.js  -->  export-shared.mjs  -->  shared/
 | --- | --- |
 | `Assets/_Game/Scenes/` | Boot (splash/title), Driving (the 3D scene), NetworkMap (the India map) |
 | `Assets/_Game/Scripts/Simulation/` | C# ports of `web/simulation/*.js` — pure, no Unity imports except `Mathf` |
-| `Assets/_Game/Scripts/Core/` | GameState, SimulationDriver, RouteLoader, ConfigLoader, QualityTier, ThermalManager |
+| `Assets/_Game/Scripts/Core/` | GameState, SimulationDriver, RouteLoader, ConfigLoader, QualityTier, ThermalManager, RouteSpace (route → Unity coordinates) |
 | `Assets/_Game/Scripts/Network/` | IndiaNetwork (graph), TripPlanner (shortest path), LegGenerator, NetworkTripManager, NetworkSaveData |
 | `Assets/_Game/Scripts/Audio/` | AudioEngine, RailAcoustics (axle scheduling), AudioManifest |
 | `Assets/_Game/Scripts/World/` | TerrainGenerator, SceneryBuilder, TrackBuilder, StationBuilder, RoadBuilder |
 | `Assets/_Game/Scripts/Train/` | TrainController, CabInterior, CoachInterior, CoachLiveries |
-| `Assets/_Game/Scripts/Cameras/` | CameraRig (cab, coach, door, last coach, orbit, trackside, drone) |
+| `Assets/_Game/Scripts/Cameras/` | CameraRig (cab, coach, door, last coach, orbit, trackside, chase, drone; web `CameraRig.jsx` numbers, placed from the vehicle transforms; `PinView` for the self-test) |
 | `Assets/_Game/Scripts/UI/` | All UI controllers — see §6 |
 | `Assets/_Game/Data/Routes/` | Route JSON from `shared/routes/` |
 | `Assets/_Game/Data/Config/` | Config JSON from `shared/config/` |

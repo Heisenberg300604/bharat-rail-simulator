@@ -60,7 +60,9 @@ namespace BharatRailSim.Core
             if (corridor != null)
             {
                 generatedLeg = LegGenerator.Generate(corridor, seed);
+                var sw = System.Diagnostics.Stopwatch.StartNew();
                 BuildFromGeneratedLeg();
+                Debug.Log($"[DrivingScene] Built {corridorId} ({route.length:0} m) in {sw.ElapsedMilliseconds} ms");
             }
             else
             {
@@ -77,6 +79,9 @@ namespace BharatRailSim.Core
 
             // Set up the route sampler for cameras
             CameraRig.SetRouteSampler(s => ToRouteSample(route.Sample(s)));
+            cameraRig.train = trainController;
+            string groundBiome = generatedLeg.biome ?? "north-plains";
+            CameraRig.SetGroundSampler((s, lat) => terrain.GroundHeight(s, lat, route.Sample(s).y, groundBiome));
 
             // Load train config
             string locoId = gm.State.settings.locomotive;
@@ -191,6 +196,8 @@ namespace BharatRailSim.Core
 
             route = new Route(segs, start, profile);
             CameraRig.SetRouteSampler(s => ToRouteSample(route.Sample(s)));
+            cameraRig.train = trainController;
+            CameraRig.SetGroundSampler((s, lat) => terrain.GroundHeight(s, lat, route.Sample(s).y, "north-plains"));
 
             var trainCfg = ConfigLoader.TrainConfigFor("wap7", "red");
             gm.State.trainCfg = trainCfg;
@@ -309,8 +316,8 @@ namespace BharatRailSim.Core
         {
             return new RouteSample
             {
-                position = new Vector3(s.x, s.y, s.z),
-                rotation = Quaternion.Euler(0f, -s.heading * Mathf.Rad2Deg + 90f, 0f),
+                position = RouteSpace.Position(s),
+                rotation = RouteSpace.Rotation(s),
                 heading = s.heading,
                 y = s.y
             };

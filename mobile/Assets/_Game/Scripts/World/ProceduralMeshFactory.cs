@@ -2,7 +2,10 @@
 // These are used when no imported GLB model is available (the default on first setup).
 // Every mesh is minimal-triangle, flat-shaded, and GPU-instancing-friendly.
 
+using System.Collections.Generic;
 using UnityEngine;
+using BharatRailSim.Core;
+using BharatRailSim.Simulation;
 
 namespace BharatRailSim.World
 {
@@ -22,6 +25,8 @@ namespace BharatRailSim.World
         /// Rail segment: 5m long, 60 kg/m IRS profile approximated as a T-beam.
         /// Head: 72mm wide, 40mm tall. Web: 17mm wide, 100mm tall. Foot: 150mm wide, 32mm tall.
         /// Simplified to a thin box for instancing.
+        /// NOTE: no longer used by TrackBuilder, which extrudes a real rail profile along the curve
+        /// (see AddSweep). Kept only because Editor/ProjectSetup still saves this asset.
         /// </summary>
         public static Mesh CreateRailSegment(float length = 5f)
         {
@@ -36,83 +41,33 @@ namespace BharatRailSim.World
         /// </summary>
         public static Mesh CreateOHEMast(float height = 5.5f)
         {
-            // Pole (tapered cylinder approximation using a prism)
-            int sides = 6;
-            float botRadius = 0.12f;
-            float topRadius = 0.08f;
-            float armLength = 2.5f;
-            float armHeight = 0.08f;
+            // Built with StripMeshBuilder so every face is a correct front face (outward hints).
+            const int sides = 6;
+            const float botRadius = 0.12f;
+            const float topRadius = 0.08f;
+            const float armLength = 2.5f;
+            const float armThick = 0.08f;
 
-            int vertCount = sides * 2 + 8; // pole + arm box
-            var verts = new Vector3[vertCount];
-            var norms = new Vector3[vertCount];
+            var mb = new StripMeshBuilder(1);
 
-            // Pole vertices
+            // Tapered pole (hexagonal), side quads only
             for (int i = 0; i < sides; i++)
             {
-                float angle = i * Mathf.PI * 2f / sides;
-                float cos = Mathf.Cos(angle);
-                float sin = Mathf.Sin(angle);
-                verts[i] = new Vector3(cos * botRadius, 0f, sin * botRadius);
-                verts[i + sides] = new Vector3(cos * topRadius, height, sin * topRadius);
-                norms[i] = new Vector3(cos, 0f, sin).normalized;
-                norms[i + sides] = norms[i];
+                int j = (i + 1) % sides;
+                float a0 = i * Mathf.PI * 2f / sides, a1 = j * Mathf.PI * 2f / sides;
+                var b0 = new Vector3(Mathf.Cos(a0) * botRadius, 0f, Mathf.Sin(a0) * botRadius);
+                var b1 = new Vector3(Mathf.Cos(a1) * botRadius, 0f, Mathf.Sin(a1) * botRadius);
+                var t0 = new Vector3(Mathf.Cos(a0) * topRadius, height, Mathf.Sin(a0) * topRadius);
+                var t1 = new Vector3(Mathf.Cos(a1) * topRadius, height, Mathf.Sin(a1) * topRadius);
+                float am = (a0 + a1) * 0.5f;
+                mb.QuadPoints(0, b0, b1, t1, t0, new Vector3(Mathf.Cos(am), 0f, Mathf.Sin(am)));
             }
 
-            // Arm vertices (box at top)
-            int armBase = sides * 2;
-            float halfArm = armHeight * 0.5f;
-            verts[armBase + 0] = new Vector3(0f, height - halfArm, 0f);
-            verts[armBase + 1] = new Vector3(armLength, height - halfArm, 0f);
-            verts[armBase + 2] = new Vector3(armLength, height + halfArm, 0f);
-            verts[armBase + 3] = new Vector3(0f, height + halfArm, 0f);
-            verts[armBase + 4] = new Vector3(0f, height - halfArm, armHeight);
-            verts[armBase + 5] = new Vector3(armLength, height - halfArm, armHeight);
-            verts[armBase + 6] = new Vector3(armLength, height + halfArm, armHeight);
-            verts[armBase + 7] = new Vector3(0f, height + halfArm, armHeight);
-            for (int i = armBase; i < vertCount; i++)
-                norms[i] = Vector3.up;
+            // Cantilever arm along +X at the top of the pole
+            mb.Box(0, new Vector3(armLength * 0.5f, height, 0f), Vector3.right, Vector3.up, Vector3.forward,
+                armLength * 0.5f, armThick * 0.5f, armThick * 0.5f);
 
-            // Triangles
-            int triCount = sides * 6 + 36; // pole sides + arm box
-            var tris = new int[triCount];
-            int ti = 0;
-
-            // Pole sides
-            for (int i = 0; i < sides; i++)
-            {
-                int next = (i + 1) % sides;
-                tris[ti++] = i; tris[ti++] = i + sides; tris[ti++] = next;
-                tris[ti++] = next; tris[ti++] = i + sides; tris[ti++] = next + sides;
-            }
-
-            // Arm box (6 faces)
-            int a = armBase;
-            // Front
-            tris[ti++] = a + 0; tris[ti++] = a + 2; tris[ti++] = a + 1;
-            tris[ti++] = a + 0; tris[ti++] = a + 3; tris[ti++] = a + 2;
-            // Back
-            tris[ti++] = a + 4; tris[ti++] = a + 5; tris[ti++] = a + 6;
-            tris[ti++] = a + 4; tris[ti++] = a + 6; tris[ti++] = a + 7;
-            // Top
-            tris[ti++] = a + 3; tris[ti++] = a + 7; tris[ti++] = a + 6;
-            tris[ti++] = a + 3; tris[ti++] = a + 6; tris[ti++] = a + 2;
-            // Bottom
-            tris[ti++] = a + 0; tris[ti++] = a + 1; tris[ti++] = a + 5;
-            tris[ti++] = a + 0; tris[ti++] = a + 5; tris[ti++] = a + 4;
-            // Left
-            tris[ti++] = a + 0; tris[ti++] = a + 4; tris[ti++] = a + 7;
-            tris[ti++] = a + 0; tris[ti++] = a + 7; tris[ti++] = a + 3;
-            // Right
-            tris[ti++] = a + 1; tris[ti++] = a + 2; tris[ti++] = a + 6;
-            tris[ti++] = a + 1; tris[ti++] = a + 6; tris[ti++] = a + 5;
-
-            var mesh = new Mesh { name = "OHEMast" };
-            mesh.vertices = verts;
-            mesh.normals = norms;
-            mesh.triangles = tris;
-            mesh.RecalculateBounds();
-            return mesh;
+            return mb.ToMesh("OHEMast");
         }
 
         // ── Signal ──
@@ -522,8 +477,9 @@ namespace BharatRailSim.World
             };
             var tris = new int[]
             {
-                0,2,1, 0,3,2,   4,6,5, 4,7,6,   8,10,9, 8,11,10,
-                12,14,13, 12,15,14,  16,18,17, 16,19,18,  20,22,21, 20,23,22
+                // Unity front faces are CLOCKWISE seen from outside (normal = Cross(b-a, c-a))
+                0,1,2, 0,2,3,   4,5,6, 4,6,7,   8,9,10, 8,10,11,
+                12,13,14, 12,14,15,  16,17,18, 16,18,19,  20,21,22, 20,22,23
             };
             var mesh = new Mesh { name = name, vertices = verts, triangles = tris };
             mesh.RecalculateNormals();
@@ -566,13 +522,13 @@ namespace BharatRailSim.World
             {
                 int cur = i * 2 + 1;
                 int nxt = ((i + 1) % sides) * 2 + 1;
-                tris[ti++] = topCenter; tris[ti++] = cur; tris[ti++] = nxt;
+                tris[ti++] = topCenter; tris[ti++] = nxt; tris[ti++] = cur;
             }
             for (int i = 0; i < sides; i++)
             {
                 int cur = i * 2;
                 int nxt = ((i + 1) % sides) * 2;
-                tris[ti++] = botCenter; tris[ti++] = nxt; tris[ti++] = cur;
+                tris[ti++] = botCenter; tris[ti++] = cur; tris[ti++] = nxt;
             }
 
             var mesh = new Mesh { name = name };
@@ -614,8 +570,8 @@ namespace BharatRailSim.World
                 {
                     int a = lat * (lonSegments + 1) + lon;
                     int b = a + lonSegments + 1;
-                    tris[ti++] = a; tris[ti++] = b; tris[ti++] = a + 1;
-                    tris[ti++] = a + 1; tris[ti++] = b; tris[ti++] = b + 1;
+                    tris[ti++] = a; tris[ti++] = a + 1; tris[ti++] = b;
+                    tris[ti++] = a + 1; tris[ti++] = b + 1; tris[ti++] = b;
                 }
             }
 
@@ -628,12 +584,14 @@ namespace BharatRailSim.World
         public static Mesh CreateQuad(float w, float h, string name = "Quad")
         {
             float hw = w * 0.5f, hh = h * 0.5f;
+            // Double sided (foliage / grass cards): front faces +Z, the second set of vertices faces -Z.
             var verts = new Vector3[]
             {
+                new(-hw, -hh, 0f), new(hw, -hh, 0f), new(hw, hh, 0f), new(-hw, hh, 0f),
                 new(-hw, -hh, 0f), new(hw, -hh, 0f), new(hw, hh, 0f), new(-hw, hh, 0f)
             };
-            var tris = new int[] { 0, 2, 1, 0, 3, 2 };
-            var uvs = new Vector2[] { new(0, 0), new(1, 0), new(1, 1), new(0, 1) };
+            var tris = new int[] { 0, 1, 2, 0, 2, 3,  4, 6, 5, 4, 7, 6 };
+            var uvs = new Vector2[] { new(0, 0), new(1, 0), new(1, 1), new(0, 1), new(0, 0), new(1, 0), new(1, 1), new(0, 1) };
             var mesh = new Mesh { name = name, vertices = verts, triangles = tris, uv = uvs };
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
@@ -658,12 +616,69 @@ namespace BharatRailSim.World
             };
             var tris = new int[]
             {
-                0,2,1,  3,5,4,  6,8,7, 6,9,8,  10,12,11, 10,13,12,  14,16,15, 14,17,16
+                0,1,2,  3,4,5,  6,7,8, 6,8,9,  10,11,12, 10,12,13,  14,15,16, 14,16,17
             };
             var mesh = new Mesh { name = name, vertices = verts, triangles = tris };
             mesh.RecalculateNormals();
             mesh.RecalculateBounds();
             return mesh;
+        }
+
+        // ── Route-aligned sweeps (rails, ballast, platforms, wires) ──
+
+        /// <summary>
+        /// Extrude a 2D profile along the route between s0 and s1 into <paramref name="mb"/> (submesh sub).
+        /// profile[i].x = lateral offset from the track centre (web convention: + = LEFT of travel),
+        /// profile[i].y = height above the track-level ground (sample.y). Vertices go through
+        /// RouteSpace.At, so the result is in correct, non-mirrored Unity world space.
+        /// The profile is an open polyline that must be listed COUNTER-CLOCKWISE in the (lat right, h up)
+        /// plane (e.g. up the +lat side, across the top towards -lat, down the -lat side); the outward
+        /// side of every segment is then (dh, -dl) and each quad's winding is chosen from that, so faces
+        /// are always visible from outside whatever the route heading (and the Unity handedness).
+        /// </summary>
+        public static void AddSweep(StripMeshBuilder mb, int sub, Route route, float s0, float s1, float step,
+            IList<Vector2> profile, float uvScaleV = 0.2f)
+        {
+            int pc = profile.Count;
+            if (pc < 2 || s1 <= s0) return;
+            int n = Mathf.Max(1, Mathf.CeilToInt((s1 - s0) / step));
+            int[] prev = null;
+            for (int j = 0; j <= n; j++)
+            {
+                float s = Mathf.Lerp(s0, s1, (float)j / n);
+                SampleResult r = route.Sample(s);
+                Vector3 left = RouteSpace.Left(r);
+                var ring = new int[pc];
+                for (int k = 0; k < pc; k++)
+                {
+                    ring[k] = mb.Vertex(RouteSpace.At(r, profile[k].x, profile[k].y),
+                        new Vector2(k / (float)(pc - 1), s * uvScaleV));
+                }
+                if (prev != null)
+                {
+                    for (int k = 0; k < pc - 1; k++)
+                    {
+                        Vector2 d = profile[k + 1] - profile[k];
+                        Vector3 outward = left * d.y + Vector3.up * (-d.x);
+                        mb.Quad(sub, prev[k], prev[k + 1], ring[k + 1], ring[k], outward);
+                    }
+                }
+                prev = ring;
+            }
+        }
+
+        /// <summary>
+        /// Flat rectangular cap across the track at route distance s (lateral lat0..lat1, heights h0..h1),
+        /// facing along +forward (forwardFacing true) or -forward. Closes the ends of swept boxes.
+        /// </summary>
+        public static void AddCapRect(StripMeshBuilder mb, int sub, Route route, float s,
+            float lat0, float lat1, float h0, float h1, bool forwardFacing)
+        {
+            SampleResult r = route.Sample(s);
+            Vector3 fwd = RouteSpace.Forward(r) * (forwardFacing ? 1f : -1f);
+            mb.QuadPoints(sub,
+                RouteSpace.At(r, lat0, h0), RouteSpace.At(r, lat1, h0),
+                RouteSpace.At(r, lat1, h1), RouteSpace.At(r, lat0, h1), fwd);
         }
 
         // ── Helper ──
@@ -677,6 +692,109 @@ namespace BharatRailSim.World
             mr.sharedMaterial = mat;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             return go;
+        }
+    }
+
+    /// <summary>
+    /// Small multi-submesh mesh builder. Quads are given as 4 vertices in cyclic order plus an
+    /// "outward" direction hint; the triangle winding is chosen automatically so the face is a
+    /// FRONT face (clockwise seen from the viewer in Unity) when viewed from the outward side.
+    /// This makes the generated meshes independent of the route's handedness.
+    /// </summary>
+    public sealed class StripMeshBuilder
+    {
+        private readonly List<Vector3> verts = new();
+        private readonly List<Vector2> uvs = new();
+        private readonly List<int>[] subs;
+
+        public StripMeshBuilder(int submeshCount)
+        {
+            subs = new List<int>[submeshCount];
+            for (int i = 0; i < submeshCount; i++) subs[i] = new List<int>();
+        }
+
+        public int VertexCount => verts.Count;
+
+        public int Vertex(Vector3 p, Vector2 uv)
+        {
+            verts.Add(p);
+            uvs.Add(uv);
+            return verts.Count - 1;
+        }
+
+        /// <summary>Quad from existing vertices a,b,c,d (cyclic order), visible from the side `outward` points to.</summary>
+        public void Quad(int sub, int a, int b, int c, int d, Vector3 outward)
+        {
+            Vector3 n = Vector3.Cross(verts[c] - verts[a], verts[d] - verts[b]);
+            var t = subs[sub];
+            if (Vector3.Dot(n, outward) >= 0f)
+            {
+                t.Add(a); t.Add(b); t.Add(c);
+                t.Add(a); t.Add(c); t.Add(d);
+            }
+            else
+            {
+                t.Add(a); t.Add(c); t.Add(b);
+                t.Add(a); t.Add(d); t.Add(c);
+            }
+        }
+
+        /// <summary>New quad from 4 points (cyclic order) with its own vertices (flat shaded).</summary>
+        public void QuadPoints(int sub, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector3 outward)
+        {
+            int a = Vertex(p0, new Vector2(0f, 0f));
+            int b = Vertex(p1, new Vector2(1f, 0f));
+            int c = Vertex(p2, new Vector2(1f, 1f));
+            int d = Vertex(p3, new Vector2(0f, 1f));
+            Quad(sub, a, b, c, d, outward);
+        }
+
+        /// <summary>
+        /// New quad with explicit UVs per corner (used for textured name boards).
+        /// </summary>
+        public void QuadPointsUv(int sub, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3,
+            Vector2 uv0, Vector2 uv1, Vector2 uv2, Vector2 uv3, Vector3 outward)
+        {
+            int a = Vertex(p0, uv0);
+            int b = Vertex(p1, uv1);
+            int c = Vertex(p2, uv2);
+            int d = Vertex(p3, uv3);
+            Quad(sub, a, b, c, d, outward);
+        }
+
+        /// <summary>
+        /// Closed box (flat shaded) centred at c with half-extent hx/hy/hz along the (any, orthogonal) axes
+        /// ax/ay/az (unit vectors). skipBottom drops the -ay face.
+        /// </summary>
+        public void Box(int sub, Vector3 c, Vector3 ax, Vector3 ay, Vector3 az,
+            float hx, float hy, float hz, bool skipBottom = false)
+        {
+            Vector3 x = ax * hx, y = ay * hy, z = az * hz;
+            Face(sub, c + x, y, z, x);
+            Face(sub, c - x, y, z, -x);
+            Face(sub, c + y, x, z, y);
+            if (!skipBottom) Face(sub, c - y, x, z, -y);
+            Face(sub, c + z, x, y, z);
+            Face(sub, c - z, x, y, -z);
+        }
+
+        private void Face(int sub, Vector3 centre, Vector3 u, Vector3 v, Vector3 outward)
+        {
+            QuadPoints(sub, centre - u - v, centre + u - v, centre + u + v, centre - u + v, outward);
+        }
+
+        public Mesh ToMesh(string name)
+        {
+            var mesh = new Mesh { name = name };
+            if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            mesh.SetVertices(verts);
+            mesh.SetUVs(0, uvs);
+            mesh.subMeshCount = subs.Length;
+            for (int i = 0; i < subs.Length; i++)
+                mesh.SetTriangles(subs[i], i, false);
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
     }
 }
