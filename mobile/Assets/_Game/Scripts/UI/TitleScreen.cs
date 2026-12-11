@@ -107,8 +107,8 @@ namespace BharatRailSim.UI
         private void OnQuickPlay()
         {
             ApplySettings();
-            // Default to NDLS-AGC corridor
-            string corridor = "NDLS-AGC";
+            // Default to the first leg of the web's default trip (NDLS -> AGC)
+            string corridor = "net-ndls-agc";
             string loco = LocoIdFromDropdown();
             GameManager.Instance?.StartQuickPlay(corridor, loco, "red");
         }

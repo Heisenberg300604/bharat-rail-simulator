@@ -4,6 +4,7 @@
 
 using UnityEngine;
 using BharatRailSim.Simulation;
+using BharatRailSim.Core;
 
 namespace BharatRailSim.World
 {
@@ -48,11 +49,8 @@ namespace BharatRailSim.World
                 var sig = signals[i];
                 var sample = route.Sample(sig.s);
 
-                Vector3 pos = new(
-                    sample.x + sample.lx * lateralOffset,
-                    sample.y,
-                    sample.z + sample.lz * lateralOffset);
-                Quaternion rot = Quaternion.Euler(0f, -sample.heading * Mathf.Rad2Deg + 90f, 0f);
+                Vector3 pos = RouteSpace.At(sample, lateralOffset, 0f);
+                Quaternion rot = RouteSpace.Rotation(sample);
 
                 GameObject go = null;
                 Renderer[] lamps = null;

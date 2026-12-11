@@ -3,7 +3,7 @@
 
 using UnityEngine;
 
-namespace BharatRailSim.Debug
+namespace BharatRailSim.Diagnostics
 {
     public class FPSCounter : MonoBehaviour
     {

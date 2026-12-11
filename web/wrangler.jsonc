@@ -1,9 +1,14 @@
 // Cloudflare Workers deploy config (static assets only, no Worker script).
 // Cloudflare builds from the web/ folder: `npm run build`, then `npx wrangler deploy`.
+// The production domain lives on Cloudflare DNS; `routes` attaches it to this Worker on every deploy.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "bharat-rail-simulator",
   "compatibility_date": "2026-12-01",
+  "routes": [
+    { "pattern": "bharat-rail-simulator.app", "custom_domain": true },
+    { "pattern": "www.bharat-rail-simulator.app", "custom_domain": true }
+  ],
   "assets": {
     "directory": "./dist"
   }

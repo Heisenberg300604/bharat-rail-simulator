@@ -72,7 +72,7 @@ namespace BharatRailSim.Simulation
 
     // ───────────────────── Segment (internal) ─────────────────────
 
-    internal struct Segment
+    public struct Segment
     {
         public float length;
         public float curvature; // 1/radius, signed

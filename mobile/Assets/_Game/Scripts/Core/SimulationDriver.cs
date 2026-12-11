@@ -34,6 +34,9 @@ namespace BharatRailSim.Core
 
         private void FixedUpdate()
         {
+            // DrivingScene sets `state` after this component may already be enabled (OnEnable ran
+            // with state == null), so pick it up here too.
+            if (game == null) game = state;
             if (game == null || game.screen != GameScreen.Driving) return;
             if (game.train == null || game.trainCfg == null) return;
 
@@ -67,7 +70,7 @@ namespace BharatRailSim.Core
             // Reverser toggle
             if (input.reverser)
             {
-                TrainSimulation.CycleDirection(train);
+                TrainSimulation.CycleDirection(train, game.trainCfg);
                 input.reverser = false;
             }
 
@@ -239,7 +242,7 @@ namespace BharatRailSim.Core
                 var stop = Journey.CurrentStop(game.journey, game.journeyCfg);
                 hud.nextStopName = stop?.name;
                 hud.stoppingDistanceM = TrainSimulation.EstimateStoppingDistance(
-                    train.speedMps, game.trainCfg);
+                    train, game.trainCfg);
             }
 
             if (game.signalling != null)

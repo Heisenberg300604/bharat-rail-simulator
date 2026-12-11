@@ -46,6 +46,27 @@ namespace BharatRailSim.Train
 
         public float TotalLength => totalLength;
 
+        // ── Read-only access for the cameras (CameraRig) ──
+        // Index 0 = loco, 1 = first coach behind it, ..., VehicleCount - 1 = last vehicle (brake van if any).
+
+        public int VehicleCount => vehicles.Count;
+
+        private bool ValidIndex(int i) => i >= 0 && i < vehicles.Count;
+
+        /// <summary>Vehicle transform (origin = body centre on the track line, +Z forward), or null.</summary>
+        public Transform VehicleTransform(int i) => ValidIndex(i) ? vehicles[i].transform : null;
+
+        /// <summary>Body length in metres (front to rear).</summary>
+        public float VehicleLength(int i) => ValidIndex(i) ? vehicles[i].rearOffset - vehicles[i].frontOffset : 0f;
+
+        /// <summary>Distance from the loco front to this vehicle's front, metres.</summary>
+        public float VehicleFrontOffset(int i) => ValidIndex(i) ? vehicles[i].frontOffset : 0f;
+
+        /// <summary>Distance from the loco front to this vehicle's rear, metres.</summary>
+        public float VehicleRearOffset(int i) => ValidIndex(i) ? vehicles[i].rearOffset : 0f;
+
+        public bool VehicleIsLoco(int i) => ValidIndex(i) && vehicles[i].isLoco;
+
         public struct VehicleInstance
         {
             public GameObject go;
@@ -134,6 +155,8 @@ namespace BharatRailSim.Train
 
                 // Chord: position at midpoint, rotation from front->rear
                 Vector3 midPos = (front.position + rear.position) * 0.5f;
+                // Route y is the formation (ground); wheels stand on the rail top (web TRACK.railTop).
+                midPos.y += BharatRailSim.World.TrackBuilder.RailTop;
                 Vector3 dir = front.position - rear.position;
 
                 if (dir.sqrMagnitude > 0.001f)

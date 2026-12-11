@@ -1,5 +1,5 @@
 {
-  "_generated": "2026-12-04T16:15:16.504Z",
+  "_generated": "2026-12-11T04:42:56.467Z",
   "cases": [
     {
       "name": "short blast < 0.8s = \"o\"",
@@ -45,18 +45,15 @@
       }
     },
     {
-      "name": "two longs = \"-- --\" (normal departure)",
+      "name": "one long = \"--\" (normal departure)",
       "input": {
         "sequence": [
-          1.5,
           1.5
         ],
-        "gaps": [
-          0.5
-        ]
+        "gaps": []
       },
       "expected": {
-        "code": "-- --",
+        "code": "--",
         "meaning": "Normal departure"
       }
     }

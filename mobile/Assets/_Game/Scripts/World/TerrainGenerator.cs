@@ -7,6 +7,7 @@
 
 using UnityEngine;
 using BharatRailSim.Simulation;
+using BharatRailSim.Core;
 
 namespace BharatRailSim.World
 {
@@ -103,17 +104,18 @@ namespace BharatRailSim.World
 
                     // World position: route sample gives (x, z) on the ground plane,
                     // lateral offset perpendicular to the track heading
-                    float wx = sample.x + sample.lx * lat;
-                    float wz = sample.z + sample.lz * lat;
-                    float wy = GroundHeight(s, lat, sample.y, biome);
+                    // (RouteSpace: Unity z = -web z, lat > 0 = left of the line)
+                    Vector3 wp = RouteSpace.At(sample, lat, 0f);
+                    wp.y = GroundHeight(s, lat, sample.y, biome);
 
-                    vertices[vi] = new Vector3(wx, wy, wz);
+                    vertices[vi] = wp;
                     uvs[vi] = new Vector2(s / 100f, (lat + corridorHalfWidth) / 50f);
                     colors[vi] = BiomeColor(biome, lat, s);
                 }
             }
 
-            // Triangles (CCW winding seen from above)
+            // Triangles: clockwise seen from above (Unity front face). In RouteSpace +s is
+            // forward and +lat is to the LEFT, so tl -> tr -> bl is clockwise from above.
             int triCount = longitudinalSteps * lateralSteps * 6;
             var triangles = new int[triCount];
             int ti = 0;
@@ -126,13 +128,12 @@ namespace BharatRailSim.World
                     int bl = tl + cols;
                     int br = bl + 1;
 
-                    // CCW from above
                     triangles[ti++] = tl;
-                    triangles[ti++] = bl;
-                    triangles[ti++] = tr;
                     triangles[ti++] = tr;
                     triangles[ti++] = bl;
+                    triangles[ti++] = tr;
                     triangles[ti++] = br;
+                    triangles[ti++] = bl;
                 }
             }
 

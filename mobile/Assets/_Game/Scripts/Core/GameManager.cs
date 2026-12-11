@@ -67,32 +67,61 @@ namespace BharatRailSim.Core
             // Title UI is shown via UI controller reacting to screen state
         }
 
-        public void StartQuickPlay(string corridorId, string locoId, string rakeId)
+        /// <summary>
+        /// Drive a single network leg. Accepts a route id ("net-ndls-agc") or a leg id ("NDLS-AGC", driven
+        /// from -> to as written); both resolve through IndiaNetwork to the route id for that direction.
+        /// </summary>
+        public void StartQuickPlay(string legOrRouteId, string locoId, string rakeId)
         {
+            string routeId = IndiaNetwork.ResolveRouteId(legOrRouteId);
+            if (routeId == null)
+            {
+                Debug.LogWarning($"[GameManager] '{legOrRouteId}' is not a network leg or route id; using net-ndls-agc");
+                routeId = "net-ndls-agc";
+            }
+            TripManager.ClearTrip();
             State.settings.locomotive = locoId;
             State.settings.coachLivery = rakeId;
             State.screen = GameScreen.Loading;
-            StartCoroutine(LoadDrivingScene(corridorId, 1));
+            StartCoroutine(LoadDrivingScene(routeId, routeId, 1));
         }
 
-        public void StartNetworkTrip(PlannedTrip trip)
+        public void StartNetworkTrip(PlannedTrip trip, bool highlightsOnly = false)
         {
-            TripManager.StartTrip(trip);
+            if (trip == null || trip.legs.Count == 0) return;
+            TripManager.StartTrip(trip, highlightsOnly);
             State.screen = GameScreen.Loading;
-            var leg = trip.legs[0];
-            StartCoroutine(LoadDrivingScene(leg.corridorId, leg.index + 1));
+            StartCoroutine(LoadDrivingScene(TripManager.CurrentRouteId, trip.Key, TripManager.currentLegIndex + 1));
+        }
+
+        /// <summary>Resume a saved trip and drive its next leg. False if the save cannot be resumed.</summary>
+        public bool ResumeNetworkTrip(NetworkSaveData save)
+        {
+            if (!TripManager.ResumeTrip(save)) return false;
+            // ResumeTrip leaves the trip at the last finished leg (Interlude) or at leg 0 (Planning): drive the next one.
+            if (TripManager.state == TripState.Completed) return false;
+            if (TripManager.state == TripState.Interlude) TripManager.NextLeg();
+            else TripManager.StartLeg(0);
+            State.screen = GameScreen.Loading;
+            StartCoroutine(LoadDrivingScene(TripManager.CurrentRouteId, TripManager.currentTrip.Key, TripManager.currentLegIndex + 1));
+            return true;
         }
 
         public void StartNextLeg()
         {
             TripManager.NextLeg();
-            var leg = TripManager.currentTrip.legs[TripManager.currentLegIndex];
+            if (TripManager.state != TripState.Driving || TripManager.currentLeg == null) return;
             State.screen = GameScreen.Loading;
-            StartCoroutine(LoadDrivingScene(leg.corridorId, leg.index + 1));
+            StartCoroutine(LoadDrivingScene(TripManager.CurrentRouteId, TripManager.currentTrip.Key, TripManager.currentLegIndex + 1));
         }
 
         public void CompleteLeg(float score, float elapsed, float energyKwh)
         {
+            if (TripManager.currentTrip == null)
+            {
+                State.screen = GameScreen.JourneyComplete; // quick play: a single leg, no interlude
+                return;
+            }
             TripManager.CompleteLeg(score, elapsed, energyKwh);
             if (TripManager.state == TripState.Completed)
             {
@@ -125,15 +154,26 @@ namespace BharatRailSim.Core
 
         // ── Scene loading ──
 
-        private IEnumerator LoadDrivingScene(string corridorId, int seed)
+        private IEnumerator LoadDrivingScene(string routeId, string tripId, int legNumber)
         {
-            // Store corridor info for SimulationDriver to pick up
-            State.tripId = corridorId;
-            State.currentLeg = seed;
+            // Store the route to drive for DrivingScene to pick up
+            State.routeId = routeId;
+            State.tripId = tripId;
+            State.currentLeg = legNumber;
 
+            Debug.Log($"[GameManager] Loading driving scene for {routeId}");
             var op = SceneManager.LoadSceneAsync(drivingScene, LoadSceneMode.Single);
+            float lastLog = Time.realtimeSinceStartup;
             while (!op.isDone)
+            {
+                if (Time.realtimeSinceStartup - lastLog > 5f)
+                {
+                    lastLog = Time.realtimeSinceStartup;
+                    Debug.Log($"[GameManager] still loading: {op.progress:0.00}");
+                }
                 yield return null;
+            }
+            Debug.Log("[GameManager] Driving scene loaded");
 
             State.screen = GameScreen.Driving;
         }

@@ -151,45 +151,13 @@ namespace BharatRailSim.Tests
             return JsonUtility.FromJson<T>(json);
         }
 
-        // ── Default WAP-7 config for physics tests ──
+        // ── WAP-7 + LHB config for physics tests: the web game's real figures ──
+        // Read from Data/Config/game-config.json (exported from web gameConfig.js), never typed here.
         private static TrainConfig DefaultWap7Config()
         {
-            return new TrainConfig
-            {
-                startingTE_kN = 322f,
-                power_kW = 4500f,
-                regenMax_kN = 260f,
-                regenFadeBelowKmh = 10f,
-                locoMaxKmh = 140f,
-                loco = new TrainConfig.LocoMassConfig { massT = 123f, rotFactor = 1.1f },
-                coach = new TrainConfig.CoachMassConfig { massT = 50f, rotFactor = 1.04f },
-                leverRate = 1f,
-                teRamp_kNps = 100f,
-                brakeHandleRate = 1f,
-                bpNormal = 5f,
-                bpMinReduction = 4.75f,
-                bpFullService = 3.4f,
-                bpChargeRate = 0.15f,
-                bpServiceRate = 0.5f,
-                bpEmergencyRate = 2f,
-                bpAlarmVentRate = 0.5f,
-                tractionCutBp = 4.75f,
-                bcPerBpDrop = 2.5f,
-                bcServiceMax = 3.8f,
-                bcEmergencyMax = 5f,
-                signalTau = 1.2f,
-                bcApplyTau = 0.4f,
-                bcReleaseTau = 0.6f,
-                decelAtEmergency = 0.9f,
-                locoRes = new float[] { 1.6f, 0.009f, 0.000154f },
-                coachRes = new float[] { 0.8f, 0.006f, 0.00011f },
-                startResLoco_kgpt = 6f,
-                startResCoach_kgpt = 4f,
-                curveRes_kgpt_R = 700f,
-                directionChangeMaxSpeed = 0.5f,
-                stopSnapSpeed = 0.05f,
-                bankerMassT = 0f
-            };
+            string path = Path.Combine(Application.dataPath, "_Game", "Data", "Config", "game-config.json");
+            BharatRailSim.Core.ConfigLoader.LoadFromJson(File.ReadAllText(path));
+            return BharatRailSim.Core.ConfigLoader.TrainConfigFor("wap7", "red");
         }
 
         // ══════════════════════ PHYSICS TESTS ══════════════════════

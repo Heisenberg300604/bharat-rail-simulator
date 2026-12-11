@@ -1,7 +1,7 @@
 # CLAUDE.md — Bharat Rail Simulator Mobile (Unity 6)
 
 Read this first. It is the full context for the mobile app project.
-Updated: 2026-12-04.
+Updated: 2026-12-11.
 
 ---
 
@@ -27,6 +27,42 @@ UI:     Unity UI Toolkit, touch-first, thumb-zone design
 Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
+**Status (2026-12-11, after P1 of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
+27/27 EditMode tests. The app drives the web game's REAL Bharat Network legs: 49 hubs, 52 legs, 104 routes (each leg
+both ways, ids `net-<from>-<to>`), exported by `web/scripts/export-shared.mjs` and loaded by `RouteLoader.LoadById`;
+`RouteDataTests` checks every route against the web (length, stations, signals, stops, start, 8 track samples: worst
+error 4 mm) and `NetworkDataTests` checks the graph and that the trip planner gives the web's NDLS→MAS plan.
+`LegGenerator.cs` is deleted. Test builds boot straight into `net-ndls-agc` (`BootScene.quickStartCorridor`;
+`-route <id>` overrides) with a plain IMGUI panel (`Scripts/Debug/TestDriveHud.cs`, also shows toasts). All 8
+cameras, rails/sleepers/ballast/OHE, platforms (web canopy length, platform 1 at its web lat) and name boards work.
+Still missing: UI Toolkit screens not wired, no GLB models or sounds (needs glTFast, not approved), single track only
+(no second line, station tracks or other platforms yet), flat terrain, placeholder scenery, AI trains parsed but not
+run, `GameManager.CompleteLeg` not called yet (trips don't advance), classic web routes not exported (owner: network
+only).
+
+**Coordinates (important):** `Core/RouteSpace.cs` is the ONLY bridge from route samples (web numbers, Three.js
+right-handed) to Unity (left-handed): Unity z = -web z, rotation yaw = heading + 90°, `Left()` / `At(s, lat, h)`
+with lat > 0 = LEFT of the line as on the web. Copying x/z straight across mirrors the world. Meshes built from
+(s, lat) grids must be wound clockwise seen from above (tl -> tr -> bl). Route y is the formation (ground);
+rail top is `TrackBuilder.RailTop` (0.66, web `TRACK.railTop`) and vehicles are lifted to it in `TrainController`.
+
+Headless commands (from `mobile/`):
+```bash
+U=/Applications/Unity/Hub/Editor/6000.7.0f1/Unity.app/Contents/MacOS/Unity
+$U -batchmode -nographics -projectPath "$PWD" -buildTarget Android -logFile Logs/compile.log -quit   # compile
+$U -batchmode -nographics -projectPath "$PWD" -runTests -testPlatform EditMode -testResults Logs/editmode-results.xml -logFile Logs/tests.log
+$U -batchmode -nographics -projectPath "$PWD" -buildTarget Android -executeMethod BharatRailSim.Editor.BuildTools.BuildTestApk -logFile Logs/build.log -quit   # Builds/BharatRail-test.apk
+$U -batchmode -nographics -projectPath "$PWD" -buildTarget OSXUniversal -executeMethod BharatRailSim.Editor.BuildToolsMac.BuildMac -logFile Logs/build-mac.log -quit
+"Builds/Mac/BharatRail.app/Contents/MacOS/Bharat Rail Simulator" -batchmode -screen-width 1280 -screen-height 720 -logFile <dir>/player.log -autodrive <dir> -drive 40 -view 300 12 6 420 0 2
+$U -batchmode -nographics -projectPath "$PWD" -buildTarget Android -executeMethod BharatRailSim.Editor.ProjectSetup.CreatePrefabsOnly -logFile Logs/prefabs.log -quit   # re-save prefabs after a ProceduralMeshFactory change
+```
+Only one Unity process may open the project at a time. Self-test (`-autodrive <dir>`): releases the brakes, powers
+up, drives `-drive` seconds, then saves `cam-<Mode>.png` for every camera and `view.png` for `-view s lat h lookS
+lookLat lookH` (web `__BRS__.view` meaning), logging speed/signal/camera per shot, then quits. Run it with
+`-batchmode` (renders off-screen, works when the Mac is locked); a windowed run stalls if its window never shows.
+`BuildToolsMac` turns on run-in-background for that build only. Don't run the web game for comparisons
+(owner, 2026-12-11: work only on mobile); read the web source instead.
+
 ---
 
 ## 2. Hard rules
@@ -35,8 +71,12 @@ Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 2. **Web is the source of truth.** If physics, a rule or a route number differs
    between web and mobile, web is correct. Fix mobile.
 3. **Golden tests must pass.** `Tests/EditMode/GoldenTestRunner.cs` loads
-   `shared/golden-tests/*.json` and asserts the C# simulation matches the JS
-   output. A failing golden test means the port is wrong.
+   `Tests/EditMode/TestData/*.json` (copies of `shared/golden-tests/`) and asserts the C# simulation
+   matches the JS output. Expected values must be COMPUTED by running the web code in
+   `web/scripts/export-shared.mjs` (physics and horn cases are; kavach/vcd are still hand-written),
+   never typed by hand. A failing golden test means the port is wrong. Train config comes from
+   `Data/Config/game-config.json`, exported straight from `web/src/game/config/gameConfig.js`
+   (`train` = TRAIN, `locomotives[].config` = `trainConfigFor(id)`); field names match C# `TrainConfig`.
 4. **Shared data, not duplicated data.** Route JSON, config JSON and assets come
    from `../shared/`. Never hand-edit route data in the Unity project. Run
    `export-shared.mjs` in the web repo to regenerate.
@@ -80,10 +120,9 @@ web/simulation/*.js  -->  export-shared.mjs  -->  shared/
   signals -> Kavach -> VCD -> incidents -> audio -> HUD snapshot.
 - **`NetworkTripManager`** manages the Bharat Network trip: current leg, leg
   transitions, interludes, save/resume, the continuous clock.
-- **`LegGenerator`** builds a playable route from corridor data + seed. Pure C#,
-  deterministic, unit-tested. Output matches `buildRoute` from the web game.
-- **`RouteLoader`** reads `Data/Routes/*.json` or accepts a generated leg.
-  `route.Sample(s)` returns position + heading, identical to the web version.
+- **Routes are never generated in C#.** Every network leg is the web `buildRoute` output, exported
+  as JSON. **`RouteLoader`** loads `Resources/Routes/<id>.json` (`LoadById`) and builds the
+  `Route` (`BuildRoute`); `route.Sample(s)` returns the web's numbers (checked by `RouteDataTests`).
 - **Touch controls** map to the same throttle/brake/horn/reverser inputs. The
   simulation doesn't know whether input comes from touch or keyboard.
 - **Quality tiers** (Low/Medium/High) are URP render pipeline assets. Auto-
@@ -113,14 +152,14 @@ web/simulation/*.js  -->  export-shared.mjs  -->  shared/
 | --- | --- |
 | `Assets/_Game/Scenes/` | Boot (splash/title), Driving (the 3D scene), NetworkMap (the India map) |
 | `Assets/_Game/Scripts/Simulation/` | C# ports of `web/simulation/*.js` — pure, no Unity imports except `Mathf` |
-| `Assets/_Game/Scripts/Core/` | GameState, SimulationDriver, RouteLoader, ConfigLoader, QualityTier, ThermalManager |
-| `Assets/_Game/Scripts/Network/` | IndiaNetwork (graph), TripPlanner (shortest path), LegGenerator, NetworkTripManager, NetworkSaveData |
+| `Assets/_Game/Scripts/Core/` | GameState, SimulationDriver, RouteLoader, ConfigLoader, QualityTier, ThermalManager, RouteSpace (route → Unity coordinates) |
+| `Assets/_Game/Scripts/Network/` | IndiaNetwork (the exported graph: hubs, corridors, legs, map), TripPlanner (port of web `planner.js`), NetworkTripManager (port of web `trip.js`), NetworkSaveData |
 | `Assets/_Game/Scripts/Audio/` | AudioEngine, RailAcoustics (axle scheduling), AudioManifest |
 | `Assets/_Game/Scripts/World/` | TerrainGenerator, SceneryBuilder, TrackBuilder, StationBuilder, RoadBuilder |
 | `Assets/_Game/Scripts/Train/` | TrainController, CabInterior, CoachInterior, CoachLiveries |
-| `Assets/_Game/Scripts/Cameras/` | CameraRig (cab, coach, door, last coach, orbit, trackside, drone) |
+| `Assets/_Game/Scripts/Cameras/` | CameraRig (cab, coach, door, last coach, orbit, trackside, chase, drone; web `CameraRig.jsx` numbers, placed from the vehicle transforms; `PinView` for the self-test) |
 | `Assets/_Game/Scripts/UI/` | All UI controllers — see §6 |
-| `Assets/_Game/Data/Routes/` | Route JSON from `shared/routes/` |
+| `Assets/_Game/Data/Resources/Routes/` | Route JSON `net-*.json` from `shared/routes/` (`Resources.Load("Routes/<id>")`) |
 | `Assets/_Game/Data/Config/` | Config JSON from `shared/config/` |
 | `Assets/_Game/Data/Network/` | Network graph JSON from `shared/network/` |
 | `Assets/_Game/Models/` | Imported GLBs (locos, coaches, station) |
@@ -479,9 +518,9 @@ Export/import as a shareable code (base64 of the JSON).
 ## 10. Keeping in sync with the web game
 
 When the web game changes:
-1. `cd ../web && node scripts/export-shared.mjs`
-2. Copy `../shared/` outputs to `Assets/_Game/Data/`
-3. Run golden tests — all must pass
+1. `./scripts/sync-shared.sh` (from `mobile/`: runs `web/scripts/export-shared.mjs`, copies `shared/` into
+   `Assets/_Game/Data/` and the golden tests into `Assets/Tests/EditMode/TestData/`)
+2. Run the EditMode tests — all must pass
 4. If a golden test fails, update the C# sim to match
 
 When adding a new corridor to the network:

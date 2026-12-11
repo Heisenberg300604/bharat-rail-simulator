@@ -12,8 +12,14 @@ namespace BharatRailSim.Core
         public GameManager gameManagerPrefab;
         public ThermalManager thermalManagerPrefab;
 
+        [Header("Shared data (assigned by Bharat Rail > Setup Project)")]
+        public TextAsset networkData;
+        public TextAsset gameConfig;
+
         [Header("Settings")]
         public float minSplashDuration = 1.5f;
+        [Tooltip("Test builds: skip the title and drive this leg straight away (empty = show the title). A route id (net-ndls-agc) or a leg id (NDLS-AGC).")]
+        public string quickStartCorridor = "net-ndls-agc";
 
         private IEnumerator Start()
         {
@@ -57,8 +63,25 @@ namespace BharatRailSim.Core
             // Show splash for minimum duration
             yield return new WaitForSeconds(minSplashDuration);
 
-            // Go to title screen
+            // Go to title screen, or (test builds) straight into a drive
             GameManager.Instance.GoToTitle();
+            // Dev/self-test: "-route net-cstm-pune" (or a leg id like "CSMT-PUNE") overrides the quick start.
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (args[i] == "-route") quickStartCorridor = args[i + 1];
+
+            if (!string.IsNullOrEmpty(quickStartCorridor))
+            {
+                // The Boot scene may still serialize an old leg id ("NDLS-AGC"); resolve either form to a route id.
+                string routeId = BharatRailSim.Network.IndiaNetwork.ResolveRouteId(quickStartCorridor);
+                if (routeId == null)
+                {
+                    Debug.LogWarning($"[Boot] quickStartCorridor '{quickStartCorridor}' is not a network leg; using net-ndls-agc");
+                    routeId = "net-ndls-agc";
+                }
+                Debug.Log($"[Boot] Quick start route {routeId}");
+                GameManager.Instance.StartQuickPlay(routeId, "wap7", "red");
+            }
         }
 
         private void CreateDefaultGameManager()
@@ -70,7 +93,7 @@ namespace BharatRailSim.Core
         private void LoadSharedData()
         {
             // Load network data
-            var networkJson = Resources.Load<TextAsset>("Data/Network/india-network");
+            var networkJson = networkData != null ? networkData : Resources.Load<TextAsset>("Data/Network/india-network");
             if (networkJson != null)
             {
                 BharatRailSim.Network.IndiaNetwork.Load(networkJson.text);
@@ -82,7 +105,7 @@ namespace BharatRailSim.Core
             }
 
             // Load game config
-            var configJson = Resources.Load<TextAsset>("Data/Config/game-config");
+            var configJson = gameConfig != null ? gameConfig : Resources.Load<TextAsset>("Data/Config/game-config");
             if (configJson != null)
             {
                 ConfigLoader.LoadFromJson(configJson.text);
