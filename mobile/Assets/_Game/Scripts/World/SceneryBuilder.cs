@@ -1,10 +1,18 @@
-// SceneryBuilder — procedural lineside scenery along the route corridor.
-// Port of web/src/game/world/richScenery.js concepts for Unity GPU instancing.
+// SceneryBuilder — draws the lineside scenery of a route: the web game's Rich scenery (houses, towns,
+// slums, walls, poles, towers, kilns, regional trees, bushes, animals) on top of its Classic scenery
+// (trees, fields, ponds, box houses with roof tanks, rocks, km posts).
 //
-// Places trees, houses, village clusters, props (poles, towers, haystacks),
-// boundary walls and bushes using seeded randomness (same world every run).
-// All repeated objects are drawn via MeshInstancer (1 draw call per type).
-// Placement respects formation clearance, station yards and biome weights.
+// WHERE things stand is decided by World/SceneryWorld.cs (a line-by-line port of the web placement, checked
+// item by item against the web by Tests/EditMode/SceneryWorldTests.cs); the shapes come from
+// World/SceneryModels.cs. This file only turns the result into Unity meshes:
+//   * one merged mesh per 600 m patch and layer (far / near / classic) = ONE draw call per visible patch
+//   * one shared material (BharatRail/Scenery: vertex colour x atlas tile, lit windows at night)
+//   * patches beyond the scenery distance (near layer: the detail distance) are switched off
+// Web coordinates are converted here (Unity z = -web z, as Core/RouteSpace does); triangle order is kept,
+// which makes the web's counter-clockwise fronts clockwise (= front) in Unity.
+//
+// Call order (DrivingScene): Build(routeId, density, rich) once after the route is loaded, then
+// Cull(cameraPosition) every frame (it only does work every 10th call or after a camera jump).
 
 using System.Collections.Generic;
 using UnityEngine;
@@ -46,432 +54,342 @@ namespace BharatRailSim.World
     public class SceneryBuilder : MonoBehaviour
     {
         [Header("Configuration")]
-        public float cellLength = 600f;          // metres along route per scenery cell
-        public float minTrackClearance = 14f;     // no objects closer than this to track centre
-        public float maxLateralDistance = 280f;    // how far from the track objects can be placed
-        public float viewDistance = 1000f;         // cull distance for scenery cells
-        public float detailViewDistance = 200f;    // cull distance for near-layer (bushes, grass)
+        [Tooltip("Route id used by the old Build(route, biome, …) call (e.g. net-ndls-agc).")]
+        public string routeId;
+        [Tooltip("Rich scenery (web setting scenery: 'rich'); off = Classic only.")]
+        public bool rich = true;
+        [Tooltip("Far patches are drawn up to this distance (m). 0 = QualityTier.ViewDistance.")]
+        public float viewDistance = 0f;
+        [Tooltip("Near patches (bushes, grass, animals, wires) are drawn up to this distance (m). 0 = by quality tier.")]
+        public float detailViewDistance = 0f;
+        [Tooltip("Also draw the regional-script line on shop boards and wall ads (unshaped glyphs).")]
+        public bool regionalSignText = false;
 
-        [Header("Prefabs")]
+        [Header("Prefabs (unused: scenery is procedural; kept for Editor/ProjectSetup)")]
         public SceneryPrefabSet prefabs;
 
         [Header("Materials")]
+        [Tooltip("Optional override; otherwise made from the BharatRail/Scenery shader.")]
         public Material sceneryMaterial;
 
-        // Runtime
-        private Route route;
-        private string biome;
-        private float density;
-        private SceneryCell[] cells;
-        private StationConfig[] stations;
-
-        // Seeded RNG (matches web's seededRandom(9001))
-        private uint rngState;
-
-        public void Build(Route route, string biome, StationConfig[] stations = null,
-            float density = 1f)
-        {
-            this.route = route;
-            this.biome = biome ?? "north-plains";
-            this.density = Mathf.Clamp(density, 0.3f, 1.5f);
-            this.stations = stations;
-            Clear();
-
-            rngState = 9001; // same seed as web
-
-            int cellCount = Mathf.CeilToInt(route.length / cellLength);
-            cells = new SceneryCell[cellCount];
-
-            for (int i = 0; i < cellCount; i++)
-            {
-                float startS = i * cellLength;
-                float endS = Mathf.Min((i + 1) * cellLength, route.length);
-                cells[i] = BuildCell(i, startS, endS);
-            }
-
-            // Start all inactive
-            for (int i = 0; i < cells.Length; i++)
-            {
-                cells[i].farGo.SetActive(false);
-                if (cells[i].nearGo != null)
-                    cells[i].nearGo.SetActive(false);
-            }
-        }
-
-        public void Clear()
-        {
-            if (cells != null)
-            {
-                foreach (var c in cells)
-                {
-                    if (c.farGo != null) Destroy(c.farGo);
-                    if (c.nearGo != null) Destroy(c.nearGo);
-                }
-            }
-            cells = null;
-        }
-
-        public void CullCells(float cameraS)
-        {
-            if (cells == null) return;
-
-            float behind = 200f;
-            float farMin = cameraS - behind;
-            float farMax = cameraS + viewDistance;
-            float nearMin = cameraS - 100f;
-            float nearMax = cameraS + detailViewDistance;
-
-            for (int i = 0; i < cells.Length; i++)
-            {
-                float s = cells[i].startS;
-                float e = cells[i].endS;
-                bool farVisible = e >= farMin && s <= farMax;
-                bool nearVisible = e >= nearMin && s <= nearMax;
-
-                cells[i].farGo.SetActive(farVisible);
-                if (cells[i].nearGo != null)
-                    cells[i].nearGo.SetActive(nearVisible);
-            }
-        }
-
-        // ---- Cell construction ----
-
-        private SceneryCell BuildCell(int index, float startS, float endS)
-        {
-            var farGo = new GameObject($"SceneryCell_Far_{index}");
-            farGo.transform.SetParent(transform, false);
-
-            var nearGo = new GameObject($"SceneryCell_Near_{index}");
-            nearGo.transform.SetParent(transform, false);
-
-            float midS = (startS + endS) * 0.5f;
-
-            // Determine what's near this cell
-            bool nearStation = IsNearStation(midS, 500f);
-            bool inTown = IsNearStation(midS, 1200f);
-
-            // 1. Trees along the line
-            PlaceTrees(farGo, startS, endS, inTown);
-
-            // 2. Houses / village clusters
-            PlaceHouses(farGo, startS, endS, inTown, nearStation);
-
-            // 3. Props (poles, towers, haystacks)
-            PlaceProps(farGo, startS, endS, inTown);
-
-            // 4. Bushes and grass (near layer)
-            PlaceVegetation(nearGo, startS, endS);
-
-            // 5. Boundary walls near stations
-            if (nearStation)
-                PlaceBoundaryWalls(farGo, startS, endS);
-
-            return new SceneryCell
-            {
-                farGo = farGo,
-                nearGo = nearGo,
-                startS = startS,
-                endS = endS
-            };
-        }
-
-        private void PlaceTrees(GameObject parent, float startS, float endS, bool inTown)
-        {
-            float spacing = inTown ? 40f : 25f;
-            float treeChance = inTown ? 0.3f : 0.55f;
-
-            for (float s = startS; s < endS; s += spacing)
-            {
-                if (Rand() > treeChance * density) continue;
-
-                float side = Rand() < 0.5f ? 1f : -1f;
-                float lat = side * (minTrackClearance + 4f + Rand() * Rand() * (maxLateralDistance - minTrackClearance));
-
-                if (IsInStationYard(s, lat)) continue;
-
-                PlaceObject(parent, PickTree(), s, lat, Rand() * 360f,
-                    0.8f + Rand() * 0.5f);
-            }
-        }
-
-        private void PlaceHouses(GameObject parent, float startS, float endS,
-            bool inTown, bool nearStation)
-        {
-            // Villages: clusters of houses at intervals
-            float villageSpacing = 400f + Rand() * 200f;
-            float nextVillage = startS + Rand() * villageSpacing * 0.5f;
-
-            for (float s = startS; s < endS; s += 20f + Rand() * 15f)
-            {
-                bool isVillage = Mathf.Abs(s - nextVillage) < 120f;
-                if (s > nextVillage + 120f)
-                    nextVillage += villageSpacing + Rand() * 200f;
-
-                float houseChance;
-                if (inTown) houseChance = 0.6f;
-                else if (isVillage) houseChance = 0.5f;
-                else houseChance = 0.08f;
-
-                if (Rand() > houseChance * density) continue;
-
-                float side = Rand() < 0.5f ? 1f : -1f;
-                float baseLat = inTown ? 25f : (isVillage ? 45f : 60f);
-                float lat = side * (baseLat + Rand() * (inTown ? 160f : 200f));
-
-                if (Mathf.Abs(lat) < minTrackClearance || IsInStationYard(s, lat))
-                    continue;
-
-                GameObject prefab = PickHouse(inTown);
-                float yaw = Rand() * 360f;
-                // Houses tend to face the track
-                if (Rand() < 0.6f)
-                    yaw = lat > 0 ? 180f : 0f;
-
-                float scale = 0.9f + Rand() * 0.3f;
-                PlaceObject(parent, prefab, s, lat, yaw, scale);
-
-                // Town: sometimes place adjacent houses
-                if (inTown && Rand() < 0.4f * density)
-                {
-                    PlaceObject(parent, PickHouse(true), s + 8f + Rand() * 4f,
-                        lat + side * (8f + Rand() * 4f), yaw + (Rand() - 0.5f) * 30f, scale);
-                }
-            }
-        }
-
-        private void PlaceProps(GameObject parent, float startS, float endS, bool inTown)
-        {
-            // Electric poles along the line
-            if (prefabs.electricPole != null)
-            {
-                for (float s = startS; s < endS; s += 50f + Rand() * 10f)
-                {
-                    if (Rand() > 0.7f * density) continue;
-                    float side = Rand() < 0.5f ? 1f : -1f;
-                    float lat = side * (18f + Rand() * 60f);
-                    if (!IsInStationYard(s, lat))
-                        PlaceObject(parent, prefabs.electricPole, s, lat, 0f, 1f);
-                }
-            }
-
-            // Mobile towers (sparse)
-            if (prefabs.mobileTower != null)
-            {
-                for (float s = startS + Rand() * 300f; s < endS; s += 800f + Rand() * 600f)
-                {
-                    if (Rand() > 0.5f) continue;
-                    float side = Rand() < 0.5f ? 1f : -1f;
-                    float lat = side * (80f + Rand() * 200f);
-                    PlaceObject(parent, prefabs.mobileTower, s, lat, Rand() * 360f, 1f);
-                }
-            }
-
-            // Haystacks in rural areas
-            if (prefabs.haystack != null && !inTown)
-            {
-                for (float s = startS + Rand() * 100f; s < endS; s += 150f + Rand() * 200f)
-                {
-                    if (Rand() > 0.3f * density) continue;
-                    float side = Rand() < 0.5f ? 1f : -1f;
-                    float lat = side * (30f + Rand() * 120f);
-                    if (!IsInStationYard(s, lat))
-                        PlaceObject(parent, prefabs.haystack, s, lat, Rand() * 360f,
-                            0.7f + Rand() * 0.6f);
-                }
-            }
-
-            // Water towers near villages
-            if (prefabs.waterTower != null)
-            {
-                for (float s = startS + Rand() * 400f; s < endS; s += 600f + Rand() * 400f)
-                {
-                    if (Rand() > 0.3f) continue;
-                    float side = Rand() < 0.5f ? 1f : -1f;
-                    float lat = side * (50f + Rand() * 100f);
-                    PlaceObject(parent, prefabs.waterTower, s, lat, Rand() * 360f, 1f);
-                }
-            }
-
-            // Shrines
-            if (prefabs.shrine != null)
-            {
-                for (float s = startS + Rand() * 300f; s < endS; s += 500f + Rand() * 500f)
-                {
-                    if (Rand() > 0.25f) continue;
-                    float side = Rand() < 0.5f ? 1f : -1f;
-                    float lat = side * (20f + Rand() * 60f);
-                    if (!IsInStationYard(s, lat))
-                        PlaceObject(parent, prefabs.shrine, s, lat, Rand() * 360f,
-                            0.8f + Rand() * 0.4f);
-                }
-            }
-        }
-
-        private void PlaceVegetation(GameObject parent, float startS, float endS)
-        {
-            // Bushes and grass near the track
-            for (float s = startS; s < endS; s += 5f)
-            {
-                if (Rand() > 0.5f * density) continue;
-                float side = Rand() < 0.5f ? 1f : -1f;
-                float lat = side * (8f + Rand() * Rand() * 35f);
-                if (IsInStationYard(s, lat)) continue;
-
-                GameObject prefab = Rand() < 0.3f ? prefabs.bush : prefabs.grassPatch;
-                if (prefab != null)
-                    PlaceObject(parent, prefab, s, lat, Rand() * 360f,
-                        0.6f + Rand() * 0.8f);
-            }
-        }
-
-        private void PlaceBoundaryWalls(GameObject parent, float startS, float endS)
-        {
-            if (prefabs.boundaryWall == null) return;
-
-            for (float side = -1f; side <= 1f; side += 2f)
-            {
-                float lat = side * 19f;
-                for (float s = startS; s < endS; s += 3.5f)
-                {
-                    if (Rand() > 0.85f) continue;
-                    if (IsInStationYard(s, lat)) continue;
-                    PlaceObject(parent, prefabs.boundaryWall, s, lat,
-                        0f, 1f); // walls align with track
-                }
-            }
-        }
-
-        // ---- Object placement ----
-
-        private void PlaceObject(GameObject parent, GameObject prefab,
-            float s, float lat, float yawDeg, float scale)
-        {
-            if (prefab == null || route == null) return;
-
-            var sample = route.Sample(s);
-            // TODO: use terrain.GroundHeight when available (height is the track's for now)
-            Vector3 pos = RouteSpace.At(sample, lat, 0f);
-            Quaternion rot = RouteSpace.Rotation(sample) * Quaternion.Euler(0f, yawDeg, 0f);
-
-            var go = Instantiate(prefab, pos, rot, parent.transform);
-            if (Mathf.Abs(scale - 1f) > 0.01f)
-                go.transform.localScale = Vector3.one * scale;
-        }
-
-        // ---- Biome-specific picking ----
-
-        private GameObject PickTree()
-        {
-            // Biome-weighted tree selection (matches web TREE_MIX)
-            float r = Rand();
-            return biome switch
-            {
-                "north-plains" => r < 0.25f ? prefabs.peepalTree
-                    : r < 0.45f ? prefabs.mangoTree
-                    : r < 0.65f ? prefabs.neemTree
-                    : r < 0.72f ? prefabs.banyanTree
-                    : prefabs.palmTree,
-
-                "satpura" or "central-plateau" => r < 0.35f ? prefabs.mangoTree
-                    : r < 0.50f ? prefabs.peepalTree
-                    : r < 0.60f ? prefabs.bambooClump
-                    : r < 0.70f ? prefabs.banyanTree
-                    : prefabs.neemTree,
-
-                "coastal-plains" => r < 0.50f ? prefabs.palmTree
-                    : r < 0.65f ? prefabs.neemTree
-                    : r < 0.80f ? prefabs.mangoTree
-                    : prefabs.banyanTree,
-
-                "ravines" => r < 0.40f ? prefabs.neemTree
-                    : r < 0.60f ? prefabs.peepalTree
-                    : prefabs.mangoTree,
-
-                "deccan" => r < 0.35f ? prefabs.neemTree
-                    : r < 0.55f ? prefabs.peepalTree
-                    : r < 0.75f ? prefabs.mangoTree
-                    : prefabs.palmTree,
-
-                _ => r < 0.30f ? prefabs.peepalTree
-                    : r < 0.55f ? prefabs.mangoTree
-                    : r < 0.75f ? prefabs.neemTree
-                    : prefabs.palmTree
-            } ?? prefabs.peepalTree ?? prefabs.mangoTree;
-        }
-
-        private GameObject PickHouse(bool inTown)
-        {
-            // Biome + town-weighted house selection (matches web MIX)
-            float r = Rand();
-
-            if (inTown)
-            {
-                return r < 0.15f ? prefabs.apartment
-                    : r < 0.55f ? prefabs.flatHouse
-                    : r < 0.80f ? prefabs.brickHouse
-                    : prefabs.hutHouse;
-            }
-
-            return biome switch
-            {
-                "north-plains" => r < 0.40f ? prefabs.flatHouse
-                    : r < 0.75f ? prefabs.brickHouse
-                    : r < 0.90f ? prefabs.hutHouse
-                    : prefabs.flatHouse,
-
-                "coastal-plains" => r < 0.45f ? prefabs.flatHouse
-                    : r < 0.75f ? prefabs.hutHouse
-                    : prefabs.brickHouse,
-
-                _ => r < 0.35f ? prefabs.brickHouse
-                    : r < 0.70f ? prefabs.flatHouse
-                    : r < 0.85f ? prefabs.hutHouse
-                    : prefabs.flatHouse
-            } ?? prefabs.flatHouse ?? prefabs.brickHouse;
-        }
-
-        // ---- Helpers ----
-
-        private bool IsNearStation(float s, float radius)
-        {
-            if (stations == null) return false;
-            foreach (var st in stations)
-                if (Mathf.Abs(s - st.s) < radius)
-                    return true;
-            return false;
-        }
-
-        private bool IsInStationYard(float s, float lat)
-        {
-            if (stations == null) return false;
-            foreach (var st in stations)
-            {
-                float halfPlatform = st.platformLength * 0.5f;
-                float yardExtent = halfPlatform + 200f; // yard extends beyond platforms
-                if (Mathf.Abs(s - st.s) < yardExtent && Mathf.Abs(lat) < 25f)
-                    return true;
-            }
-            return false;
-        }
+        /// <summary>The placement world of the built route (terrain heights, road layout, yard tests).</summary>
+        public SceneryWorld World { get; private set; }
+        /// <summary>Villagers placed by the rich scenery (web richWorld.people), web coordinates, for the crowd renderer.</summary>
+        public IReadOnlyList<SceneryPerson> Villagers => villagers;
+        /// <summary>Milliseconds the last Build took (placement + meshes).</summary>
+        public float LastBuildMs { get; private set; }
+        public int PatchCount => patches.Count;
+        /// <summary>The shared scenery material (also used by RoadBuilder and LevelCrossings).</summary>
+        public Material Material => material;
+        public int TotalTriangles { get; private set; }
+
+        const float CELL = 600f;
+        static readonly int GlowId = Shader.PropertyToID("_BharatKitGlow");
+
+        sealed class Patch { public GameObject go; public MeshRenderer mr; public Bounds bounds; public bool near; public int tris; }
+
+        readonly List<Patch> patches = new List<Patch>();
+        readonly List<SceneryPerson> villagers = new List<SceneryPerson>();
+        Material material;
+        Texture2D atlas;
+        bool ownsMaterial;
+        int cullTick;
+        Vector3 lastCull = new Vector3(1e9f, 0, 0);
+
+        // ------------------------------------------------------------------ public entry points
 
         /// <summary>
-        /// Seeded random: xorshift32, same as web's seededRandom.
-        /// Returns [0, 1).
+        /// Build the scenery of an exported route (Resources/Routes/&lt;id&gt;.json).
+        /// density: web sceneryDensity (0.3–1; below 0 = QualityTier.SceneryDensity). richScenery false = Classic only.
         /// </summary>
-        private float Rand()
+        public void Build(string id, float density = -1f, bool richScenery = true)
         {
-            rngState ^= rngState << 13;
-            rngState ^= rngState >> 17;
-            rngState ^= rngState << 5;
-            return (rngState & 0x7FFFFFFF) / (float)0x7FFFFFFF;
+            var asset = Resources.Load<TextAsset>("Routes/" + id);
+            if (asset == null)
+            {
+                Debug.LogError("[scenery] route not found: Routes/" + id);
+                return;
+            }
+            routeId = id;
+            BuildFromJson(asset.text, density, richScenery);
         }
 
-        private struct SceneryCell
+        /// <summary>Old call kept so existing scenes compile: needs `routeId` set on the component.</summary>
+        public void Build(Route route, string biome, StationConfig[] stations = null, float density = -1f)
         {
-            public GameObject farGo;
-            public GameObject nearGo;
-            public float startS;
-            public float endS;
+            if (string.IsNullOrEmpty(routeId))
+            {
+                Debug.LogWarning("[scenery] SceneryBuilder.Build(route, biome, …) is the old call: use Build(routeId, density, rich). Nothing built.");
+                return;
+            }
+            Build(routeId, density, rich);
+        }
+
+        public void BuildFromJson(string routeJson, float density = -1f, bool richScenery = true)
+        {
+            float t0 = Time.realtimeSinceStartup;
+            Clear();
+            rich = richScenery;
+            if (density < 0) density = QualityTier.SceneryDensity;
+            World = new SceneryWorld(routeJson);
+            ClassicScenery classic = World.GenerateClassic();
+            RichScenery richWorld = rich ? World.BuildRich(classic, density) : null;
+            if (richWorld != null) villagers.AddRange(richWorld.people);
+
+            EnsureMaterial();
+            if (richWorld != null)
+            {
+                foreach (var p in richWorld.far) AddPatch(p.kit, "far", p.cx, p.cz, false);
+                foreach (var p in richWorld.near) AddPatch(p.kit, "near", p.cx, p.cz, true);
+            }
+            foreach (var kv in BuildClassicKits(classic, richWorld != null ? richWorld.removed : null, density))
+                AddPatch(kv.Value, "classic", (int)(kv.Key >> 32), (int)(uint)kv.Key, false);
+
+            LastBuildMs = (Time.realtimeSinceStartup - t0) * 1000f;
+            Debug.Log($"[scenery] {World.R.id}: {patches.Count} patches, {TotalTriangles} triangles, {villagers.Count} villagers, density {density:0.##}, {(rich ? "rich" : "classic")}, built in {LastBuildMs:0} ms");
+            cullTick = 0;
+            lastCull = new Vector3(1e9f, 0, 0);
+        }
+
+        /// <summary>Switch patches on/off by distance from the camera (Unity world position). Cheap: every 10th call.</summary>
+        public void Cull(Vector3 cameraPosition)
+        {
+            bool jumped = (cameraPosition - lastCull).sqrMagnitude > 150f * 150f;
+            if (cullTick++ % 10 != 0 && !jumped) return;
+            lastCull = cameraPosition;
+            float far = viewDistance > 0 ? viewDistance : QualityTier.ViewDistance;
+            float near = detailViewDistance > 0 ? detailViewDistance : DetailDistanceForTier();
+            float far2 = far * far, near2 = near * near;
+            for (int i = 0; i < patches.Count; i++)
+            {
+                Patch p = patches[i];
+                bool on = p.bounds.SqrDistance(cameraPosition) < (p.near ? near2 : far2);
+                if (p.mr.enabled != on) p.mr.enabled = on;
+            }
+        }
+
+        /// <summary>Old call: cull around the point of the line at cameraS.</summary>
+        public void CullCells(float cameraS)
+        {
+            if (World == null) return;
+            World.Place(cameraS, 0, out double x, out double z, out _);
+            Cull(new Vector3((float)x, (float)World.route.HeightAt(cameraS), (float)-z));
+        }
+
+        /// <summary>Night windows and shop boards: web kitGlow = 1.4 × lamps × night (0 by day).</summary>
+        public static void SetNightGlow(float lamps, float night) { Shader.SetGlobalFloat(GlowId, 1.4f * lamps * night); }
+
+        /// <summary>Hook for Atmosphere.Changed.</summary>
+        public void OnEnvironment(EnvironmentState e) { SetNightGlow((float)e.lamps, (float)e.night); }
+
+        /// <summary>Draw calls and triangles of the patches switched on right now (before frustum culling).</summary>
+        public void VisibleCost(out int drawCalls, out int triangles)
+        {
+            drawCalls = 0;
+            triangles = 0;
+            for (int i = 0; i < patches.Count; i++)
+                if (patches[i].mr.enabled) { drawCalls++; triangles += patches[i].tris; }
+        }
+
+        static float DetailDistanceForTier()
+        {
+            float d = QualityTier.SceneryDensity; // web presets: detailDistance 280 / 450 / 650 / 900
+            return d <= 0.35f ? 280f : d <= 0.65f ? 650f : 900f;
+        }
+
+        // ------------------------------------------------------------------ meshes
+
+        void AddPatch(Kit kit, string layer, int cx, int cz, bool near)
+        {
+            if (kit.count == 0) return;
+            Mesh mesh = ToMesh(kit, $"Scenery {layer} {cx},{cz}", out int tris);
+            var go = new GameObject(mesh.name);
+            go.transform.SetParent(transform, false);
+            go.AddComponent<MeshFilter>().sharedMesh = mesh;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = material;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.receiveShadows = false;
+            mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
+            mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
+            patches.Add(new Patch { go = go, mr = mr, bounds = mesh.bounds, near = near, tris = tris });
+            TotalTriangles += tris;
+        }
+
+        /// <summary>One Kit → one Unity mesh (web z negated; quads become two triangles 0-1-2, 0-2-3).</summary>
+        public static Mesh ToMesh(Kit kit, string name, out int triangles)
+        {
+            int n = kit.count;
+            var v = new Vector3[n];
+            var nor = new Vector3[n];
+            var uv = new Vector3[n];
+            var col = new Color32[n];
+            float[] P = kit.pos, N = kit.nor, U = kit.uvt;
+            byte[] C = kit.col;
+            for (int i = 0, j = 0, c = 0; i < n; i++, j += 3, c += 4)
+            {
+                v[i] = new Vector3(P[j], P[j + 1], -P[j + 2]);
+                nor[i] = new Vector3(N[j], N[j + 1], -N[j + 2]);
+                uv[i] = new Vector3(U[j], U[j + 1], U[j + 2]);
+                col[i] = new Color32(C[c], C[c + 1], C[c + 2], 255);
+            }
+            int count = 0;
+            for (int p = 0; p < kit.primCount; p++) count += kit.prims[p] == 4 ? 6 : 3;
+            var idx = new int[count];
+            for (int p = 0, b = 0, k = 0; p < kit.primCount; p++)
+            {
+                idx[k++] = b; idx[k++] = b + 1; idx[k++] = b + 2;
+                if (kit.prims[p] == 4)
+                {
+                    idx[k++] = b; idx[k++] = b + 2; idx[k++] = b + 3;
+                    b += 4;
+                }
+                else b += 3;
+            }
+            triangles = count / 3;
+            var mesh = new Mesh { name = name };
+            mesh.indexFormat = n > 65535 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
+            mesh.SetVertices(v);
+            mesh.SetNormals(nor);
+            mesh.SetColors(col);
+            mesh.SetUVs(0, uv);
+            mesh.SetTriangles(idx, 0, false);
+            mesh.RecalculateBounds();
+            mesh.UploadMeshData(true);
+            return mesh;
+        }
+
+        void EnsureMaterial()
+        {
+            if (sceneryMaterial != null) { material = sceneryMaterial; return; }
+            if (atlas == null) atlas = SceneryAtlas.Build(World.RegionalScript, regionalSignText);
+            if (material == null)
+            {
+                Shader shader = Resources.Load<Shader>("BharatRailScenery");
+                if (shader == null || !shader.isSupported)
+                {
+                    Debug.LogWarning("[scenery] BharatRail/Scenery shader missing or unsupported: plain vertex colours (no textures, no lighting).");
+                    shader = Shader.Find("Sprites/Default");
+                }
+                material = new Material(shader) { name = "SceneryKit" };
+                ownsMaterial = true;
+            }
+            material.mainTexture = atlas;
+        }
+
+        void Clear()
+        {
+            foreach (var p in patches)
+            {
+                var mf = p.go.GetComponent<MeshFilter>();
+                if (mf != null && mf.sharedMesh != null) Destroy(mf.sharedMesh);
+                Destroy(p.go);
+            }
+            patches.Clear();
+            villagers.Clear();
+            TotalTriangles = 0;
+            if (atlas != null) { Destroy(atlas); atlas = null; }   // the regional script may differ on the next route
+        }
+
+        void OnDestroy()
+        {
+            Clear();
+            if (ownsMaterial && material != null) Destroy(material);
+        }
+
+        // ------------------------------------------------------------------ classic scenery (Scenery.jsx)
+        // The web draws these as instanced meshes; here they are merged into one mesh per 600 m patch with the
+        // same material (plain tile; box houses use the window tile, which is the web facade drawing).
+
+        static readonly Dictionary<long, string> TintCache = new Dictionary<long, string>();
+
+        /// <summary>instance colour × vertex colour, as three.js multiplies them (in linear light).</summary>
+        static string Tint(string baseHex, string tintHex)
+        {
+            if (tintHex == null || tintHex == "#ffffff") return baseHex;
+            int a = Kit.ParseHex(baseHex), b = Kit.ParseHex(tintHex);
+            long key = ((long)a << 24) | (uint)b;
+            if (!TintCache.TryGetValue(key, out string hex))
+            {
+                int r = Mul((a >> 16) & 255, (b >> 16) & 255), g = Mul((a >> 8) & 255, (b >> 8) & 255), bl = Mul(a & 255, b & 255);
+                TintCache[key] = hex = "#" + ((r << 16) | (g << 8) | bl).ToString("x6");
+            }
+            return hex;
+        }
+
+        static int Mul(int a, int b)
+        {
+            float la = Mathf.GammaToLinearSpace(a / 255f), lb = Mathf.GammaToLinearSpace(b / 255f);
+            return Mathf.Clamp(Mathf.RoundToInt(Mathf.LinearToGammaSpace(la * lb) * 255f), 0, 255);
+        }
+
+        Dictionary<long, Kit> BuildClassicKits(ClassicScenery c, HashSet<ClassicItem> removed, float density)
+        {
+            var kits = new Dictionary<long, Kit>();
+            Kit At(ClassicItem it)
+            {
+                int cx = Mathf.FloorToInt((float)(it.x / CELL)), cz = Mathf.FloorToInt((float)(it.z / CELL));
+                long key = ((long)cx << 32) | (uint)cz;
+                if (!kits.TryGetValue(key, out Kit k)) kits[key] = k = new Kit();
+                k.seed = 0.5;
+                k.Place(it.x, it.y, it.z, it.hasYaw ? it.yaw : 0);
+                return k;
+            }
+            bool Keep(ClassicItem it) => (!it.hasR || it.r < density) && (removed == null || !removed.Contains(it));
+
+            foreach (var it in c.fields)
+                if (Keep(it)) At(it).Box(-it.sx / 2, it.sx / 2, -it.sy / 2, it.sy / 2, -it.sz / 2, it.sz / 2, it.color);
+            string water = World.biome.water;
+            foreach (var it in c.ponds)
+                if (Keep(it)) At(it).Shape("cyl:10", 0, 0, 0, it.sx, 0.1, it.sz, water);
+            foreach (var it in c.roundTrees)
+            {
+                if (!Keep(it)) continue;
+                Kit k = At(it);
+                double s = it.sx, h = it.sy;
+                k.Cyl(0, 0, 0, 0.35 * s, 0.22 * s, 3.2 * h, Tint("#5b4633", it.color), 6);
+                k.Shape("ico", 0, 4.6 * h, 0, 2.6 * s, 2.6 * 0.8 * h, 2.6 * s, Tint("#4d7a32", it.color));
+                k.Shape("ico", 1.4 * s, 5.2 * h, 0.6 * s, 1.9 * s, 1.9 * 0.8 * h, 1.9 * s, Tint("#5a8a3a", it.color));
+                k.Shape("ico", -1.2 * s, 5.0 * h, -0.9 * s, 1.8 * s, 1.8 * 0.8 * h, 1.8 * s, Tint("#44702c", it.color));
+            }
+            foreach (var it in c.tallTrees)
+            {
+                if (!Keep(it)) continue;
+                Kit k = At(it);
+                double s = it.sx, h = it.sy;
+                k.Cyl(0, 0, 0, 0.25 * s, 0.12 * s, 9 * h, Tint("#cfc4b0", it.color), 5);
+                k.Shape("ico", 0, 9.5 * h, 0, 1.7 * s, 1.7 * 1.9 * h, 1.7 * s, Tint("#6b8b4a", it.color));
+                k.Shape("ico", 0.6 * s, 7.6 * h, 0.3 * s, 1.2 * s, 1.2 * 1.5 * h, 1.2 * s, Tint("#7a9a55", it.color));
+            }
+            foreach (var it in c.palms)
+            {
+                if (!Keep(it)) continue;
+                Kit k = At(it);
+                double s = it.sx, h = it.sy, lean = 0;
+                string trunk = Tint("#8a7a62", it.color);
+                for (int seg = 0; seg < 5; seg++)
+                {
+                    lean = 0.18 * seg * seg;
+                    double y0 = seg * 11.0 / 5;
+                    k.Cyl(lean * s, y0 * h, 0, 0.21 * s, 0.17 * s, (y0 + 11.0 / 5 + 0.05) * h, trunk, 6);
+                }
+                for (int f = 0; f < 8; f++)
+                {
+                    k.Push(lean * s, 11 * h, 0, f / 8.0 * Mathf.PI * 2, 0, -0.45);
+                    k.Box(0, 4.2 * s, -0.03, 0.03, -0.375 * s, 0.375 * s, Tint(f % 2 != 0 ? "#4f7f2e" : "#5d8d36", it.color), faces: "xXyYzZ");
+                    k.Pop();
+                }
+                k.Shape("ico", lean * s, 10.7 * h, 0, 0.55 * s, 0.55 * h, 0.55 * s, Tint("#6e5a2e", it.color));
+            }
+            foreach (var it in c.rocks)
+                if (Keep(it)) At(it).Shape("ico", 0, 0, 0, it.sx, it.sy, it.sz, it.color);
+            foreach (var it in c.buildings)
+                if (Keep(it)) At(it).Box(-it.sx / 2, it.sx / 2, -it.sy / 2, it.sy / 2, -it.sz / 2, it.sz / 2, it.color, tile: SceneryTile.WIN, top: SceneryTile.PLAIN, tw: 4, th: 3);
+            foreach (var it in c.tanks)
+                if (Keep(it)) At(it).Cyl(0, -0.75, 0, 0.75, 0.75, 0.75, "#1c1c1c", 10);
+            foreach (var it in c.kmPosts)
+                if (Keep(it)) At(it).Box(-it.sx / 2, it.sx / 2, -it.sy / 2, it.sy / 2, -it.sz / 2, it.sz / 2, "#f4f1e8");
+            return kits;
         }
     }
 }

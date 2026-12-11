@@ -22,6 +22,12 @@ namespace BharatRailSim.Core
         public StationBuilder stations;
         public SignalRenderer signals;
         public SceneryBuilder scenery;
+        // Added at runtime when not assigned in the scene (P3 world parts).
+        public StructuresBuilder structures;
+        public TrackBoards boards;
+        public Landmarks landmarks;
+        public Atmosphere atmosphere;
+        public WeatherEffects weatherFx;
         public TouchInput touchInput;
 
         [Header("Lighting")]
@@ -34,6 +40,10 @@ namespace BharatRailSim.Core
         /// <summary>The web route (Resources/Routes/net-*.json) this scene was built from; null on the test track.</summary>
         public RouteJson RouteData { get; private set; }
         private Signal[] playerSignals; // the player's line (signalling "up" list), same objects every frame
+        private float lastLampLevel = -1f;
+
+        private T Part<T>(T existing) where T : Component
+            => existing != null ? existing : (GetComponent<T>() ?? gameObject.AddComponent<T>());
 
         /// <summary>Route driven when GameState.routeId is empty or names no exported route.</summary>
         public const string DefaultRouteId = "net-ndls-agc";
@@ -85,7 +95,6 @@ namespace BharatRailSim.Core
             // Set up the route sampler for cameras
             CameraRig.SetRouteSampler(s => ToRouteSample(route.Sample(s)));
             cameraRig.train = trainController;
-            CameraRig.SetGroundSampler((s, lat) => terrain.GroundHeight(s, lat, route.Sample(s).y, biome));
 
             // The run, as the web resetJourney makes it: formation, journey with the difficulty's stop zone,
             // signalling and incidents from two fresh random seeds (web: Math.random), run limits, Kavach, VCD,
@@ -100,18 +109,45 @@ namespace BharatRailSim.Core
                       $"incidents {gm.State.settings.incidents}, {run.signalling.up.Count} signals, " +
                       $"{run.aiTrains.Count} AI trains, seeds {signalSeed}/{incidentSeed}");
 
-            // Build the world
-            terrain.Generate(route, biome);
-            track.Build(route);
+            // Build the world (P3: each part is a port of the web builder, golden-tested in EditMode)
+            terrain.Generate(route, r);
+            CameraRig.SetGroundSampler((s, lat) => terrain.GroundHeight(s, lat));
+            var field = terrain.Field;
+            System.Func<float, float, float> groundY = (s, lat) => (float)field.GroundY(s, lat);
+            System.Func<float, float, float> naturalY = (s, lat) => (float)field.NaturalAt(field.Row(s), lat);
 
-            var stationCfgs = ToStationConfigs(r);
-            stations.Build(route, stationCfgs);
-            if (scenery != null)
-                scenery.Build(route, biome, stationCfgs);   // station data for yard avoidance
-
-            // Signals on the player's line (the run's own objects: the lamps follow their aspects)
+            track.Build(route, r, groundY);          // first: sets the shared material template
+            signals.Build(route, r);                 // both lines; lamps follow the run's signalling
             playerSignals = run.signalling.up.ToArray();
-            signals.Build(route, playerSignals);
+            structures = Part(structures);
+            structures.Build(route, r, groundY, naturalY);
+            boards = Part(boards);
+            boards.Build(route, r);
+            boards.SetIncidentBoards(run.incidents?.boards);
+
+            stations.classicStations = gm.State.settings.scenery == "classic";
+            stations.Build(route, r);
+            landmarks = Part(landmarks);
+            landmarks.Build(route, r, groundY);
+
+            if (scenery != null)
+                scenery.Build(r.id, -1f, gm.State.settings.scenery != "classic");   // web richScenery / classic, tier density
+
+            // Sky, sun, fog, weather (web Atmosphere/Weather): replaces the old fixed time-of-day presets.
+            string timeKey = gm.TripManager != null && gm.TripManager.currentLeg != null
+                ? gm.TripManager.timeOfDay : gm.State.settings.timeOfDay;
+            var cam = cameraRig.mainCamera != null ? cameraRig.mainCamera : Camera.main;
+            float far = Atmosphere.FogFarFor(QualityTier.Current);
+            atmosphere = Part(atmosphere);
+            atmosphere.terrain = terrain;
+            atmosphere.simDriver = simDriver;
+            atmosphere.Begin(timeKey, gm.State.settings.weather, r.id, biome,
+                UnityEngine.Random.Range(0, 1000000000), sunLight, cam, far);
+            terrain.SetViewDistance(far);
+            weatherFx = Part(weatherFx);
+            weatherFx.Begin(atmosphere, cam, WeatherEffects.DropCountFor(QualityTier.Current));
+            atmosphere.WeatherNews += msg => gm.State.ShowToast(msg);
+            if (scenery != null) atmosphere.Changed += scenery.OnEnvironment;   // night windows / shop boards
 
             // Build train
             trainController.BuildConsist();
@@ -123,9 +159,6 @@ namespace BharatRailSim.Core
             simDriver.state = gm.State;
             simDriver.route = route;
             simDriver.enabled = true;
-
-            // Apply time of day
-            ApplyTimeOfDay(gm.TripManager?.timeOfDay ?? "morning");
         }
 
         /// <summary>Web stations -> StationBuilder configs (platform 1 of the web layout, in web lat numbers).</summary>
@@ -201,6 +234,7 @@ namespace BharatRailSim.Core
 
             terrain.Generate(route, "north-plains");
             track.Build(route);
+            ApplyTimeOfDay(gm.State.settings.timeOfDay);
 
             trainController.BuildConsist();
 
@@ -217,7 +251,9 @@ namespace BharatRailSim.Core
             if (train == null) return;
 
             float routeDistance = train.routeDistance;
-            float cameraS = routeDistance; // TODO: use actual camera s for drone
+            // Cull around where the CAMERA is along the line (last-coach, trackside, chase and drone views can be
+            // hundreds of metres from the loco), not around the loco.
+            float cameraS = CameraRouteS(routeDistance);
 
             // Update train visuals
             trainController.UpdatePositions(routeDistance,
@@ -228,12 +264,39 @@ namespace BharatRailSim.Core
             terrain.CullChunks(cameraS);
             track.CullChunks(cameraS);
             if (scenery != null)
-                scenery.CullCells(cameraS);
+            {
+                if (RouteData != null) scenery.Cull(cameraRig.cameraTransform.position);
+                else scenery.CullCells(cameraS);
+            }
+            if (structures != null) structures.Cull(cameraS);
             if (signals != null)
             {
-                signals.CullByDistance(cameraS, 800f);
-                if (gm.State.signalling != null)
-                    signals.UpdateLamps(playerSignals);
+                if (RouteData != null)
+                {
+                    signals.Cull(cameraS);
+                    if (gm.State.signalling != null) signals.UpdateLamps(gm.State.signalling);
+                }
+                else
+                {
+                    signals.CullByDistance(cameraS, 800f);
+                    if (gm.State.signalling != null && playerSignals != null) signals.UpdateLamps(playerSignals);
+                }
+            }
+            if (atmosphere != null)
+            {
+                atmosphere.playing = gm.State.screen == GameScreen.Driving;
+                var mode = cameraRig.mode;
+                bool onTrain = mode == CameraMode.Cab || mode == CameraMode.Coach || mode == CameraMode.Door
+                               || mode == CameraMode.LastCoach;
+                atmosphere.tunnelDark = onTrain && RouteData != null && TrackLayout.TunnelAt(RouteData, cameraS) ? 1f : 0f;
+                if (weatherFx != null) weatherFx.insideVehicle = mode == CameraMode.Cab || mode == CameraMode.Coach;
+                float lamps = (float)atmosphere.Env.lamps;
+                if (Mathf.Abs(lamps - lastLampLevel) > 0.01f)
+                {
+                    lastLampLevel = lamps;
+                    if (signals != null) signals.SetLampLevel(lamps, (float)atmosphere.Env.halo);
+                    stations.SetLampLevel(lamps);
+                }
             }
 
             // Update camera
@@ -261,6 +324,32 @@ namespace BharatRailSim.Core
             // Handle camera swipe
             if (touchInput != null && touchInput.cameraSwipe != 0)
                 cameraRig.CycleMode(touchInput.cameraSwipe);
+        }
+
+        private float camS = float.NaN;
+
+        /// <summary>Route distance nearest the camera: a coarse search around the last estimate, then refined.</summary>
+        private float CameraRouteS(float trainS)
+        {
+            var cam = cameraRig.cameraTransform;
+            if (cam == null) return trainS;
+            Vector3 p = cam.position;
+            float centre = float.IsNaN(camS) ? trainS : camS;
+            float best = centre, bestD = float.MaxValue;
+            for (int pass = 0; pass < 2; pass++)
+            {
+                float span = pass == 0 ? 400f : 12f, step = pass == 0 ? 10f : 1f;
+                float from = Mathf.Max(0f, (pass == 0 ? centre : best) - span);
+                float to = Mathf.Min(route.length, (pass == 0 ? centre : best) + span);
+                for (float s = from; s <= to; s += step)
+                {
+                    var q = RouteSpace.Position(route.Sample(s));
+                    float dx = q.x - p.x, dz = q.z - p.z, d = dx * dx + dz * dz;
+                    if (d < bestD) { bestD = d; best = s; }
+                }
+            }
+            camS = best;
+            return best;
         }
 
         /// <summary>Lighting for a web time-of-day preset: morning / noon / evening / night

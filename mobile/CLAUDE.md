@@ -27,18 +27,22 @@ UI:     Unity UI Toolkit, touch-first, thumb-zone design
 Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
-**Status (2026-12-11, after P2 of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
-53/53 EditMode tests. P2: every simulation module and the whole step loop (`Simulation/RunLoop.cs`, web
-`SimulationDriver.jsx` + `resetJourney`) match the web; `RecordedRunTests` replays 4 recorded web drives step by step. The app drives the web game's REAL Bharat Network legs: 49 hubs, 52 legs, 104 routes (each leg
-both ways, ids `net-<from>-<to>`), exported by `web/scripts/export-shared.mjs` and loaded by `RouteLoader.LoadById`;
-`RouteDataTests` checks every route against the web (length, stations, signals, stops, start, 8 track samples: worst
-error 4 mm) and `NetworkDataTests` checks the graph and that the trip planner gives the web's NDLS→MAS plan.
-`LegGenerator.cs` is deleted. Test builds boot straight into `net-ndls-agc` (`BootScene.quickStartCorridor`;
-`-route <id>` overrides) with a plain IMGUI panel (`Scripts/Debug/TestDriveHud.cs`, also shows toasts). All 8
-cameras, rails/sleepers/ballast/OHE, platforms (web canopy length, platform 1 at its web lat) and name boards work.
-Still missing: UI Toolkit screens not wired, no GLB models or sounds (needs glTFast, not approved), single track only
-(no second line, station tracks or other platforms yet), flat terrain, placeholder scenery, AI trains run but are not drawn, `GameManager.CompleteLeg` not called yet (trips don't advance), classic web routes not exported (owner: network
-only).
+**Status (2026-12-11, after P3 of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
+79/79 EditMode tests. P1: the app drives the web's REAL Bharat Network legs (104 routes `net-<from>-<to>`, loaded by
+`RouteLoader.LoadById`, checked by `RouteDataTests`/`NetworkDataTests`). P2: every simulation module and the whole step
+loop (`Simulation/RunLoop.cs` = web `SimulationDriver.jsx` step + `resetJourney`) match the web; `RecordedRunTests`
+replays 4 recorded web drives step by step. P3: the world is ported from the web builders, placement golden-tested
+(`TerrainWorldTests`, `TrackWorldTests`, `StationWorldTests`, `SceneryWorldTests`): terrain (`TerrainField`), sky/sun/
+fog/weather (`Atmosphere`, `EnvironmentModel`, `WeatherEffects`, shaders in `Shaders/Resources`), both lines + yard
+tracks + branches + OHE (`TrackLayout`, `TrackBuilder`), signals with live lamps on both lines (`SignalRenderer`),
+bridges/tunnels (`StructuresBuilder`), speed and caution boards (`TrackBoards`), realistic + classic stations with
+sign atlases (`StationGeometry`, `StationBuilder`, `StationSigns`), rich + classic scenery (`SceneryWorld`,
+`SceneryModels`, `SceneryBuilder`, `SceneryAtlas`), roads/level crossings (`RoadBuilder`, `LevelCrossings`; no network
+leg has any yet). DrivingScene culls around the CAMERA's route distance. Test builds boot into `net-ndls-agc`
+(`-route <id>` overrides) with `Scripts/Debug/TestDriveHud.cs`.
+Still missing: UI Toolkit screens, GLB trains/sounds (P4/P5, glTFast not approved), AI/parked trains not drawn, crowds
+and people, ground grain texture (Simple Lit has no vertex colours), Indic shaping off Android (letters unjoined on
+Mac/Editor), project in Gamma space (web is linear + ACES), `GameManager.CompleteLeg` not called (trips don't advance).
 
 **Coordinates (important):** `Core/RouteSpace.cs` is the ONLY bridge from route samples (web numbers, Three.js
 right-handed) to Unity (left-handed): Unity z = -web z, rotation yaw = heading + 90°, `Left()` / `At(s, lat, h)`
