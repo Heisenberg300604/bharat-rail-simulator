@@ -18,8 +18,8 @@ namespace BharatRailSim.Core
 
         [Header("Settings")]
         public float minSplashDuration = 1.5f;
-        [Tooltip("Test builds: skip the title and drive this corridor straight away (empty = show the title).")]
-        public string quickStartCorridor = "NDLS-AGC";
+        [Tooltip("Test builds: skip the title and drive this leg straight away (empty = show the title). A route id (net-ndls-agc) or a leg id (NDLS-AGC).")]
+        public string quickStartCorridor = "net-ndls-agc";
 
         private IEnumerator Start()
         {
@@ -65,8 +65,23 @@ namespace BharatRailSim.Core
 
             // Go to title screen, or (test builds) straight into a drive
             GameManager.Instance.GoToTitle();
+            // Dev/self-test: "-route net-cstm-pune" (or a leg id like "CSMT-PUNE") overrides the quick start.
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+                if (args[i] == "-route") quickStartCorridor = args[i + 1];
+
             if (!string.IsNullOrEmpty(quickStartCorridor))
-                GameManager.Instance.StartQuickPlay(quickStartCorridor, "wap7", "red");
+            {
+                // The Boot scene may still serialize an old leg id ("NDLS-AGC"); resolve either form to a route id.
+                string routeId = BharatRailSim.Network.IndiaNetwork.ResolveRouteId(quickStartCorridor);
+                if (routeId == null)
+                {
+                    Debug.LogWarning($"[Boot] quickStartCorridor '{quickStartCorridor}' is not a network leg; using net-ndls-agc");
+                    routeId = "net-ndls-agc";
+                }
+                Debug.Log($"[Boot] Quick start route {routeId}");
+                GameManager.Instance.StartQuickPlay(routeId, "wap7", "red");
+            }
         }
 
         private void CreateDefaultGameManager()

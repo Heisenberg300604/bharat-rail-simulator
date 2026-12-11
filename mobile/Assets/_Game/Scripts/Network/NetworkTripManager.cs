@@ -1,5 +1,10 @@
-// NetworkTripManager — manages the Bharat Network trip at runtime.
-// Handles leg transitions, interludes, continuous clock, save/resume.
+// NetworkTripManager — manages the Bharat Network trip at runtime (port of web trip.js):
+// the planned legs (each with a route id), legs driven or skipped, a clock that carries over from
+// leg to leg (night falls somewhere around Itarsi), Highlights mode, save/resume.
+//
+// Index convention (the interlude UI relies on it): while Driving, currentLegIndex is the leg being
+// driven; while in Interlude/Completed it is the leg that was just finished (driven or skipped), so
+// "next" is currentLegIndex + 1.
 
 using System;
 using System.Collections.Generic;
@@ -15,69 +20,132 @@ namespace BharatRailSim.Network
 
     public class NetworkTripManager : MonoBehaviour
     {
+        /// <summary>Average speed of a long-distance express over the real leg, halts included (web REAL_AVG_KMH, game assumption).</summary>
+        public const float RealAvgKmh = 62f;
+        /// <summary>Trips leave at 06:00 (web DEPART_MIN, game assumption).</summary>
+        public const float DepartMin = 6f * 60f;
+
         public TripState state = TripState.Planning;
         public PlannedTrip currentTrip;
         public int currentLegIndex;
-        public GeneratedLeg currentLeg;
+        public PlannedLeg currentLeg;
+        public bool highlightsOnly;
         public List<LegResult> legResults = new();
-        public float gameClock; // seconds since trip start (continuous across legs)
-        public string timeOfDay = "morning"; // advances with gameClock
+        public float clockMin = DepartMin;     // minutes since midnight of day 1; grows past 1440 on later days
+        public string timeOfDay = "morning";   // web TIME_OF_DAY preset for clockMin: morning/noon/evening/night
 
         // Events
-        public event Action<GeneratedLeg> OnLegStart;
+        public event Action<PlannedLeg> OnLegStart;
         public event Action<LegResult> OnLegComplete;
         public event Action<PlannedTrip> OnTripComplete;
 
-        /// <summary>
-        /// Start a new trip. Called from the trip planner screen.
-        /// </summary>
-        public void StartTrip(PlannedTrip trip, string startTime = "06:30")
+        /// <summary>Route id of the leg being driven (direction of travel), or null.</summary>
+        public string CurrentRouteId => currentLeg?.routeId;
+
+        /// <summary>The leg that comes after the one at currentLegIndex, or null at the end of the trip.</summary>
+        public PlannedLeg NextPlannedLeg =>
+            currentTrip != null && currentLegIndex + 1 < currentTrip.legs.Count ? currentTrip.legs[currentLegIndex + 1] : null;
+
+        /// <summary>Start a new trip and begin its first leg. highlightsOnly = drive only highlight legs (the first leg always is one).</summary>
+        public void StartTrip(PlannedTrip trip, bool highlightsOnly = false)
         {
             currentTrip = trip;
+            this.highlightsOnly = highlightsOnly;
             currentLegIndex = 0;
             legResults.Clear();
-            gameClock = ParseTimeToSeconds(startTime);
+            clockMin = DepartMin;
             state = TripState.Planning;
-
             StartLeg(0);
         }
 
-        /// <summary>
-        /// Start driving a specific leg.
-        /// </summary>
+        /// <summary>Forget the trip (quick play, quit to title).</summary>
+        public void ClearTrip()
+        {
+            currentTrip = null;
+            currentLeg = null;
+            currentLegIndex = 0;
+            legResults.Clear();
+            clockMin = DepartMin;
+            state = TripState.Planning;
+            UpdateTimeOfDay();
+        }
+
+        /// <summary>Start driving a specific leg.</summary>
         public void StartLeg(int index)
         {
-            if (currentTrip == null || index >= currentTrip.legs.Count) return;
+            if (currentTrip == null || index < 0 || index >= currentTrip.legs.Count) return;
 
             currentLegIndex = index;
-            var planned = currentTrip.legs[index];
-            currentLeg = LegGenerator.Generate(planned.corridor, planned.index + 1);
+            currentLeg = currentTrip.legs[index];
             state = TripState.Driving;
 
             UpdateTimeOfDay();
             OnLegStart?.Invoke(currentLeg);
         }
 
-        /// <summary>
-        /// Called when the journey within a leg completes (from SimulationDriver).
-        /// </summary>
+        /// <summary>Called when the journey within a leg completes (from SimulationDriver).</summary>
         public void CompleteLeg(float score, float elapsed, float energyKwh)
+        {
+            if (currentTrip == null) return;
+            var planned = currentTrip.legs[currentLegIndex];
+            var result = Record(planned, currentLegIndex, false, score, elapsed, energyKwh);
+            FinishedAt(currentLegIndex, result);
+        }
+
+        /// <summary>
+        /// Ride a leg as a passenger: the clock moves on, no score. At the interlude it skips the NEXT
+        /// leg; while driving (or planning) it skips the current one.
+        /// </summary>
+        public void SkipLeg()
+        {
+            if (currentTrip == null) return;
+            int target = state == TripState.Interlude ? currentLegIndex + 1 : currentLegIndex;
+            if (target >= currentTrip.legs.Count) return;
+            var result = Record(currentTrip.legs[target], target, true, -1f, 0f, 0f);
+            FinishedAt(target, result);
+        }
+
+        /// <summary>Proceed to the next leg from the interlude screen.</summary>
+        public void NextLeg()
+        {
+            if (currentTrip == null) return;
+            int next = currentLegIndex + 1;
+            if (next < currentTrip.legs.Count)
+                StartLeg(next);
+        }
+
+        // Record a finished leg and move the clock by the real running time (web trip.js advance()).
+        private LegResult Record(PlannedLeg planned, int index, bool wasSkipped, float score, float elapsed, float energyKwh)
         {
             var result = new LegResult
             {
-                legIndex = currentLegIndex,
-                fromHub = currentTrip.legs[currentLegIndex].fromHub,
-                toHub = currentTrip.legs[currentLegIndex].toHub,
+                legIndex = index,
+                routeId = planned.routeId,
+                fromHub = planned.fromHub,
+                toHub = planned.toHub,
                 score = score,
-                elapsed = elapsed,
-                energyKwh = energyKwh
+                elapsed = wasSkipped ? planned.minutes * 60f : elapsed,
+                energyKwh = energyKwh,
+                skipped = wasSkipped
             };
             legResults.Add(result);
-
-            gameClock += elapsed;
+            clockMin += planned.realKm / RealAvgKmh * 60f;
             UpdateTimeOfDay();
+            return result;
+        }
 
-            if (currentLegIndex >= currentTrip.legs.Count - 1)
+        // Leg `index` is done: in Highlights mode ride the plain legs that follow, then enter the interlude or finish.
+        private void FinishedAt(int index, LegResult result)
+        {
+            while (highlightsOnly && index + 1 < currentTrip.legs.Count && !currentTrip.legs[index + 1].isHighlight)
+            {
+                index++;
+                var plain = currentTrip.legs[index];
+                result = Record(plain, index, true, -1f, 0f, 0f);
+            }
+            currentLegIndex = index;
+
+            if (index >= currentTrip.legs.Count - 1)
             {
                 state = TripState.Completed;
                 OnTripComplete?.Invoke(currentTrip);
@@ -89,118 +157,123 @@ namespace BharatRailSim.Network
             }
         }
 
-        /// <summary>
-        /// Skip a leg (ride as passenger). The clock advances, no score.
-        /// </summary>
-        public void SkipLeg()
+        // ── Save / resume ──
+
+        /// <summary>Save current trip progress for later. Null when there is no trip.</summary>
+        public NetworkSaveData SaveProgress()
         {
-            if (currentTrip == null) return;
-            var planned = currentTrip.legs[currentLegIndex];
-            gameClock += planned.estimatedMinutes * 60f;
-
-            legResults.Add(new LegResult
+            if (currentTrip == null) return null;
+            var gm = GameManager.Instance;
+            var save = new NetworkSaveData
             {
-                legIndex = currentLegIndex,
-                fromHub = planned.fromHub,
-                toHub = planned.toHub,
-                score = -1, // -1 = skipped
-                elapsed = planned.estimatedMinutes * 60f,
-                skipped = true
-            });
-
-            UpdateTimeOfDay();
-
-            if (currentLegIndex >= currentTrip.legs.Count - 1)
+                tripId = currentTrip.Key,
+                stops = new List<string>(currentTrip.stops),
+                currentLeg = state == TripState.Driving || state == TripState.Planning ? currentLegIndex : currentLegIndex + 1,
+                highlightsOnly = highlightsOnly,
+                clockMin = clockMin,
+                gameClock = FormatClock(clockMin),
+                locoId = gm?.State.settings.locomotive,
+                rakeId = gm?.State.settings.coachLivery,
+                difficulty = gm?.State.settings.difficulty ?? "pilot",
+                timestamp = DateTime.UtcNow.ToString("o")
+            };
+            foreach (var l in currentTrip.legs) save.routeIds.Add(l.routeId);
+            foreach (var r in legResults)
             {
+                save.legsCompleted.Add(r.legIndex);
+                save.scores.Add(r.score);
+                save.elapsed.Add(r.elapsed);
+                save.energy.Add(r.energyKwh);
+                save.skipped.Add(r.skipped);
+            }
+            return save;
+        }
+
+        /// <summary>
+        /// Resume a saved trip: re-plans it from the saved stops and checks the route ids still match.
+        /// False (and nothing changed) for old saves or when the network changed.
+        /// </summary>
+        public bool ResumeTrip(NetworkSaveData save)
+        {
+            if (save == null || save.stops == null || save.stops.Count < 2) return false;
+            var trip = TripPlanner.PlanConnecting(save.stops);
+            if (trip == null) return false;
+            if (save.routeIds != null && save.routeIds.Count > 0)
+            {
+                if (save.routeIds.Count != trip.legs.Count) return false;
+                for (int i = 0; i < trip.legs.Count; i++)
+                    if (save.routeIds[i] != trip.legs[i].routeId) return false;
+            }
+            return ResumeTrip(save, trip);
+        }
+
+        /// <summary>Resume a saved trip on an already planned trip. State becomes Interlude (next leg waiting) or Planning (nothing driven yet).</summary>
+        public bool ResumeTrip(NetworkSaveData save, PlannedTrip trip)
+        {
+            if (save == null || trip == null || save.currentLeg < 0 || save.currentLeg > trip.legs.Count) return false;
+            currentTrip = trip;
+            highlightsOnly = save.highlightsOnly;
+            clockMin = save.clockMin > 0f ? save.clockMin : DepartMin;
+            legResults.Clear();
+            for (int i = 0; i < save.legsCompleted.Count; i++)
+            {
+                int idx = save.legsCompleted[i];
+                if (idx < 0 || idx >= trip.legs.Count) continue;
+                legResults.Add(new LegResult
+                {
+                    legIndex = idx,
+                    routeId = trip.legs[idx].routeId,
+                    fromHub = trip.legs[idx].fromHub,
+                    toHub = trip.legs[idx].toHub,
+                    score = i < save.scores.Count ? save.scores[i] : 0f,
+                    elapsed = i < save.elapsed.Count ? save.elapsed[i] : 0f,
+                    energyKwh = i < save.energy.Count ? save.energy[i] : 0f,
+                    skipped = i < save.skipped.Count && save.skipped[i]
+                });
+            }
+
+            if (save.currentLeg >= trip.legs.Count)
+            {
+                currentLegIndex = trip.legs.Count - 1;
+                currentLeg = trip.legs[currentLegIndex];
                 state = TripState.Completed;
-                OnTripComplete?.Invoke(currentTrip);
+            }
+            else if (save.currentLeg == 0)
+            {
+                currentLegIndex = 0;
+                currentLeg = trip.legs[0];
+                state = TripState.Planning;
             }
             else
             {
-                currentLegIndex++;
+                currentLegIndex = save.currentLeg - 1; // the last finished leg; NextLeg() drives save.currentLeg
+                currentLeg = trip.legs[currentLegIndex];
                 state = TripState.Interlude;
             }
+            UpdateTimeOfDay();
+            return true;
         }
 
-        /// <summary>
-        /// Proceed to the next leg from the interlude screen.
-        /// </summary>
-        public void NextLeg()
+        // ── Time helpers (web trip.js) ──
+
+        private void UpdateTimeOfDay() => timeOfDay = TimeOfDayAt(clockMin);
+
+        /// <summary>Lighting preset for a clock time in minutes after midnight (web timeOfDayAt).</summary>
+        public static string TimeOfDayAt(float clockMinutes)
         {
-            currentLegIndex++;
-            if (currentLegIndex < currentTrip.legs.Count)
-                StartLeg(currentLegIndex);
+            float h = ((clockMinutes / 60f) % 24f + 24f) % 24f;
+            if (h >= 5f && h < 10f) return "morning";
+            if (h >= 10f && h < 16f) return "noon";
+            if (h >= 16f && h < 19.5f) return "evening";
+            return "night";
         }
 
-        /// <summary>
-        /// Save current trip progress for later.
-        /// </summary>
-        public NetworkSaveData SaveProgress()
+        /// <summary>"Day 2 · 03:40" (web formatClock).</summary>
+        public static string FormatClock(float clockMinutes)
         {
-            return new NetworkSaveData
-            {
-                tripId = $"{currentTrip.fromHub}-{currentTrip.toHub}",
-                currentLeg = currentLegIndex,
-                legsCompleted = legResults.ConvertAll(r => r.legIndex),
-                scores = legResults.ConvertAll(r => r.score),
-                gameClock = FormatTime(gameClock),
-                difficulty = "pilot", // TODO: from GameState
-                timestamp = DateTime.UtcNow.ToString("o")
-            };
-        }
-
-        /// <summary>
-        /// Resume a saved trip.
-        /// </summary>
-        public void ResumeTrip(NetworkSaveData save, PlannedTrip trip)
-        {
-            currentTrip = trip;
-            currentLegIndex = save.currentLeg;
-            gameClock = ParseTimeToSeconds(save.gameClock);
-            legResults.Clear();
-            for (int i = 0; i < save.scores.Count; i++)
-            {
-                legResults.Add(new LegResult
-                {
-                    legIndex = save.legsCompleted[i],
-                    score = save.scores[i]
-                });
-            }
-            state = TripState.Interlude;
-        }
-
-        // ── Time helpers ──
-
-        private void UpdateTimeOfDay()
-        {
-            float hours = (gameClock / 3600f) % 24f;
-            timeOfDay = hours switch
-            {
-                < 6f => "night",
-                < 8f => "dawn",
-                < 11f => "morning",
-                < 14f => "noon",
-                < 17f => "afternoon",
-                < 19f => "evening",
-                < 20.5f => "dusk",
-                _ => "night"
-            };
-        }
-
-        private static float ParseTimeToSeconds(string time)
-        {
-            var parts = time.Split(':');
-            if (parts.Length >= 2 && float.TryParse(parts[0], out float h) && float.TryParse(parts[1], out float m))
-                return h * 3600f + m * 60f;
-            return 6.5f * 3600f; // default 06:30
-        }
-
-        private static string FormatTime(float seconds)
-        {
-            float hours = (seconds / 3600f) % 24f;
-            int h = Mathf.FloorToInt(hours);
-            int m = Mathf.FloorToInt((hours - h) * 60f);
-            return $"{h:D2}:{m:D2}";
+            int day = Mathf.FloorToInt(clockMinutes / 1440f) + 1;
+            int m = Mathf.RoundToInt(clockMinutes % 1440f);
+            return $"Day {day} · {m / 60:D2}:{m % 60:D2}";
         }
 
         // ── Trip stats ──
@@ -235,6 +308,7 @@ namespace BharatRailSim.Network
     public class LegResult
     {
         public int legIndex;
+        public string routeId;
         public string fromHub;
         public string toHub;
         public float score;

@@ -93,8 +93,9 @@ namespace BharatRailSim.Core
         public int cameraIndex;
 
         // ── Network trip ──
-        public string tripId;
-        public int currentLeg;
+        public string routeId;   // route to drive, direction of travel: "net-ndls-agc" (Resources/Routes/<routeId>.json)
+        public string tripId;    // network trip key ("NDLS-MAS") or the route id for quick play
+        public int currentLeg;   // 1-based number of the leg being driven (1 for quick play)
         public List<float> legScores = new();
 
         // ── HUD snapshot (published ~10x/s) ──

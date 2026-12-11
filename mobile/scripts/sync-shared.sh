@@ -32,30 +32,38 @@ fi
 
 # Step 2: Copy route and config data
 echo "[2/4] Copying routes and config..."
-mkdir -p "$DATA_DIR/Routes" "$DATA_DIR/Config" "$DATA_DIR/Network"
+ROUTES_DEST="$DATA_DIR/Resources/Routes"
+mkdir -p "$ROUTES_DEST" "$DATA_DIR/Config" "$DATA_DIR/Network"
 
+# Routes go under Resources/ so Unity can Resources.Load<TextAsset>("Routes/net-ndls-agc").
+# Remove stale net-*.json first, so deleted legs do not linger (existing .meta files, and so
+# their GUIDs, are kept for routes that still exist; orphaned .meta files are removed below).
+rm -f "$ROUTES_DEST"/net-*.json
 if [ -d "$SHARED_DIR/routes" ]; then
-    cp -r "$SHARED_DIR/routes/"*.json "$DATA_DIR/Routes/" 2>/dev/null || true
+    cp "$SHARED_DIR/routes/"net-*.json "$ROUTES_DEST/"
 fi
+for m in "$ROUTES_DEST"/net-*.json.meta; do
+    [ -e "$m" ] && [ ! -e "${m%.meta}" ] && rm -f "$m"
+done
 if [ -d "$SHARED_DIR/config" ]; then
-    cp -r "$SHARED_DIR/config/"*.json "$DATA_DIR/Config/" 2>/dev/null || true
+    cp "$SHARED_DIR/config/"*.json "$DATA_DIR/Config/"
 fi
 if [ -d "$SHARED_DIR/network" ]; then
-    cp -r "$SHARED_DIR/network/"*.json "$DATA_DIR/Network/" 2>/dev/null || true
+    cp "$SHARED_DIR/network/"*.json "$DATA_DIR/Network/"
 fi
 
 # Step 3: Copy golden tests
 echo "[3/4] Copying golden tests..."
 mkdir -p "$TEST_DIR"
 if [ -d "$SHARED_DIR/golden-tests" ]; then
-    cp -r "$SHARED_DIR/golden-tests/"*.json "$TEST_DIR/" 2>/dev/null || true
+    cp "$SHARED_DIR/golden-tests/"*.json "$TEST_DIR/"
 fi
 
 # Step 4: Summary
 echo "[4/4] Done."
 echo ""
 echo "Copied to:"
-echo "  Routes:  $DATA_DIR/Routes/"
+echo "  Routes:  $ROUTES_DEST/ ($(ls "$ROUTES_DEST"/net-*.json | wc -l | tr -d " ") files)"
 echo "  Config:  $DATA_DIR/Config/"
 echo "  Network: $DATA_DIR/Network/"
 echo "  Tests:   $TEST_DIR/"

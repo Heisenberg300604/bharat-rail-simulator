@@ -10,11 +10,19 @@ namespace BharatRailSim.Network
     [Serializable]
     public class NetworkSaveData
     {
-        public string tripId;
-        public int currentLeg;
-        public List<int> legsCompleted = new();
-        public List<float> scores = new();
-        public string gameClock;
+        public int version = 2;             // 2 = real Bharat Network (route ids); older saves cannot be resumed
+        public string tripId;               // stop codes joined: "NDLS-MAS", "NDLS-BPL-MAS"
+        public List<string> stops = new();  // hub codes [from, ...vias, to]; the trip is re-planned from these
+        public List<string> routeIds = new(); // route id of every leg in direction of travel (checked on resume)
+        public int currentLeg;              // index of the next leg to drive
+        public List<int> legsCompleted = new(); // leg indices finished (driven or skipped), in order
+        public List<float> scores = new();      // parallel to legsCompleted; -1 = skipped
+        public List<float> elapsed = new();     // parallel; seconds driven
+        public List<float> energy = new();      // parallel; kWh
+        public List<bool> skipped = new();      // parallel
+        public bool highlightsOnly;         // ride the plain legs as a passenger
+        public float clockMin;              // trip clock, minutes since midnight of day 1 (web trip.clockMin)
+        public string gameClock;            // "Day 2 · 03:40" for display
         public string locoId;
         public string rakeId;
         public string difficulty;
@@ -33,6 +41,7 @@ namespace BharatRailSim.Network
 
         public static void Save(NetworkSaveData data)
         {
+            if (data == null) return;
             var all = LoadAll();
             // Replace existing save for the same trip, or add new
             int idx = all.saves.FindIndex(s => s.tripId == data.tripId);

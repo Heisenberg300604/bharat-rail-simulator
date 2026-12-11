@@ -1,10 +1,10 @@
 // DrivingScene — the MonoBehaviour that owns the driving scene.
-// Loads route data, builds terrain/track/stations, spawns train, wires camera.
+// Loads the web route (Resources/Routes/<GameState.routeId>.json), builds terrain/track/stations,
+// spawns train, wires camera.
 // Lives on a root GameObject in the Driving scene.
 
 using UnityEngine;
 using BharatRailSim.Cameras;
-using BharatRailSim.Network;
 using BharatRailSim.Simulation;
 using BharatRailSim.Train;
 using BharatRailSim.World;
@@ -31,8 +31,12 @@ namespace BharatRailSim.Core
         // Runtime
         private GameManager gm;
         private Route route;
-        private GeneratedLeg generatedLeg;
+        /// <summary>The web route (Resources/Routes/net-*.json) this scene was built from; null on the test track.</summary>
+        public RouteJson RouteData { get; private set; }
         private Signal[] playerSignals; // the player's line (signalling "up" list), same objects every frame
+
+        /// <summary>Route driven when GameState.routeId is empty or names no exported route.</summary>
+        public const string DefaultRouteId = "net-ndls-agc";
 
         private void Start()
         {
@@ -43,45 +47,45 @@ namespace BharatRailSim.Core
                 return;
             }
 
-            // Load network data
-            // Loaded once at boot (BootScene); Resources is only a fallback.
-            if (!IndiaNetwork.IsLoaded)
+            // The web game's exported route (web buildRoute output, see RouteLoader)
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            string routeId = gm.State.routeId;
+            var data = RouteLoader.LoadById(routeId);
+            if (data == null)
             {
-                var networkJson = Resources.Load<TextAsset>("Data/Network/india-network");
-                if (networkJson != null)
-                    IndiaNetwork.Load(networkJson.text);
+                if (!string.IsNullOrEmpty(routeId))
+                    Debug.LogWarning($"DrivingScene: route '{routeId}' not found in Resources/Routes, using {DefaultRouteId}");
+                routeId = DefaultRouteId;
+                data = RouteLoader.LoadById(routeId);
             }
 
-            // Build the leg
-            string corridorId = gm.State.tripId ?? "NDLS-AGC";
-            int seed = gm.State.currentLeg > 0 ? gm.State.currentLeg : 1;
-
-            var corridor = IndiaNetwork.GetCorridor(corridorId);
-            if (corridor != null)
+            if (data != null && data.segments != null && data.segments.Length > 0)
             {
-                generatedLeg = LegGenerator.Generate(corridor, seed);
-                var sw = System.Diagnostics.Stopwatch.StartNew();
-                BuildFromGeneratedLeg();
-                Debug.Log($"[DrivingScene] Built {corridorId} ({route.length:0} m) in {sw.ElapsedMilliseconds} ms");
+                BuildFromRoute(data);
+                Debug.Log($"[DrivingScene] Built {routeId} ({route.length:0} m) in {sw.ElapsedMilliseconds} ms");
             }
             else
             {
-                Debug.LogWarning($"DrivingScene: corridor '{corridorId}' not found, using default");
+                Debug.LogWarning($"DrivingScene: route '{routeId}' not found, using default");
                 BuildDefaultTestTrack();
             }
         }
 
-        private void BuildFromGeneratedLeg()
+        /// <summary>
+        /// Build the scene and set up the run from a web route, as the web gameStore.resetJourney does:
+        /// signalling from the route's signals/stations/stops, run limits = the route's speed limits (no
+        /// incidents yet), train placed at journey.startDistance, fresh journey/Kavach/VCD/stats.
+        /// </summary>
+        private void BuildFromRoute(RouteJson r)
         {
-            // Build route from generated segments
-            var start = new RouteStart { x = 0f, z = 0f, heading = 0f };
-            route = new Route(generatedLeg.segments, start, generatedLeg.profile);
+            RouteData = r;
+            route = RouteLoader.BuildRoute(r);
+            string biome = string.IsNullOrEmpty(r.scenery?.biome) ? "plains" : r.scenery.biome;
 
             // Set up the route sampler for cameras
             CameraRig.SetRouteSampler(s => ToRouteSample(route.Sample(s)));
             cameraRig.train = trainController;
-            string groundBiome = generatedLeg.biome ?? "north-plains";
-            CameraRig.SetGroundSampler((s, lat) => terrain.GroundHeight(s, lat, route.Sample(s).y, groundBiome));
+            CameraRig.SetGroundSampler((s, lat) => terrain.GroundHeight(s, lat, route.Sample(s).y, biome));
 
             // Load train config
             string locoId = gm.State.settings.locomotive;
@@ -91,60 +95,23 @@ namespace BharatRailSim.Core
             gm.State.trainCfg = trainCfg;
 
             // Build the world
-            string biome = generatedLeg.biome ?? "north-plains";
             terrain.Generate(route, biome);
             track.Build(route);
 
-            // Convert generated stations to StationConfig for the builder
-            if (generatedLeg.stations != null)
-            {
-                var stationCfgs = new StationConfig[generatedLeg.stations.Length];
-                for (int i = 0; i < stationCfgs.Length; i++)
-                {
-                    var gs = generatedLeg.stations[i];
-                    stationCfgs[i] = new StationConfig
-                    {
-                        name = gs.name,
-                        s = (gs.platformStart + gs.platformEnd) * 0.5f,
-                        platformLength = gs.platformEnd - gs.platformStart,
-                        style = gs.style ?? "standard"
-                    };
-                }
-                stations.Build(route, stationCfgs);
+            var stationCfgs = ToStationConfigs(r);
+            stations.Build(route, stationCfgs);
+            if (scenery != null)
+                scenery.Build(route, biome, stationCfgs);   // station data for yard avoidance
 
-                // Build scenery with station data for yard avoidance
-                if (scenery != null)
-                    scenery.Build(route, biome, stationCfgs);
-            }
-            else
+            // Journey (web route.journey) and signalling (web createSignalling(route, { seed, holdChance: 0.35 }))
+            var journeyCfg = RouteLoader.ToJourneyConfig(r);
+            if (journeyCfg != null)
             {
-                // No stations — build scenery without yard data
-                if (scenery != null)
-                    scenery.Build(route, biome);
-            }
-            if (generatedLeg.signals != null && generatedLeg.journey != null)
-            {
-                // Build station defs for signalling
-                var stationDefs = new StationDef[generatedLeg.stations?.Length ?? 0];
-                for (int i = 0; i < stationDefs.Length; i++)
-                {
-                    var gs = generatedLeg.stations[i];
-                    stationDefs[i] = new StationDef
-                    {
-                        id = gs.id,
-                        code = gs.code,
-                        platformStart = gs.platformStart,
-                        platformEnd = gs.platformEnd
-                    };
-                }
-
-                string destId = generatedLeg.journey.stops.Length > 0
-                    ? generatedLeg.journey.stops[^1].stationId : "";
-
                 var sigs = Signalling.Create(
-                    generatedLeg.signals, stationDefs,
-                    generatedLeg.journey.stops, destId,
-                    generatedLeg.doubleLine, false, generatedLeg.seed);
+                    RouteLoader.ToSignalDefs(r), RouteLoader.ToStationDefs(r),
+                    journeyCfg.stops, r.journey.destinationId,
+                    r.@double, r.journey.bufferStop > 0f,
+                    UnityEngine.Random.Range(0, 1000000000), 0.35f);   // web: a fresh random seed per run
                 gm.State.signalling = sigs;
                 playerSignals = sigs.up.ToArray();
                 signals.Build(route, playerSignals);
@@ -153,13 +120,15 @@ namespace BharatRailSim.Core
             // Build train
             trainController.BuildConsist();
 
-            // Initialize simulation state
-            float startS = generatedLeg.journey.startDistance;
-            gm.State.train = TrainSimulation.CreateState(
-                startS, 0f, route.length, coachCount, trainCfg);
+            // Initialize simulation state (web newTrain: start at journey.startDistance, the rear may not
+            // pass the route start, the front stops at the buffer stop)
+            float startS = journeyCfg != null ? journeyCfg.startDistance : 200f;
+            float maxS = r.journey != null && r.journey.bufferStop > 0f ? r.journey.bufferStop : route.length;
+            float minS = Mathf.Min(trainController.TotalLength + 5f, startS);
+            gm.State.train = TrainSimulation.CreateState(startS, minS, maxS, coachCount, trainCfg);
 
             // Initialize journey
-            gm.State.journeyCfg = generatedLeg.journey;
+            gm.State.journeyCfg = journeyCfg;
             gm.State.journey = new Journey();
 
             // Initialize protection systems
@@ -168,8 +137,12 @@ namespace BharatRailSim.Core
             gm.State.hornReader = new HornReader();
             gm.State.runStats = RunStats.Create();
 
-            // Speed limits
-            gm.State.runLimits = generatedLeg.speedLimits;
+            // Speed limits (web runSpeedLimits(SPEED_LIMITS, incidents); no incidents yet, so the route's own)
+            gm.State.runLimits = RouteLoader.ToSpeedLimits(r);
+
+            // AI trains (r.aiTrains) are parsed but not run yet: nothing draws them, and invisible trains would
+            // still occupy blocks through the signalling aiSpans.
+            gm.State.aiTrains = null;
 
             // Wire SimulationDriver
             simDriver.state = gm.State;
@@ -178,6 +151,36 @@ namespace BharatRailSim.Core
 
             // Apply time of day
             ApplyTimeOfDay(gm.TripManager?.timeOfDay ?? "morning");
+        }
+
+        /// <summary>Web stations -> StationBuilder configs (platform 1 of the web layout, in web lat numbers).</summary>
+        private static StationConfig[] ToStationConfigs(RouteJson r)
+        {
+            var src = r.stations ?? System.Array.Empty<StationJson>();
+            var cfgs = new StationConfig[src.Length];
+            for (int i = 0; i < src.Length; i++)
+            {
+                var st = src[i];
+                var cfg = new StationConfig
+                {
+                    name = st.name,
+                    code = st.code,
+                    s = (st.platformStart + st.platformEnd) * 0.5f,   // web centerS
+                    platformLength = st.platformEnd - st.platformStart,
+                    platformSide = st.side < 0 ? -1 : 1,
+                    style = st.size == "major" ? "terminus" : "halt",
+                    canopyLength = st.layout != null ? st.layout.canopy : 0f,
+                };
+                var pf = st.layout?.platforms;
+                if (pf != null && pf.Length > 0 && pf[0].lat != null && pf[0].lat.Length >= 2)
+                {
+                    cfg.platformInnerLat = pf[0].lat[0];
+                    cfg.platformOuterLat = pf[0].lat[1];
+                    cfg.platformSide = pf[0].lat[0] < 0f ? -1 : 1;
+                }
+                cfgs[i] = cfg;
+            }
+            return cfgs;
         }
 
         private void BuildDefaultTestTrack()
@@ -267,8 +270,11 @@ namespace BharatRailSim.Core
                 cameraRig.CycleMode(touchInput.cameraSwipe);
         }
 
+        /// <summary>Lighting for a web time-of-day preset: morning / noon / evening / night
+        /// (NetworkTripManager.timeOfDay); dawn / afternoon / dusk are kept as extra presets.</summary>
         private void ApplyTimeOfDay(string tod)
         {
+            if (string.IsNullOrEmpty(tod)) tod = "morning";
             if (sunLight == null) return;
 
             float sunAngle;
@@ -301,7 +307,8 @@ namespace BharatRailSim.Core
                     sunAngle = 5f; intensity = 0.4f;
                     sunColor = new Color(1f, 0.4f, 0.2f);
                     break;
-                default: // night
+                case "night":
+                default: // night (and any unknown preset)
                     sunAngle = -15f; intensity = 0.1f;
                     sunColor = new Color(0.3f, 0.3f, 0.5f);
                     break;

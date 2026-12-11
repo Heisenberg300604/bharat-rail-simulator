@@ -27,15 +27,18 @@ UI:     Unity UI Toolkit, touch-first, thumb-zone design
 Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
-**Status (2026-12-11, after P0 of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
-16/16 EditMode tests. Test builds boot straight into NDLS-AGC (`BootScene.quickStartCorridor`) with a plain IMGUI
-panel (`Scripts/Debug/TestDriveHud.cs`, also shows game messages/toasts). Working and checked by self-test
-screenshots: all 8 cameras (cab, coach, door, last coach, orbit, trackside, chase, drone) placed from the web's
-numbers and showing the train; continuous 60 kg rails, sleepers, ballast, OHE masts/wires; platforms with coping,
-yellow line, canopy and name boards; the train starts on the origin platform and leaves on a green starter.
-Still missing: UI Toolkit screens not wired, no GLB models or sounds (needs glTFast, not approved),
-`Data/Network/india-network.json` is the 11-hub starter (web: 49 hubs), `LegGenerator.cs` is NOT a port of web
-`generateLeg.js` (P1 replaces it), terrain is flat, scenery is placeholder boxes.
+**Status (2026-12-11, after P1 of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
+27/27 EditMode tests. The app drives the web game's REAL Bharat Network legs: 49 hubs, 52 legs, 104 routes (each leg
+both ways, ids `net-<from>-<to>`), exported by `web/scripts/export-shared.mjs` and loaded by `RouteLoader.LoadById`;
+`RouteDataTests` checks every route against the web (length, stations, signals, stops, start, 8 track samples: worst
+error 4 mm) and `NetworkDataTests` checks the graph and that the trip planner gives the web's NDLS→MAS plan.
+`LegGenerator.cs` is deleted. Test builds boot straight into `net-ndls-agc` (`BootScene.quickStartCorridor`;
+`-route <id>` overrides) with a plain IMGUI panel (`Scripts/Debug/TestDriveHud.cs`, also shows toasts). All 8
+cameras, rails/sleepers/ballast/OHE, platforms (web canopy length, platform 1 at its web lat) and name boards work.
+Still missing: UI Toolkit screens not wired, no GLB models or sounds (needs glTFast, not approved), single track only
+(no second line, station tracks or other platforms yet), flat terrain, placeholder scenery, AI trains parsed but not
+run, `GameManager.CompleteLeg` not called yet (trips don't advance), classic web routes not exported (owner: network
+only).
 
 **Coordinates (important):** `Core/RouteSpace.cs` is the ONLY bridge from route samples (web numbers, Three.js
 right-handed) to Unity (left-handed): Unity z = -web z, rotation yaw = heading + 90°, `Left()` / `At(s, lat, h)`
@@ -117,10 +120,9 @@ web/simulation/*.js  -->  export-shared.mjs  -->  shared/
   signals -> Kavach -> VCD -> incidents -> audio -> HUD snapshot.
 - **`NetworkTripManager`** manages the Bharat Network trip: current leg, leg
   transitions, interludes, save/resume, the continuous clock.
-- **`LegGenerator`** builds a playable route from corridor data + seed. Pure C#,
-  deterministic, unit-tested. Output matches `buildRoute` from the web game.
-- **`RouteLoader`** reads `Data/Routes/*.json` or accepts a generated leg.
-  `route.Sample(s)` returns position + heading, identical to the web version.
+- **Routes are never generated in C#.** Every network leg is the web `buildRoute` output, exported
+  as JSON. **`RouteLoader`** loads `Resources/Routes/<id>.json` (`LoadById`) and builds the
+  `Route` (`BuildRoute`); `route.Sample(s)` returns the web's numbers (checked by `RouteDataTests`).
 - **Touch controls** map to the same throttle/brake/horn/reverser inputs. The
   simulation doesn't know whether input comes from touch or keyboard.
 - **Quality tiers** (Low/Medium/High) are URP render pipeline assets. Auto-
@@ -151,13 +153,13 @@ web/simulation/*.js  -->  export-shared.mjs  -->  shared/
 | `Assets/_Game/Scenes/` | Boot (splash/title), Driving (the 3D scene), NetworkMap (the India map) |
 | `Assets/_Game/Scripts/Simulation/` | C# ports of `web/simulation/*.js` — pure, no Unity imports except `Mathf` |
 | `Assets/_Game/Scripts/Core/` | GameState, SimulationDriver, RouteLoader, ConfigLoader, QualityTier, ThermalManager, RouteSpace (route → Unity coordinates) |
-| `Assets/_Game/Scripts/Network/` | IndiaNetwork (graph), TripPlanner (shortest path), LegGenerator, NetworkTripManager, NetworkSaveData |
+| `Assets/_Game/Scripts/Network/` | IndiaNetwork (the exported graph: hubs, corridors, legs, map), TripPlanner (port of web `planner.js`), NetworkTripManager (port of web `trip.js`), NetworkSaveData |
 | `Assets/_Game/Scripts/Audio/` | AudioEngine, RailAcoustics (axle scheduling), AudioManifest |
 | `Assets/_Game/Scripts/World/` | TerrainGenerator, SceneryBuilder, TrackBuilder, StationBuilder, RoadBuilder |
 | `Assets/_Game/Scripts/Train/` | TrainController, CabInterior, CoachInterior, CoachLiveries |
 | `Assets/_Game/Scripts/Cameras/` | CameraRig (cab, coach, door, last coach, orbit, trackside, chase, drone; web `CameraRig.jsx` numbers, placed from the vehicle transforms; `PinView` for the self-test) |
 | `Assets/_Game/Scripts/UI/` | All UI controllers — see §6 |
-| `Assets/_Game/Data/Routes/` | Route JSON from `shared/routes/` |
+| `Assets/_Game/Data/Resources/Routes/` | Route JSON `net-*.json` from `shared/routes/` (`Resources.Load("Routes/<id>")`) |
 | `Assets/_Game/Data/Config/` | Config JSON from `shared/config/` |
 | `Assets/_Game/Data/Network/` | Network graph JSON from `shared/network/` |
 | `Assets/_Game/Models/` | Imported GLBs (locos, coaches, station) |
@@ -516,9 +518,9 @@ Export/import as a shareable code (base64 of the JSON).
 ## 10. Keeping in sync with the web game
 
 When the web game changes:
-1. `cd ../web && node scripts/export-shared.mjs`
-2. Copy `../shared/` outputs to `Assets/_Game/Data/`
-3. Run golden tests — all must pass
+1. `./scripts/sync-shared.sh` (from `mobile/`: runs `web/scripts/export-shared.mjs`, copies `shared/` into
+   `Assets/_Game/Data/` and the golden tests into `Assets/Tests/EditMode/TestData/`)
+2. Run the EditMode tests — all must pass
 4. If a golden test fails, update the C# sim to match
 
 When adding a new corridor to the network:

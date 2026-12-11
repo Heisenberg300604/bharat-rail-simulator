@@ -31,6 +31,14 @@ namespace BharatRailSim.World
         public float platformLength = 300f;
         public int platformSide = 1; // +1 = left of the direction of travel (web lat > 0), -1 = right
         public string style = "standard"; // standard, junction, terminus, halt, or a hub region style
+
+        // Optional web numbers (0 = use the built-in defaults above):
+        // the first platform's edges, signed lat from the running line as on the web
+        // (route stations[].layout.platforms[0].lat = [edge, far side]; lat > 0 = left). Sets the side and width.
+        public float platformInnerLat;
+        public float platformOuterLat;
+        public float canopyLength;        // web layout.canopy (canopy length = min(canopy, platform length - 60))
+        public string code;               // station code (e.g. "NDLS"), for naming/debug
     }
 
     public class StationBuilder : MonoBehaviour
@@ -152,6 +160,14 @@ namespace BharatRailSim.World
 
             float latA = side * InnerLat;
             float latB = side * (InnerLat + width);
+            if (cfg.platformInnerLat != 0f && cfg.platformOuterLat != 0f
+                && Mathf.Abs(cfg.platformOuterLat - cfg.platformInnerLat) > 0.5f)
+            {
+                // web layout numbers: edge and far side of platform 1, signed (lat > 0 = left)
+                latA = cfg.platformInnerLat;
+                latB = cfg.platformOuterLat;
+                side = latA < 0f ? -1f : 1f;
+            }
             float lo = Mathf.Min(latA, latB), hi = Mathf.Max(latA, latB);
 
             var mb = new StripMeshBuilder(6);
@@ -170,7 +186,7 @@ namespace BharatRailSim.World
             AddStrip(mb, 2, s0, s1, step, hi - 0.75f - 0.08f, hi - 0.75f + 0.08f, PlatformTop, PlatformTop + 0.03f);
 
             // ── Canopy (submesh 3 roof, 4 posts) ──
-            float canopyLen = Mathf.Min(big ? 150f : 70f, length - 60f);
+            float canopyLen = Mathf.Min(cfg.canopyLength > 0f ? cfg.canopyLength : (big ? 150f : 70f), length - 60f);
             if (canopyLen >= 20f)
             {
                 float c0 = cfg.s - canopyLen * 0.5f, c1 = cfg.s + canopyLen * 0.5f;
@@ -198,7 +214,7 @@ namespace BharatRailSim.World
             float pxW = Mathf.Min(0.07f, 6f / tw);
             float pxH = pxW * 1.3f;
             float bw = tw * pxW, bh = th * pxH;
-            float boardLat = side * (InnerLat + 1.2f);
+            float boardLat = latA + side * 1.2f;   // 1.2 m in from the platform edge (default: side * (1.78 + 1.2))
             float boardBottom = PlatformTop + 1.9f;
             float boardOff = Mathf.Min(length * 0.3f, length * 0.5f - bw);
             AddBoard(mb, Mathf.Clamp(cfg.s - boardOff, s0, s1), boardLat, boardBottom, bw, bh, side);
