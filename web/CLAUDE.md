@@ -362,6 +362,7 @@ Don't read these speculatively — each costs real context. Read on demand:
 | `docs/LIVING_WORLD_PLAN.md` | Station FPS drops (measured cause: per-pixel GPU cost, shadows + log depth), people v2, D2 changing weather, D6 monsoon/dust/heat, D3 doors and boarding, C2 realistic cameras (L0–L2 built 2026-12-08; L3–L5 approved, not built) |
 | `docs/NETWORK_SOURCES.md` | Checking where a Bharat Network fact (distance, station, bridge, ghat, speed) comes from; the data assumptions |
 | `docs/MOBILE_DEV_PLAN.md` | Unity 6 native mobile port: shared data strategy, golden tests, folder structure, agent prompt, U0–U7 phases, touch controls, quality tiers, performance budgets |
+| `docs/GENERATION_PERF_PLAN.md` | Performance and quality of world generation and drawing (plan only, 2026-12-11): measured baseline (65–166 draw calls, 0.6–1.2 M triangles at Mecheda), packed instances, HUD split, visible-span track, smaller kit vertices, near/far sleepers, Medium/High quality steps, how to measure |
 | `docs/DRIVING_RULES.md` | Signals, SPAD, Kavach, VCD, adhesion, speed boards: the sourced rules and how the game implements them |
 | `docs/ASSET_CREDITS.md` | Sourcing, adding or crediting any asset; the loco candidate list |
 | `public/assets/audio/*/CREDITS.md` | Adding or checking a sound file |
