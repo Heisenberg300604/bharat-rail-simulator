@@ -1,216 +1,194 @@
-// TrainController — renders the player's train along the route.
-// Each vehicle (loco + coaches) is chorded between its two bogie points,
-// so it leans into curves like a real coach. Same logic as web Train.jsx.
+// TrainController — the player's train: locomotive + coaches (+ the goods brake van) on the main line.
+// The list of vehicles is Train/RakeLayout.cs (web Train.jsx buildVehicleList part 1); each vehicle is a
+// VehicleVisual from VehicleModels.Create; every frame each one is placed as web Train.jsx updateAll does
+// (RakePlacer in Train/OtherTrains.cs): the body chorded between its two bogie points (it leans into curves),
+// pitched with the gradient, lifted to the rail top; bogies turned to the track at their own point; wheels
+// rolled by distance / wheel radius; head lamp, markers and the flashing tail lamp; GLB/procedural LOD.
+//
+// Use (from Core/DrivingScene):
+//   train.Build(route, settings.locomotive, settings.coachLivery);          // once per run
+//   double d = TrainController.RenderDistance(run.train, stepping);         // web game.renderDistance
+//   train.Tick(d, cameraPos, night);                                        // every frame (Update)
+// The legacy BuildConsist() / UpdatePositions(...) still work (they call the same code).
+//
+// Cameras (Cameras/CameraRig.cs) read VehicleCount / VehicleTransform / VehicleLength / VehicleFrontOffset /
+// VehicleRearOffset / VehicleIsLoco / TotalLength / locoLength. Index 0 = loco, VehicleCount - 1 = last vehicle.
 
 using System.Collections.Generic;
 using UnityEngine;
 using BharatRailSim.Cameras;
+using BharatRailSim.Core;
+using BharatRailSim.Simulation;
 
 namespace BharatRailSim.Train
 {
-    [System.Serializable]
-    public class VehicleSpec
-    {
-        public float length;        // metres
-        public float bogieSpacing;  // between bogie pivots
-        public float gap;           // gap to next vehicle
-        public string prefabId;     // which prefab to instantiate
-        public bool isLoco;
-    }
-
     public class TrainController : MonoBehaviour
     {
-        [Header("Configuration")]
+        [Header("The train (web settings.locomotive / settings.coachLivery)")]
+        public string locoId = "wap7";
+        public string consistId = "red";
+
+        /// <summary>Length of the player's locomotive, metres (web locoLength(playerLoco)). Set by Build.</summary>
         public float locoLength = 20.56f;
-        public float locoBogieSpacing = 11.2f;
-        public float coachLength = 23.54f;    // LHB
-        public float coachBogieSpacing = 14.9f;
-        public float coachGap = 0.5f;         // LHB gap
-        public float firstCoachGap = 0.3f;    // tighter behind loco
-        public int coachCount = 8;
-        public float wheelRadius = 0.5715f;   // IRS broad gauge wheel radius (metres)
 
-        [Header("Prefabs")]
-        public GameObject locoPrefab;
-        public GameObject coachPrefab;
-        public GameObject brakeVanPrefab;
+        [Header("Lamps")]
+        [Tooltip("web game.headlight (default on): head lamp and marker lamps of our loco")]
+        public bool headlight = true;
 
-        [Header("LOD")]
-        public float detailLodDistance = 150f;  // beyond this, use simplified mesh
+        [Header("Web quality preset switches (gameConfig.js QUALITY); -1 = not set (web: undefined)")]
+        [Tooltip("coachModelLod: 0 = always the procedural coach body; -1 = COACH_MODELS lodM / COACH_MODEL_LOD_M")]
+        public float coachModelLod = -1f;
+        [Tooltip("wagonModelLod (m): GLB wagons and the brake van only this close; -1 = at any distance")]
+        public float wagonModelLod = -1f;
 
-        // Runtime
-        private List<VehicleInstance> vehicles = new();
+        /// <summary>Index of a coach that must keep its procedural body whatever the distance, or -1. The web does
+        /// this for coach 1 while the camera is in its classic saloon interior (Train.jsx `saloon`).</summary>
+        [HideInInspector] public int forceProceduralIndex = -1;
+
+        // Unused since P4 (vehicles come from VehicleModels.Create); kept because Editor/ProjectSetup.cs assigns them.
+        [HideInInspector] public GameObject locoPrefab;
+        [HideInInspector] public GameObject coachPrefab;
+        [HideInInspector] public GameObject brakeVanPrefab;
+
+        private readonly List<PlacedVehicle> vehicles = new();
+        private Route route;
         private float totalLength;
-        private float lastRouteDistance;
-        private float cumulativeWheelAngle;    // radians, for wheel spin
+        private float drawnLength;
 
+        /// <summary>Web formation.totalLength (what the simulation and the cameras use): loco + coaches with the
+        /// coupling gap (+ brake van). The drawn rear is VehicleRearOffset(VehicleCount - 1): a few cm shorter
+        /// where the first coach is drawn closer to the loco (web firstCoachGap).</summary>
         public float TotalLength => totalLength;
 
-        // ── Read-only access for the cameras (CameraRig) ──
-        // Index 0 = loco, 1 = first coach behind it, ..., VehicleCount - 1 = last vehicle (brake van if any).
+        /// <summary>Loco front to the drawn rear of the last vehicle, metres.</summary>
+        public float DrawnLength => drawnLength;
 
         public int VehicleCount => vehicles.Count;
 
         private bool ValidIndex(int i) => i >= 0 && i < vehicles.Count;
 
-        /// <summary>Vehicle transform (origin = body centre on the track line, +Z forward), or null.</summary>
-        public Transform VehicleTransform(int i) => ValidIndex(i) ? vehicles[i].transform : null;
+        /// <summary>Vehicle transform (origin = body centre at the rail top, +Z forward), or null.</summary>
+        public Transform VehicleTransform(int i) => ValidIndex(i) ? vehicles[i].tr : null;
+
+        /// <summary>The drawn vehicle (bogies, lamps, SetBodyVisible ...), or null. For the cab / coach-interior wiring.</summary>
+        public VehicleVisual Visual(int i) => ValidIndex(i) ? vehicles[i].visual : null;
+
+        /// <summary>The web list entry of vehicle i (spec, offset behind the loco front, variant key).</summary>
+        public RakeVehicle Vehicle(int i) => vehicles[i].def;
 
         /// <summary>Body length in metres (front to rear).</summary>
-        public float VehicleLength(int i) => ValidIndex(i) ? vehicles[i].rearOffset - vehicles[i].frontOffset : 0f;
+        public float VehicleLength(int i) => ValidIndex(i) ? vehicles[i].def.spec.length : 0f;
 
         /// <summary>Distance from the loco front to this vehicle's front, metres.</summary>
-        public float VehicleFrontOffset(int i) => ValidIndex(i) ? vehicles[i].frontOffset : 0f;
+        public float VehicleFrontOffset(int i) => ValidIndex(i) ? (float)(vehicles[i].def.offset - vehicles[i].def.spec.length * 0.5) : 0f;
 
         /// <summary>Distance from the loco front to this vehicle's rear, metres.</summary>
-        public float VehicleRearOffset(int i) => ValidIndex(i) ? vehicles[i].rearOffset : 0f;
+        public float VehicleRearOffset(int i) => ValidIndex(i) ? (float)(vehicles[i].def.offset + vehicles[i].def.spec.length * 0.5) : 0f;
 
-        public bool VehicleIsLoco(int i) => ValidIndex(i) && vehicles[i].isLoco;
+        /// <summary>Distance from the loco front to this vehicle's body centre, metres (web `offset`).</summary>
+        public float VehicleCentreOffset(int i) => ValidIndex(i) ? (float)vehicles[i].def.offset : 0f;
 
-        public struct VehicleInstance
+        public bool VehicleIsLoco(int i) => ValidIndex(i) && vehicles[i].def.spec.kind == VehicleKind.Locomotive;
+
+        /// <summary>
+        /// Build the player's train for this run (web buildVehicleList part 1): loco `loco`, consist `consist`
+        /// (unknown ids fall back as on the web), running on `r`. Destroys the previous train. Needs
+        /// ConfigLoader to be loaded. All vehicles are built now (the camera starts on them).
+        /// </summary>
+        public void Build(Route r, string loco, string consist)
         {
-            public GameObject go;
-            public Transform transform;
-            public float frontOffset;   // distance behind loco front to vehicle front
-            public float rearOffset;    // distance behind loco front to vehicle rear
-            public float bogieSpacing;
-            public bool isLoco;
-        }
-
-        public void BuildConsist()
-        {
-            // Clear existing
-            foreach (var v in vehicles)
-                if (v.go != null) Destroy(v.go);
+            route = r;
+            locoId = string.IsNullOrEmpty(loco) ? "wap7" : loco;
+            consistId = consist;
+            for (int i = 0; i < vehicles.Count; i++)
+                if (vehicles[i].go != null) Destroy(vehicles[i].go);
             vehicles.Clear();
 
-            float offset = 0f;
-
-            // Locomotive
-            AddVehicle(locoPrefab, offset, locoLength, locoBogieSpacing, true);
-            offset += locoLength;
-
-            // Coaches
-            for (int i = 0; i < coachCount; i++)
+            var list = new List<RakeVehicle>();
+            RakeLayout.AddPlayer(list, consistId, locoId);
+            for (int i = 0; i < list.Count; i++)
             {
-                float gap = i == 0 ? firstCoachGap : coachGap;
-                offset += gap;
-
-                bool isBrakeVan = (i == coachCount - 1) && brakeVanPrefab != null;
-                GameObject prefab = isBrakeVan ? brakeVanPrefab : coachPrefab;
-                float len = coachLength; // brake van may differ
-
-                AddVehicle(prefab, offset, len, coachBogieSpacing, false);
-                offset += len;
+                var v = new PlacedVehicle { def = list[i] };
+                RakePlacer.Create(v, transform);
+                vehicles.Add(v);
             }
-
-            totalLength = offset;
-        }
-
-        private void AddVehicle(GameObject prefab, float frontOffset, float length,
-            float bogieSpacing, bool isLoco)
-        {
-            GameObject go = null;
-            if (prefab != null)
-            {
-                go = Instantiate(prefab, transform);
-                go.name = isLoco ? "Loco" : $"Coach_{vehicles.Count}";
-            }
-
-            vehicles.Add(new VehicleInstance
-            {
-                go = go,
-                transform = go != null ? go.transform : null,
-                frontOffset = frontOffset,
-                rearOffset = frontOffset + length,
-                bogieSpacing = bogieSpacing,
-                isLoco = isLoco
-            });
+            locoLength = (float)RakeLayout.LocoLength(locoId);
+            totalLength = (float)ConfigLoader.FormationLength(locoId, consistId);
+            drawnLength = VehicleRearOffset(vehicles.Count - 1);
+            forceProceduralIndex = -1;
         }
 
         /// <summary>
-        /// Update all vehicle positions along the route. Called each frame.
-        /// The loco front is at routeDistance; everything else trails behind.
+        /// Web game.renderDistance (SimulationDriver.jsx): the drawn position between the last two physics steps,
+        /// so motion is smooth when the display rate is not the 60 Hz step rate. stepping = the simulation is
+        /// running (screen Driving, run not completed); otherwise the train's own distance, as on the web.
+        /// Unity: alpha = time since the last FixedUpdate / fixed step. Use the result for the cameras too.
         /// </summary>
-        public void UpdatePositions(float routeDistance, System.Func<float, RouteSample> sample,
-            Vector3 cameraPos)
+        public static double RenderDistance(TrainState train, bool stepping)
         {
-            // Accumulate wheel rotation: -deltaDistance / wheelRadius
-            float deltaDistance = routeDistance - lastRouteDistance;
-            cumulativeWheelAngle -= deltaDistance / wheelRadius; // negative = forward roll
-            lastRouteDistance = routeDistance;
+            if (train == null) return 0;
+            if (!stepping) return train.routeDistanceD;
+            float alpha = Mathf.Clamp01((Time.time - Time.fixedTime) / Time.fixedDeltaTime);
+            return train.previousRouteDistanceD + (train.routeDistanceD - train.previousRouteDistanceD) * alpha;
+        }
 
+        /// <summary>
+        /// Place the train with the loco front at route distance `renderDistance` (web updateAll for the player's
+        /// vehicles + the lamp part of useFrame). night = Atmosphere Env.lamps (0 day .. 1 night).
+        /// </summary>
+        public void Tick(double renderDistance, Vector3 cameraPos, float night)
+        {
+            if (route == null) return;
+            // Indian Railways tail lamp: 75 flashes a minute (web: sin(t * 7.85) > 0.15)
+            bool flash = Mathf.Sin(Time.time * 7.85f) > 0.15f;
             for (int i = 0; i < vehicles.Count; i++)
             {
                 var v = vehicles[i];
-                if (v.transform == null) continue;
-
-                // Centre of the vehicle
-                float centreS = routeDistance - (v.frontOffset + v.rearOffset) * 0.5f;
-                float halfBogie = v.bogieSpacing * 0.5f;
-
-                // Sample at front and rear bogie pivots
-                RouteSample front = sample(centreS + halfBogie);
-                RouteSample rear = sample(centreS - halfBogie);
-
-                // Chord: position at midpoint, rotation from front->rear
-                Vector3 midPos = (front.position + rear.position) * 0.5f;
-                // Route y is the formation (ground); wheels stand on the rail top (web TRACK.railTop).
-                midPos.y += BharatRailSim.World.TrackBuilder.RailTop;
-                Vector3 dir = front.position - rear.position;
-
-                if (dir.sqrMagnitude > 0.001f)
-                {
-                    Quaternion rot = Quaternion.LookRotation(dir.normalized, Vector3.up);
-                    v.transform.SetPositionAndRotation(midPos, rot);
-                }
-                else
-                {
-                    v.transform.position = midPos;
-                }
-
-                // Spin wheel children (convention: child named "Wheels" has X-axis rotation)
-                SpinWheels(v.go);
-
-                // LOD: disable detailed mesh if far from camera
-                float dist = Vector3.Distance(midPos, cameraPos);
-                SetLOD(v.go, dist < detailLodDistance);
+                RakePlacer.Pose(v, route, renderDistance - v.def.offset, renderDistance); // web: centerS = d - offset, dist = d
+                RakePlacer.Apply(v);
+                RakePlacer.Detail(v, Vector3.Distance(cameraPos, v.pos), coachModelLod, -1f, wagonModelLod, i == forceProceduralIndex);
+                bool loco = i == 0;
+                bool last = v.def.spec.lastVehicle;
+                if (loco || last)
+                    RakePlacer.Lamps(v, loco && headlight, loco && headlight, false, last, last && flash, night);
             }
         }
 
-        private void SpinWheels(GameObject go)
+        // ── Legacy entry points (Core/DrivingScene before P4) ──
+
+        /// <summary>Build with the locoId / consistId fields. The route comes with the first UpdatePositions call
+        /// unless Build(route, ...) is used instead.</summary>
+        public void BuildConsist() => Build(route, locoId, consistId);
+
+        /// <summary>Old per-frame call: same placement as Tick when Build got a Route; otherwise a plain chord
+        /// between the two bogie points of `sample` (no gradient pitch from the web formula, no bogie turn).</summary>
+        public void UpdatePositions(float routeDistance, System.Func<float, RouteSample> sample, Vector3 cameraPos)
         {
-            if (go == null) return;
-            var wheels = go.transform.Find("Wheels");
-            if (wheels == null) return;
-            float angleDeg = cumulativeWheelAngle * Mathf.Rad2Deg;
-            wheels.localRotation = Quaternion.Euler(angleDeg, 0f, 0f);
+            if (route != null)
+            {
+                Tick(routeDistance, cameraPos, 0f);
+                return;
+            }
+            for (int i = 0; i < vehicles.Count; i++)
+            {
+                var v = vehicles[i];
+                if (v.tr == null) continue;
+                float centreS = routeDistance - (float)v.def.offset;
+                float half = v.def.spec.bogieSpacing * 0.5f;
+                Vector3 front = sample(centreS + half).position;
+                Vector3 rear = sample(centreS - half).position;
+                Vector3 mid = (front + rear) * 0.5f;
+                mid.y += World.TrackBuilder.RailTop;
+                Vector3 dir = front - rear;
+                if (dir.sqrMagnitude > 0.001f) v.tr.SetPositionAndRotation(mid, Quaternion.LookRotation(dir.normalized, Vector3.up));
+                else v.tr.position = mid;
+                v.pos = mid;
+                RakePlacer.Detail(v, Vector3.Distance(cameraPos, mid), coachModelLod, -1f, wagonModelLod, i == forceProceduralIndex);
+            }
         }
 
-        private static void SetLOD(GameObject go, bool detailed)
-        {
-            if (go == null) return;
-            // Convention: child named "Detail" for high-res, "Simple" for low-res
-            var detail = go.transform.Find("Detail");
-            var simple = go.transform.Find("Simple");
-            if (detail != null) detail.gameObject.SetActive(detailed);
-            if (simple != null) simple.gameObject.SetActive(!detailed);
-        }
+        public RouteSample GetHeadSample(float routeDistance, System.Func<float, RouteSample> sample) => sample(routeDistance);
 
-        /// <summary>
-        /// Get the route sample at the loco's front position.
-        /// </summary>
-        public RouteSample GetHeadSample(float routeDistance, System.Func<float, RouteSample> sample)
-        {
-            return sample(routeDistance);
-        }
-
-        /// <summary>
-        /// Get the route sample at the last coach's rear position.
-        /// </summary>
-        public RouteSample GetRearSample(float routeDistance, System.Func<float, RouteSample> sample)
-        {
-            return sample(routeDistance - totalLength);
-        }
+        public RouteSample GetRearSample(float routeDistance, System.Func<float, RouteSample> sample) => sample(routeDistance - totalLength);
     }
 }

@@ -31,7 +31,7 @@ console.log('Exporting shared data from web game...\n');
 // mobile app always gets the game's real figures. Never hand-copy numbers here.
 console.log('1. Game config (train physics, locomotives, consists, coach types)');
 
-const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, DIFFICULTY, locoLength, trainConfigFor } =
+const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, FORMATION, DIFFICULTY, locoLength, trainConfigFor } =
   await import('../src/game/config/gameConfig.js');
 const { createTrainState, stepTrain } = await import('../src/game/simulation/trainSimulation.js');
 const { HORN_CODE_MEANING } = await import('../src/game/simulation/hornCodes.js');
@@ -46,13 +46,32 @@ const configOut = {
     label: l.label,
     length: locoLength(id),
     standIn: Boolean(l.standIn),
+    // drawing: GLB file in public/assets/models/locomotive/, coupler reach past each end, own bogies/wheels
+    model: l.model ?? '',
+    livery: l.livery ?? '',
+    couplerReach: l.couplerReach ?? 0,
+    ownRunningGear: Boolean(l.ownRunningGear),
     // TRAIN with this loco's figures applied (web trainConfigFor); the consist's coach mass is set at runtime.
     config: trainConfigFor(id),
   })),
   consists: Object.entries(CONSISTS).map(([id, c]) => ({
-    id, type: c.type, count: c.count, massT: c.massT, passenger: Boolean(c.passenger), brakeVan: c.brakeVan ?? '',
+    id, type: c.type, livery: c.livery ?? '', count: c.count, massT: c.massT, passenger: Boolean(c.passenger),
+    brakeVan: c.brakeVan ?? '', slr: Boolean(c.slr),
   })),
-  coachTypes: Object.entries(COACH_TYPES).map(([id, t]) => ({ id, length: t.length, gap: t.gap })),
+  coachTypes: Object.entries(COACH_TYPES).map(([id, t]) => ({
+    id, length: t.length, gap: t.gap, bogieSpacing: t.bogieSpacing, wheelRadius: t.wheelRadius,
+    axleOffsets: t.axleOffsets, couplerReach: t.couplerReach ?? 0, model: t.model ?? '',
+  })),
+  // FORMATION: default loco/coach dimensions and the coupling gap (drawing + physics length)
+  formation: {
+    locomotive: FORMATION.locomotive, coach: FORMATION.coach, coachCount: FORMATION.coachCount, couplingGap: FORMATION.couplingGap,
+  },
+  // COACH_MODELS: GLB coach bodies per variant key; recolour = hex list, swap = [{from, to}]
+  coachModelLodM: COACH_MODEL_LOD_M,
+  coachModels: Object.entries(COACH_MODELS).map(([id, m]) => ({
+    id, file: m.file, treadDrop: m.treadDrop ?? 0, lodM: m.lodM ?? COACH_MODEL_LOD_M, livery: m.livery ?? '',
+    recolour: m.recolour ?? [], swap: (m.swap ?? []).map(([from, to]) => ({ from, to })),
+  })),
   // DIFFICULTY flags (web gameConfig.js); stopZoneHalf null (use the stop's own zone) is exported as 0.
   difficulty: Object.entries(DIFFICULTY).map(([id, d]) => ({
     id, label: d.label, stopZoneHalf: d.stopZoneHalf ?? 0, spad: d.spad, kavach: d.kavach, vcd: d.vcd,

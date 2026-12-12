@@ -15,6 +15,10 @@ namespace BharatRailSim.Core
         public string label;
         public float length;
         public bool standIn;
+        public string model;         // GLB file name in Resources/Models/Locomotive ("" = procedural body)
+        public string livery;        // web LOCOMOTIVES[id].livery ("" = the WAP-7 colours)
+        public float couplerReach;   // how far the model's couplers/buffers reach past each end of `length`
+        public bool ownRunningGear;  // the model has its own bogies and wheels (procedural ones hidden)
         public TrainConfig config; // web trainConfigFor(id): TRAIN with this loco's figures
     }
 
@@ -23,10 +27,12 @@ namespace BharatRailSim.Core
     {
         public string id;
         public string type;    // "lhb", "icf", "boxn", etc.
+        public string livery;  // web CONSISTS[id].livery
         public int count;
         public float massT;    // per vehicle, loaded
         public bool passenger;
         public string brakeVan;
+        public bool slr;       // last coach is a luggage-cum-guard's van (SLR)
     }
 
     [Serializable]
@@ -35,6 +41,51 @@ namespace BharatRailSim.Core
         public string id;
         public float length;
         public float gap;
+        public float bogieSpacing;
+        public float wheelRadius;
+        public float[] axleOffsets;  // per bogie, metres from the bogie pivot
+        public float couplerReach;
+        public string model;         // GLB in Resources/Models/Stock ("" = procedural body)
+    }
+
+    /// <summary>Web FORMATION (gameConfig.js): default dimensions of a loco and a coach.</summary>
+    [Serializable]
+    public class VehicleDimJson
+    {
+        public float length;
+        public float width;
+        public float bogieSpacing;
+        public float wheelRadius;
+        public float[] axleOffsets;
+    }
+
+    [Serializable]
+    public class FormationJson
+    {
+        public VehicleDimJson locomotive;
+        public VehicleDimJson coach;
+        public int coachCount;
+        public float couplingGap;
+    }
+
+    [Serializable]
+    public class ColourSwapJson
+    {
+        public string from;
+        public string to;
+    }
+
+    /// <summary>Web COACH_MODELS entry: a GLB coach body for one variant key (e.g. "lhb-humsafar").</summary>
+    [Serializable]
+    public class CoachModelJson
+    {
+        public string id;
+        public string file;          // GLB in Resources/Models/Stock
+        public float treadDrop;      // wheel flanges reach this far below the rail top
+        public float lodM;           // drawn within this distance of the camera; procedural body beyond
+        public string livery;        // repaint with this livery's colours / artwork ("" = own colours)
+        public string[] recolour;    // the model's own colours that take the livery
+        public ColourSwapJson[] swap;
     }
 
     /// <summary>One row of the web DIFFICULTY table (gameConfig.js), as exported to game-config.json.</summary>
@@ -60,6 +111,9 @@ namespace BharatRailSim.Core
         public ConsistJson[] consists;
         public CoachTypeJson[] coachTypes;
         public DifficultyJson[] difficulty;
+        public FormationJson formation;
+        public float coachModelLodM;
+        public CoachModelJson[] coachModels;
     }
 
     public static class ConfigLoader
@@ -68,6 +122,24 @@ namespace BharatRailSim.Core
         private static Dictionary<string, ConsistJson> consists = new();
         private static Dictionary<string, CoachTypeJson> coachTypes = new();
         private static Dictionary<string, DifficultyRules> difficulties = new();
+        private static Dictionary<string, CoachModelJson> coachModels = new();
+
+        /// <summary>Web FORMATION (null before Load or with an old export).</summary>
+        public static FormationJson Formation { get; private set; }
+        /// <summary>Web COACH_MODEL_LOD_M (150 m).</summary>
+        public static float CoachModelLodM { get; private set; } = 150f;
+
+        public static LocomotiveJson LocoFor(string id) =>
+            id != null && locos.TryGetValue(id, out var l) ? l : locos.TryGetValue("wap7", out var w) ? w : null;
+        /// <summary>COACH_TYPES[type] || COACH_TYPES.lhb (web fallback).</summary>
+        public static CoachTypeJson CoachTypeFor(string type) =>
+            type != null && coachTypes.TryGetValue(type, out var ct) ? ct : coachTypes.TryGetValue("lhb", out var l) ? l : null;
+        /// <summary>COACH_MODELS[variantKey], or null when the variant is procedural only.</summary>
+        public static CoachModelJson CoachModelFor(string variantKey) =>
+            variantKey != null && coachModels.TryGetValue(variantKey, out var m) ? m : null;
+        public static IEnumerable<LocomotiveJson> Locomotives => locos.Values;
+        public static IEnumerable<ConsistJson> Consists => consists.Values;
+        public static IEnumerable<CoachTypeJson> CoachTypes => coachTypes.Values;
 
         public static void Load(TextAsset configAsset)
         {
@@ -89,6 +161,13 @@ namespace BharatRailSim.Core
             if (cfg.coachTypes != null)
                 foreach (var ct in cfg.coachTypes)
                     coachTypes[ct.id] = ct;
+
+            Formation = cfg.formation;
+            if (cfg.coachModelLodM > 0f) CoachModelLodM = cfg.coachModelLodM;
+            coachModels.Clear();
+            if (cfg.coachModels != null)
+                foreach (var m in cfg.coachModels)
+                    coachModels[m.id] = m;
 
             difficulties.Clear();
             if (cfg.difficulty != null)

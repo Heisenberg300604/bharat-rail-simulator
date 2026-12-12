@@ -1,5 +1,5 @@
 {
-  "_generated": "2026-12-11T05:25:42.493Z",
+  "_generated": "2026-12-11T19:52:16.379Z",
   "_source": "web/scripts/export-shared.mjs (from src/game/config/gameConfig.js)",
   "train": {
     "loco": {
@@ -58,6 +58,10 @@
       "label": "WAP-7 · passenger",
       "length": 20.56,
       "standIn": false,
+      "model": "wap7.glb",
+      "livery": "",
+      "couplerReach": 0.384,
+      "ownRunningGear": false,
       "config": {
         "loco": {
           "massT": 123,
@@ -115,6 +119,10 @@
       "label": "WAG-9 · freight",
       "length": 20.56,
       "standIn": false,
+      "model": "wag9.glb",
+      "livery": "",
+      "couplerReach": 0.384,
+      "ownRunningGear": false,
       "config": {
         "loco": {
           "massT": 123,
@@ -172,6 +180,10 @@
       "label": "WAP-5 · 160 km/h",
       "length": 20.56,
       "standIn": true,
+      "model": "wap5.glb",
+      "livery": "wap5",
+      "couplerReach": 0,
+      "ownRunningGear": false,
       "config": {
         "loco": {
           "massT": 78,
@@ -229,6 +241,10 @@
       "label": "WAP-4 · classic DC, no regen",
       "length": 18.75,
       "standIn": false,
+      "model": "wap4.glb",
+      "livery": "wap4",
+      "couplerReach": 0,
+      "ownRunningGear": true,
       "config": {
         "loco": {
           "massT": 112.8,
@@ -286,6 +302,10 @@
       "label": "WCAM-1 · heritage dual-current (AC mode)",
       "length": 18.28,
       "standIn": false,
+      "model": "wcam1.glb",
+      "livery": "",
+      "couplerReach": 0,
+      "ownRunningGear": true,
       "config": {
         "loco": {
           "massT": 112.8,
@@ -343,122 +363,322 @@
     {
       "id": "icfBlue",
       "type": "icf",
+      "livery": "icfBlue",
       "count": 8,
       "massT": 50,
       "passenger": true,
-      "brakeVan": ""
+      "brakeVan": "",
+      "slr": false
     },
     {
       "id": "red",
       "type": "lhb",
+      "livery": "lhb",
       "count": 8,
       "massT": 50,
       "passenger": true,
-      "brakeVan": ""
+      "brakeVan": "",
+      "slr": false
     },
     {
       "id": "humsafar",
       "type": "lhb",
+      "livery": "humsafar",
       "count": 8,
       "massT": 50,
       "passenger": true,
-      "brakeVan": ""
+      "brakeVan": "",
+      "slr": false
     },
     {
       "id": "shatabdi",
       "type": "lhb",
+      "livery": "lhbBlue",
       "count": 8,
       "massT": 50,
       "passenger": true,
-      "brakeVan": ""
+      "brakeVan": "",
+      "slr": false
     },
     {
       "id": "tejas",
       "type": "lhb",
+      "livery": "tejas",
       "count": 8,
       "massT": 50,
       "passenger": true,
-      "brakeVan": ""
+      "brakeVan": "",
+      "slr": false
     },
     {
       "id": "duronto",
       "type": "lhb",
+      "livery": "duronto",
       "count": 8,
       "massT": 50,
       "passenger": true,
-      "brakeVan": ""
+      "brakeVan": "",
+      "slr": false
     },
     {
       "id": "freight",
       "type": "boxn",
+      "livery": "boxn",
       "count": 20,
       "massT": 81,
       "passenger": false,
-      "brakeVan": "bvzi"
+      "brakeVan": "bvzi",
+      "slr": false
     },
     {
       "id": "freightBcna",
       "type": "bcna",
+      "livery": "bcna",
       "count": 20,
       "massT": 81.28,
       "passenger": false,
-      "brakeVan": "bvzi"
+      "brakeVan": "bvzi",
+      "slr": false
     },
     {
       "id": "freightBtpn",
       "type": "btpn",
+      "livery": "bcna",
       "count": 20,
       "massT": 81.28,
       "passenger": false,
-      "brakeVan": "bvzi"
+      "brakeVan": "bvzi",
+      "slr": false
     },
     {
       "id": "icfBrick",
       "type": "icf",
+      "livery": "icfBrick",
       "count": 8,
       "massT": 50,
       "passenger": true,
-      "brakeVan": ""
+      "brakeVan": "",
+      "slr": true
     },
     {
       "id": "icfUtkrisht",
       "type": "icf",
+      "livery": "icfUtkrisht",
       "count": 8,
       "massT": 50,
       "passenger": true,
-      "brakeVan": ""
+      "brakeVan": "",
+      "slr": true
     }
   ],
   "coachTypes": [
     {
       "id": "lhb",
       "length": 23.54,
-      "gap": 0.5
+      "gap": 0.5,
+      "bogieSpacing": 14.9,
+      "wheelRadius": 0.4575,
+      "axleOffsets": [
+        -1.28,
+        1.28
+      ],
+      "couplerReach": 0.23,
+      "model": ""
     },
     {
       "id": "icf",
       "length": 21.337,
-      "gap": 0.7
+      "gap": 0.7,
+      "bogieSpacing": 14.783,
+      "wheelRadius": 0.4575,
+      "axleOffsets": [
+        -1.448,
+        1.448
+      ],
+      "couplerReach": 0.35,
+      "model": ""
     },
     {
       "id": "boxn",
       "length": 10.713,
-      "gap": 0.3
+      "gap": 0.3,
+      "bogieSpacing": 6.524,
+      "wheelRadius": 0.5,
+      "axleOffsets": [
+        -1,
+        1
+      ],
+      "couplerReach": 0,
+      "model": ""
     },
     {
       "id": "bvzi",
       "length": 10.34,
-      "gap": 0.3
+      "gap": 0.3,
+      "bogieSpacing": 5.5,
+      "wheelRadius": 0.5,
+      "axleOffsets": [
+        -0.9,
+        0.9
+      ],
+      "couplerReach": 0,
+      "model": "bvzi.glb"
     },
     {
       "id": "bcna",
       "length": 16.89,
-      "gap": 0.3
+      "gap": 0.3,
+      "bogieSpacing": 11.1,
+      "wheelRadius": 0.5,
+      "axleOffsets": [
+        -1,
+        1
+      ],
+      "couplerReach": 0,
+      "model": "bcna.glb"
     },
     {
       "id": "btpn",
       "length": 12.42,
-      "gap": 0.1
+      "gap": 0.1,
+      "bogieSpacing": 8.43,
+      "wheelRadius": 0.5,
+      "axleOffsets": [
+        -1,
+        1
+      ],
+      "couplerReach": 0,
+      "model": "btpn.glb"
+    }
+  ],
+  "formation": {
+    "locomotive": {
+      "length": 20.56,
+      "width": 3.15,
+      "bogieSpacing": 12,
+      "wheelRadius": 0.546,
+      "axleOffsets": [
+        -1.85,
+        0,
+        1.85
+      ]
+    },
+    "coach": {
+      "length": 23.54,
+      "width": 3.24,
+      "bogieSpacing": 14.9,
+      "wheelRadius": 0.4575,
+      "axleOffsets": [
+        -1.28,
+        1.28
+      ]
+    },
+    "coachCount": 8,
+    "couplingGap": 0.5
+  },
+  "coachModelLodM": 150,
+  "coachModels": [
+    {
+      "id": "icf-blue",
+      "file": "icf-blue.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "",
+      "recolour": [],
+      "swap": []
+    },
+    {
+      "id": "icf-utkrisht",
+      "file": "icf-blue.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "icfUtkrisht",
+      "recolour": [
+        "#24448f",
+        "#a9d3e0"
+      ],
+      "swap": [
+        {
+          "from": "#84c6cc",
+          "to": "#4b4f53"
+        },
+        {
+          "from": "#8ccdd2",
+          "to": "#5a5e62"
+        },
+        {
+          "from": "#e6c63a",
+          "to": "#22409a"
+        }
+      ]
+    },
+    {
+      "id": "lhb-red",
+      "file": "lhb-red.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "",
+      "recolour": [],
+      "swap": []
+    },
+    {
+      "id": "lhb-blue",
+      "file": "lhb-red.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "",
+      "recolour": [],
+      "swap": [
+        {
+          "from": "#c4222b",
+          "to": "#3a8ee2"
+        }
+      ]
+    },
+    {
+      "id": "lhb-humsafar",
+      "file": "lhb-red.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "humsafar",
+      "recolour": [
+        "#c4222b",
+        "#b4b7bb"
+      ],
+      "swap": [
+        {
+          "from": "#a7a9ab",
+          "to": "#eef0ef"
+        },
+        {
+          "from": "#8f9296",
+          "to": "#d9dcdc"
+        }
+      ]
+    },
+    {
+      "id": "lhb-tejas",
+      "file": "lhb-red.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "tejas",
+      "recolour": [
+        "#c4222b",
+        "#b4b7bb"
+      ],
+      "swap": []
+    },
+    {
+      "id": "lhb-duronto",
+      "file": "lhb-red.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "duronto",
+      "recolour": [
+        "#c4222b",
+        "#b4b7bb"
+      ],
+      "swap": []
     }
   ],
   "difficulty": [

@@ -22,7 +22,7 @@ TEST_DIR="$MOBILE_DIR/Assets/Tests/EditMode/TestData"
 echo "=== Bharat Rail Simulator: sync shared data ==="
 
 # Step 1: Generate shared/ from web
-echo "[1/4] Generating shared data from web..."
+echo "[1/5] Generating shared data from web..."
 cd "$WEB_DIR"
 if [ -f "scripts/export-shared.mjs" ]; then
     node scripts/export-shared.mjs
@@ -36,7 +36,7 @@ for g in scripts/golden/*.mjs; do
 done
 
 # Step 2: Copy route and config data
-echo "[2/4] Copying routes and config..."
+echo "[2/5] Copying routes and config..."
 ROUTES_DEST="$DATA_DIR/Resources/Routes"
 mkdir -p "$ROUTES_DEST" "$DATA_DIR/Config" "$DATA_DIR/Network"
 
@@ -58,19 +58,25 @@ if [ -d "$SHARED_DIR/network" ]; then
 fi
 
 # Step 3: Copy golden tests
-echo "[3/4] Copying golden tests..."
+echo "[3/5] Copying golden tests..."
 mkdir -p "$TEST_DIR"
 if [ -d "$SHARED_DIR/golden-tests" ]; then
     cp "$SHARED_DIR/golden-tests/"*.json "$TEST_DIR/"
 fi
 
-# Step 4: Summary
-echo "[4/4] Done."
+# Step 4: 3D models (web GLBs -> plain GLBs glTFast reads: meshopt decoded, WebP -> JPEG/PNG)
+echo "[4/5] Converting 3D models..."
+cd "$MOBILE_DIR"
+node scripts/convert-models.mjs
+
+# Step 5: Summary
+echo "[5/5] Done."
 echo ""
 echo "Copied to:"
 echo "  Routes:  $ROUTES_DEST/ ($(ls "$ROUTES_DEST"/net-*.json | wc -l | tr -d " ") files)"
 echo "  Config:  $DATA_DIR/Config/"
 echo "  Network: $DATA_DIR/Network/"
 echo "  Tests:   $TEST_DIR/"
+echo "  Models:  $MOBILE_DIR/Assets/Resources/Models/"
 echo ""
 echo "Next: open Unity and run EditMode tests to verify golden tests pass."

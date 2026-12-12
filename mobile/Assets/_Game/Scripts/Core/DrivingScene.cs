@@ -28,6 +28,7 @@ namespace BharatRailSim.Core
         public Landmarks landmarks;
         public Atmosphere atmosphere;
         public WeatherEffects weatherFx;
+        public OtherTrains otherTrains;          // parked + AI trains (P4)
         public TouchInput touchInput;
 
         [Header("Lighting")]
@@ -41,6 +42,8 @@ namespace BharatRailSim.Core
         public RouteJson RouteData { get; private set; }
         private Signal[] playerSignals; // the player's line (signalling "up" list), same objects every frame
         private float lastLampLevel = -1f;
+        private CoachInterior saloon, doorway;
+        private CabInterior cab;                 // web CabInterior + cabDisplays: the player's loco, cab view only   // web classic coach interior: coach view (vehicle 1), door view (vehicle 2)
 
         private T Part<T>(T existing) where T : Component
             => existing != null ? existing : (GetComponent<T>() ?? gameObject.AddComponent<T>());
@@ -50,6 +53,14 @@ namespace BharatRailSim.Core
 
         private void Start()
         {
+            // The touch driving HUD (UI Toolkit) and the camera gestures on the 3D view around it.
+            var hud = FindFirstObjectByType<BharatRailSim.UI.DrivingHUD>();
+            if (hud == null) hud = gameObject.AddComponent<BharatRailSim.UI.DrivingHUD>();
+            hud.cameraRig = cameraRig;
+            TouchInput.BlockedAt = hud.IsOverControl;
+            if (touchInput == null) touchInput = gameObject.AddComponent<TouchInput>();
+            touchInput.cameraRig = cameraRig;
+
             gm = GameManager.Instance;
             if (gm == null)
             {
@@ -149,11 +160,13 @@ namespace BharatRailSim.Core
             atmosphere.WeatherNews += msg => gm.State.ShowToast(msg);
             if (scenery != null) atmosphere.Changed += scenery.OnEnvironment;   // night windows / shop boards
 
-            // Build train
-            trainController.BuildConsist();
-
-            // AI trains run in the simulation (they occupy blocks and set the opposite line's signals, as on the
-            // web); nothing draws them yet.
+            // The player's train (web Train.jsx buildVehicleList + updateAll), then the parked and AI trains.
+            CoachBodies.SetRoute(r);                 // destination boards on the coach sides (web routeBoards)
+            BuildPlayerTrain(gm.State.settings.locomotive, gm.State.settings.coachLivery);
+            otherTrains = Part(otherTrains);
+            ApplyModelLods();
+            otherTrains.Build(r, track.Lines, gm.State.settings.coachLivery);
+            otherTrains.BuildNear(cam.transform.position, QualityTier.ViewDistance, run);
 
             // Wire SimulationDriver
             simDriver.state = gm.State;
@@ -236,7 +249,7 @@ namespace BharatRailSim.Core
             track.Build(route);
             ApplyTimeOfDay(gm.State.settings.timeOfDay);
 
-            trainController.BuildConsist();
+            BuildPlayerTrain("wap7", "red");
 
             simDriver.state = gm.State;
             simDriver.route = route;
@@ -250,15 +263,30 @@ namespace BharatRailSim.Core
             var train = gm.State.train;
             if (train == null) return;
 
-            float routeDistance = train.routeDistance;
+            // Drawn position: interpolated between the last two physics steps (web SimulationDriver), so the
+            // train, its camera and the culling all use the same distance.
+            bool stepping = gm.State.screen == GameScreen.Driving;
+            double drawD = TrainController.RenderDistance(train, stepping);
+            float routeDistance = (float)drawD;
             // Cull around where the CAMERA is along the line (last-coach, trackside, chase and drone views can be
             // hundreds of metres from the loco), not around the loco.
             float cameraS = CameraRouteS(routeDistance);
 
             // Update train visuals
-            trainController.UpdatePositions(routeDistance,
-                s => ToRouteSample(route.Sample(s)),
-                cameraRig.cameraTransform.position);
+            Vector3 camPos = cameraRig.cameraTransform.position;
+            float night = atmosphere != null ? (float)atmosphere.Env.lamps : 0f;
+            var camMode = cameraRig.mode;
+            trainController.forceProceduralIndex = camMode == CameraMode.Coach ? 1 : -1; // web: the saloon's own shell
+            trainController.Tick(drawD, camPos, night);
+            if (otherTrains != null && RouteData != null)
+                otherTrains.Tick(gm.State.run, camPos, night, QualityTier.ViewDistance);
+            if (cab != null)
+            {
+                cab.SetActive(camMode == CameraMode.Cab);
+                cab.Tick(gm.State, night, atmosphere != null ? atmosphere.Rain : 0f, Time.deltaTime);
+            }
+            if (saloon != null) saloon.SetActive(camMode == CameraMode.Coach);
+            if (doorway != null) doorway.SetActive(camMode == CameraMode.Door);
 
             // Cull world chunks
             terrain.CullChunks(cameraS);
@@ -296,6 +324,11 @@ namespace BharatRailSim.Core
                     lastLampLevel = lamps;
                     if (signals != null) signals.SetLampLevel(lamps, (float)atmosphere.Env.halo);
                     stations.SetLampLevel(lamps);
+                    CoachBodies.SetLampLevel(lamps);     // coach windows glow at dusk
+                    VehicleModels.SetLampLevel(lamps);
+                    float nightLevel = (float)atmosphere.Env.night;
+                    if (saloon != null) saloon.SetLampLevel(lamps, nightLevel);
+                    if (doorway != null) doorway.SetLampLevel(lamps, nightLevel);
                 }
             }
 
@@ -306,24 +339,41 @@ namespace BharatRailSim.Core
                 train.speedMps, routeDistance, route.length,
                 trainController.locoLength, trainController.TotalLength);
 
-            // Feed touch input to game state
-            if (touchInput != null && touchInput.isActiveAndEnabled)
-            {
-                var input = touchInput.ToGameInput();
-                gm.State.input.leverUp = input.leverUp;
-                gm.State.input.leverDown = input.leverDown;
-                gm.State.input.brakeApply = input.brakeApply;
-                gm.State.input.brakeRelease = input.brakeRelease;
-                gm.State.input.horn = input.horn;
-                gm.State.input.vcdAck = input.vcdAck;
-                gm.State.input.emergency = input.emergency;
-                gm.State.input.teLeverValue = input.teLeverValue;
-                gm.State.input.brakeLeverValue = input.brakeLeverValue;
-            }
+            // Camera gestures on the 3D view (drag / pinch / wheel) are read by TouchInput itself;
+            // the driving controls write GameState.input from the HUD (UI/DrivingHUD).
+            if (touchInput != null && touchInput.cameraRig == null) touchInput.cameraRig = cameraRig;
+        }
 
-            // Handle camera swipe
-            if (touchInput != null && touchInput.cameraSwipe != 0)
-                cameraRig.CycleMode(touchInput.cameraSwipe);
+        /// <summary>The player's rake (TrainController.Build) and the classic coach interiors on it.</summary>
+        private void BuildPlayerTrain(string locoId, string consistId)
+        {
+            trainController.Build(route, locoId, consistId);
+            saloon = doorway = null;
+            cab = trainController.VehicleCount > 0
+                ? CabInterior.Create(trainController.VehicleTransform(0), locoId, trainController.locoLength) : null;
+            if (trainController.VehicleCount > 1)
+            {
+                var c = trainController.Vehicle(1);
+                saloon = CoachInterior.Create(trainController.VehicleTransform(1), c.spec.type, c.spec.livery, c.spec.length);
+            }
+            if (trainController.VehicleCount > 2)
+            {
+                var c = trainController.Vehicle(2);
+                doorway = CoachInterior.CreateDoorway(trainController.VehicleTransform(2), c.spec.type, c.spec.livery, c.spec.length);
+            }
+        }
+
+        /// <summary>Web quality switches coachModelLod / wagonModelLod / locoModelLod: Low draws the procedural
+        /// bodies only for other trains' coaches and wagons (web ultraLow coachModelLod 0); -1 = web default.</summary>
+        private void ApplyModelLods()
+        {
+            bool low = QualityTier.Current == Tier.Low;
+            trainController.coachModelLod = -1f;
+            trainController.wagonModelLod = -1f;
+            if (otherTrains == null) return;
+            otherTrains.coachModelLod = low ? 0f : -1f;
+            otherTrains.wagonModelLod = low ? 0f : -1f;
+            otherTrains.locoModelLod = -1f;
         }
 
         private float camS = float.NaN;

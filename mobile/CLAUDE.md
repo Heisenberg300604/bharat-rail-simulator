@@ -1,7 +1,7 @@
 # CLAUDE.md — Bharat Rail Simulator Mobile (Unity 6)
 
 Read this first. It is the full context for the mobile app project.
-Updated: 2026-12-11.
+Updated: 2026-12-12.
 
 ---
 
@@ -27,8 +27,8 @@ UI:     Unity UI Toolkit, touch-first, thumb-zone design
 Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
-**Status (2026-12-11, after P3 of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
-79/79 EditMode tests. P1: the app drives the web's REAL Bharat Network legs (104 routes `net-<from>-<to>`, loaded by
+**Status (2026-12-12, P4 + touch HUD of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
+87/87 EditMode tests. P1: the app drives the web's REAL Bharat Network legs (104 routes `net-<from>-<to>`, loaded by
 `RouteLoader.LoadById`, checked by `RouteDataTests`/`NetworkDataTests`). P2: every simulation module and the whole step
 loop (`Simulation/RunLoop.cs` = web `SimulationDriver.jsx` step + `resetJourney`) match the web; `RecordedRunTests`
 replays 4 recorded web drives step by step. P3: the world is ported from the web builders, placement golden-tested
@@ -40,9 +40,24 @@ sign atlases (`StationGeometry`, `StationBuilder`, `StationSigns`), rich + class
 `SceneryModels`, `SceneryBuilder`, `SceneryAtlas`), roads/level crossings (`RoadBuilder`, `LevelCrossings`; no network
 leg has any yet). DrivingScene culls around the CAMERA's route distance. Test builds boot into `net-ndls-agc`
 (`-route <id>` overrides) with `Scripts/Debug/TestDriveHud.cs`.
-Still missing: UI Toolkit screens, GLB trains/sounds (P4/P5, glTFast not approved), AI/parked trains not drawn, crowds
-and people, ground grain texture (Simple Lit has no vertex colours), Indic shaping off Android (letters unjoined on
-Mac/Editor), project in Gamma space (web is linear + ACES), `GameManager.CompleteLeg` not called (trips don't advance).
+P4 (trains): glTFast 6.21.0 (approved 2026-12-12) imports the web GLBs, converted by `scripts/convert-models.mjs`
+(meshopt decoded, WebP → JPEG/PNG; output `Assets/Resources/Models/{Locomotive,Stock,Station}`, run by
+`sync-shared.sh`). `Train/`: `RakeLayout` + `TrainController` (rake, `RakeGoldenTests`), `VehicleModels`/`VehicleVisual`/
+`RunningGear` (GLB or procedural bodies, LOD), `CoachBodies`/`CoachLiveries`/`CoachTextures`/`LiveryArt` (liveries;
+the palette repaint needs a GPU, so the self-test runs without `-nographics`), `OtherTrains` (AI + parked rakes),
+`CabInterior`/`CabDisplays` (WAP-7 cab, `CabDisplayGoldenTests`), `CoachInterior` (classic interiors).
+Touch HUD (2026-12-12): `UI/DrivingHUD.cs` + `UI/Hud/*` builds a UI Toolkit panel in code (own PanelSettings, theme
+`UI/Resources/Hud/HudTheme.tss`, USS `DrivingHUD.uss`, LegacyRuntime font, Painter2D icons): drag levers set a target
+and hold `leverUp/leverDown` until the sim's lever reaches it; A9 detents REL/LAP/SRV/EMG map to `brakeRelease`/none/
+`brakeApply`/`emergency`. `Core/TouchInput.cs` = camera gestures on the 3D view only (drag orbit/look, pinch/wheel zoom,
+double tap reset; `BlockedAt` = `DrivingHUD.IsOverControl`). `TestDriveHud` buttons only with `-testhud`; HUD
+self-test flags in `UI/Hud/HudSelfTest.cs` (`-hudshot <dir>` composites the panel over the camera, `-hudtest`).
+Lighting: `Atmosphere.ApplyLights` adds the web's sky reflection light to the ambient and maps every light level
+through the web's exposure + ACES + sRGB (Gamma project, approximation).
+Still missing: sounds (P5), other UI Toolkit screens (title, planner, settings, run card), trainee combined slider,
+haptics, Android back = pause, crowds and coach passengers, 'model' interiors, chase camera clips the second coach,
+ground grain texture (Simple Lit has no vertex colours), Indic shaping off Android (letters unjoined on Mac/Editor),
+`GameManager.CompleteLeg` not called (trips don't advance). Never run on a phone yet: multi-touch and FPS unmeasured.
 
 **Coordinates (important):** `Core/RouteSpace.cs` is the ONLY bridge from route samples (web numbers, Three.js
 right-handed) to Unity (left-handed): Unity z = -web z, rotation yaw = heading + 90°, `Left()` / `At(s, lat, h)`
@@ -159,19 +174,19 @@ web/simulation/*.js  -->  export-shared.mjs  -->  shared/
 | `Assets/_Game/Scripts/Network/` | IndiaNetwork (the exported graph: hubs, corridors, legs, map), TripPlanner (port of web `planner.js`), NetworkTripManager (port of web `trip.js`), NetworkSaveData |
 | `Assets/_Game/Scripts/Audio/` | AudioEngine, RailAcoustics (axle scheduling), AudioManifest |
 | `Assets/_Game/Scripts/World/` | TerrainGenerator, SceneryBuilder, TrackBuilder, StationBuilder, RoadBuilder |
-| `Assets/_Game/Scripts/Train/` | TrainController, CabInterior, CoachInterior, CoachLiveries |
+| `Assets/_Game/Scripts/Train/` | TrainController + RakeLayout, VehicleModels/VehicleVisual/RunningGear, CoachBodies/CoachLiveries/CoachTextures/LiveryArt, OtherTrains, CabInterior/CabDisplays, CoachInterior, VehicleContract |
 | `Assets/_Game/Scripts/Cameras/` | CameraRig (cab, coach, door, last coach, orbit, trackside, chase, drone; web `CameraRig.jsx` numbers, placed from the vehicle transforms; `PinView` for the self-test) |
-| `Assets/_Game/Scripts/UI/` | All UI controllers — see §6 |
+| `Assets/_Game/Scripts/UI/` | All UI controllers — see §6; `DrivingHUD.cs` + `Hud/` = the touch driving HUD |
 | `Assets/_Game/Data/Resources/Routes/` | Route JSON `net-*.json` from `shared/routes/` (`Resources.Load("Routes/<id>")`) |
 | `Assets/_Game/Data/Config/` | Config JSON from `shared/config/` |
 | `Assets/_Game/Data/Network/` | Network graph JSON from `shared/network/` |
-| `Assets/_Game/Models/` | Imported GLBs (locos, coaches, station) |
+| `Assets/Resources/Models/` | Converted web GLBs (locos, coaches, wagons, station) + their LICENSE files |
 | `Assets/_Game/Audio/` | Imported clips (rail, horns, ambience) |
 | `Assets/_Game/Materials/` | URP materials, livery shaders, terrain shader |
 | `Assets/_Game/Prefabs/` | Locomotives, coaches, environment, stations |
 | `Assets/_Game/Shaders/` | CoachLivery, Crowd (GPU-animated), Terrain |
 | `Assets/_Game/UI/` | UXML layouts, USS stylesheets, UI assets (icons, fonts) |
-| `Assets/Plugins/` | glTFast, Adaptive Performance |
+| `Packages/manifest.json` | glTFast (`com.unity.cloud.gltfast`) |
 | `Assets/Tests/EditMode/` | Golden tests, unit tests |
 | `Assets/Tests/PlayMode/` | Integration tests |
 | `Assets/Editor/` | GlbImportSettings, RouteDataValidator, BuildTools |

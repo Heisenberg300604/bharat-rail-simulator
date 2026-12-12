@@ -14,10 +14,11 @@
 //
 // Differences from the web (stated, not hidden):
 //  - The web renders in linear light with ACES tone mapping and `exposure`. This project is in Gamma colour
-//    space with no post-processing, so light strengths are mapped to give the web's brightness in full sun
-//    and in shade (see ApplyLights); in between and in colour it is close, not identical. Exposure scales
-//    the lights. If the project moves to Linear colour space the web numbers are used directly.
-//  - No reflection map (web EnvironmentLighting, skipped on the web's Low preset too): Simple Lit has none.
+//    space with no post-processing, so each light level is put through the web's exposure + ACES + sRGB for a
+//    reference grey (ApplyLights, ScreenGain): sun and shade match the web's brightness; colour saturation and
+//    contrast from ACES are not reproduced.
+//  - The web's sky reflection map (EnvironmentLighting) adds diffuse sky light; here it is folded into the
+//    trilight ambient as an approximation (no specular reflections: Simple Lit has none).
 //  - The shadow box that follows the camera is the web's own trick; here URP's shadow distance does that.
 
 using System;
@@ -227,6 +228,32 @@ namespace BharatRailSim.World
                 (float)LinearRgb.ToSrgb(Math.Max(0, c.b * scale)), 1f);
         }
 
+        private static readonly LinearRgb EnvGround = LinearRgb.Hex("#7d7a5a");
+        private const double RefAlbedo = 0.25; // linear; a typical ground/ballast/coach grey
+
+        private static LinearRgb Add(LinearRgb a, LinearRgb b) { return new LinearRgb(a.r + b.r, a.g + b.g, a.b + b.b); }
+
+        /// <summary>three.js ACESFilmicToneMapping per channel (its colour matrices are left out: near-neutral).</summary>
+        private static double Aces(double v)
+        {
+            v = Math.Max(0, v / 0.6);
+            double a = v * (v + 0.0245786) - 0.000090537;
+            double b = v * (0.983729 * v + 0.4329510) + 0.238081;
+            return Math.Min(1, Math.Max(0, a / b));
+        }
+
+        /// <summary>How much a light level brightens a surface on screen, relative to its albedo, on the web
+        /// (exposure, ACES, sRGB) for the reference albedo. Unity Gamma: screen ≈ albedo(sRGB) × this.</summary>
+        private static double ScreenGain(double light, double exposure)
+        {
+            return LinearRgb.ToSrgb(Aces(RefAlbedo * Math.Max(0, light) * exposure)) / LinearRgb.ToSrgb(RefAlbedo);
+        }
+
+        private static Color Gain(LinearRgb c, double exposure)
+        {
+            return new Color((float)ScreenGain(c.r, exposure), (float)ScreenGain(c.g, exposure), (float)ScreenGain(c.b, exposure), 1f);
+        }
+
         private static Vector4 Vec(LinearRgb c) { return new Vector4((float)c.r, (float)c.g, (float)c.b, 1f); }
 
         private void Apply()
@@ -257,25 +284,42 @@ namespace BharatRailSim.World
         }
 
         /// <summary>
-        /// Sun and ambient. Web: surface = albedo × (sun × N·L + hemisphere) / π in linear light, where sun =
-        /// sunColor × sunIntensity and hemisphere = hemiSky/hemiGround × hemiIntensity (three.js units).
-        /// Inside a tunnel (on-train views) daylight is shut out: sun × (1 − 0.92 t), hemisphere × (1 − 0.85 t).
+        /// Sun and ambient. Web: surface = albedo × (sun × N·L + hemisphere + sky reflection map) / π in linear light,
+        /// then × exposure / 0.6 → ACES filmic (three's fit) → sRGB. sun = sunColor × sunIntensity, hemisphere =
+        /// hemiSky/hemiGround × hemiIntensity (three.js units); the reflection map is the sky dome + a dim ground baked
+        /// into a PMREM (Atmosphere.jsx makeEnvBaker) at scene.environmentIntensity = envIntensity, which on the web is
+        /// MORE diffuse light than the hemisphere light. Inside a tunnel (on-train views) daylight is shut out:
+        /// sun × (1 − 0.92 t), hemisphere and sky × (1 − 0.85 t).
+        /// Gamma projects add lights on screen values, so each light level is put through the web's exposure + ACES
+        /// + sRGB for a reference albedo (ScreenGain): a grey surface shows the web's brightness in sun and in shade.
+        /// The sky light is an approximation: the dome gradient averaged over each facing (no clouds, no sun glow).
+        /// The web skips the reflection map on its Low preset; the app always adds it (it is only an ambient colour).
         /// </summary>
         private void ApplyLights()
         {
             var e = Env;
             double t = Mathf.Clamp01(tunnelDark);
-            double sunK = (e.sunIntensity + e.lightning * 3) * (1 - 0.92 * t) * e.exposure / Math.PI;
-            double hemiK = (e.hemiIntensity + e.lightning * 2.5) * (1 - 0.85 * t) * e.exposure / Math.PI;
+            double sunK = (e.sunIntensity + e.lightning * 3) * (1 - 0.92 * t) / Math.PI;
+            double hemiK = (e.hemiIntensity + e.lightning * 2.5) * (1 - 0.85 * t) / Math.PI;
             LinearRgb s = e.sunColor.Scaled(sunK);
             LinearRgb sky = e.hemiSky.Scaled(hemiK), ground = e.hemiGround.Scaled(hemiK);
             LinearRgb mid = sky.Lerp(ground, 0.5);
 
-            // Ambient colours are given to Unity as sRGB colours: Linear projects decode them back to the web's
-            // linear values; Gamma projects use them as they are, which is the web's shade brightness on screen.
-            RenderSettings.ambientSkyColor = Display(sky);
-            RenderSettings.ambientEquatorColor = Display(mid);
-            RenderSettings.ambientGroundColor = Display(ground);
+            // the baked sky: dome = mix(horizon, zenith, sqrt(up)); cosine-weighted that is mix(…, 0.8) facing up,
+            // about mix(…, 0.45) half-and-half with the ground facing sideways; the ground disc is #7d7a5a, dimmed at night
+            double envK = e.envIntensity * (1 - 0.85 * t);
+            LinearRgb envGround = EnvGround.Scaled(0.25 + 0.75 * (1 - e.night));
+            LinearRgb envUp = e.horizon.Lerp(e.zenith, 0.8).Scaled(envK);
+            LinearRgb envSide = e.horizon.Lerp(e.zenith, 0.45).Lerp(envGround, 0.5).Scaled(envK);
+            LinearRgb envDown = envGround.Scaled(envK);
+            LinearRgb ambUp = Add(sky, envUp), ambSide = Add(mid, envSide), ambDown = Add(ground, envDown);
+
+            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            double x = e.exposure;
+            RenderSettings.ambientSkyColor = linear ? Display(ambUp) : Gain(ambUp, x);
+            RenderSettings.ambientEquatorColor = linear ? Display(ambSide) : Gain(ambSide, x);
+            RenderSettings.ambientGroundColor = linear ? Display(ambDown) : Gain(ambDown, x);
+            mid = ambSide;
 
             if (sun == null) return;
             double r, g, b;
@@ -286,10 +330,10 @@ namespace BharatRailSim.World
             else
             {
                 // Gamma space adds lights on screen values. Choose the sun so that full sun on a surface facing
-                // it shows the web's brightness: screen(sun + ambient) − screen(ambient), per channel.
-                r = LinearRgb.ToSrgb(s.r + mid.r) - LinearRgb.ToSrgb(mid.r);
-                g = LinearRgb.ToSrgb(s.g + mid.g) - LinearRgb.ToSrgb(mid.g);
-                b = LinearRgb.ToSrgb(s.b + mid.b) - LinearRgb.ToSrgb(mid.b);
+                // it shows the web's brightness: gain(sun + ambient) − gain(ambient), per channel.
+                r = ScreenGain(s.r + mid.r, x) - ScreenGain(mid.r, x);
+                g = ScreenGain(s.g + mid.g, x) - ScreenGain(mid.g, x);
+                b = ScreenGain(s.b + mid.b, x) - ScreenGain(mid.b, x);
             }
             double m = Math.Max(1e-4, Math.Max(r, Math.Max(g, b)));
             if (QualitySettings.activeColorSpace == ColorSpace.Linear)

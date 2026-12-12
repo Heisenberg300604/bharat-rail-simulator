@@ -238,8 +238,13 @@ namespace BharatRailSim.Cameras
                     float centreOff = count > 1 ? (train.VehicleFrontOffset(idx) + train.VehicleRearOffset(idx)) * 0.5f
                                                 : locoLength + 0.3f + len * 0.5f;
                     Pose p = VehiclePose(idx, routeDistance, centreOff, len, out Transform tr);
-                    SetHiddenVehicle(idx > 0 ? tr : null); // no interior model yet: see out through the body
-                    Vector3 eye = CoachEye + new Vector3(Mathf.Sin(t * 1.5f) * 0.015f * sway,
+                    // Web: the classic saloon (Train/CoachInterior.cs) sits inside the coach's own procedural shell,
+                    // which stays drawn (one-sided panels, invisible from inside); the eye is the interior's seat.
+                    SetHiddenVehicle(null);
+                    Vector3 seat = CoachEye;
+                    if (idx > 0 && idx < count)
+                        seat = BharatRailSim.Train.CoachInterior.CoachEye(train.Vehicle(idx).spec.type, out _);
+                    Vector3 eye = seat + new Vector3(Mathf.Sin(t * 1.5f) * 0.015f * sway,
                                                          railTop + Mathf.Sin(t * 8.5f) * 0.008f * sway, 0f);
                     PlaceLocal(p, eye, LocalDir(c.yaw, CoachLookPitch + c.pitch));
                     SetFov(baseFov * c.zoom);
@@ -256,10 +261,13 @@ namespace BharatRailSim.Cameras
                                                 : locoLength + 0.8f + 23.54f * 1.5f;
                     Pose p = VehiclePose(idx, routeDistance, centreOff, len, out _);
                     SetHiddenVehicle(null);
+                    Vector3 door = new(DoorEyeX, DoorEyeUp, len * 0.5f - DoorFromFront);
+                    if (idx > 0 && idx < count)  // web doorEye(type): ICF doors are nearer the coach end than LHB
+                        door = BharatRailSim.Train.CoachInterior.DoorEye(train.Vehicle(idx).spec.type, len, out _);
                     Vector3 eye = new(
-                        DoorEyeX + Mathf.Sin(t * 1.3f) * 0.02f * sway,
-                        railTop + DoorEyeUp + Mathf.Sin(t * 7.3f) * 0.01f * sway,
-                        len * 0.5f - DoorFromFront);
+                        door.x + Mathf.Sin(t * 1.3f) * 0.02f * sway,
+                        railTop + door.y + Mathf.Sin(t * 7.3f) * 0.01f * sway,
+                        door.z);
                     PlaceLocal(p, eye, LocalDir(c.yaw, c.pitch));
                     SetFov(baseFov * c.zoom);
                     return;
@@ -536,15 +544,21 @@ namespace BharatRailSim.Cameras
         private void SetHiddenVehicle(Transform vehicle)
         {
             if (vehicle == hiddenVehicle) return;
+            if (hiddenVisual != null) hiddenVisual.SetBodyVisible(true);
+            hiddenVisual = null;
             if (hiddenRenderers != null)
                 foreach (var r in hiddenRenderers)
                     if (r != null) r.enabled = true;
             hiddenRenderers = null;
             hiddenVehicle = vehicle;
             if (vehicle == null) return;
+            // A drawn vehicle hides only its exterior (the cab interior parented to it stays visible).
+            hiddenVisual = vehicle.GetComponent<BharatRailSim.Train.VehicleVisual>();
+            if (hiddenVisual != null) { hiddenVisual.SetBodyVisible(false); return; }
             hiddenRenderers = vehicle.GetComponentsInChildren<Renderer>(true);
             foreach (var r in hiddenRenderers) r.enabled = false;
         }
+        private BharatRailSim.Train.VehicleVisual hiddenVisual;
 
         private void OnDisable() => SetHiddenVehicle(null);
 

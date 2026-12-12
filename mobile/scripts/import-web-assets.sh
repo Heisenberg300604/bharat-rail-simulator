@@ -1,5 +1,5 @@
 #!/bin/bash
-# import-web-assets.sh — copy GLB models and audio from the web project
+# import-web-assets.sh — copy audio from the web project (models: scripts/convert-models.mjs)
 # into the Unity project's Assets folder.
 # Run from the mobile/ directory.
 
@@ -11,23 +11,9 @@ UNITY="Assets/_Game"
 echo "=== Importing web assets into Unity project ==="
 
 # ── GLB Models ──
-echo "--- Locomotive models ---"
-mkdir -p "$UNITY/Models/Locomotive"
-for f in "$WEB/models/locomotive/"*.glb; do
-    [ -f "$f" ] && cp -v "$f" "$UNITY/Models/Locomotive/"
-done
-
-echo "--- Coach/stock models ---"
-mkdir -p "$UNITY/Models/Stock"
-for f in "$WEB/models/stock/"*.glb; do
-    [ -f "$f" ] && cp -v "$f" "$UNITY/Models/Stock/"
-done
-
-echo "--- Station models ---"
-mkdir -p "$UNITY/Models/Station"
-for f in "$WEB/models/station/"*.glb; do
-    [ -f "$f" ] && cp -v "$f" "$UNITY/Models/Station/"
-done
+# Models are NOT copied raw (they use meshopt + WebP, which glTFast does not read without extra
+# packages): scripts/convert-models.mjs writes plain copies to Assets/Resources/Models/.
+echo "--- Models: run node scripts/convert-models.mjs ---"
 
 # ── Audio ──
 echo "--- Rail audio ---"
