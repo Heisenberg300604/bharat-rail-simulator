@@ -78,7 +78,7 @@ Graphics (2026-12-12): three URP assets `Settings/URP_{Low,Medium,High}` chosen 
 `Core/AmbientGlobals.cs`). Mac M4 720p orbit: Low 77 draws/346k tris, Medium 89/476k, High 103/661k, 24 casters.
 Still missing: crowds and coach passengers, 'model' interiors, chase camera clips the second coach,
 ground grain texture (Simple Lit has no vertex colours), Indic shaping off Android (letters unjoined on Mac/Editor),
-`GameManager.CompleteLeg` not called (trips don't advance). Never run on a phone yet: multi-touch and FPS unmeasured.
+Never run on a phone yet: multi-touch and FPS unmeasured.
 
 **Coordinates (important):** `Core/RouteSpace.cs` is the ONLY bridge from route samples (web numbers, Three.js
 right-handed) to Unity (left-handed): Unity z = -web z, rotation yaw = heading + 90°, `Left()` / `At(s, lat, h)`
