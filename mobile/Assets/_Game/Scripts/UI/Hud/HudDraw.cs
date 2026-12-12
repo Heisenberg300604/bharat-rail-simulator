@@ -25,7 +25,7 @@ namespace BharatRailSim.UI.Hud
         public static Color WithAlpha(Color c, float a) { c.a = a; return c; }
     }
 
-    public enum HudIconKind { None, Horn, Sand, Camera, Pause, Emergency, Eye, Play, Restart, Close, Gear, Help, Home, Next, Chevron, Check, Train, Up, Down, Shutter, Fast }
+    public enum HudIconKind { None, Horn, Sand, Camera, Pause, Emergency, Eye, Play, Restart, Close, Gear, Help, Home, Next, Chevron, Check, Train, Up, Down, Shutter, Fast, Info }
 
     public static class HudDraw
     {
@@ -183,6 +183,12 @@ namespace BharatRailSim.UI.Hud
                     p.BeginPath(); p.Arc(P(12f, 12f), 3f * s, Angle.Degrees(0f), Angle.Degrees(360f)); p.ClosePath(); p.Stroke();
                     break;
                 }
+
+                case HudIconKind.Info:
+                    p.BeginPath(); p.Arc(P(12f, 12f), 9.5f * s, Angle.Degrees(0f), Angle.Degrees(360f)); p.ClosePath(); p.Stroke();
+                    FillCircle(p, P(12f, 7.6f), 1.4f * s, col);
+                    Line(p, P(12f, 11f), P(12f, 17.5f));
+                    break;
 
                 case HudIconKind.Help:
                     p.BeginPath(); p.Arc(P(12f, 12f), 9.5f * s, Angle.Degrees(0f), Angle.Degrees(360f)); p.ClosePath(); p.Stroke();

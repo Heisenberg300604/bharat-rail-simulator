@@ -1,6 +1,6 @@
 // ScreenHost — the out-of-drive screens of the app on one UI Toolkit panel that lives as long as the GameManager
 // (DontDestroyOnLoad): the title (TitleScreen: map + From/To), the trip planner, quick play, the leg interlude,
-// the loading card, and the sheets over them (station list, "which station?", records, driver school, settings).
+// the loading card, and the sheets over them (station list, "which station?", records, driver school, settings, about/credits).
 // It follows GameState.screen: Title -> home, LegInterlude -> interlude, Loading -> loading card (until the new
 // leg's run exists), Driving / Paused / JourneyComplete -> hidden (the HUD and the run card draw those).
 //
@@ -287,6 +287,7 @@ namespace BharatRailSim.UI.Title
         {
             while (sheets.Count > 0) CloseSheet(sheets[sheets.Count - 1].el);
             CloseSettings();
+            CloseCredits();
         }
 
         // ───────────────────────── settings (UI/SettingsScreen, built by its own owner)
@@ -313,6 +314,29 @@ namespace BharatRailSim.UI.Title
         }
 
         public bool SettingsOpen => settingsHost != null;
+
+        // ───────────────────────── about / credits (UI/CreditsScreen)
+
+        private VisualElement creditsHost;
+
+        public void OpenCredits()
+        {
+            if (creditsHost != null) return;
+            creditsHost = TitleUi.El("tt-settings-host", layer); // full screen; the window fits its own safe area
+            creditsHost.pickingMode = PickingMode.Ignore;
+            CreditsScreen.Show(creditsHost, CloseCredits);
+        }
+
+        public void CloseCredits()
+        {
+            if (creditsHost == null) return;
+            var h = creditsHost;
+            creditsHost = null;
+            CreditsScreen.Current?.Close(); // no-op when it closed itself (its onClose lands here)
+            h.RemoveFromHierarchy();
+        }
+
+        public bool CreditsOpen => creditsHost != null;
 
         // ───────────────────────── toast
 

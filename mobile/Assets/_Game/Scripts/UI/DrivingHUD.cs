@@ -866,7 +866,8 @@ namespace BharatRailSim.UI
             combined.SetValue(train == null ? 0f : train.brakeHandle > 0.05f ? -(CombinedLever.RegenOnly + (1f - CombinedLever.RegenOnly) * train.brakeHandle) : Mathf.Max(0f, train.lever));
         }
 
-        /// <summary>settings.showFps: frames per second, measured over half a second, next to the clock.</summary>
+        /// <summary>settings.showFps: frames per second, measured over half a second, next to the clock, with the quality
+        /// tier's initial and the render scale.</summary>
         private void UpdateFps(float dt, GameState st)
         {
             bool want = st.settings.showFps;
@@ -884,7 +885,9 @@ namespace BharatRailSim.UI
             int fps = Mathf.RoundToInt(fpsFrames / fpsTime);
             fpsTime = 0f;
             fpsFrames = 0;
-            fpsLabel.text = HudText.Int(Mathf.Min(fps, 999)) + " FPS";
+            // the level in use, small: "58 FPS · M 85%" (tier initial + render scale; AdaptiveQuality changes it live)
+            fpsLabel.text = HudText.Int(Mathf.Min(fps, 999)) + " FPS · " + QualityTier.LevelName(QualityTier.Current)[0] + " " +
+                            HudText.Int(Mathf.RoundToInt(QualityTier.RenderScale * 100f)) + "%";
             fpsLabel.EnableInClassList("is-low", fps < 30);
         }
 

@@ -12,7 +12,7 @@
 //                       (must trip the emergency brake), saving hud-toast.png and hud-emergency.png
 //   -huddifficulty <id> / -hudkavach <auto|on|off> / -hudhand <right|left>   settings for this run only
 //   -uishot <dir>       the touch screens, composited the same way: ui-trainee.png (combined lever), ui-pause.png,
-//                       ui-controls.png (controls help), ui-settings-<tab>.png (every tab, in-run), ui-settings-picker.png
+//                       ui-controls.png (controls help), ui-credits.png (about/credits), ui-settings-<tab>.png (every tab, in-run), ui-settings-picker.png
 //                       (horn list), ui-confirm.png (restart question), ui-runcard.png (sample trip run) and
 //                       ui-runcard-failed.png; then checks the trainee lever's input flags and the Back stack
 //                       ([UiTest] lines in the log)
@@ -301,6 +301,14 @@ namespace BharatRailSim.UI.Hud
             UiBack.Handle(); // Back = Cancel
             yield return Frames(2);
             Debug.Log($"[UiTest] restart confirm closed by Back: {hud.document.rootVisualElement.Q(className: "ui-dialog-layer") == null} (expect True)");
+
+            // about / credits from the pause menu; Back closes it and the menu comes back
+            pm.creditsBtn.SimulateClick();
+            yield return Frames(5);
+            yield return Shot(Path.Combine(dir, "ui-credits.png"));
+            UiBack.Handle();
+            yield return Frames(2);
+            Debug.Log($"[UiTest] credits closed by Back {CreditsScreen.Current == null}, pause still open {pm.IsOpen} (expect True True)");
 
             // settings, every tab, then the horn picker
             pm.OpenSettings();

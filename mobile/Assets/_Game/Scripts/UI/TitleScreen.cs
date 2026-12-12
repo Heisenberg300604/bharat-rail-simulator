@@ -6,7 +6,7 @@
 //   │ then To; drag / pinch to zoom; + − ⤢││ [FROM New Delhi] ⇄ [TO Chennai]│
 //   │                                     ││ 10 legs · 2,181 km · ~3 h 30   │
 //   │                                     ││ [ PLAN TRIP ▶ ] [ QUICK PLAY ] │
-//   └─────────────────────────────────────┘│ [School] [Records] [Settings]  │
+//   └─────────────────────────────────────┘│ [School][Records][Settings][About]│
 //
 // Starts on the web's default trip (New Delhi → Chennai Central). A tap on a crowded spot asks "which station?".
 // The From/To chips pick which end the next map tap sets; the list button opens every station A–Z.
@@ -107,6 +107,7 @@ namespace BharatRailSim.UI
             TitleUi.Button("Driver school", TIcon.School, "tt-nav__btn", OpenSchool, nav, 18f, TitleColors.Sky);
             TitleUi.Button("Records", TIcon.Records, "tt-nav__btn", OpenRecords, nav, 18f, new Color32(0xcb, 0xd5, 0xe1, 0xff));
             TitleUi.Button("Settings", TIcon.Gear, "tt-nav__btn", host.OpenSettings, nav, 18f, new Color32(0xfb, 0x92, 0x3c, 0xff));
+            TitleUi.Button("About", TIcon.Info, "tt-nav__btn", host.OpenCredits, nav, 18f, TitleColors.Dim);
 
             Changed(fit: true);
         }
