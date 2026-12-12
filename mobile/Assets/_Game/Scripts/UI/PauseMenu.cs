@@ -5,6 +5,7 @@
 //   Settings          SettingsScreen in run mode; a new loco/rake offers a restart when it closes
 //   Controls          the touch controls explained (the web's controls table, for fingers)
 //   Camera            the HUD's camera picker over the paused scene (the view changes while paused)
+//   Photo             photo mode (web 'Photo mode (P)'): UI/PhotoMode, the run stays frozen
 //   Restart           drive the leg again from the start (asks first)
 //   Quit to title     GameManager.QuitToTitle (asks first: the run is lost)
 //
@@ -21,7 +22,7 @@ namespace BharatRailSim.UI
 {
     public sealed class PauseMenu
     {
-        public event Action ResumeRequested, RestartRequested, CameraRequested, QuitRequested;
+        public event Action ResumeRequested, RestartRequested, CameraRequested, QuitRequested, PhotoRequested;
 
         private readonly VisualElement host, layer, panelSafe;
         private readonly Label eyebrow, title, sub;
@@ -29,7 +30,7 @@ namespace BharatRailSim.UI
         private VisualElement panel; // the menu sheet itself (hidden while the controls help covers it)
         private Action helpClose;
         private readonly Action backResume;
-        internal UiButton resumeBtn, settingsBtn, controlsBtn, cameraBtn, restartBtn, quitBtn;
+        internal UiButton resumeBtn, settingsBtn, controlsBtn, cameraBtn, photoBtn, restartBtn, quitBtn;
 
         public bool IsOpen { get; private set; }
         public bool HelpOpen => help != null;
@@ -64,11 +65,15 @@ namespace BharatRailSim.UI
             var row2 = UiKit.El("pause-row", grid);
             cameraBtn = Btn(row2, "Camera", HudIconKind.Camera, null);
             cameraBtn.Clicked += () => CameraRequested?.Invoke();
+            photoBtn = Btn(row2, "Photo", HudIconKind.Shutter, null);
+            photoBtn.Clicked += () => PhotoRequested?.Invoke();
             restartBtn = Btn(row2, "Restart", HudIconKind.Restart, null);
             restartBtn.Clicked += () => UiDialog.Confirm(layer, "Restart the run?",
                 "You start again from the first station. This run's score is lost.", "Restart", true,
                 () => RestartRequested?.Invoke());
 
+            // three in this row: Camera, Photo, Restart
+            foreach (var b in new[] { cameraBtn, photoBtn, restartBtn }) { b.style.width = 128f; b.style.paddingLeft = 12f; }
             quitBtn = Btn(grid, "Quit to title", HudIconKind.Home, "pause-btn--wide pause-btn--quiet");
             quitBtn.Clicked += () => UiDialog.Confirm(layer, "Leave this run?",
                 "Back to the title screen. The run is not saved.", "Quit", true,

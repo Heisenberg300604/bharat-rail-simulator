@@ -7,7 +7,10 @@
 //   Orbit      – circle the train; pivot slides from the loco to mid-train as you zoom out
 //   Trackside  – waits beside the line ahead; the train passes it
 //   Chase      – smooth elevated follow behind the loco
-//   Drone      – P0: follows the train in route coordinates, behind/above it, turning to keep it in frame
+//   Drone      – web drone.js (Cameras/Drone.cs): Fly (touch stick + up/down, or W A S D Q Z Shift on the Mac),
+//                Hover (holds still, drifts a little), Follow (keeps its offset to the train); look Free (drag) or Train
+//   Photo      – GameScreen.Photo (web screen 'photo'): the run is frozen, a free camera orbits a pivot (drag orbit,
+//                pinch zoom, stick / W A S D move the pivot, up/down or Q / E), FOV = the lens slider (baseFov)
 //
 // Frames. Web loco/coach frame: +X forward, +Y up, +Z right (y = 0 at RAIL TOP).
 // Unity vehicle frame (TrainController): +Z forward, +X right, +Y up, origin = body centre at the
@@ -32,7 +35,7 @@ namespace BharatRailSim.Cameras
         Orbit,          // Third person orbit around the train
         Trackside,      // Fixed beside the track, train passes by
         Chase,          // Behind the train, following
-        Drone           // Drone (P0: follow)
+        Drone           // Drone: Fly / Hover / Follow (Drone.cs)
     }
 
     public class CameraRig : MonoBehaviour
@@ -62,12 +65,17 @@ namespace BharatRailSim.Cameras
         private const float DoorFromFront = 1.3f, DoorEyeUp = 2.9f, DoorEyeX = -1.78f, DoorDefaultYaw = 12f, DoorDefaultPitch = -4f;
         // Rear: eye [-3.8, 3.05, 0] from the rear end of the last vehicle, looking back, pitch -7°
         private const float RearBehind = 3.8f, RearEyeUp = 3.05f, RearDefaultPitch = -7f;
-        // Chase: eye [-32, 8.5, 1.5], look [40, 3, 0] in the loco frame, damp(5)
-        private static readonly Vector3 ChaseEye = new(1.5f, 8.5f, -32f);
+        // Chase: web eye [-32, 8.5, 1.5], look [40, 3, 0] in the loco frame, damp(5). Mobile moves the eye 12 m nearer
+        // (-20): at -32 the camera hangs over the MIDDLE of the first coach (a WAP-7 is 20.6 m long, the coach starts at
+        // about -11.5) and that coach's roof fills the bottom third of a phone screen (the web has the same framing; on a
+        // big monitor it matters less). At -20 the camera is just behind the coach's front end: the roof is a strip at
+        // the bottom, the loco is bigger, and the eye stays 8.5 m up (clear of platform canopies, as the web wants).
+        private static readonly Vector3 ChaseEye = new(1.5f, 8.5f, -20f);
         private static readonly Vector3 ChaseLook = new(0f, 3f, 40f);
         // Orbit: yaw -140°, pitch 18°, dist 45 (8..300), pivot [-pivotBack, 2.4, 0], damp(10)
         // Trackside: 70 m + 6 s of travel ahead, 9 m to alternating sides, eye 2.2 m above ground, look [0, 2.5, 0]
-        // Drone: start [-38, 16, 22] in the loco frame, watch [-6, 2.6, 0]; trackClearance 7.5 within 3.6 m of the line
+        // Drone: start [-38, 16, 22] in the loco frame, watch [-6, 2.6, 0]; limits in Drone.cs (web drone.js)
+        // Photo: yaw -140°, pitch 12° (-20..89), dist 40 (1.5..900), pivot [0, 2.4, 0] of the loco; 15 m/s (60 fast) × dist/40
 
         [Header("Orbit (web st.orbit)")]
         [SerializeField] private float orbitYawDeg = -140f;
@@ -111,9 +119,21 @@ namespace BharatRailSim.Cameras
         private bool tsPlaced;
         private float tsS;
         private float tsSide = 1f;
-        private bool droneReady;
-        private float droneDs, droneLat, droneH; // offset to the train front: along-track, web lat (+ left), above route y
-        private Quaternion droneRot = Quaternion.identity;
+        private bool lastPhoto;
+        // the drone (web game.drone): its state lives on, so switching away and back finds it where it was
+        public DroneState Drone { get; } = new DroneState();
+        private DroneRuntimeWorld droneWorld;
+        private float droneDrag;
+        // gestures buffered for the drone and photo views, used once per frame (web consumePointer)
+        private float pendDx, pendDy, pendWheel;
+        private bool pendReset;
+        // photo mode (web st.photo), in WEB world coordinates
+        private double photoYaw = -140 * Deg, photoPitch = 12 * Deg, photoDist = 40, pivX, pivY, pivZ;
+        private bool photoReady;
+        private const double Deg = System.Math.PI / 180.0;
+
+        /// <summary>True while GameScreen.Photo drives the camera.</summary>
+        public bool InPhoto { get; private set; }
         private bool pinned;
         private Vector3 pinPos, pinLook;
         private Transform hiddenVehicle;
@@ -165,9 +185,34 @@ namespace BharatRailSim.Cameras
                 case CameraMode.Door: doorLook.Reset(); break;
                 case CameraMode.LastCoach: rearLook.Reset(); break;
                 case CameraMode.Orbit: orbitYawDeg = -140f; orbitPitchDeg = 18f; orbitDist = 45f; break;
-                case CameraMode.Drone: droneReady = false; break;
+                case CameraMode.Drone: pendReset = true; break;
             }
+            if (InPhoto) pendReset = true;
         }
+
+        /// <summary>web cycleDroneMode / the HUD chip: Fly → Hover → Follow. Following starts from where it is now.</summary>
+        public void SetDroneMode(DroneMode m, bool announce = true)
+        {
+            if (Drone.mode == m) return;
+            Drone.mode = m;
+            Drone.hasFollow = false;
+            if (announce)
+                Toast(m == DroneMode.Fly ? "Drone: Fly · stick to move, arrows up / down · the levers still drive"
+                    : m == DroneMode.Hover ? "Drone: Hover · parked here · drag to look"
+                    : "Drone: Follow · travels with the train · pinch: nearer / farther");
+        }
+
+        public void CycleDroneMode() => SetDroneMode(BharatRailSim.Cameras.Drone.NextMode(Drone.mode));
+
+        /// <summary>web toggleDroneLook: keep the train in frame, or look freely (drag).</summary>
+        public void SetDroneLook(DroneLook look, bool announce = true)
+        {
+            if (Drone.look == look) return;
+            Drone.look = look;
+            if (announce) Toast(look == DroneLook.Train ? "Drone: watching the train" : "Drone: free look · drag to look around");
+        }
+
+        private static void Toast(string msg) => GameManager.Instance?.State.ShowToast(msg);
 
         /// <summary>
         /// Called each frame by the driving scene. trainHead/trainRear are kept for the call site;
@@ -200,10 +245,17 @@ namespace BharatRailSim.Cameras
                 return;
             }
 
-            bool snap = !initialised || forceSnap || mode != lastMode;
+            var gmi = GameManager.Instance;
+            bool photo = gmi != null && gmi.State.screen == GameScreen.Photo;
+            InPhoto = photo;
+            bool snap = !initialised || forceSnap || mode != lastMode || photo != lastPhoto;
+            CameraMode prevView = lastMode;
+            bool prevPhoto = lastPhoto;
             initialised = true;
             forceSnap = false;
             lastMode = mode;
+            lastPhoto = photo;
+            if (mode != CameraMode.Drone && !photo) { pendDx = pendDy = pendWheel = 0f; pendReset = false; }
 
             if (train != null && train.TotalLength > 0f) totalLength = train.TotalLength;
             float sway = Mathf.Min(speedMps / 25f, 1f);
@@ -211,6 +263,14 @@ namespace BharatRailSim.Cameras
 
             int count = train != null ? train.VehicleCount : 0;
             Pose loco = VehiclePose(0, routeDistance, locoLength * 0.5f, locoLength, out _);
+
+            if (photo)
+            {
+                SetHiddenVehicle(null);
+                UpdatePhoto(dt, snap, prevView, prevPhoto, loco);
+                SetFov(baseFov);
+                return;
+            }
 
             switch (mode)
             {
@@ -294,7 +354,7 @@ namespace BharatRailSim.Cameras
 
                 case CameraMode.Drone:
                     SetHiddenVehicle(null);
-                    UpdateDrone(dt, snap, loco, speedMps, routeDistance, routeLength, locoLength);
+                    UpdateDrone(dt, snap, prevView, prevPhoto, loco, routeDistance);
                     SetFov(baseFov);
                     return;
 
@@ -367,44 +427,184 @@ namespace BharatRailSim.Cameras
             SetFov(baseFov - 10f);
         }
 
-        // ── Drone (P0: web 'follow' state with look = 'train') ──
-        private void UpdateDrone(float dt, bool snap, Pose loco, float speedMps,
-            float routeDistance, float routeLength, float locoLength)
+        // ── Drone (web CameraRig.jsx 'drone' + drone.js) ──
+
+        private DroneRuntimeWorld DroneWorld()
         {
-            if (!droneReady || snap)
-            {
-                // behind and above the train, looking at it: web loco-frame [-38, 16, 22] (22 m to the RIGHT)
-                float half = VehicleLen(0, locoLength) * 0.5f;
-                droneDs = -half - 38f;
-                droneLat = -22f;           // web lat: + = left, so right = -22
-                droneH = railTop + 16f;
-                droneReady = true;
-            }
-            float s = Mathf.Clamp(routeDistance + droneDs, 0f, routeLength);
-            RouteSample p = SampleRoute(s);
-            // confine (drone.js): stay above the train/OHE near the line, under maxHeight, inside the corridor
-            droneLat = Mathf.Clamp(droneLat, -1500f, 1500f);
-            float h = droneH;
-            if (Mathf.Abs(droneLat) < 3.6f) h = Mathf.Max(h, railTop + 7.5f);
-            h = Mathf.Clamp(h, 1.5f, 250f);
-            Vector3 eye = p.position + (p.rotation * Vector3.left) * droneLat + Vector3.up * h;
-            if (_groundSampler != null) eye.y = Mathf.Max(eye.y, _groundSampler(s, droneLat) + 1.5f);
-
-            // a real drone never hangs perfectly still
-            float drift = 1f / (1f + speedMps);
-            float t = clock;
-            eye += new Vector3(Mathf.Sin(t * 0.63f) * 0.09f, Mathf.Sin(t * 0.91f + 1f) * 0.06f,
-                               Mathf.Sin(t * 0.47f + 2f) * 0.09f) * drift;
-
-            Vector3 target = Local(loco, new Vector3(0f, railTop + 2.6f, -6f)); // just behind the loco's nose
-            Vector3 d = target - eye;
-            if (d.sqrMagnitude > 1e-6f)
-            {
-                Quaternion want = Quaternion.LookRotation(d, Vector3.up);
-                droneRot = snap ? want : Quaternion.Slerp(droneRot, want, Damp(4f, dt));
-            }
-            cameraTransform.SetPositionAndRotation(eye, droneRot);
+            if (scene == null) scene = FindFirstObjectByType<DrivingScene>();
+            var route = scene != null && scene.simDriver != null ? scene.simDriver.route : null;
+            if (route == null) return null;
+            var field = scene.terrain != null ? scene.terrain.Field : null;
+            if (droneWorld == null || !droneWorld.Matches(route, field)) droneWorld = new DroneRuntimeWorld(route, field);
+            return droneWorld;
         }
+        private DrivingScene scene;
+
+        private static Vector3 ToUnity(double x, double y, double z) => new((float)x, (float)y, (float)-z);
+
+        /// <summary>The stick, up/down and fast from the touch controls, plus the Mac keys (web droneKeys / photoKeys).</summary>
+        private static void MoveInput(bool photoKeys, out float f, out float r, out float u, out bool boost)
+        {
+            f = CameraControls.Stick.y;
+            r = CameraControls.Stick.x;
+            u = CameraControls.Lift;
+            boost = CameraControls.Boost;
+            if (Application.isMobilePlatform) return;
+            if (Input.GetKey(KeyCode.W)) f += 1f;
+            if (Input.GetKey(KeyCode.S)) f -= 1f;
+            if (Input.GetKey(KeyCode.D)) r += 1f;
+            if (Input.GetKey(KeyCode.A)) r -= 1f;
+            if (photoKeys)
+            {
+                if (Input.GetKey(KeyCode.E)) u += 1f;
+                if (Input.GetKey(KeyCode.Q)) u -= 1f;
+            }
+            else
+            {
+                if (Input.GetKey(KeyCode.Q) || Input.GetKey(KeyCode.PageUp)) u += 1f;
+                if (Input.GetKey(KeyCode.Z) || Input.GetKey(KeyCode.PageDown)) u -= 1f;
+            }
+            if (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) boost = true;
+            f = Mathf.Clamp(f, -1f, 1f);
+            r = Mathf.Clamp(r, -1f, 1f);
+            u = Mathf.Clamp(u, -1f, 1f);
+        }
+
+        private void UpdateDrone(float dt, bool snap, CameraMode prevView, bool prevPhoto, Pose loco, float routeDistance)
+        {
+            var d = Drone;
+            var w = DroneWorld();
+            // what the drone watches: just behind the loco's nose (web loco-local [-6, 2.6, 0])
+            Vector3 tgt = Local(loco, new Vector3(0f, railTop + 2.6f, -6f));
+            double tx = tgt.x, ty = tgt.y, tz = -tgt.z;
+            float dx = pendDx, dy = pendDy, wheel = pendWheel;
+            bool reset = pendReset;
+            pendDx = pendDy = pendWheel = 0f;
+            pendReset = false;
+            if (w == null)
+            {
+                // no route yet (scene building): sit behind and above the train, looking at it
+                Vector3 e = Local(loco, new Vector3(22f, railTop + 16f, -38f));
+                cameraTransform.SetPositionAndRotation(e, Quaternion.LookRotation(tgt - e, Vector3.up));
+                return;
+            }
+            if (!d.ready || reset)
+            {
+                bool fromInside = !prevPhoto && (prevView == CameraMode.Cab || prevView == CameraMode.Coach
+                                                 || prevView == CameraMode.Door || prevView == CameraMode.LastCoach);
+                if (reset || (!d.ready && fromInside))
+                {
+                    // behind and above the train, looking at it (double tap brings it back here): web [-38, 16, 22]
+                    Vector3 e = Local(loco, new Vector3(22f, railTop + 16f, -38f));
+                    d.x = e.x; d.y = e.y; d.z = -e.z;
+                    BharatRailSim.Cameras.Drone.AimAt(d.x, d.y, d.z, tx, ty, tz, out d.yaw, out d.pitch);
+                }
+                else
+                {
+                    // take off from wherever the camera is now
+                    Vector3 cp0 = cameraTransform.position, fw = cameraTransform.forward;
+                    d.x = cp0.x; d.y = cp0.y; d.z = -cp0.z;
+                    d.yaw = System.Math.Atan2(-fw.z, fw.x);
+                    d.pitch = System.Math.Asin(Mathf.Clamp(fw.y, -1f, 1f));
+                }
+                d.vx = d.vy = d.vz = 0;
+                d.roll = 0;
+                d.s = routeDistance;
+                d.hasFollow = false;
+                d.ready = true;
+                BharatRailSim.Cameras.Drone.Confine(d, w);
+            }
+            if (d.mode == DroneMode.Fly)
+            {
+                MoveInput(false, out float f, out float r, out float u, out bool boost);
+                BharatRailSim.Cameras.Drone.FlyAxes(d, f, r, u, boost, wheel, dt, w);
+            }
+            else if (d.mode == DroneMode.Hover)
+            {
+                if (wheel != 0f) d.y -= wheel * DroneConst.WheelClimb;
+                BharatRailSim.Cameras.Drone.Settle(d, dt, w);
+            }
+            else
+            {
+                BharatRailSim.Cameras.Drone.FollowTrain(d, routeDistance, dt, w, wheel != 0f ? 1 + wheel * 0.001 : 1);
+            }
+            // looking: dragging always means "I want to look myself" (a real drag, not a stray nudge)
+            droneDrag = d.look == DroneLook.Train ? droneDrag + Mathf.Abs(dx) + Mathf.Abs(dy) : 0f;
+            if (droneDrag > 6f && d.look == DroneLook.Train) SetDroneLook(DroneLook.Free);
+            if (d.look == DroneLook.Train)
+            {
+                BharatRailSim.Cameras.Drone.AimAt(d.x, d.y, d.z, tx, ty, tz, out double ay, out double ap);
+                BharatRailSim.Cameras.Drone.TurnTowards(d, ay, ap, snap ? 1 : Damp(4f, dt));
+            }
+            else
+            {
+                // web: yaw += dx * 0.004; pitch -= dy * 0.004 with dy down-positive (here dy is up-positive)
+                d.yaw += dx * 0.004;
+                d.pitch = System.Math.Min(System.Math.Max(d.pitch + dy * 0.004, -88 * Deg), 60 * Deg);
+            }
+            d.distance = BharatRailSim.Cameras.Drone.Hypot(d.x - tx, d.y - ty, d.z - tz);
+            // a real drone never hangs perfectly still: a slight drift while hovering
+            double t = clock;
+            double drift = d.mode == DroneMode.Fly ? 0 : 1 / (1 + d.speed);
+            Vector3 pos = ToUnity(d.x + System.Math.Sin(t * 0.63) * 0.09 * drift,
+                                  d.y + System.Math.Sin(t * 0.91 + 1) * 0.06 * drift,
+                                  d.z + System.Math.Sin(t * 0.47 + 2) * 0.09 * drift);
+            double cpit = System.Math.Cos(d.pitch);
+            Vector3 dir = ToUnity(System.Math.Cos(d.yaw) * cpit, System.Math.Sin(d.pitch), System.Math.Sin(d.yaw) * cpit);
+            // web camera.rotateZ(roll): the camera's up turns towards its left for a positive roll
+            Quaternion rot = Quaternion.LookRotation(dir, Vector3.up) * Quaternion.AngleAxis((float)(d.roll * Mathf.Rad2Deg), Vector3.forward);
+            cameraTransform.SetPositionAndRotation(pos, rot);
+        }
+
+        // ── Photo mode (web CameraRig.jsx 'photo') ──
+
+        private void UpdatePhoto(float dt, bool snap, CameraMode prevView, bool prevPhoto, Pose loco)
+        {
+            float dx = pendDx, dy = pendDy, wheel = pendWheel;
+            bool reset = pendReset;
+            pendDx = pendDy = pendWheel = 0f;
+            pendReset = false;
+            if (reset) { photoYaw = -140 * Deg; photoPitch = 12 * Deg; photoDist = 40; photoReady = false; }
+            if ((snap || !photoReady) && prevView == CameraMode.Drone && !prevPhoto && Drone.ready)
+            {
+                // from the drone: start exactly where it is, looking where it looks
+                var d = Drone;
+                double cp = System.Math.Cos(d.pitch);
+                double fx = System.Math.Cos(d.yaw) * cp, fy = System.Math.Sin(d.pitch), fz = System.Math.Sin(d.yaw) * cp;
+                photoDist = 40;
+                pivX = d.x + fx * photoDist; pivY = d.y + fy * photoDist; pivZ = d.z + fz * photoDist;
+                photoYaw = System.Math.Atan2(-fz, -fx);
+                photoPitch = System.Math.Min(System.Math.Max(System.Math.Asin(-fy), -20 * Deg), 89 * Deg);
+                photoReady = true;
+            }
+            else if (snap || !photoReady)
+            {
+                Vector3 pv = Local(loco, new Vector3(0f, railTop + 2.4f, 0f));
+                pivX = pv.x; pivY = pv.y; pivZ = -pv.z;
+                photoReady = true;
+                photoDist = 40;
+            }
+            // web: yaw -= dx * 0.005; pitch += dy * 0.004 (dy down-positive; here up-positive)
+            photoYaw -= dx * 0.005;
+            photoPitch = System.Math.Min(System.Math.Max(photoPitch - dy * 0.004, -20 * Deg), 89 * Deg);
+            photoDist = System.Math.Min(System.Math.Max(photoDist * (1 + wheel * 0.0012), 1.5), 900);
+            MoveInput(true, out float f, out float r, out float u, out bool boost);
+            double speed = (boost ? 60 : 15) * dt * System.Math.Max(1, photoDist / 40);
+            double hx = -System.Math.Cos(photoYaw), hz = -System.Math.Sin(photoYaw);
+            pivX += (hx * f - hz * r) * speed;   // web W/S along (fx, fz); D = (-fz, fx), A = (fz, -fx)
+            pivZ += (hz * f + hx * r) * speed;
+            pivY += u * speed;
+            double cpit = System.Math.Cos(photoPitch);
+            Vector3 eye = ToUnity(pivX + System.Math.Cos(photoYaw) * cpit * photoDist,
+                                  pivY + System.Math.Sin(photoPitch) * photoDist,
+                                  pivZ + System.Math.Sin(photoYaw) * cpit * photoDist);
+            Vector3 pivot = ToUnity(pivX, pivY, pivZ);
+            cameraTransform.position = eye;
+            Aim(eye, pivot);
+        }
+
+        /// <summary>Photo mode: where the pivot is and how far the camera stands (self-test log).</summary>
+        public string PhotoInfo() => $"pivot=({pivX:0.0}, {pivY:0.0}, {pivZ:0.0}) yaw={photoYaw / Deg:0.0} pitch={photoPitch / Deg:0.0} dist={photoDist:0.0}";
 
         /// <summary>
         /// Pinch zoom. delta &gt; 0 = fingers apart = zoom in.
@@ -412,6 +612,12 @@ namespace BharatRailSim.Cameras
         /// </summary>
         public void HandlePinch(float delta)
         {
+            if (InPhoto || mode == CameraMode.Drone)
+            {
+                // web wheel units (a mouse notch ≈ 100; + = away / down); a 60-point pinch ≈ one notch
+                pendWheel += -delta * (100f / 60f);
+                return;
+            }
             switch (mode)
             {
                 case CameraMode.Orbit:
@@ -424,15 +630,6 @@ namespace BharatRailSim.Cameras
                 case CameraMode.Coach: Zoom(coachLook, delta); break;
                 case CameraMode.Door: Zoom(doorLook, delta); break;
                 case CameraMode.LastCoach: Zoom(rearLook, delta); break;
-                case CameraMode.Drone:
-                {
-                    float sc = Mathf.Clamp(1f - delta * 0.004f, 0.5f, 2f);
-                    float reach = Mathf.Sqrt(droneDs * droneDs + droneLat * droneLat + droneH * droneH);
-                    float next = Mathf.Clamp(reach * sc, 8f, 600f);
-                    float f = next / Mathf.Max(reach, 0.001f);
-                    droneDs *= f; droneLat *= f; droneH *= f;
-                    break;
-                }
             }
         }
 
@@ -447,6 +644,12 @@ namespace BharatRailSim.Cameras
         /// </summary>
         public void HandleOrbitDrag(float dx, float dy)
         {
+            if (InPhoto || mode == CameraMode.Drone)
+            {
+                pendDx += dx;
+                pendDy += dy;
+                return;
+            }
             const float R2D = Mathf.Rad2Deg;
             switch (mode)
             {

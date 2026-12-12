@@ -28,7 +28,7 @@ Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
 **Status (2026-12-12, P4 + touch HUD of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
-110/110 EditMode tests. P1: the app drives the web's REAL Bharat Network legs (104 routes `net-<from>-<to>`, loaded by
+116/116 EditMode tests. P1: the app drives the web's REAL Bharat Network legs (104 routes `net-<from>-<to>`, loaded by
 `RouteLoader.LoadById`, checked by `RouteDataTests`/`NetworkDataTests`). P2: every simulation module and the whole step
 loop (`Simulation/RunLoop.cs` = web `SimulationDriver.jsx` step + `resetJourney`) match the web; `RecordedRunTests`
 replays 4 recorded web drives step by step. P3: the world is ported from the web builders, placement golden-tested
@@ -76,7 +76,12 @@ Graphics (2026-12-12): three URP assets `Settings/URP_{Low,Medium,High}` chosen 
 (MSAA off/2x/4x, render scale 0.7/0.85/1, shadows off / hard 80 m / soft 2 cascades 150 m); `-quality low|medium|high`,
 `-gfxstats`. Lit shaders share `Shaders/BharatRailLighting.hlsl` (main-light shadows + trilight ambient from
 `Core/AmbientGlobals.cs`). Mac M4 720p orbit: Low 77 draws/346k tris, Medium 89/476k, High 103/661k, 24 casters.
-Still missing: crowds and coach passengers, 'model' interiors, chase camera clips the second coach,
+P7 (2026-12-12): drone Fly/Hover/Follow (`Cameras/Drone.cs`, port of web drone.js, `DroneGoldenTests`; touch stick
+`UI/Hud/HudStick.cs`, `Cameras/CameraControls.cs`), photo mode (`UI/PhotoMode.cs`, `GameScreen.Photo`; Android 10+ saves to
+Pictures/Bharat Rail via MediaStore), camera sheet in web groups, chase eye at -20 m (web -32 m: the deliberate
+difference keeps the coach roof out of shot), haptics on driving events (`Core/HapticEvents.cs`, `HapticFeedback`
+waveforms with a duty cap, `-haptictest`). Self-tests `-camtest <dir>`, `-rake <consist>`.
+Still missing: crowds and coach passengers, 'model' interiors, photo lens not saved,
 ground grain texture (Simple Lit has no vertex colours), Indic shaping off Android (letters unjoined on Mac/Editor),
 Never run on a phone yet: multi-touch and FPS unmeasured.
 

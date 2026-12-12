@@ -373,17 +373,79 @@ Label {
 }
 .sheet-title { font-size: 11px; color: #8b98ab; letter-spacing: 2px; margin: 0 4px 6px 4px; }
 
-.cam-grid { flex-direction: row; flex-wrap: wrap; width: 296px; }
+.cam-cols { flex-direction: row; }
+.cam-col { width: 128px; margin: 0 2px; }
+.cam-group { font-size: 9px; color: #f2a93b; letter-spacing: 1.5px; margin: 2px 6px 2px 6px; }
 .cam-item {
-    width: 136px; height: 48px;
+    width: 120px; height: 46px;
     margin: 4px;
     border-radius: 12px;
     background-color: rgba(255, 255, 255, 0.07);
 }
+.cam-item.is-disabled { opacity: 0.35; }
+.cam-photo {
+    width: auto; height: 48px;
+    margin: 8px 4px 2px 4px;
+    flex-direction: row;
+    border-width: 1px;
+    border-color: rgba(242, 169, 59, 0.5);
+}
+.cam-photo .hud-icon { margin-right: 8px; }
 .cam-item .hud-btn__label { font-size: 14px; color: #f4f6f9; letter-spacing: 0; }
 .cam-item.is-down { background-color: rgba(255, 255, 255, 0.16); }
 .cam-item.is-current { background-color: #f2a93b; }
 .cam-item.is-current .hud-btn__label { color: #171003; }
+
+/* ───────────── drone (camera Drone): stick + up / down / FAST in Fly, the mode card at the bottom middle ───────────── */
+
+.hud-stick { width: 108px; height: 108px; }
+.drone-stick { position: absolute; left: 12px; bottom: 156px; }
+.drone-lift {
+    position: absolute;
+    left: 128px; bottom: 150px;
+    flex-direction: column;
+    align-items: center;
+}
+.drone-lift__btn { width: 46px; height: 46px; border-radius: 23px; margin-top: 6px; }
+.drone-fast .hud-btn__label { font-size: 8px; letter-spacing: 0; }
+.drone-fast.is-on { background-color: rgba(242, 169, 59, 0.55); border-color: #f2a93b; }
+
+.drone-wrap {
+    position: absolute;
+    left: 0; right: 0; bottom: 8px;
+    align-items: center;
+}
+.drone-card {
+    padding: 5px 6px 6px 6px;
+    border-radius: 14px;
+    background-color: rgba(10, 14, 20, 0.72);
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.14);
+}
+.drone-head { flex-direction: row; align-items: center; margin: 0 4px 4px 4px; }
+.drone-tag { font-size: 9px; color: #f2a93b; letter-spacing: 1.5px; margin-right: 8px; }
+.drone-info { font-size: 11px; color: #d5dde8; }
+.drone-row { flex-direction: row; align-items: center; }
+.drone-seg {
+    width: 62px; height: 44px;
+    margin-right: 4px;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.07);
+}
+.drone-seg .hud-btn__label { font-size: 13px; color: #f4f6f9; letter-spacing: 0; }
+.drone-seg.is-down { background-color: rgba(255, 255, 255, 0.16); }
+.drone-seg.is-current { background-color: #f2a93b; }
+.drone-seg.is-current .hud-btn__label { color: #171003; }
+.drone-watch {
+    width: 62px; height: 44px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.16);
+    background-color: rgba(255, 255, 255, 0.04);
+}
+.drone-watch .hud-btn__label { font-size: 8px; letter-spacing: 0; color: #b6c2d2; }
+.drone-watch.is-on { background-color: rgba(56, 189, 248, 0.35); border-color: #38bdf8; }
+.drone-watch.is-on .hud-btn__label { color: #f4f6f9; }
 
 /* ───────────── left-handed (GameSettings.controls == "left"): DrivingHUD swaps the corners ───────────── */
 

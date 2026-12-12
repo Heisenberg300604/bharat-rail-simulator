@@ -25,7 +25,7 @@ namespace BharatRailSim.UI.Hud
         public static Color WithAlpha(Color c, float a) { c.a = a; return c; }
     }
 
-    public enum HudIconKind { None, Horn, Sand, Camera, Pause, Emergency, Eye, Play, Restart, Close, Gear, Help, Home, Next, Chevron, Check, Train }
+    public enum HudIconKind { None, Horn, Sand, Camera, Pause, Emergency, Eye, Play, Restart, Close, Gear, Help, Home, Next, Chevron, Check, Train, Up, Down, Shutter, Fast }
 
     public static class HudDraw
     {
@@ -214,6 +214,31 @@ namespace BharatRailSim.UI.Hud
                 case HudIconKind.Check:
                     p.lineWidth = 2.6f * s;
                     p.BeginPath(); p.MoveTo(P(5f, 12.5f)); p.LineTo(P(10f, 17.5f)); p.LineTo(P(19.5f, 6.5f)); p.Stroke();
+                    break;
+
+                case HudIconKind.Up:
+                    p.BeginPath(); p.MoveTo(P(12f, 5f)); p.LineTo(P(20f, 16.5f)); p.LineTo(P(4f, 16.5f)); p.ClosePath(); p.Fill();
+                    break;
+
+                case HudIconKind.Down:
+                    p.BeginPath(); p.MoveTo(P(12f, 19f)); p.LineTo(P(20f, 7.5f)); p.LineTo(P(4f, 7.5f)); p.ClosePath(); p.Fill();
+                    break;
+
+                case HudIconKind.Shutter:
+                    // camera body with a filled lens: "take photo"
+                    p.BeginPath();
+                    p.MoveTo(P(2.5f, 7.5f)); p.LineTo(P(7f, 7.5f)); p.LineTo(P(9f, 4.5f)); p.LineTo(P(15f, 4.5f));
+                    p.LineTo(P(17f, 7.5f)); p.LineTo(P(21.5f, 7.5f)); p.LineTo(P(21.5f, 19.5f)); p.LineTo(P(2.5f, 19.5f));
+                    p.ClosePath(); p.Fill();
+                    FillCircle(p, P(12f, 13.5f), 4.6f * s, HudColors.WithAlpha(Color.black, 0.55f));
+                    FillCircle(p, P(12f, 13.5f), 2.6f * s, col);
+                    break;
+
+                case HudIconKind.Fast:
+                    // two chevrons: double speed
+                    p.lineWidth = 2.4f * s;
+                    p.BeginPath(); p.MoveTo(P(5f, 6f)); p.LineTo(P(11f, 12f)); p.LineTo(P(5f, 18f)); p.Stroke();
+                    p.BeginPath(); p.MoveTo(P(12.5f, 6f)); p.LineTo(P(18.5f, 12f)); p.LineTo(P(12.5f, 18f)); p.Stroke();
                     break;
 
                 case HudIconKind.Train:
