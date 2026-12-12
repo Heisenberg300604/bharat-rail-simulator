@@ -1,0 +1,92 @@
+import { invoke } from '@tauri-apps/api/core';
+import { open, save } from '@tauri-apps/plugin-dialog';
+import { readTextFile, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
+
+const PNG_PREFIX = 'data:image/png;base64,';
+
+export function isTauri() {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+export async function toggleFullscreen() {
+  if (!isTauri()) {
+    if (document.fullscreenElement) {
+      await document.exitFullscreen?.();
+      return false;
+    }
+    await document.documentElement.requestFullscreen?.();
+    return true;
+  }
+  return invoke('toggle_fullscreen');
+}
+
+export async function setFullscreen(fullscreen) {
+  if (!isTauri()) return;
+  return invoke('set_fullscreen', { fullscreen: Boolean(fullscreen) });
+}
+
+export async function isFullscreen() {
+  if (!isTauri()) return Boolean(document.fullscreenElement);
+  return invoke('is_fullscreen');
+}
+
+export async function quitApp() {
+  if (!isTauri()) return;
+  return invoke('quit_app');
+}
+
+/** A PNG Blob of a canvas (no base64 round trip). Rejects if the browser cannot encode it. */
+export function canvasToPngBlob(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('the image could not be encoded'))), 'image/png');
+  });
+}
+
+/** PNG bytes from a `data:image/png;base64,` URL (validated) or from a Blob. */
+async function pngBytes(image) {
+  if (typeof Blob !== 'undefined' && image instanceof Blob) return new Uint8Array(await image.arrayBuffer());
+  if (typeof image !== 'string' || !image.startsWith(PNG_PREFIX)) throw new Error('not a PNG data URL');
+  const res = await fetch(image);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** "Save as…" dialog, then write the PNG. Resolves false if the player cancels. */
+export async function savePngFile(image, defaultName) {
+  if (!isTauri()) return false;
+  const bytes = await pngBytes(image); // validate before the dialog opens
+  const path = await save({
+    defaultPath: defaultName,
+    filters: [{ name: 'PNG Image', extensions: ['png'] }],
+  });
+  if (!path) return false;
+  await writeFile(path, bytes);
+  return true;
+}
+
+/** Writes a PNG into data/screenshots/ with no dialog (Rust `save_png`). */
+export async function savePngToData(bytes, name) {
+  if (!isTauri()) return null;
+  return invoke('save_png', { bytes: Array.from(bytes), name });
+}
+
+export async function exportJsonFile(data, defaultName) {
+  if (!isTauri()) return false;
+  const path = await save({
+    defaultPath: defaultName,
+    filters: [{ name: 'JSON Backup', extensions: ['json'] }],
+  });
+  if (!path) return false;
+  await writeTextFile(path, JSON.stringify(data, null, 2));
+  return true;
+}
+
+export async function importJsonFile() {
+  if (!isTauri()) return null;
+  const path = await open({
+    multiple: false,
+    filters: [{ name: 'JSON Backup', extensions: ['json'] }],
+  });
+  if (!path || Array.isArray(path)) return null;
+  const text = await readTextFile(path);
+  return JSON.parse(text);
+}

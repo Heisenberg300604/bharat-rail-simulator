@@ -1,0 +1,18 @@
+node_modules
+dist
+.DS_Store
+Thumbs.db
+*.log
+incoming-models/
+/*.zip
+.wrangler/
+refrence/
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/gen/
+
+# Env
+.env
+.env.*
+!.env.example
