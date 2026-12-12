@@ -18,6 +18,9 @@ import { highwayOffset, crossRoadSpan, ROAD_END_VEER } from './roadLayout.js';
 import { roadBaseHeight } from '../routes/validateRoute.js';
 
 export const CORRIDOR = 1800; // terrain half-width either side of the line (m)
+const EXTEND = 1600; // terrain grid continues this far beyond both ends of the line (m)
+// lateral grid columns (m): dense near the line (cuttings, embankments, scenery), coarser towards the horizon
+const COLS = [0, 1.5, 3, 4.2, 5.6, 7.2, 9, 11.5, 14, 17, 21, 26, 32, 40, 50, 62, 76, 92, 110, 130, 152, 176, 202, 230, 262, 298, 338, 384, 436, 496, 566, 650, 750, 870, 1010, 1180, 1380, 1590, CORRIDOR];
 /** Tunnel bore (route-lateral centre c, half-width hw, wall top and crown above formation). */
 export const BORE = {
   single: { c: 0, hw: 3.8, wall: 4.6, crown: 8.3 },
@@ -54,7 +57,14 @@ function makeNoise(seed = 1) {
   return (x, y) => 0.72 * vnoise(x / 260, y / 210) + 0.28 * vnoise(x / 110 + 17.3, y / 95 - 4.1);
 }
 
-export function createTerrain(r) {
+/**
+ * opts.rowStep  metres between grid rows (fixed per route at load; see setTerrainGridOptions)
+ * opts.latLimit lateral half-width of the grid (m); columns beyond it are dropped and the
+ *               edge column sits at this distance (the surface is at baseLevel there)
+ */
+export function createTerrain(r, opts = {}) {
+  const rowStep = Math.max(1, opts.rowStep ?? 12);
+  const latLimit = opts.latLimit ?? CORRIDOR;
   const g = r.geometry;
   const t = r.terrain;
   const L = g.length;
@@ -227,6 +237,191 @@ export function createTerrain(r) {
     return h + (baseLevel - h) * smoothstep(Math.min(lim * 0.45, lim - 380), lim, Math.abs(l)); // a gentle slope, never a cliff
   }
 
+  // ---- the rendered grid. terrainGen draws exactly these vertices and triangles, and
+  // groundY interpolates the same triangles, so scenery stands on the drawn surface.
+  const probe = {};
+  function extSample(s, out = {}) {
+    const cs = clamp(s, 0, L);
+    g.sample(cs, out);
+    const over = s - cs;
+    if (over !== 0) {
+      out.x += Math.cos(out.heading) * over;
+      out.z += Math.sin(out.heading) * over;
+    }
+    return out;
+  }
+  const limitAt = (s, side) => Math.min(corridorLimit(s, side), latLimit);
+
+  /** Grid rows: every rowStep metres, plus exact rows at every boundary that must stay level. */
+  function rowList() {
+    const fixed = [];
+    for (const tn of r.tunnels) fixed.push(tn.from - 0.6, tn.from, tn.to, tn.to + 0.6);
+    for (const b of r.bridges) if (b.track !== false) fixed.push(b.from, b.to);
+    for (const st of r.stations) fixed.push(st.platformStart, st.platformEnd);
+    for (const lc of r.levelCrossings) fixed.push(lc.s - 6.5, lc.s, lc.s + 6.5);
+    for (const z of t.zones) fixed.push(z.from, z.to);
+    const forced = fixed.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+    const grid = [];
+    for (let s = -EXTEND; s < 0; s += 40) grid.push(s);
+    for (let s = 0; s <= L; s += rowStep) grid.push(s);
+    for (let s = L + 40; s <= L + EXTEND; s += 40) grid.push(s);
+    const kept = grid.filter((s) => !forced.some((f) => Math.abs(f - s) < 1)); // a regular row next to a forced one is dropped
+    const all = [...kept, ...forced].sort((a, b) => a - b);
+    return all.filter((v, i) => i === 0 || v - all[i - 1] > 0.2);
+  }
+
+  /** Lateral columns, sorted left (+) to right (−); outer columns beyond latLimit are dropped. */
+  function colList() {
+    const base = [...COLS, ...COLS.map((c) => -c), formation[0], formation[1]];
+    if (r.tunnels.length) base.push(bore.c - bore.hw, bore.c + bore.hw, bore.c - bore.hw - 1.4, bore.c + bore.hw + 1.4);
+    const set = base.filter((v) => Math.abs(v) <= latLimit).concat([latLimit, -latLimit]);
+    const sorted = set.sort((a, b) => b - a);
+    return sorted.filter((v, i) => i === 0 || Math.abs(v - sorted[i - 1]) > 0.35);
+  }
+
+  function buildGrid() {
+    const rowS = rowList();
+    const cols = colList();
+    const nr = rowS.length;
+    const nc = cols.length;
+    const G = {
+      rowS: Float64Array.from(rowS),
+      cols: Float64Array.from(cols),
+      nr,
+      nc,
+      rowTy: new Float64Array(nr),
+      rowX: new Float64Array(nr),
+      rowZ: new Float64Array(nr),
+      rowLx: new Float64Array(nr),
+      rowLz: new Float64Array(nr),
+      vertLat: new Float64Array(nr * nc),
+      vertH: new Float64Array(nr * nc),
+      vertX: new Float64Array(nr * nc),
+      vertZ: new Float64Array(nr * nc),
+      rowStep,
+      latLimit,
+    };
+    for (let i = 0; i < nr; i++) {
+      const s = rowS[i];
+      const ctx = row(clamp(s, 0, L));
+      ctx.s = s; // noise keeps varying beyond the ends
+      extSample(s, probe);
+      G.rowTy[i] = ctx.ty;
+      G.rowX[i] = probe.x;
+      G.rowZ[i] = probe.z;
+      G.rowLx[i] = probe.lx;
+      G.rowLz[i] = probe.lz;
+      const limL = limitAt(s, 1);
+      const limR = limitAt(s, -1);
+      for (let j = 0; j < nc; j++) {
+        const lim = cols[j] >= 0 ? limL : limR;
+        const lat = Math.max(-lim, Math.min(lim, cols[j]));
+        const k = i * nc + j;
+        G.vertLat[k] = lat;
+        G.vertH[k] = surfaceAt(ctx, lat, lim); // the same surface scenery stands on
+        G.vertX[k] = probe.x + probe.lx * lat;
+        G.vertZ[k] = probe.z + probe.lz * lat;
+      }
+    }
+    return G;
+  }
+  let gridCache = null;
+  /** The grid for this route and these options, built on first use. */
+  const getGrid = () => (gridCache ??= buildGrid());
+
+  // Barycentric height on one triangle in world xz; result in TRI (m = smallest barycentric, h = height).
+  const TRI = { m: 0, h: 0 };
+  function triSample(x1, z1, h1, x2, z2, h2, x3, z3, h3, x, z) {
+    const det = (z2 - z3) * (x1 - x3) + (x3 - x2) * (z1 - z3);
+    if (!(Math.abs(det) > 1e-12)) {
+      TRI.m = -Infinity;
+      TRI.h = 0;
+      return;
+    }
+    const l1 = ((z2 - z3) * (x - x3) + (x3 - x2) * (z - z3)) / det;
+    const l2 = ((z3 - z1) * (x - x3) + (x1 - x3) * (z - z3)) / det;
+    const l3 = 1 - l1 - l2;
+    TRI.m = Math.min(l1, l2, l3);
+    TRI.h = l1 * h1 + l2 * h2 + l3 * h3;
+  }
+  // Quad (row i, column j) = triangles A,B,C and B,D,C (the same split terrainGen uses).
+  function quadSample(G, i, j, x, z) {
+    const nc = G.nc;
+    const a = i * nc + j;
+    const b = a + 1;
+    const c = a + nc;
+    const d = c + 1;
+    triSample(G.vertX[a], G.vertZ[a], G.vertH[a], G.vertX[b], G.vertZ[b], G.vertH[b], G.vertX[c], G.vertZ[c], G.vertH[c], x, z);
+    const m1 = TRI.m;
+    const h1 = TRI.h;
+    triSample(G.vertX[b], G.vertZ[b], G.vertH[b], G.vertX[d], G.vertZ[d], G.vertH[d], G.vertX[c], G.vertZ[c], G.vertH[c], x, z);
+    if (m1 > TRI.m) {
+      TRI.m = m1;
+      TRI.h = h1;
+    }
+  }
+  const NEIGHBOURS = [
+    [0, 0],
+    [0, -1],
+    [0, 1],
+    [-1, 0],
+    [1, 0],
+  ];
+  /** Rendered height at route (s, lat) from the grid triangles; null outside the grid. */
+  function gridHeight(G, s, lat, x, z) {
+    let lo = 0;
+    let hi = G.nr - 2;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (G.rowS[mid] <= s) lo = mid;
+      else hi = mid - 1;
+    }
+    const i = lo;
+    const t = (s - G.rowS[i]) / (G.rowS[i + 1] - G.rowS[i]);
+    const nc = G.nc;
+    const k0 = i * nc;
+    const k1 = k0 + nc;
+    // lateral position of column j along this strip (non-increasing in j)
+    const latAt = (j) => (1 - t) * G.vertLat[k0 + j] + t * G.vertLat[k1 + j];
+    const l = Math.min(Math.max(lat, latAt(nc - 1)), latAt(0));
+    let a = 0;
+    let b = nc - 2;
+    while (a < b) {
+      const m = (a + b + 1) >> 1;
+      if (latAt(m) >= l) a = m;
+      else b = m - 1;
+    }
+    let best = -Infinity;
+    let bestH = 0;
+    for (const [di, dj] of NEIGHBOURS) {
+      const ii = i + di;
+      const jj = a + dj;
+      if (ii < 0 || ii > G.nr - 2 || jj < 0 || jj > nc - 2) continue;
+      quadSample(G, ii, jj, x, z);
+      if (TRI.m >= -1e-9) return TRI.h;
+      if (TRI.m > best) {
+        best = TRI.m;
+        bestH = TRI.h;
+      }
+    }
+    return best > -Infinity ? bestH : null;
+  }
+  /** Ground height at (s, lat): the rendered surface (grid triangles), the analytic one beyond the grid. */
+  function groundYAt(s, lat) {
+    const side = lat >= 0 ? 1 : -1;
+    const lim = limitAt(s, side);
+    const l = clamp(lat, -lim, lim);
+    const G = getGrid();
+    if (s >= G.rowS[0] && s <= G.rowS[G.nr - 1]) {
+      extSample(s, probe);
+      const h = gridHeight(G, s, l, probe.x + probe.lx * l, probe.z + probe.lz * l);
+      if (h !== null) return h;
+    }
+    const c = row(clamp(s, 0, L));
+    c.s = s;
+    return surfaceAt(c, l, lim);
+  }
+
   /** underwater() for a row context (lets callers share one row() between several lateral offsets). */
   function underwaterAt(c, lat) {
     const h = naturalAt(c, lat);
@@ -239,8 +434,16 @@ export function createTerrain(r) {
     naturalAt,
     groundAt,
     surfaceAt,
-    /** Ground height at route coordinates (s, lat), exactly as rendered. */
-    groundY: (s, lat) => surfaceAt(row(s), lat),
+    /** Ground height at route coordinates (s, lat): the rendered grid surface (same triangles as terrainGen). */
+    groundY: groundYAt,
+    /** The rendered grid (built on first access): rowS, cols, nr, nc, vertLat/vertH/vertX/vertZ, rowTy, rowX/rowZ/rowLx/rowLz. */
+    get grid() {
+      return getGrid();
+    },
+    corridor: CORRIDOR,
+    rowStep,
+    latLimit,
+    extSample,
     corridorLimit,
     formation,
     bore,
@@ -249,17 +452,6 @@ export function createTerrain(r) {
     sea,
     waterLevel: sea ? sea.level : null,
     hasWater: !!sea || rivers.length > 0,
-    /** Like route.sample but continues straight beyond both ends of the line. */
-    extSample(s, out = {}) {
-      const cs = clamp(s, 0, L);
-      g.sample(cs, out);
-      const over = s - cs;
-      if (over !== 0) {
-        out.x += Math.cos(out.heading) * over;
-        out.z += Math.sin(out.heading) * over;
-      }
-      return out;
-    },
     /** Is (s, lat) under water (sea or river)? */
     underwater: (s, lat) => underwaterAt(row(s), lat),
     underwaterAt,
@@ -268,6 +460,20 @@ export function createTerrain(r) {
 
 /** The active route's terrain (live binding). */
 export let terrain = null;
+let activeDef = null;
+let gridOpts = { rowStep: 12, latLimit: CORRIDOR };
+/**
+ * Set the grid (rowStep, latLimit) for the route being loaded. Call it before anything
+ * reads terrain.groundY on that route (RouteWorld, before its children). Rebuilds
+ * `terrain` only when the values change.
+ */
+export function setTerrainGridOptions(opts = {}) {
+  const next = { rowStep: Math.max(1, opts.rowStep ?? 12), latLimit: opts.latLimit ?? CORRIDOR };
+  if (next.rowStep === gridOpts.rowStep && next.latLimit === gridOpts.latLimit) return;
+  gridOpts = next;
+  if (activeDef) terrain = createTerrain(activeDef, gridOpts);
+}
 onRouteChange((r) => {
-  terrain = createTerrain(r);
+  activeDef = r;
+  terrain = createTerrain(r, gridOpts);
 });

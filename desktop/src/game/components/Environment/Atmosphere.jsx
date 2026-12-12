@@ -18,6 +18,11 @@ import { game, useGameValue, useQuality } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { computeEnvironment, envState, blendEnvironment, snapEnvironment, notifyEnvironment, onEnvironmentChange } from '../../world/environment.js';
 import { damp } from '../Cameras/cameraConstants.js';
+import { swayTime } from '../../world/models/plants.js';
+
+// Minimum seconds between two reflection re-bakes while the weather is 'changing'
+// (preset key envRebake). Each bake renders a PMREM cube (6 faces) plus a blur.
+const REBAKE_MIN_S = 4;
 
 export const HORIZON_COLOR = '#d9dccf';
 
@@ -95,7 +100,9 @@ function makeSkyMaterial() {
       void main() {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, 0.0, 1.0);
-        vec3 col = mix(horizon, zenith, pow(h, 0.5));
+        // horizon: a smooth ease from the fog colour (all presets). The old pow(h, 0.5) rose
+        // steeply just above the horizon, which read as a hard band at the far edge.
+        vec3 col = mix(horizon, zenith, smoothstep(0.0, 0.5, h));
         // L2 cloud layer (Changing weather): a drifting noise deck; more cover = lower threshold, darker base
         float cl = 0.0;
         if (cloud > 0.0 && d.y > 0.0) {
@@ -148,6 +155,7 @@ export function Sky({ radius }) {
   useFrame((state) => {
     ref.current.position.copy(camera.position);
     if (envState.stars > 0 || envState.cloud > 0) skyMaterial.uniforms.time.value = state.clock.elapsedTime;
+    swayTime.value = state.clock.elapsedTime; // wind sway clock (plants.js, preset windSway)
   });
   return (
     // renderOrder 10: after every opaque object (the highest other opaque one is
@@ -284,7 +292,14 @@ export function EnvironmentLighting({ enabled }) {
   const timeKey = useGameValue((s) => s.settings.timeOfDay);
   const weatherKey = useGameValue((s) => s.settings.weather);
   const weatherBand = useGameValue((s) => s.weatherBand); // L2: re-render reflections only when the weather really changes
+  const quality = useQuality();
+  // preset envRebake (High/Ultra): during 'changing' weather, re-bake at most every REBAKE_MIN_S
+  // seconds; the last bake stays on screen until the next one. Missing = today's behaviour.
+  const rebakeOn = !!quality.envRebake;
+  const throttled = rebakeOn && weatherKey === 'changing';
   const baker = useRef(null); // made on the first bake, disposed on unmount (or a new GL context)
+  const rtRef = useRef(null); // the PMREM target currently on scene.environment
+  const lastBake = useRef(-Infinity);
   useEffect(
     () => () => {
       baker.current?.dispose();
@@ -292,30 +307,55 @@ export function EnvironmentLighting({ enabled }) {
     },
     [gl],
   );
+  useEffect(() => () => {
+    rtRef.current?.dispose();
+    rtRef.current = null;
+  }, []);
   useEffect(() => {
     if (!enabled) {
       scene.environment = null;
+      rtRef.current?.dispose();
+      rtRef.current = null;
       return undefined;
     }
-    const env = computeEnvironment(timeKey, weatherKey, 1500, weatherKey === 'changing' ? game.weatherRun?.live : null);
-    baker.current ??= makeEnvBaker(gl);
-    const rt = baker.current.bake(env);
-    scene.environment = rt.texture;
-    scene.environmentIntensity = envState.envIntensity;
-    return () => {
-      scene.environment = null;
-      rt.dispose();
+    let timer = 0;
+    const bakeNow = () => {
+      timer = 0;
+      const env = computeEnvironment(timeKey, weatherKey, 1500, weatherKey === 'changing' ? game.weatherRun?.live : null);
+      baker.current ??= makeEnvBaker(gl);
+      const prev = rtRef.current;
+      rtRef.current = baker.current.bake(env);
+      scene.environment = rtRef.current.texture;
+      scene.environmentIntensity = envState.envIntensity;
+      lastBake.current = performance.now();
+      prev?.dispose();
     };
-  }, [enabled, gl, scene, timeKey, weatherKey, weatherBand]);
+    const wait = throttled ? lastBake.current + REBAKE_MIN_S * 1000 - performance.now() : 0;
+    if (wait > 0) timer = setTimeout(bakeNow, wait);
+    else bakeNow();
+    return () => clearTimeout(timer);
+  }, [enabled, gl, scene, timeKey, weatherKey, weatherBand, throttled]);
   return null;
 }
 
-export function Lighting({ shadows, shadowMapSize }) {
+/**
+ * The sun and its shadows. `shadowMode` (preset key): 'off' | 'train' | 'full' | 'csm'.
+ * Missing = the old `shadows` boolean ('full' when true, 'off' when false).
+ *  - 'train': a ±55 m shadow box, so the map covers only the stock around the camera.
+ *    Its casters are limited to the train once Train meshes sit on the shadow layer
+ *    (requested in Train.jsx; until then the smaller box alone already cuts the cost).
+ *  - 'full': the old ±90 m box.
+ *  - 'csm': cascaded shadows (three/addons/csm) are not wired yet, so it draws like 'full'.
+ */
+export function Lighting({ shadows, shadowMapSize, shadowMode }) {
   const sun = useRef();
   const hemi = useRef();
   const camera = useThree((s) => s.camera);
   const target = useMemo(() => new THREE.Object3D(), []);
   const fwd = useMemo(() => new THREE.Vector3(), []);
+  const mode = shadowMode ?? (shadows ? 'full' : 'off');
+  const castShadow = mode !== 'off';
+  const half = mode === 'train' ? 55 : 90; // half the shadow box's width, metres
   useLayoutEffect(() => {
     sun.current.target = target;
   }, [target]);
@@ -326,6 +366,16 @@ export function Lighting({ shadows, shadowMapSize }) {
     s.map?.dispose();
     s.map = null;
   }, [shadowMapSize]);
+  useEffect(() => {
+    const c = sun.current.shadow.camera;
+    c.left = -half;
+    c.right = half;
+    c.top = half;
+    c.bottom = -half;
+    c.updateProjectionMatrix();
+    sun.current.shadow.map?.dispose(); // the old map's texel size no longer matches
+    sun.current.shadow.map = null;
+  }, [half]);
   useEffect(
     () =>
       onEnvironmentChange((env) => {
@@ -349,7 +399,7 @@ export function Lighting({ shadows, shadowMapSize }) {
     camera.getWorldDirection(fwd);
     fwd.y = 0;
     fwd.normalize();
-    const texel = 180 / shadowMapSize;
+    const texel = (half * 2) / shadowMapSize;
     const x = Math.round((camera.position.x + fwd.x * 50) / texel) * texel;
     const z = Math.round((camera.position.z + fwd.z * 50) / texel) * texel;
     const y = Math.round((camera.position.y - 4) / 2) * 2;
@@ -374,11 +424,7 @@ export function Lighting({ shadows, shadowMapSize }) {
         ref={sun}
         intensity={2.8}
         color="#fff0d4"
-        castShadow={shadows}
-        shadow-camera-left={-90}
-        shadow-camera-right={90}
-        shadow-camera-top={90}
-        shadow-camera-bottom={-90}
+        castShadow={castShadow}
         shadow-camera-near={30}
         shadow-camera-far={440}
         shadow-bias={0.00003}

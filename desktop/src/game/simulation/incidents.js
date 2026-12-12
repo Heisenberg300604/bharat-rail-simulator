@@ -212,10 +212,14 @@ export function incidentLimitAt(st, front) {
   return r && front < r.to ? r.kmh : Infinity;
 }
 
+// Shared, overwritten by each call: read ventBp at once (the physics only reads it during the call).
+const INPUTS = { ventBp: false };
+
 /** Inputs the incidents give the physics: the alarm-chain vent valve. */
 export function incidentInputs(st) {
   const p = st?.acp?.phase;
-  return { ventBp: p === 'venting' || p === 'resetting' };
+  INPUTS.ventBp = p === 'venting' || p === 'resetting';
+  return INPUTS;
 }
 
 /**
@@ -229,17 +233,23 @@ export function startCautiousRun(st, { signalS, nextStopSignalS, obscured }) {
   return st.restriction;
 }
 
+// Reused every step: read the returned events before the next call.
+const EVENTS = [];
+
 /**
  * Advance one step.
  * ctx: { front, rear, speed (m/s), dt, hornCode (finished code or null),
  *        waitingAtFailed (bool: stopped in rear of the failed signal) }
  * Returns events: [{ type: 'acpPulled' | 'acpStopped' | 'acpReset' | 'restrictionEnded' | 'acpCode' | 'signalCode' }]
+ * The returned array is shared and overwritten by the next call.
  */
 export function updateIncidents(st, ctx) {
-  const ev = [];
+  const ev = EVENTS;
+  ev.length = 0;
   const { front, rear = front, speed, dt, hornCode } = ctx;
   if (st.tsr) {
-    const inZone = speedLimitFor([st.tsr], rear, front) < Infinity;
+    // the caution order applies while any part of the train is inside it
+    const inZone = st.tsr.to > rear && st.tsr.from < front;
     if (inZone) st.tsr.maxOverKmh = Math.max(st.tsr.maxOverKmh, speed * 3.6 - st.tsr.kmh);
   }
   const a = st.acp;

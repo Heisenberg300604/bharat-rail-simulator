@@ -14,8 +14,8 @@ import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { modelLoadRadius } from '../../state/modelNeeds.js';
 import { MODEL_LOAD_RADIUS_M } from '../../config/gameConfig.js';
 import { PLATFORM_TOP, CANOPY_H, zOf, buildStation, buildRealStation } from '../../world/stationBuild.js';
-import { buildSignAtlas } from '../../world/stationSigns.js';
-import { makeNoiseTexture, makePlateTexture, makeStationBoardTexture, makeFacadeTexture, makeFacadeGlowTexture } from '../../world/textures.js';
+import { buildSignAtlas, stationNoiseTexture, stationFacadeTexture, stationPlateTexture, stationStopTexture } from '../../world/stationSigns.js';
+import { makeStationBoardTexture, makeFacadeGlowTexture } from '../../world/textures.js';
 import { setFloorPlan } from '../../world/floorPlans.js';
 import { createGlowMaterial, createPoolMaterial, makeGlowMesh, disposeGlowMaterial } from '../../world/glow.js';
 import { onEnvironmentChange } from '../../world/environment.js';
@@ -87,28 +87,26 @@ export default function Station({ station }) {
     ];
     const glows = makeGlowMesh(glowItems, glowMat);
     const pools = makeGlowMesh(poolItems, poolMat, { ground: true });
-    const boardTex = makeStationBoardTexture(station.hindi, station.name, station.regional, station.regionalScript, station.msl);
-    const pfTextures = PLATFORMS.map((pf) =>
-      makePlateTexture(pf.id.replace(' ', ' | '), { bg: '#123c7a', fg: '#ffffff', width: 256, height: 128, font: 'bold 80px Helvetica, Arial, sans-serif' }),
-    );
-    const stopTex = stops.length ? makePlateTexture('STOP', { bg: '#ffffff', fg: '#c4161c' }) : null;
+    // classic stations only: Realistic ones draw their boards and plates in the atlas (never built there)
+    const boardTex = real ? null : makeStationBoardTexture(station.hindi, station.name, station.regional, station.regionalScript, station.msl);
+    const pfTextures = real ? [] : PLATFORMS.map((pf) => stationPlateTexture(pf.id)); // shared, never disposed
+    const stopTex = stops.length ? stationStopTexture() : null; // shared, never disposed
     return { pose, geos, materials, boardTex, pfTextures, stopTex, glows, pools, atlas };
   }, [centerS, length, station, layout, PLATFORMS, stops.length, useModel, real]);
 
   // rough, non-metal surfaces: Lambert on presets with cheapMaterials (litMaterial.js)
   const rough = useMemo(() => {
-    const platformTex = makeNoiseTexture({ base: '#ffffff', speckles: ['#e2ddd4', '#f0ece4', '#d3cdc2'], density: 1.5, seed: 3 });
-    const facade = makeFacadeTexture();
+    // platform noise and facade are shared by every station (stationSigns.js): only the materials
+    // and the glow map made here are disposed; the shared maps stay alive
     return {
       body: litMaterial({ vertexColors: true, roughness: 0.85 }, cheap),
-      platform: litMaterial({ vertexColors: true, map: platformTex, roughness: 0.95 }, cheap),
-      facade: litMaterial({ vertexColors: true, map: facade, roughness: 0.9, emissive: '#ffffff', emissiveMap: makeFacadeGlowTexture(), emissiveIntensity: 0 }, cheap),
+      platform: litMaterial({ vertexColors: true, map: stationNoiseTexture(), roughness: 0.95 }, cheap),
+      facade: litMaterial({ vertexColors: true, map: stationFacadeTexture(), roughness: 0.9, emissive: '#ffffff', emissiveMap: makeFacadeGlowTexture(), emissiveIntensity: 0 }, cheap),
     };
   }, [cheap]);
   useEffect(
     () => () => {
       Object.values(rough).forEach((m) => {
-        m.map?.dispose();
         m.emissiveMap?.dispose();
         m.dispose();
       });
@@ -138,9 +136,7 @@ export default function Station({ station }) {
         disposeGlowMaterial(mesh.material);
         mesh.dispose();
       }
-      built.boardTex.dispose();
-      built.pfTextures.forEach((t) => t.dispose());
-      built.stopTex?.dispose();
+      built.boardTex?.dispose();
       built.atlas?.texture.dispose();
     },
     [built],
@@ -151,7 +147,7 @@ export default function Station({ station }) {
   const pf1Edge = zOf(PLATFORMS[0].lat[0]);
   const canopyLen = Math.min(layout.canopy, length - 60);
   const boardW = 4.2;
-  const boardH = boardW / (built.boardTex.userData.aspect ?? 3.2);
+  const boardH = boardW / (built.boardTex?.userData.aspect ?? 3.2);
   const pfBoardX = Math.min(60, canopyLen / 2 - 6);
 
   return (

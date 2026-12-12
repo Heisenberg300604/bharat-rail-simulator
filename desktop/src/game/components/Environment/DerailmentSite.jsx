@@ -15,7 +15,7 @@ import { game, useGameValue } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { mainLine } from '../../world/trackLayout.js';
 import { terrain } from '../../world/terrain.js';
-import { TRACK, COACH_TYPES } from '../../config/gameConfig.js';
+import { TRACK, COACH_TYPES, QUALITY_PRESETS } from '../../config/gameConfig.js';
 import { buildRibbonGeometry, seededRandom } from '../../world/geometry.js';
 import { onRoad } from '../../world/roadLayout.js';
 import { makeBallastTexture } from '../../world/textures.js';
@@ -349,7 +349,9 @@ export default function DerailmentSite() {
 
   useFrame((state) => {
     if (!res) return;
-    const near = state.camera.position.distanceTo(built.center) < 2500;
+    // within 2.5 km, and not beyond the preset's fog far (+150 m for the site's size)
+    const reach = Math.min(2500, (QUALITY_PRESETS[game.settings.quality]?.fogFar ?? Infinity) + 150);
+    const near = state.camera.position.distanceTo(built.center) < reach;
     res.group.visible = near;
     if (!near) return;
     const u = res.personMat.userData.uniforms;

@@ -1,26 +1,32 @@
 // Photo mode bar: the run is frozen, the HUD hidden; a free camera orbits a
 // pivot (see CameraRig). Pick the light and weather, then take a PNG.
 import { useState } from 'react';
-import { exitPhotoMode, updateSettings, useGameValue } from '../game/state/gameStore.js';
+import { exitPhotoMode, showToast, updateSettings, useGameValue } from '../game/state/gameStore.js';
 import { sceneRefs } from '../game/state/sceneRefs.js';
 import { ROUTE } from '../game/config/gameConfig.js';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
-import { isTauri, savePngFile } from '../desktop/tauriBridge.js';
+import { canvasToPngBlob, isTauri, savePngFile } from '../desktop/tauriBridge.js';
 
 async function takePhoto() {
-  const gl = sceneRefs.gl;
-  if (!gl || !sceneRefs.scene || !sceneRefs.camera) return;
-  gl.render(sceneRefs.scene, sceneRefs.camera); // the drawing buffer is cleared after each frame, so draw one now
-  const fileName = `bharat-rail-${ROUTE.id}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
-  const dataUrl = gl.domElement.toDataURL('image/png');
-  if (isTauri()) {
-    await savePngFile(dataUrl, fileName);
-    return;
+  try {
+    const gl = sceneRefs.gl;
+    if (!gl || !sceneRefs.scene || !sceneRefs.camera) return;
+    gl.render(sceneRefs.scene, sceneRefs.camera); // the drawing buffer is cleared after each frame, so draw one now
+    const fileName = `bharat-rail-${ROUTE.id}-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.png`;
+    const blob = await canvasToPngBlob(gl.domElement); // read at call time, so the frame drawn above is what is saved
+    if (isTauri()) {
+      await savePngFile(blob, fileName);
+      return;
+    }
+    const a = document.createElement('a');
+    a.download = fileName;
+    a.href = URL.createObjectURL(blob);
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } catch (err) {
+    console.error('[brs] photo failed', err);
+    showToast('The photo could not be saved. The game is still running.');
   }
-  const a = document.createElement('a');
-  a.download = fileName;
-  a.href = dataUrl;
-  a.click();
 }
 
 export default function PhotoMode() {

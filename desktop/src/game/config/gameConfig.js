@@ -71,7 +71,7 @@ export const LOCOMOTIVES = {
   wap7: {
     label: 'WAP-7 · passenger',
     model: 'wap7.glb',
-    horn: null, // default horn id from public/assets/audio/horns/horns.json
+    horn: null, // default horn id from assets/audio/horns/horns.json
     couplerReach: 0.384, // model is 21.33 m against its 20.56 m slot: buffers/couplers reach this far past each end
     physics: {},
   },
@@ -86,7 +86,7 @@ export const LOCOMOTIVES = {
   // docs/ASSET_CREDITS.md). `standIn`: no licensed model in the repo yet, so
   // the pickers hide them unless the player ticks "show stand-in locos", which
   // drives them with the procedural body in their livery. When the GLB is added
-  // to public/assets/models/locomotive/, remove `standIn` (the game no longer
+  // to assets/models/locomotive/, remove `standIn` (the game no longer
   // probes for the file with a HEAD request).
   wap5: {
     label: 'WAP-5 · 160 km/h',
@@ -253,7 +253,7 @@ export const COACH_TYPES = {
   // BOXN open wagon (bulk coal/ore), CASNUB bogies, centre-buffer couplers
   boxn: { length: 10.713, bogieSpacing: 6.524, wheelRadius: 0.5, axleOffsets: [-1.0, 1.0], gap: 0.3 },
   // BVZI brake van (guard's van at the rear of goods trains): "BVZI_ Brake_ Van_indian_train" by
-  // GameChangz (krupesh2736), CC BY 4.0 — public/assets/models/stock/bvzi.glb (length from the model)
+  // GameChangz (krupesh2736), CC BY 4.0 — assets/models/stock/bvzi.glb (length from the model)
   bvzi: { length: 10.34, bogieSpacing: 5.5, wheelRadius: 0.5, axleOffsets: [-0.9, 0.9], gap: 0.3, model: 'bvzi.glb' },
   // BCNA covered wagon (bagged cement, grain, fertiliser): "Train Freight Compartment" by Prabhu Ram
   // (virtualmakes), CC BY 4.0 — stock/bcna.glb. Real (IRIMEE): 14,450 mm over couplers, 3,200 wide,
@@ -385,6 +385,19 @@ export const TRACK = {
 //                    procedural wagon beyond (0 = always procedural)
 //   maxTextureSize   GLB textures larger than this are downscaled before upload (px)
 //   cheapMaterials   true = rough non-metal world surfaces use MeshLambertMaterial
+// Overhaul matrix (DESKTOP_OVERHAUL_PLAN 3.1) keys; missing = fallback in the reader (`?? …`):
+//   coachCanvas        px, side canvas of the coach model
+//   sceneryAtlasMax    px cap on the scenery atlas (null = no cap)
+//   sleeperBoxDistance metres: sleeper boxes drawn within this distance
+//   terrainRowStep     metres between terrain rows (smaller = finer, costlier)
+//   trackStepM         metres between track segments
+//   shadowMode         'off' | 'train' (train-only PCF) | 'full' | 'csm' (cascaded)
+//   postFx             'off' | 'optin' (High: only when settings.postFx is 'on') | 'on'
+//   pbr                roughness / normal maps on ballast, sleepers, terrain
+//   windSway, wetSheen vertex wind sway; monsoon wet sheen (Medium+)
+//   nearTrees          near 3D trees and grass; envRebake: PMREM re-bake during weather (High+)
+//   lruCells           residency cache size for 1D cells
+// Keep these values in one place: the matrix itself lives in DESKTOP_OVERHAUL_PLAN 3.1.
 export const QUALITY_PRESETS = {
   ultraLow: {
     label: 'Ultra Low (old laptops, phones)',
@@ -392,6 +405,7 @@ export const QUALITY_PRESETS = {
     minDpr: 0.5,
     antialias: false,
     shadows: false,
+    shadowMode: 'off',
     shadowMapSize: 512,
     environment: false,
     fogFar: 750,
@@ -402,6 +416,7 @@ export const QUALITY_PRESETS = {
     sceneryDistance: 750,
     forceClassic: true,
     coachModelLod: 0,
+    coachCanvas: 2048,
     maxAnisotropy: 1,
     hudBlur: false,
     headlightLight: 'night',
@@ -413,6 +428,17 @@ export const QUALITY_PRESETS = {
     wagonModelLod: 0,
     maxTextureSize: 512,
     cheapMaterials: true,
+    sceneryAtlasMax: 1024,
+    sleeperBoxDistance: 60,
+    terrainRowStep: 24,
+    trackStepM: 8,
+    postFx: 'off',
+    pbr: false,
+    windSway: false,
+    wetSheen: false,
+    nearTrees: false,
+    envRebake: false,
+    lruCells: 6,
   },
   low: {
     label: 'Low (integrated GPUs)',
@@ -420,6 +446,7 @@ export const QUALITY_PRESETS = {
     minDpr: 0.6,
     antialias: false,
     shadows: false,
+    shadowMode: 'off',
     shadowMapSize: 1024,
     environment: false,
     fogFar: 1000,
@@ -429,17 +456,33 @@ export const QUALITY_PRESETS = {
     detailDistance: 450, // sleepers/small props drawn within this distance
     sceneryDistance: 1000,
     headlightLight: 'night',
+    coachCanvas: 1024,
+    fpsDown: 48,
+    fpsUp: 57,
     locoModelLod: 250,
     wagonModelLod: 100,
+    maxAnisotropy: 2,
     maxTextureSize: 1024,
     cheapMaterials: true,
+    sceneryAtlasMax: 1024,
+    sleeperBoxDistance: 100,
+    terrainRowStep: 18,
+    trackStepM: 6,
+    postFx: 'off',
+    pbr: false,
+    windSway: false,
+    wetSheen: false,
+    nearTrees: false,
+    envRebake: false,
+    lruCells: 6,
   },
   medium: {
     label: 'Medium',
-    maxDpr: 1.25,
-    minDpr: 0.7,
-    antialias: true,
+    maxDpr: 1, // GT 710 class: 40–50 FPS target
+    minDpr: 0.75,
+    antialias: false,
     shadows: true,
+    shadowMode: 'train',
     shadowMapSize: 1024,
     environment: true,
     fogFar: 1500,
@@ -449,8 +492,25 @@ export const QUALITY_PRESETS = {
     detailDistance: 650,
     sceneryDistance: 1500,
     headlightLight: 'night',
+    coachCanvas: 1024,
+    fpsDown: 36, // below this FPS step DPR down; 36 keeps 40–50 FPS from ever stepping the preset
+    fpsUp: 46,
     locoModelLod: 400,
     wagonModelLod: 150,
+    maxAnisotropy: 4,
+    maxTextureSize: 1024,
+    cheapMaterials: true,
+    sceneryAtlasMax: 1024,
+    sleeperBoxDistance: 100,
+    terrainRowStep: 12,
+    trackStepM: 3,
+    postFx: 'off',
+    pbr: false,
+    windSway: true,
+    wetSheen: true,
+    nearTrees: false,
+    envRebake: false,
+    lruCells: 8,
   },
   high: {
     label: 'High',
@@ -458,6 +518,7 @@ export const QUALITY_PRESETS = {
     minDpr: 0.8,
     antialias: true,
     shadows: true,
+    shadowMode: 'full',
     shadowMapSize: 2048,
     environment: true,
     fogFar: 2200,
@@ -466,7 +527,57 @@ export const QUALITY_PRESETS = {
     crowdDensity: 1,
     detailDistance: 900,
     sceneryDistance: 2200,
+    coachCanvas: 4096,
+    fpsDown: 48,
+    fpsUp: 57,
+    maxAnisotropy: 8,
+    cheapMaterials: false,
+    sceneryAtlasMax: null,
+    sleeperBoxDistance: 180,
+    terrainRowStep: 12,
+    trackStepM: 3,
+    postFx: 'optin',
+    pbr: true,
+    windSway: true,
+    wetSheen: true,
+    nearTrees: true,
+    envRebake: true,
+    lruCells: 24,
     locoModelLod: 600,
     wagonModelLod: 200,
+  },
+  ultra: {
+    label: 'Ultra',
+    maxDpr: 2,
+    minDpr: 1,
+    antialias: true, // SMAA or MSAA (3.2.6)
+    shadows: true,
+    shadowMode: 'csm',
+    shadowMapSize: 2048,
+    environment: true,
+    fogFar: 3000,
+    cameraFar: 3400,
+    sceneryDensity: 1,
+    crowdDensity: 1,
+    detailDistance: 900,
+    sceneryDistance: 2200,
+    coachCanvas: 4096,
+    fpsDown: 48,
+    fpsUp: 57,
+    maxAnisotropy: 16,
+    cheapMaterials: false,
+    sceneryAtlasMax: null,
+    sleeperBoxDistance: 250,
+    terrainRowStep: 8,
+    trackStepM: 2,
+    postFx: 'on',
+    pbr: true,
+    windSway: true,
+    wetSheen: true,
+    nearTrees: true,
+    envRebake: true,
+    lruCells: 32,
+    locoModelLod: 800,
+    wagonModelLod: 300,
   },
 };

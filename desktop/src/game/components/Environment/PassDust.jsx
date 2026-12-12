@@ -155,8 +155,15 @@ export default function PassDust() {
     }
     points.current.visible = alive > 0;
     if (alive) {
-      res.geo.attributes.position.needsUpdate = true;
-      res.geo.attributes.aFade.needsUpdate = true;
+      // upload only the particles in use (the buffers stay MAX long)
+      const pa = res.geo.attributes.position;
+      const fa = res.geo.attributes.aFade;
+      pa.clearUpdateRanges();
+      pa.addUpdateRange(0, pool * 3);
+      pa.needsUpdate = true;
+      fa.clearUpdateRanges();
+      fa.addUpdateRange(0, pool);
+      fa.needsUpdate = true;
     }
   });
   return <points ref={points} geometry={res.geo} material={res.mat} frustumCulled={false} visible={false} renderOrder={5} />;

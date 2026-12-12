@@ -1,10 +1,20 @@
 // The 3D view. Everything inside <Canvas> is Three.js, written as React
 // components via React Three Fiber.
 import { memo, useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import ErrorBoundary from '../app/ErrorBoundary.jsx';
+import PerfOverlay, { PerfProbe } from './PerfOverlay.jsx';
 import { STATIONS } from './config/gameConfig.js';
-import { game, publish, useGameValue, useQuality, lowerQualityAuto, togglePause, exitPhotoMode } from './state/gameStore.js';
+import { game, publish, useGameValue, useQuality, lowerQualityAuto, togglePause, exitPhotoMode, returnToTitle } from './state/gameStore.js';
 import { sceneRefs } from './state/sceneRefs.js';
+import { setTerrainGridOptions } from './world/terrain.js';
+import { terrainGridOptionsFor } from './world/terrainGen.js';
 import { reversedDepth } from './state/renderCaps.js';
 import SimulationDriver from './SimulationDriver.jsx';
 import TrackRoute from './components/Track/TrackRoute.jsx';
@@ -32,6 +42,8 @@ import CameraRig from './components/Cameras/CameraRig.jsx';
  * the new one, so there is no partial hot-swap to get wrong.
  */
 function RouteWorld() {
+  // Grid options first, so every child reads groundY from the grid the mesh is built on (no-op if unchanged).
+  setTerrainGridOptions(terrainGridOptionsFor(useQuality()));
   return (
     <>
       <SimulationDriver />
@@ -90,6 +102,14 @@ export default memo(function GameCanvas() {
   // remounted so every geometry, texture and shader is rebuilt on the new one.
   const [epoch, setEpoch] = useState(0);
   const canvasKey = `${a.on ? 'aa' : 'no-aa'}-${epoch}`;
+  // true while the browser has taken the WebGL context away (shows a notice over the view)
+  const [lost, setLost] = useState(false);
+  // the context-event listeners on the current canvas, removed when replaced or on unmount
+  const listeners = useRef(null);
+  useEffect(() => () => detachContextListeners(listeners), []);
+  // post-processing (preset postFx; opt-in presets also need the player's setting)
+  const postSetting = useGameValue((s) => s.settings.postFx);
+  const postOn = quality.postFx === 'on' || (quality.postFx === 'optin' && postSetting === 'on');
   // Which canvas's context events count. Cleared as soon as the key
   // changes, so the old canvas being thrown away (R3F forces its context lost
   // while disposing it) can't pause the game.
@@ -117,57 +137,143 @@ export default memo(function GameCanvas() {
   }, [quality.hudBlur]);
 
   return (
-    <Canvas
-      // a new key = a new WebGL context: antialiasing changed (see above) or the context was restored
-      key={canvasKey}
-      className="game-canvas"
-      frameloop={frameloop}
-      dpr={maxDpr}
-      shadows="percentage"
-      // Reversed depth buffer where supported (keeps early-Z: hidden pixels are
-      // skipped), else the logarithmic one as before. See state/renderCaps.js.
-      gl={{ antialias: a.on, powerPreference: 'high-performance', stencil: false, reversedDepthBuffer: reversedDepth(), logarithmicDepthBuffer: !reversedDepth() }}
-      camera={{ fov: 60, near: 0.25, far: quality.cameraFar, position: [0, 20, 40] }}
-      onCreated={({ gl, scene, camera }) => {
-        sceneRefs.gl = gl;
-        sceneRefs.scene = scene;
-        sceneRefs.camera = camera;
-        const mine = live.current;
-        // GPU reset, driver update, too many tabs: the browser takes the WebGL
-        // context away. preventDefault() asks it to give one back; meanwhile
-        // the run is paused. When it comes back the Canvas is remounted (above),
-        // and the game stays paused until the player resumes.
-        gl.domElement.addEventListener('webglcontextlost', (e) => {
-          e.preventDefault();
-          if (live.current !== mine) return;
-          sceneRefs.contextLost = true;
-          pauseRun();
-        });
-        gl.domElement.addEventListener('webglcontextrestored', () => {
-          if (live.current !== mine) return;
-          sceneRefs.contextLost = false;
-          pauseRun(); // a run started while the screen was black: rebuild behind the pause menu, never mid-drive
-          setEpoch((n) => n + 1);
-        });
-      }}
-    >
-      <CameraFar far={quality.cameraFar} />
-      <AdaptiveResolution min={Math.min(quality.minDpr, maxDpr)} max={maxDpr} down={quality.fpsDown ?? 48} up={quality.fpsUp ?? 57} preset={quality} routeId={routeId} />
-      <AnisotropyCap max={quality.maxAnisotropy} />
-      <color attach="background" args={[HORIZON_COLOR]} />
-      <fog attach="fog" args={[HORIZON_COLOR, 300, quality.fogFar]} />
-      {/* SimulationDriver lives inside RouteWorld: exactly ONE per frame (two = double-speed physics) */}
-      <EnvironmentController />
-      <EnvironmentLighting enabled={quality.environment} />
-      <Lighting shadows={quality.shadows} shadowMapSize={quality.shadowMapSize} />
-      <Sky radius={quality.cameraFar * 0.9} />
-      <RouteWorld key={routeId} />
-      <Train />
-      <Weather />
-      <CameraRig />
-    </Canvas>
+    <>
+      <ErrorBoundary scope="world" onTitle={returnToTitle}>
+        <Canvas
+          // a new key = a new WebGL context: antialiasing changed (see above) or the context was restored
+          key={canvasKey}
+          className="game-canvas"
+          frameloop={frameloop}
+          dpr={maxDpr}
+          shadows="percentage"
+          // Reversed depth buffer where supported (keeps early-Z: hidden pixels are
+          // skipped), else the logarithmic one as before. See state/renderCaps.js.
+          gl={{ antialias: a.on, powerPreference: 'high-performance', stencil: false, reversedDepthBuffer: reversedDepth(), logarithmicDepthBuffer: !reversedDepth() }}
+          camera={{ fov: 60, near: 0.25, far: quality.cameraFar, position: [0, 20, 40] }}
+          onCreated={({ gl, scene, camera }) => {
+            sceneRefs.gl = gl;
+            sceneRefs.scene = scene;
+            sceneRefs.camera = camera;
+            const mine = live.current;
+            detachContextListeners(listeners); // the previous canvas (if any) is being replaced
+            // GPU reset, driver update, too many tabs: the browser takes the WebGL
+            // context away. preventDefault() asks it to give one back; meanwhile
+            // the run is paused and a notice is shown. When it comes back the Canvas
+            // is remounted (above), and the game stays paused until the player resumes.
+            const onLost = (e) => {
+              e.preventDefault();
+              if (live.current !== mine) return;
+              sceneRefs.contextLost = true;
+              setLost(true);
+              pauseRun();
+            };
+            const onRestored = () => {
+              if (live.current !== mine) return;
+              sceneRefs.contextLost = false;
+              setLost(false);
+              pauseRun(); // a run started while the screen was black: rebuild behind the pause menu, never mid-drive
+              setEpoch((n) => n + 1);
+            };
+            gl.domElement.addEventListener('webglcontextlost', onLost);
+            gl.domElement.addEventListener('webglcontextrestored', onRestored);
+            listeners.current = { el: gl.domElement, onLost, onRestored };
+          }}
+        >
+          <CameraFar far={quality.cameraFar} />
+          <AdaptiveResolution min={Math.min(quality.minDpr, maxDpr)} max={maxDpr} down={quality.fpsDown ?? 48} up={quality.fpsUp ?? 57} preset={quality} routeId={routeId} />
+          <AnisotropyCap max={quality.maxAnisotropy} />
+          <PerfProbe />
+          <color attach="background" args={[HORIZON_COLOR]} />
+          <fog attach="fog" args={[HORIZON_COLOR, 300, quality.fogFar]} />
+          {/* SimulationDriver lives inside RouteWorld: exactly ONE per frame (two = double-speed physics) */}
+          <EnvironmentController />
+          <EnvironmentLighting enabled={quality.environment} />
+          <Lighting shadows={quality.shadows} shadowMapSize={quality.shadowMapSize} shadowMode={quality.shadowMode} />
+          <Sky radius={quality.cameraFar * 0.9} />
+          <RouteWorld key={routeId} />
+          <Train />
+          <Weather />
+          <CameraRig />
+          {postOn && <PostFX />}
+        </Canvas>
+      </ErrorBoundary>
+      {lost && (
+        <div role="status" style={lostStyle}>
+          Graphics context lost. Restoring the 3D view…
+        </div>
+      )}
+      <PerfOverlay />
+    </>
   );
 });
+
+const lostStyle = {
+  position: 'fixed',
+  inset: 0,
+  zIndex: 9000,
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  background: 'rgba(0, 0, 0, 0.55)',
+  color: '#fff',
+  font: '600 16px/1.4 system-ui, sans-serif',
+  pointerEvents: 'none',
+};
+
+/** Removes the context-event listeners of the canvas they were added to. */
+function detachContextListeners(ref) {
+  const l = ref.current;
+  if (!l) return;
+  l.el.removeEventListener('webglcontextlost', l.onLost);
+  l.el.removeEventListener('webglcontextrestored', l.onRestored);
+  ref.current = null;
+}
+
+/**
+ * Post-processing (presets with postFx): the scene renders into a float target, then
+ * thresholded bloom, SMAA (instead of MSAA: the composer's target has no samples), and
+ * OutputPass for ACES tone mapping and sRGB, which the composer skips. Mounted only when
+ * on: a priority > 0 useFrame makes R3F stop its own render, so this must not stay
+ * mounted when off. Costs ~4 extra full-screen passes per frame, plus the target's memory.
+ */
+function PostFX() {
+  const gl = useThree((s) => s.gl);
+  const scene = useThree((s) => s.scene);
+  const camera = useThree((s) => s.camera);
+  const fx = useRef(null);
+  useEffect(() => {
+    const comp = new EffectComposer(gl);
+    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.92);
+    const smaa = new SMAAPass();
+    comp.addPass(new RenderPass(scene, camera));
+    comp.addPass(bloom);
+    comp.addPass(smaa);
+    comp.addPass(new OutputPass());
+    fx.current = { comp, bloom, smaa, pr: 0, w: 0, h: 0 };
+    return () => {
+      fx.current = null;
+      comp.dispose();
+      bloom.dispose();
+      smaa.dispose();
+    };
+  }, [gl, scene, camera]);
+  // priority 1: runs after the scene's own updates (priority 0) and draws the frame instead of R3F
+  useFrame((state) => {
+    const f = fx.current;
+    if (!f) return;
+    const pr = state.gl.getPixelRatio();
+    const { width, height } = state.size; // CSS pixels; the composer multiplies by the pixel ratio
+    if (pr !== f.pr || width !== f.w || height !== f.h) {
+      f.pr = pr;
+      f.w = width;
+      f.h = height;
+      f.comp.setPixelRatio(pr);
+      f.comp.setSize(width, height);
+    }
+    f.comp.render();
+  }, 1);
+  return null;
+}
 
 /** Pause a run in progress (photo mode returns to it first); other screens stay as they are. */
 function pauseRun() {

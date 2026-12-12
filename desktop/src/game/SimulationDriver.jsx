@@ -135,6 +135,15 @@ const KAVACH_CTX = { speedMps: 0, front: 0, lineLimitKmh: 0, limitsAhead: LIMITS
 const AI_SPANS = [];
 const SPAN_POOL = [];
 const SIGNAL_CTX = { front: 0, speed: 0, dt: 0, stopIndex: 0, rightAway: null, dwellDone: false, aiSpans: AI_SPANS };
+const INCIDENT_CTX = { front: 0, rear: 0, speed: 0, dt: 0, hornCode: null, waitingAtFailed: false };
+const LESSON_CTX = { train: null, journey: null, signal: null };
+const LESSON_SIGNAL = {}; // a copy of the next signal, kept for the lesson's checks
+
+/** Copy every field of src into dst (both objects are reused; nothing is allocated). */
+function copyFields(dst, src) {
+  for (const key in src) dst[key] = src[key];
+  return dst;
+}
 const AI_OPTS = { limits: null, playerFront: 0 };
 const EMPTY = [];
 const AUDIO_ENV = {};
@@ -415,7 +424,14 @@ export default function SimulationDriver() {
         const hornCode = updateHornReader(r.horn, game.input.horn, dt);
         const fs = game.incidents?.failedSignal;
         const waitingAtFailed = !!fs && !fs.passed && fs.s - train.routeDistance > 0 && fs.s - train.routeDistance < 450 && train.speedMps < 0.5;
-        for (const ev of updateIncidents(game.incidents, { front: train.routeDistance, rear: train.routeDistance - formation.totalLength, speed: train.speedMps, dt, hornCode, waitingAtFailed })) handleIncidentEvent(ev);
+        const ic = INCIDENT_CTX;
+        ic.front = train.routeDistance;
+        ic.rear = train.routeDistance - formation.totalLength;
+        ic.speed = train.speedMps;
+        ic.dt = dt;
+        ic.hornCode = hornCode;
+        ic.waitingAtFailed = waitingAtFailed;
+        for (const ev of updateIncidents(game.incidents, ic)) handleIncidentEvent(ev);
         // D1: the driver acknowledges the guard's right-away with a long blast ('--', IRFCA)
         if (r.depart) {
           if (hornCode && hasLongBlast(hornCode)) {
@@ -474,11 +490,17 @@ export default function SimulationDriver() {
         showToast(JOURNEY_TOASTS[ev](st, stops[i]), 3200);
       }
       // only the driver-school lesson reads the next signal (copying it is ~20 fields per frame)
-      sceneRefs.nextSignal = game.lesson && game.signalling ? nextSignal(game.signalling, train.routeDistance) : null;
+      // nextSignal() returns a shared object, so the lesson keeps its own copy
+      const ahead = game.lesson && game.signalling ? nextSignal(game.signalling, train.routeDistance) : null;
+      sceneRefs.nextSignal = ahead ? copyFields(LESSON_SIGNAL, ahead) : null;
       if (game.lesson && game.signalling) game.lesson.passed = game.signalling.passed;
       // driver school: advance the lesson when its step condition holds
       if (game.lesson && !game.lesson.done) {
-        const step = updateLesson(game.lesson, { train, journey: game.journey, signal: sceneRefs.nextSignal ?? null }, delta);
+        const lc = LESSON_CTX;
+        lc.train = train;
+        lc.journey = game.journey;
+        lc.signal = sceneRefs.nextSignal;
+        const step = updateLesson(game.lesson, lc, delta);
         if (step) {
           audioEngine.playClick('lever');
           if (step === 'done') {

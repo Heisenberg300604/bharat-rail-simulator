@@ -1,6 +1,6 @@
 // Route elevation profile SVG (with animated line draw on route switch),
 // uniform dispatch route cards (3.png-inspired), and the detail panel.
-import { memo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { driveNetworkLeg, selectRoute, trips, updateSettings } from '../game/state/gameStore.js';
 import { getBuiltRoute, routeSummaries } from '../game/routes/activeRoute.js';
 import { isRouteId } from '../game/routes/index.js';
@@ -106,8 +106,19 @@ export function filterRoutes(category, current = null) {
   return [...net, ...base];
 }
 
+// planConnectingTrip is pure for the fixed NETWORK, so plans are cached by their stop list.
+// Keyed on the stops themselves, so a renamed or edited saved route can never show a stale plan.
+const planCache = new Map();
+function planFor(stops) {
+  const key = stops.join(',');
+  if (!planCache.has(key)) planCache.set(key, planConnectingTrip(NETWORK, stops));
+  return planCache.get(key);
+}
+
 export function RouteList({ bests, current, category = 'all', onOpenNetwork = null }) {
-  const list = filterRoutes(category, current);
+  // trips.trip is replaced when a trip starts, so its legs identify the trip for the memo.
+  const tripLegs = trips.trip?.legs;
+  const list = useMemo(() => filterRoutes(category, current), [category, current, tripLegs]);
   const savedCustom = category === 'network' || category === 'all' ? trips.savedRoutes ?? [] : [];
   const hubShort = (c) => NETWORK.hubs[c]?.short ?? NETWORK.hubs[c]?.name ?? c;
 
@@ -126,7 +137,7 @@ export function RouteList({ bests, current, category = 'all', onOpenNetwork = nu
   return (
     <div className="route-list" role="radiogroup" aria-label="Route">
       {savedCustom.map((sr) => {
-        const plan = planConnectingTrip(NETWORK, sr.stops);
+        const plan = planFor(sr.stops);
         if (!plan) return null;
         const activeTripMatches = trips.trip?.name === sr.name || (trips.trip?.stops && trips.trip.stops.join(',') === sr.stops.join(','));
         return (

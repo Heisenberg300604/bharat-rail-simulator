@@ -12,6 +12,7 @@ import { game, useQuality } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { envState, onEnvironmentChange } from '../../world/environment.js';
 import { seededRandom } from '../../world/geometry.js';
+import { wetUniform } from '../../world/litMaterial.js';
 import { audioEngine } from '../../audio/audioEngine.js';
 
 const BOX = 70; // metres around the camera (x/z)
@@ -116,6 +117,8 @@ export default function Weather() {
   useFrame((state, delta) => {
     const s = st.current;
     const amount = envState.rain;
+    // monsoon wet sheen (preset wetSheen, Medium+): wet materials go glossier as it rains
+    wetUniform.value = quality.wetSheen ? amount : 0;
     rain.visible = amount > 0.01 && (sceneRefs.tunnelDark ?? 0) < 0.5; // no rain inside a tunnel
     if (!rain.visible) {
       envState.lightning = 0;

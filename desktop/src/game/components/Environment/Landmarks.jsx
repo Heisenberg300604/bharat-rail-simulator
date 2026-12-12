@@ -3,11 +3,11 @@
 // white Goan churches, a South-Indian gopuram, a lighthouse, a ghat rock
 // spire), monsoon waterfalls on the ghat and fishing boats on the water.
 // Each landmark is one merged mesh (culled on its own); waterfalls and boats add one each.
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { ROUTE } from '../../config/gameConfig.js';
-import { route } from '../../state/gameStore.js';
+import { ROUTE, QUALITY_PRESETS } from '../../config/gameConfig.js';
+import { game, route } from '../../state/gameStore.js';
 import { terrain } from '../../world/terrain.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
 import { seededRandom } from '../../world/geometry.js';
@@ -146,6 +146,7 @@ const MODELS = {
 
 function buildLandmarks() {
   const geos = {}; // '<n>:<material key>' → geometry, one set per landmark
+  const at = []; // where each of those geometries stands (same order as geos): { x, z }
   let nGeo = 0;
   const glows = [];
   const waterfalls = [];
@@ -187,10 +188,13 @@ function buildLandmarks() {
     // also from the shadow pass; landmarks stand km apart, so few draw at once
     const lb = new ModelBuilder();
     build(lb, m, rand);
-    for (const [k, g] of Object.entries(lb.build())) geos[`${nGeo++}:${k}`] = g;
+    for (const [k, g] of Object.entries(lb.build())) {
+      geos[`${nGeo++}:${k}`] = g;
+      at.push({ x, z });
+    }
     if (lm.type === 'lighthouse') glows.push({ x, y: y + 31.5 * sc, z, size: 9, color: '#fff2c4' });
   }
-  return { geos, glows, waterfalls, boats };
+  return { geos, at, glows, waterfalls, boats };
 }
 
 /** Scrolling streaks of falling water (canvas texture, offset animated). */
@@ -230,10 +234,14 @@ export default function Landmarks() {
     const falls = built.waterfalls.map((w) => {
       const geo = new THREE.PlaneGeometry(9, w.h, 1, 1);
       geo.translate(0, -w.h / 2, 0);
+      // each cascade repeats its own number of times: scale its UVs (the texture and its
+      // scroll offset are shared, so setting texture.repeat here would make every fall
+      // repeat like the last one built)
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * (w.h / 30));
       const mesh = new THREE.Mesh(geo, fallMat);
       mesh.position.set(w.x, w.yTop, w.z);
       mesh.rotation.set(0.18 * Math.sign(w.lat), w.yaw, 0, 'YXZ');
-      fallTex.repeat.set(1, w.h / 30);
       return mesh;
     });
     let boats = null;
@@ -254,8 +262,17 @@ export default function Landmarks() {
     return { mat, fallTex, fallMat, falls, boats, glow };
   }, [built]);
 
+  const lmMeshes = useRef([]);
   useFrame((state) => {
     if (res.fallTex) res.fallTex.offset.y = (state.clock.elapsedTime * 0.9) % 1;
+    // a landmark out of fog (preset fogFar, +150 m for its size) is not drawn; no React state involved
+    const cam = state.camera.position;
+    const reach = (QUALITY_PRESETS[game.settings.quality]?.fogFar ?? Infinity) + 150;
+    const at = built.at;
+    for (let i = 0; i < at.length; i++) {
+      const m = lmMeshes.current[i];
+      if (m) m.visible = Math.hypot(at[i].x - cam.x, at[i].z - cam.z) < reach;
+    }
   });
   useEffect(
     () => () => {
@@ -279,8 +296,8 @@ export default function Landmarks() {
 
   return (
     <group>
-      {Object.entries(built.geos).map(([k, g]) => (
-        <mesh key={k} geometry={g} material={res.mat} castShadow receiveShadow />
+      {Object.entries(built.geos).map(([k, g], i) => (
+        <mesh key={k} ref={(el) => (lmMeshes.current[i] = el)} geometry={g} material={res.mat} castShadow receiveShadow />
       ))}
       {res.falls.map((f, i) => (
         <primitive key={i} object={f} />

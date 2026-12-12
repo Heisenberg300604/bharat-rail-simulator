@@ -5,13 +5,15 @@
 // test, so pixels hidden behind canopies, walls and trains are skipped instead
 // of being fully shaded. Needs EXT_clip_control; without it the game keeps the
 // logarithmic depth buffer exactly as before.
+import { storage } from './storage.js';
+
 let reversed = null;
 
 function detect() {
   if (typeof document === 'undefined') return false;
   try {
     // escape hatch / A-B testing: localStorage['brs-depth'] = 'log' keeps the old buffer
-    if (globalThis.localStorage?.getItem('brs-depth') === 'log') return false;
+    if (storage.getItem('brs-depth') === 'log') return false;
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl2');
     if (!gl) return false;

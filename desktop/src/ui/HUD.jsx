@@ -1,7 +1,7 @@
 // Driving HUD (5.png-inspired layout with linked keyboard/pointer controls,
 // high-craft SVG signal lenses, calibrated vertical gauges, and radial dial).
 // Reads the ~10 Hz snapshot; zero backdrop-filter blur; GPU-only transforms.
-import { useId, useState } from 'react';
+import { memo, useCallback, useId, useState } from 'react';
 import {
   acknowledgeVcd,
   cycleDirection,
@@ -92,10 +92,18 @@ function formatPlateCode(sig) {
 
 const ASPECT_TEXT = { red: 'Stop', yellow: 'Caution', yy: 'Attention', green: 'Proceed' };
 
-/** 3D MACLS Signal Mast Indicator modeled on the detailed hooded signal SVG (zero blur filters). */
-function SignalMastCard({ sig }) {
+// The mast art depends only on these fields; distance and held are not drawn by it.
+const sameSignalArt = (a, b) =>
+  a.sig?.aspect === b.sig?.aspect && a.sig?.kind === b.sig?.kind && a.sig?.name === b.sig?.name;
+
+function SignalDistance({ m }) {
+  return <span className="hud-signal__dist num">{formatDistance(m)}</span>;
+}
+
+/** 3D MACLS Signal Mast art modeled on the detailed hooded signal SVG (zero blur filters).
+ *  Memo: redraws only when the aspect, kind or name changes, not on every snapshot. */
+const SignalMastArt = memo(function SignalMastArt({ sig }) {
   const sid = useId().replace(/:/g, '');
-  if (!sig) return null;
   const lit = {
     top: sig.aspect === 'yy',
     green: sig.aspect === 'green',
@@ -119,7 +127,6 @@ function SignalMastCard({ sig }) {
   const rungs = [228, 254, 280, 306, 332, 358, 384, 410, 436, 462, 488, 514];
 
   return (
-    <div className={`hud-signal hud-signal--${sig.aspect}`} aria-label={`Next signal ${sig.name} ${ASPECT_TEXT[sig.aspect]}`}>
       <svg className="hud-signal__svg" viewBox="304 140 202 404" aria-hidden="true">
         <defs>
           <linearGradient id={`${sid}-mast`} x1="0%" y1="0%" x2="100%" y2="0%">
@@ -439,12 +446,20 @@ function SignalMastCard({ sig }) {
           ))}
         </g>
       </svg>
+  );
+}, sameSignalArt);
 
+/** Signal mast card: the art is memo'd; the meta text (including distance) updates each snapshot. */
+function SignalMastCard({ sig }) {
+  if (!sig) return null;
+  return (
+    <div className={`hud-signal hud-signal--${sig.aspect}`} aria-label={`Next signal ${sig.name} ${ASPECT_TEXT[sig.aspect]}`}>
+      <SignalMastArt sig={sig} />
       <div className="hud-signal__meta">
         <span className="hud-signal__tag">SIGNAL</span>
         <strong className="hud-signal__aspect">{ASPECT_TEXT[sig.aspect]}</strong>
         <span className="hud-signal__name num">{formatSignalCode(sig)}</span>
-        <span className="hud-signal__dist num">{formatDistance(sig.distance)}</span>
+        <SignalDistance m={sig.distance} />
         {sig.held && sig.aspect === 'red' && <span className="hud-signal__held">Platform held</span>}
       </div>
     </div>
@@ -514,9 +529,190 @@ const DIRS = [
   [-1, 'R'],
 ];
 
+/** Key-linked icon toolbar. Memo'd: takes only primitive button state, so it redraws when a button changes. */
+const HudToolbar = memo(function HudToolbar({
+  headlight,
+  cabLight,
+  horn,
+  sanding,
+  emergency,
+  cameraPicker,
+  cameraMode,
+  spineOpen,
+  compactHud,
+  onToggleSpine,
+  onToggleCompact,
+}) {
+  return (
+    <div className="hud-toolbar" role="toolbar" aria-label="Cab quick controls">
+      <button
+        type="button"
+        className={`hud-tool ${headlight ? 'is-on' : ''}`}
+        aria-pressed={headlight}
+        title="Headlight (L)"
+        aria-label="Toggle headlight (L)"
+        onClick={toggleHeadlight}
+      >
+        <IconHeadlight size={17} />
+        <kbd className="hud-tool__key" aria-hidden="true">
+          L
+        </kbd>
+      </button>
+      <button
+        type="button"
+        className={`hud-tool ${cabLight ? 'is-on' : ''}`}
+        aria-pressed={cabLight}
+        title="Cab ceiling light (K)"
+        aria-label="Toggle cab light (K)"
+        onClick={toggleCabLight}
+      >
+        <IconCabLight size={17} />
+        <kbd className="hud-tool__key" aria-hidden="true">
+          K
+        </kbd>
+      </button>
+      <button
+        type="button"
+        className={`hud-tool ${horn ? 'is-active' : ''}`}
+        title="Sound horn (Hold H)"
+        aria-label="Hold to sound horn (H)"
+        {...holdProps('horn', horn)}
+      >
+        <IconHorn size={17} />
+        <kbd className="hud-tool__key" aria-hidden="true">
+          H
+        </kbd>
+      </button>
+      <button
+        type="button"
+        className={`hud-tool ${sanding ? 'is-active' : ''}`}
+        title="Sander (Hold B)"
+        aria-label="Hold to apply sand (B)"
+        {...holdProps('sand', sanding)}
+      >
+        <IconSand size={17} />
+        <kbd className="hud-tool__key" aria-hidden="true">
+          B
+        </kbd>
+      </button>
+      <button
+        type="button"
+        className={`hud-tool hud-tool--danger ${emergency ? 'is-active' : ''}`}
+        title="Emergency brake (E)"
+        aria-label="Emergency brake (E)"
+        onClick={emergencyBrake}
+      >
+        <IconEmergency size={17} />
+        <kbd className="hud-tool__key" aria-hidden="true">
+          E
+        </kbd>
+      </button>
+
+      <button
+        type="button"
+        className={`hud-tool ${cameraPicker ? 'is-on' : ''}`}
+        aria-expanded={cameraPicker}
+        title={`Cameras: ${CAMERA_LABELS[cameraMode]} (Tab)`}
+        aria-label="Open camera picker (Tab)"
+        onClick={() => toggleCameraPicker()}
+      >
+        <IconCamera size={17} />
+        <kbd className="hud-tool__key" aria-hidden="true">
+          Tab
+        </kbd>
+      </button>
+      <button
+        type="button"
+        className={`hud-tool ${spineOpen ? 'is-on' : ''}`}
+        aria-expanded={spineOpen}
+        title="Toggle station spine"
+        aria-label="Toggle station stops spine"
+        onClick={onToggleSpine}
+      >
+        <IconRoute size={17} />
+        <span className="hud-tool__tag" aria-hidden="true">
+          Stops
+        </span>
+      </button>
+      <button
+        type="button"
+        className={`hud-tool ${!compactHud ? 'is-on' : ''}`}
+        aria-pressed={!compactHud}
+        title={compactHud ? 'Show full telemetry' : 'Compact HUD'}
+        aria-label="Toggle compact HUD"
+        onClick={onToggleCompact}
+      >
+        <IconHudToggle size={17} />
+        <span className="hud-tool__tag" aria-hidden="true">
+          HUD
+        </span>
+      </button>
+      <button type="button" className="hud-tool" title="Photo mode (P)" aria-label="Enter photo mode (P)" onClick={enterPhotoMode}>
+        <IconPhoto size={17} />
+        <kbd className="hud-tool__key" aria-hidden="true">
+          P
+        </kbd>
+      </button>
+      <button type="button" className="hud-tool" title="Pause menu (Esc)" aria-label="Pause game (Esc)" onClick={togglePause}>
+        <IconPause size={17} />
+        <kbd className="hud-tool__key" aria-hidden="true">
+          Esc
+        </kbd>
+      </button>
+    </div>
+  );
+});
+
+/** Linked keyboard hints. Memo'd: redraws only when the fly/drive mode changes. */
+const ControlsPill = memo(function ControlsPill({ flyMode }) {
+  return (
+    <div className="hud-controls-pill" aria-label="Linked keyboard shortcuts">
+      {flyMode ? (
+        <>
+          <span>
+            <kbd>WASD</kbd> Fly
+          </span>
+          <span>
+            <kbd>Q/Z</kbd> Alt
+          </span>
+          <span>
+            <kbd>G</kbd> Mode
+          </span>
+          <span>
+            <kbd>T</kbd> Look
+          </span>
+          <span>
+            <kbd>↑/↓</kbd> Power
+          </span>
+        </>
+      ) : (
+        <>
+          <span>
+            <kbd>W/S</kbd> Power
+          </span>
+          <span>
+            <kbd>X/Spc</kbd> Brakes
+          </span>
+          <span>
+            <kbd>F</kbd> Dir
+          </span>
+          <span>
+            <kbd>C</kbd> View
+          </span>
+          <span>
+            <kbd>R</kbd> Reset
+          </span>
+        </>
+      )}
+    </div>
+  );
+});
+
 export default function HUD({ s }) {
   const [compactHud, setCompactHud] = useState(false);
   const [spineOpen, setSpineOpen] = useState(false);
+  const toggleSpine = useCallback(() => setSpineOpen((v) => !v), []);
+  const toggleCompact = useCallback(() => setCompactHud((v) => !v), []);
 
   const remaining = s.remaining;
   const overshoot = remaining < 0;
@@ -733,47 +929,7 @@ export default function HUD({ s }) {
           </div>
         )}
 
-        {(s.drone || !compactHud) && (
-          <div className="hud-controls-pill" aria-label="Linked keyboard shortcuts">
-            {s.drone?.mode === 'fly' ? (
-              <>
-                <span>
-                  <kbd>WASD</kbd> Fly
-                </span>
-                <span>
-                  <kbd>Q/Z</kbd> Alt
-                </span>
-                <span>
-                  <kbd>G</kbd> Mode
-                </span>
-                <span>
-                  <kbd>T</kbd> Look
-                </span>
-                <span>
-                  <kbd>↑/↓</kbd> Power
-                </span>
-              </>
-            ) : (
-              <>
-                <span>
-                  <kbd>W/S</kbd> Power
-                </span>
-                <span>
-                  <kbd>X/Spc</kbd> Brakes
-                </span>
-                <span>
-                  <kbd>F</kbd> Dir
-                </span>
-                <span>
-                  <kbd>C</kbd> View
-                </span>
-                <span>
-                  <kbd>R</kbd> Reset
-                </span>
-              </>
-            )}
-          </div>
-        )}
+        {(s.drone || !compactHud) && <ControlsPill flyMode={s.drone?.mode === 'fly'} />}
 
         <div className="hud-clock-pill num">
           <span>{formatClock(s.elapsed)}</span>
@@ -784,122 +940,19 @@ export default function HUD({ s }) {
       {/* Bottom-right: Key-linked Icon Toolbar + Vertical Gauges + Speed/Limit + Radial Dial */}
       <section className="hud-br" aria-label="Driving controls and speedometer">
         <div className="hud-br__left">
-          <div className="hud-toolbar" role="toolbar" aria-label="Cab quick controls">
-            <button
-              type="button"
-              className={`hud-tool ${s.headlight ? 'is-on' : ''}`}
-              aria-pressed={s.headlight}
-              title="Headlight (L)"
-              aria-label="Toggle headlight (L)"
-              onClick={toggleHeadlight}
-            >
-              <IconHeadlight size={17} />
-              <kbd className="hud-tool__key" aria-hidden="true">
-                L
-              </kbd>
-            </button>
-            <button
-              type="button"
-              className={`hud-tool ${s.cabLight ? 'is-on' : ''}`}
-              aria-pressed={s.cabLight}
-              title="Cab ceiling light (K)"
-              aria-label="Toggle cab light (K)"
-              onClick={toggleCabLight}
-            >
-              <IconCabLight size={17} />
-              <kbd className="hud-tool__key" aria-hidden="true">
-                K
-              </kbd>
-            </button>
-            <button
-              type="button"
-              className={`hud-tool ${s.horn ? 'is-active' : ''}`}
-              title="Sound horn (Hold H)"
-              aria-label="Hold to sound horn (H)"
-              {...holdProps('horn', s.horn)}
-            >
-              <IconHorn size={17} />
-              <kbd className="hud-tool__key" aria-hidden="true">
-                H
-              </kbd>
-            </button>
-            <button
-              type="button"
-              className={`hud-tool ${s.sanding ? 'is-active' : ''}`}
-              title="Sander (Hold B)"
-              aria-label="Hold to apply sand (B)"
-              {...holdProps('sand', s.sanding)}
-            >
-              <IconSand size={17} />
-              <kbd className="hud-tool__key" aria-hidden="true">
-                B
-              </kbd>
-            </button>
-            <button
-              type="button"
-              className={`hud-tool hud-tool--danger ${s.emergency ? 'is-active' : ''}`}
-              title="Emergency brake (E)"
-              aria-label="Emergency brake (E)"
-              onClick={emergencyBrake}
-            >
-              <IconEmergency size={17} />
-              <kbd className="hud-tool__key" aria-hidden="true">
-                E
-              </kbd>
-            </button>
-
-            <button
-              type="button"
-              className={`hud-tool ${s.cameraPicker ? 'is-on' : ''}`}
-              aria-expanded={s.cameraPicker}
-              title={`Cameras: ${CAMERA_LABELS[s.cameraMode]} (Tab)`}
-              aria-label="Open camera picker (Tab)"
-              onClick={() => toggleCameraPicker()}
-            >
-              <IconCamera size={17} />
-              <kbd className="hud-tool__key" aria-hidden="true">
-                Tab
-              </kbd>
-            </button>
-            <button
-              type="button"
-              className={`hud-tool ${spineOpen ? 'is-on' : ''}`}
-              aria-expanded={spineOpen}
-              title="Toggle station spine"
-              aria-label="Toggle station stops spine"
-              onClick={() => setSpineOpen((v) => !v)}
-            >
-              <IconRoute size={17} />
-              <span className="hud-tool__tag" aria-hidden="true">
-                Stops
-              </span>
-            </button>
-            <button
-              type="button"
-              className={`hud-tool ${!compactHud ? 'is-on' : ''}`}
-              aria-pressed={!compactHud}
-              title={compactHud ? 'Show full telemetry' : 'Compact HUD'}
-              aria-label="Toggle compact HUD"
-              onClick={() => setCompactHud((v) => !v)}
-            >
-              <IconHudToggle size={17} />
-              <span className="hud-tool__tag" aria-hidden="true">
-                HUD
-              </span>
-            </button>
-            <button type="button" className="hud-tool" title="Photo mode (P)" aria-label="Enter photo mode (P)" onClick={enterPhotoMode}>
-              <IconPhoto size={17} />
-              <kbd className="hud-tool__key" aria-hidden="true">
-                P
-              </kbd>
-            </button>
-            <button type="button" className="hud-tool" title="Pause menu (Esc)" aria-label="Pause game (Esc)" onClick={togglePause}>
-              <IconPause size={17} />
-              <kbd className="hud-tool__key" aria-hidden="true">
-                Esc
-              </kbd>
-            </button>
-          </div>
+          <HudToolbar
+            headlight={s.headlight}
+            cabLight={s.cabLight}
+            horn={s.horn}
+            sanding={s.sanding}
+            emergency={s.emergency}
+            cameraPicker={s.cameraPicker}
+            cameraMode={s.cameraMode}
+            spineOpen={spineOpen}
+            compactHud={compactHud}
+            onToggleSpine={toggleSpine}
+            onToggleCompact={toggleCompact}
+          />
 
           <div className="hud-cluster">
             {/* Key-linked calibrated vertical gauges (holdable with pointer or keyboard!) */}

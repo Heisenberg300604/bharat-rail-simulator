@@ -1,87 +1,89 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
-import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join, relative, sep } from 'node:path';
+import { createReadStream, statSync } from 'node:fs';
+import { extname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { gzipSync, constants as zlib } from 'node:zlib';
 
-// A gzipped copy of a model is shipped only if it saves at least this share of its bytes
-// (station-building.glb barely shrinks: its textures are already compressed).
-const GZ_MIN_SAVING = 0.05;
+const ASSET_TYPES = {
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.mp3': 'audio/mpeg',
+  '.flac': 'audio/flac',
+  '.wav': 'audio/wav',
+  '.ogg': 'audio/ogg',
+  '.opus': 'audio/ogg',
+  '.m4a': 'audio/mp4',
+  '.json': 'application/json',
+};
 
 /**
- * Reads every model/sound/JSON file in public/assets/ ONCE per build and returns:
- *  - versions: a short content hash per file, keyed by its path under assets/ (e.g.
- *    'models/locomotive/wap7.glb'). `assetUrl()` (src/game/assetUrl.js) appends it as
- *    `?v=<hash>`, so the browser can cache each file for a year (vercel.json) and still
- *    fetches a new copy the moment that one file changes.
- *  - gz: Map(path → gzipped bytes) for the .glb files that gzip well. Vercel's CDN does not
- *    compress .glb, so the build ships `<file>.glb.gz` next to the plain file and the game
- *    downloads that instead (loadGlbModel.js gunzips it; the plain .glb stays as the fallback).
+ * Serves desktop/assets/ at /assets/ in `npm run dev` and `npm run preview`, the same files the
+ * Tauri app serves at http://brs.localhost/ (src/game/assetUrl.js picks the base).
  */
-function scanAssets({ gzip }) {
-  const root = fileURLToPath(new URL('./public/assets/', import.meta.url));
-  const versions = {};
-  const gz = new Map();
-  const walk = (dir) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const p = join(dir, e.name);
-      if (e.isDirectory()) walk(p);
-      else if (/\.(glb|gltf|mp3|wav|flac|ogg|opus|m4a|json)$/i.test(e.name)) {
-        const path = relative(root, p).split(sep).join('/');
-        const bytes = readFileSync(p);
-        versions[path] = createHash('sha1').update(bytes).digest('hex').slice(0, 10);
-        if (gzip && /\.glb$/i.test(e.name)) {
-          const packed = gzipSync(bytes, { level: zlib.Z_BEST_COMPRESSION });
-          if (packed.length <= bytes.length * (1 - GZ_MIN_SAVING)) gz.set(path, packed);
-        }
-      }
+function serveDesktopAssets() {
+  const root = resolve(fileURLToPath(new URL('./assets/', import.meta.url)));
+  const middleware = (req, res, next) => {
+    const method = req.method;
+    if (method !== 'GET' && method !== 'HEAD') return next();
+    const url = req.url ?? '';
+    if (!url.startsWith('/assets/')) return next();
+    const notFound = () => {
+      res.statusCode = 404;
+      res.end('Not found');
+    };
+    let rel;
+    try {
+      rel = decodeURIComponent(url.slice('/assets/'.length).split('?')[0]);
+    } catch {
+      res.statusCode = 400;
+      return res.end('Bad request');
     }
+    if (rel.includes('..') || rel.includes('\0')) return notFound();
+    const file = resolve(root, rel);
+    if (!file.startsWith(root + sep)) return notFound();
+    let stat;
+    try {
+      stat = statSync(file);
+    } catch {
+      return notFound();
+    }
+    if (!stat.isFile()) return notFound();
+    res.setHeader('Content-Type', ASSET_TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream');
+    res.setHeader('Content-Length', stat.size);
+    res.setHeader('Cache-Control', 'no-cache');
+    if (method === 'HEAD') return res.end();
+    const stream = createReadStream(file);
+    stream.on('error', () => res.destroy());
+    stream.pipe(res);
   };
-  walk(root);
-  return { versions, gz };
-}
-
-/** Emits the gzipped models as `assets/<path>.gz` in the build output (respects --outDir). */
-function gzipModels(gz) {
   return {
-    name: 'brs-gzip-models',
-    apply: 'build',
-    generateBundle() {
-      for (const [path, source] of gz) this.emitFile({ type: 'asset', fileName: `assets/${path}.gz`, source });
+    name: 'brs-serve-desktop-assets',
+    configureServer(server) {
+      server.middlewares.use(middleware);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(middleware);
     },
   };
 }
 
-// base: './' makes the built game work from any sub-folder (e.g. GitHub Pages).
-export default defineConfig(({ command }) => {
-  const build = command === 'build';
-  // dev server: no versions and no .gz (files are always fresh there)
-  const { versions, gz } = build ? scanAssets({ gzip: true }) : { versions: {}, gz: new Map() };
-  return {
-    base: './',
-    plugins: [react(), gzipModels(gz)],
-    define: {
-      __ASSET_VERSIONS__: JSON.stringify(versions),
-      // paths under assets/ that have a `.gz` sibling in the build (assetGzUrl in assetUrl.js)
-      __ASSET_GZ__: JSON.stringify([...gz.keys()].sort()),
-    },
-    build: {
-      // Vite's content-hashed JS/CSS go to /bundles/ (cached forever, see vercel.json), kept apart
-      // from the unhashed files copied from public/assets/ to /assets/.
-      assetsDir: 'bundles',
-      rolldownOptions: {
-        output: {
-          // Third-party code (three.js, React, R3F) in its own content-hashed chunk: its hash only
-          // changes when a dependency does, so returning players keep it cached across game updates.
-          // (Rolldown also emits its own ~0.7 kB `rolldown-runtime-<hash>.js` interop helpers, shared
-          // by both chunks; groups cannot capture it. Its hash is just as stable.)
-          codeSplitting: {
-            groups: [{ name: 'vendor', test: /[\\/]node_modules[\\/]/ }],
-          },
+// base: './' makes the built game work from any sub-folder.
+export default defineConfig({
+  base: './',
+  plugins: [react(), serveDesktopAssets()],
+  build: {
+    // Vite's content-hashed JS/CSS go to /bundles/.
+    assetsDir: 'bundles',
+    rolldownOptions: {
+      output: {
+        // Third-party code (three.js, React, R3F) in its own content-hashed chunk: its hash only
+        // changes when a dependency does, so returning players keep it cached across game updates.
+        // (Rolldown also emits its own ~0.7 kB `rolldown-runtime-<hash>.js` interop helpers, shared
+        // by both chunks; groups cannot capture it. Its hash is just as stable.)
+        codeSplitting: {
+          groups: [{ name: 'vendor', test: /[\\/]node_modules[\\/]/ }],
         },
       },
     },
-  };
+  },
 });

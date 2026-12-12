@@ -90,7 +90,32 @@ export default function NetworkMap({ onClose }) {
   const [highlights, setHighlights] = useState(false);
 
   // Interactive India Map state
-  const [viewBox, setViewBox] = useState(() => clampViewBox({ ...INDIA_VIEWBOX }));
+  const [viewBox, setViewBoxState] = useState(() => clampViewBox({ ...INDIA_VIEWBOX }));
+  const vbRef = useRef(viewBox); // latest view, including a frame not yet drawn
+  const rafRef = useRef(0);
+  const savedTimerRef = useRef(0);
+  // Clicks and presets: apply the view at once.
+  const setViewBox = useCallback((next) => {
+    vbRef.current = next;
+    setViewBoxState(next);
+  }, []);
+  // Pan and wheel zoom fire many times per frame: coalesce them into one update per animation frame.
+  const queueViewBox = useCallback((next) => {
+    vbRef.current = next;
+    if (!rafRef.current) {
+      rafRef.current = requestAnimationFrame(() => {
+        rafRef.current = 0;
+        setViewBoxState(vbRef.current);
+      });
+    }
+  }, []);
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(rafRef.current);
+      clearTimeout(savedTimerRef.current);
+    },
+    [],
+  );
   const [pickMode, setPickMode] = useState('to'); // 'from' | 'via' | 'to' | 'chain'
   const [activeCorridor, setActiveCorridor] = useState(null);
   const [showGrid, setShowGrid] = useState(true);
@@ -273,9 +298,10 @@ export default function NetworkMap({ onClose }) {
     }
   }, []);
 
-  const zoomBy = useCallback((factor, clientX = null, clientY = null) => {
-    const svg = svgRef.current;
-    setViewBox((prev) => {
+  const zoomBy = useCallback(
+    (factor, clientX = null, clientY = null) => {
+      const svg = svgRef.current;
+      const prev = vbRef.current;
       const nextW = prev.w / factor;
       let focusX = prev.x + prev.w / 2;
       let focusY = prev.y + prev.h / 2;
@@ -289,14 +315,17 @@ export default function NetworkMap({ onClose }) {
       const clampedW = Math.max(240, Math.min(INDIA_VIEWBOX.w * 1.15, nextW));
       const ratio = clampedW / prev.w;
       const nextH = prev.h * ratio;
-      return clampViewBox({
-        x: focusX - (focusX - prev.x) * ratio,
-        y: focusY - (focusY - prev.y) * ratio,
-        w: clampedW,
-        h: nextH,
-      });
-    });
-  }, []);
+      queueViewBox(
+        clampViewBox({
+          x: focusX - (focusX - prev.x) * ratio,
+          y: focusY - (focusY - prev.y) * ratio,
+          w: clampedW,
+          h: nextH,
+        }),
+      );
+    },
+    [queueViewBox],
+  );
 
   // Non-passive wheel handler so scrolling over the India map zooms smoothly without scrolling the dialog
   useEffect(() => {
@@ -315,7 +344,7 @@ export default function NetworkMap({ onClose }) {
   const onMapPointerDown = (e) => {
     if (e.button !== 0) return;
     if (e.target.closest?.('.netmap__hud, .netmap__inspector')) return;
-    dragRef.current = { active: true, moved: false, startX: e.clientX, startY: e.clientY, startVb: viewBox };
+    dragRef.current = { active: true, moved: false, startX: e.clientX, startY: e.clientY, startVb: vbRef.current };
   };
 
   const onMapPointerMove = (e) => {
@@ -332,7 +361,7 @@ export default function NetworkMap({ onClose }) {
     if (!rect.width || !rect.height) return;
     const ux = (dx / rect.width) * d.startVb.w;
     const uy = (dy / rect.height) * d.startVb.h;
-    setViewBox(clampViewBox({ ...d.startVb, x: d.startVb.x - ux, y: d.startVb.y - uy }));
+    queueViewBox(clampViewBox({ ...d.startVb, x: d.startVb.x - ux, y: d.startVb.y - uy }));
   };
 
   const onMapPointerUp = (e) => {
@@ -385,7 +414,8 @@ export default function NetworkMap({ onClose }) {
     setJustSavedMsg(`Saved "${name}"`);
     setStatusMsg(`Saved connecting route ${name}`);
     bump((n) => n + 1);
-    setTimeout(() => setJustSavedMsg(''), 2400);
+    clearTimeout(savedTimerRef.current);
+    savedTimerRef.current = setTimeout(() => setJustSavedMsg(''), 2400);
   };
 
   const inspected = hoveredHub ? NETWORK.hubs[hoveredHub] : null;

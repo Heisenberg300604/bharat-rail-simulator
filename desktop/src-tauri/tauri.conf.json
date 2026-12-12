@@ -20,16 +20,30 @@
         "minHeight": 600,
         "resizable": true,
         "fullscreen": false,
-        "decorations": true
+        "decorations": true,
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --force_high_performance_gpu"
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self' 'wasm-unsafe-eval'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: http://brs.localhost brs:",
+        "media-src": "'self' blob: data: http://brs.localhost brs:",
+        "connect-src": "'self' ipc: http://ipc.localhost http://brs.localhost brs: blob: data:",
+        "worker-src": "'self' blob:",
+        "font-src": "'self' data:"
+      },
+      "devCsp": null
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis", "msi"],
+    "targets": ["nsis"],
+    "resources": {
+      "../assets/": "assets/"
+    },
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

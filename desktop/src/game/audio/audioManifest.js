@@ -1,6 +1,6 @@
 // The game's sound files and mix levels. Licences and sources for every file:
-// docs/ASSET_CREDITS.md, public/assets/audio/rail/CREDITS.md and
-// public/assets/audio/ambience/CREDITS.md.
+// docs/ASSET_CREDITS.md, assets/audio/rail/CREDITS.md and
+// assets/audio/ambience/CREDITS.md (assets live in desktop/assets/).
 //
 // Rail recordings (rolling beds per speed band, single wheel-over-joint
 // impacts, turnouts, squeal, loco sounds) are DISCOVERED from
@@ -12,7 +12,7 @@
 // to a synthesized version.
 import { assetUrl } from '../assetUrl.js';
 
-/** URL of a file under public/assets/audio/ (versioned for caching, see assetUrl.js). */
+/** URL of a file under assets/audio/ (versioned for caching, see assetUrl.js). */
 export const audioUrl = (path) => assetUrl(`audio/${path}`);
 
 export const RAIL_INDEX_URL = audioUrl('rail/sounds.json');

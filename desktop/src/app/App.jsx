@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import GameCanvas from '../game/GameCanvas.jsx';
-import { useGameSnapshot, useGameValue, game, publish, route, selectRoute, startJourney, setCamera, updateSettings, ROUTE_FADE_MS } from '../game/state/gameStore.js';
+import { useGameSnapshot, useGameValue, game, publish, route, selectRoute, startJourney, setCamera, updateSettings, showToast, ROUTE_FADE_MS } from '../game/state/gameStore.js';
 import { useKeyboardControls } from '../game/hooks/useKeyboardControls.js';
 import StartScreen from '../ui/StartScreen.jsx';
 import LoadingScreen from '../ui/LoadingScreen.jsx';
@@ -13,7 +13,7 @@ import LessonPanel from '../ui/LessonPanel.jsx';
 import { sceneRefs } from '../game/state/sceneRefs.js';
 import { audioEngine } from '../game/audio/audioEngine.js';
 import * as gameConfig from '../game/config/gameConfig.js';
-import { isTauri, setDiscordPresence, toggleFullscreen } from '../desktop/tauriBridge.js';
+import { isTauri, toggleFullscreen } from '../desktop/tauriBridge.js';
 
 // Development-only helper for testing in the browser console, e.g.
 //   __BRS__.teleport(7300, 40)   → jump 7.3 km down the line at 40 km/h
@@ -102,7 +102,6 @@ export default function App() {
   // only the screen: each screen subscribes to its own fields
   const screen = useGameValue((s) => s.screen);
   const routeFade = useGameValue((s) => s.routeFade);
-  const locomotive = useGameValue((s) => s.settings?.locomotive);
   const inGame = screen === 'playing' || screen === 'paused' || screen === 'confirmRestart' || screen === 'completed';
 
   useEffect(() => {
@@ -110,25 +109,12 @@ export default function App() {
     const onKeyDown = (e) => {
       if (e.key === 'F11') {
         e.preventDefault();
-        toggleFullscreen();
+        toggleFullscreen().catch(() => showToast('Full screen is not available right now'));
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
-
-  useEffect(() => {
-    if (!isTauri()) return;
-    const routeName = gameConfig.ROUTE?.meta?.shortName ?? 'Indian Railways';
-    const locoLabel = (gameConfig.LOCOMOTIVES?.[locomotive]?.label ?? locomotive ?? 'WAP-7').split(' ·')[0];
-    if (screen === 'title') {
-      setDiscordPresence('In Main Menu', `Ready: ${routeName}`);
-    } else if (screen === 'paused') {
-      setDiscordPresence(`Paused · ${routeName}`, locoLabel);
-    } else if (inGame || screen === 'photo') {
-      setDiscordPresence(`Driving ${routeName}`, `Locomotive: ${locoLabel}`);
-    }
-  }, [screen, locomotive, inGame]);
 
   return (
     <div className="app">

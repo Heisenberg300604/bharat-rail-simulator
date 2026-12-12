@@ -170,6 +170,9 @@ function rand(list) {
   return list[Math.floor(Math.random() * list.length)];
 }
 
+/** A failed audio call is logged, never left as an unhandled promise rejection. */
+const warnFailure = (what) => (err) => console.warn(`Audio ${what} failed:`, err?.message ?? err);
+
 // ------------------------------------------------------------------ engine
 class AudioEngine {
   ctx = null;
@@ -177,7 +180,11 @@ class AudioEngine {
   buffers = {};
   demandLoaded = new Set(); // ON_DEMAND groups already requested (loadOnDemand)
   rail = { rollExt: [], rollInt: [], jointExt: [], jointInt: [], turnout: [], squeal: null, brakeSqueal: null, locoIdle: null, locoBlower: null, locoCompressor: null };
-  voices = 0;
+  voices = 0; // one-shots playing or scheduled (MAX_VOICES; see countVoice)
+  // the one onended handler every counted one-shot shares (no closure per sound)
+  voiceEnded = () => {
+    this.voices--;
+  };
   axles = [];
   axleState = [];
   lastFront = null;
@@ -200,7 +207,7 @@ class AudioEngine {
 
   init() {
     if (this.ctx) {
-      this.ctx.resume();
+      this.ctx.resume().catch(warnFailure('resume'));
       return;
     }
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -336,7 +343,7 @@ class AudioEngine {
 
     this.ready = true;
     this.burstHiss();
-    this.loadSamples();
+    this.loadSamples().catch(warnFailure('loadSamples'));
   }
 
   /**
@@ -750,8 +757,19 @@ class AudioEngine {
     if (!this.rail.passby?.length) await this.loadBuffer('passby', AUDIO_FILES.passby);
   }
 
+  /** True when a one-shot may start now (MAX_VOICES): callers check before they build a source. */
+  canVoice() {
+    return this.voices < MAX_VOICES;
+  }
+
+  /** Count a started one-shot as a voice until it ends (one shared onended handler). */
+  countVoice(src) {
+    this.voices++;
+    src.onended = this.voiceEnded;
+  }
+
   playOneShot(buffer, level, dest = this.master, { rate = 1, when = 0, pan = 0 } = {}) {
-    if (!this.ready || !buffer) return null;
+    if (!this.ready || !buffer || !this.canVoice()) return null;
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
     src.buffer = buffer;
@@ -766,6 +784,7 @@ class AudioEngine {
     }
     node.connect(dest);
     src.start(when || ctx.currentTime);
+    this.countVoice(src);
     return src;
   }
 
@@ -793,10 +812,31 @@ class AudioEngine {
     this.hornSyncedId = id;
     const e = this.hornIndex.find((h) => h.id === id);
     if (!e) return; // no player horn listed: loadHorns fetched the original recording
-    this.hornPending = this.loadHorn(e).then((ok) => {
-      // the wanted horn failed (both files) and no other player horn is loaded: the original recording
-      if (!ok && !Object.values(this.horns).some((h) => h.kind !== 'distant')) return this.loadFallbackHorn();
-    });
+    this.hornPending = this.loadHorn(e)
+      .then((ok) => {
+        if (ok) this.evictHorns();
+        // the wanted horn failed (both files) and no other player horn is loaded: the original recording
+        else if (!Object.values(this.horns).some((h) => h.kind !== 'distant')) return this.loadFallbackHorn();
+      })
+      .catch(warnFailure('horn'));
+  }
+
+  /**
+   * Free the buffers of player horns the player has switched away from (each is
+   * several MB and used to stay in memory for the whole session). Runs once the
+   * wanted horn has loaded, so until then the previous horn keeps playing. Distant
+   * horns stay (aiPass). A sound already playing keeps its own reference.
+   */
+  evictHorns() {
+    const keep = this.wantedHornId();
+    const wanted = this.horns[keep];
+    if (!wanted) return;
+    for (const id of Object.keys(this.horns)) {
+      if (id === keep || this.horns[id].kind === 'distant') continue;
+      delete this.horns[id];
+      this.hornLoads?.delete(id); // picking it again fetches it again
+    }
+    if (this.lastHorn && this.lastHorn !== wanted) this.lastHorn = null;
   }
 
   /**
@@ -805,7 +845,7 @@ class AudioEngine {
    */
   preloadHorn(id) {
     const e = this.hornIndex?.find((h) => h.id === id) ?? this.hornIndex?.find((h) => h.kind !== 'distant');
-    if (e) this.loadHorn(e);
+    if (e) this.loadHorn(e).catch(warnFailure('horn preload'));
   }
 
   /** Id of the horn the player should hear: the chosen one if listed, else the first `player` entry of horns.json. */
@@ -945,7 +985,7 @@ class AudioEngine {
     }
     const players = Object.values(this.horns).filter((h) => h.kind !== 'distant');
     const buf = players.length ? players[Math.floor(Math.random() * players.length)].buf : this.buffers.horn;
-    if (!buf) return;
+    if (!buf || !this.canVoice()) return;
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
     src.playbackRate.value = this.aiHornRate ?? 1;
@@ -958,6 +998,7 @@ class AudioEngine {
     src.connect(g).connect(this.ambBus.in);
     src.start(now);
     src.stop(now + 1.9);
+    this.countVoice(src);
   }
 
   /** Short "pssh" of air (brake release), also played when the journey starts. */
@@ -980,8 +1021,8 @@ class AudioEngine {
   setPaused(paused) {
     this.paused = paused; // update() does no audio work while paused (every screen but 'playing')
     if (!this.ready) return;
-    if (paused) this.ctx.suspend();
-    else this.ctx.resume();
+    if (paused) this.ctx.suspend().catch(warnFailure('suspend'));
+    else this.ctx.resume().catch(warnFailure('resume'));
   }
 
   /**
@@ -993,6 +1034,7 @@ class AudioEngine {
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const make = (buffer, type, freq, peak, decay) => {
+      if (!this.canVoice()) return;
       const src = ctx.createBufferSource();
       src.buffer = buffer;
       const f = ctx.createBiquadFilter();
@@ -1005,6 +1047,7 @@ class AudioEngine {
       src.connect(f).connect(g).connect(this.ambBus.in);
       src.start(now, Math.random());
       src.stop(now + decay * 6 + 0.2);
+      this.countVoice(src);
     };
     make(this.brown, 'lowpass', 130, 0.9, 0.18);
     make(this.white, 'bandpass', 900, 0.22, 0.35);
@@ -1137,17 +1180,13 @@ class AudioEngine {
         const kindGain = j.kind === 'frog' ? MIX.frog : j.kind === 'heel' ? MIX.heel : j.kind === 'lc' ? MIX.lc : 1;
         const heavy = ax.kind === 'loco' ? 1.12 : 1;
         const g = (MIX.joint * kindGain * hard * heavy) / (1 + Math.pow(d / 4.5, 1.6));
-        if (g < 0.012 || this.voices >= MAX_VOICES) continue;
+        if (g < 0.012 || !this.canVoice()) continue;
         const delay = L.ext ? d / SPEED_OF_SOUND : 0;
         const buf = j.kind === 'frog' ? rand(frogs) : rand(joints);
         // loco axles are heavier (20.5 t vs ~13 t); the turnout recording is a tram, so lower it
         const rate = (ax.kind === 'loco' ? 0.9 : 1) * (j.kind === 'frog' && r.turnout.length ? 0.85 : 1) * (0.94 + Math.random() * 0.1);
         const pan = L.ext && route && camera ? this.panFor(route, camera, j.s) : 0;
-        const src = this.playOneShot(buf, g, this.trainBus.in, { when: now + t + delay, rate, pan });
-        if (src) {
-          this.voices++;
-          src.onended = () => this.voices--;
-        }
+        this.playOneShot(buf, g, this.trainBus.in, { when: now + t + delay, rate, pan }); // counted in playOneShot
       }
     }
   }

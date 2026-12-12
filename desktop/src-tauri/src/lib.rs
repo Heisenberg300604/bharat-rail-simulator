@@ -1,6 +1,11 @@
-mod discord;
+mod assets;
+mod store;
+mod window_state;
 
-use discord::DiscordState;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+use store::{AssetRoot, DataRoot};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
@@ -27,12 +32,6 @@ fn is_fullscreen(window: WebviewWindow) -> Result<bool, String> {
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     app.exit(0);
-}
-
-#[tauri::command]
-fn set_discord_presence(state: tauri::State<'_, DiscordState>, details: String, status: String) {
-    // Run IPC off the command thread if needed; DiscordIpc is fast local pipe I/O.
-    state.update(&details, &status);
 }
 
 fn focus_main_window(app: &AppHandle) {
@@ -89,15 +88,40 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(DiscordState::new())
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             focus_main_window(app);
         }))
-        .plugin(tauri_plugin_window_state::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        // brs://<path> (WebView2: http://brs.localhost/<path>) serves <resource_dir>/assets/.
+        .register_asynchronous_uri_scheme_protocol("brs", |ctx, request, responder| {
+            let root: Option<PathBuf> = ctx
+                .app_handle()
+                .try_state::<AssetRoot>()
+                .and_then(|state| state.0.clone());
+            // File IO happens off the UI thread.
+            std::thread::spawn(move || {
+                let response = assets::serve(root.as_deref(), &request);
+                responder.respond(response);
+            });
+        })
         .setup(|app| {
-            setup_tray(app.handle())?;
+            let handle = app.handle().clone();
+            let (root, fallback) = store::resolve_root(&handle);
+            app.manage(DataRoot {
+                root,
+                fallback,
+                write_lock: Arc::new(Mutex::new(())),
+            });
+            let assets_dir = handle
+                .path()
+                .resource_dir()
+                .ok()
+                .map(|dir| dir.join("assets"));
+            app.manage(AssetRoot(assets_dir));
+
+            setup_tray(&handle)?;
+            window_state::init(&handle);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -105,7 +129,12 @@ pub fn run() {
             set_fullscreen,
             is_fullscreen,
             quit_app,
-            set_discord_presence
+            store::store_load_all,
+            store::store_put,
+            store::runs_append,
+            store::write_log,
+            store::save_png,
+            store::data_info
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

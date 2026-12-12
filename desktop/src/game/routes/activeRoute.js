@@ -10,6 +10,7 @@
 // re-runs and disposes the old route's GPU resources cleanly.
 import { ROUTE_DEFS, DEFAULT_ROUTE_ID, getRouteDef, isRouteId } from './index.js';
 import { buildRoute } from './buildRoute.js';
+import { storage } from '../state/storage.js';
 
 const compiled = new Map(); // route id → built route (cheap data, kept for the picker)
 export function getBuiltRoute(id) {
@@ -71,7 +72,7 @@ export function setActiveRoute(id) {
 /** Route saved with the player's settings (browser only), so the first build is the right one. */
 function savedRouteId() {
   try {
-    return JSON.parse(globalThis.localStorage?.getItem('brs-settings') || '{}').route;
+    return JSON.parse(storage.getItem('brs-settings') || '{}').route;
   } catch {
     return undefined;
   }

@@ -10,9 +10,6 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { assetGzUrl } from '../../assetUrl.js';
-import { whenLoadAllowed } from '../../state/loadGate.js';
-import { glbFromDownload } from './glbBytes.js';
 import { QUALITY_PRESETS } from '../../config/gameConfig.js';
 import { game } from '../../state/gameStore.js';
 
@@ -104,27 +101,8 @@ const loader = new GLTFLoader();
 loader.setMeshoptDecoder(MeshoptDecoder);
 const cache = new Map();
 
-/**
- * Download and parse a GLB. Waits for the load gate first (no models for background tabs or
- * bots, state/loadGate.js). In a production build most models also exist gzipped
- * (`<file>.glb.gz`, vite.config.js): that copy is fetched and gunzipped here, and on ANY
- * problem with it (HTTP error, unexpected bytes, decompression or parse error) the plain
- * .glb is loaded exactly as before.
- */
-async function fetchGltf(url) {
-  await whenLoadAllowed();
-  const gz = assetGzUrl(url);
-  if (gz && typeof DecompressionStream !== 'undefined' && typeof fetch !== 'undefined') {
-    try {
-      const res = await fetch(gz);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const glb = await glbFromDownload(await res.arrayBuffer());
-      // resource path = the plain file's folder (what loadAsync would use; our GLBs are self-contained)
-      return await loader.parseAsync(glb, THREE.LoaderUtils.extractUrlBase(url));
-    } catch (err) {
-      console.info(`Model ${gz} unavailable (${err?.message ?? err}); loading the plain .glb`);
-    }
-  }
+/** Download and parse a GLB (the desktop app serves it from its own assets folder). */
+function fetchGltf(url) {
   return loader.loadAsync(url);
 }
 

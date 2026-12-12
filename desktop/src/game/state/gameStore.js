@@ -8,6 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, trainConfigFor, difficultyFor, locoLength } from '../config/gameConfig.js';
 import { createRunStats, summarizeRunStats } from '../simulation/runStats.js';
 import { createRecords } from './records.js';
+import { storage } from './storage.js';
 import { createTrips, timeOfDayAt } from '../network/trip.js';
 import { createLessonState, lessonById } from '../simulation/driverSchool.js';
 import { createSignalling, nextSignal as findNextSignal } from '../simulation/signalling.js';
@@ -84,9 +85,9 @@ export function kavachActive(settings = game.settings) {
   return difficultyFor(settings.difficulty).kavach;
 }
 
-export const records = createRecords();
-/** Bharat Network trip in progress (localStorage brs-network). */
-export const trips = createTrips();
+export const records = createRecords(storage);
+/** Bharat Network trip in progress (stored under brs-network). */
+export const trips = createTrips(storage);
 
 function lengthOfAiTrain(def) {
   const ct = COACH_TYPES[def.type] || COACH_TYPES.lhb;
@@ -154,9 +155,10 @@ function loadSettings() {
     stations: 'real', // 'real' (STATION_REALISM_PLAN: RB signage, category amenities, signature buildings, sheds, food stalls) | 'classic' (the original stations)
     interior: 'classic', // coach + door views: 'model' (the owner's Blender coach inside, plan I1/I2) | 'classic' (the original)
     autoQuality: 'on', // 'on' | 'off': step the graphics preset down by itself when the game can't hold its frame rate (lowerQualityAuto)
+    postFx: 'off', // 'on' | 'off': post-processing (bloom, SMAA, grading) on High; Ultra always has it
   };
   try {
-    const saved = JSON.parse(localStorage.getItem('brs-settings') || '{}');
+    const saved = JSON.parse(storage.getItem('brs-settings') || '{}');
     const merged = { ...defaults, ...saved };
     if (!QUALITY_PRESETS[merged.quality]) merged.quality = 'high';
     if (!TIME_OF_DAY[merged.timeOfDay]) merged.timeOfDay = defaults.timeOfDay;
@@ -173,6 +175,7 @@ function loadSettings() {
     if (!['real', 'classic'].includes(merged.people)) merged.people = defaults.people;
     if (!['model', 'classic'].includes(merged.interior)) merged.interior = defaults.interior;
     if (!['on', 'off'].includes(merged.autoQuality)) merged.autoQuality = defaults.autoQuality;
+    if (!['on', 'off'].includes(merged.postFx)) merged.postFx = defaults.postFx;
     return merged;
   } catch {
     return defaults;
@@ -180,7 +183,7 @@ function loadSettings() {
 }
 function saveSettings() {
   try {
-    localStorage.setItem('brs-settings', JSON.stringify(game.settings));
+    storage.setItem('brs-settings', JSON.stringify(game.settings));
   } catch {
     /* storage unavailable (private mode) — settings just won't persist */
   }
@@ -233,7 +236,7 @@ export const game = {
 
 function loadSchool() {
   try {
-    return JSON.parse(localStorage.getItem('brs-school') || '[]');
+    return JSON.parse(storage.getItem('brs-school') || '[]');
   } catch {
     return [];
   }
@@ -242,7 +245,7 @@ export function markLessonDone(id) {
   if (game.schoolDone.includes(id)) return;
   game.schoolDone = [...game.schoolDone, id];
   try {
-    localStorage.setItem('brs-school', JSON.stringify(game.schoolDone));
+    storage.setItem('brs-school', JSON.stringify(game.schoolDone));
   } catch {
     /* storage unavailable */
   }
@@ -250,7 +253,7 @@ export function markLessonDone(id) {
 
 function loadBests() {
   try {
-    return JSON.parse(localStorage.getItem('brs-best') || '{}');
+    return JSON.parse(storage.getItem('brs-best') || '{}');
   } catch {
     return {};
   }
@@ -259,7 +262,7 @@ function saveBest(id, score) {
   if (!(score > (game.bests[id] ?? -1))) return false;
   game.bests = { ...game.bests, [id]: score };
   try {
-    localStorage.setItem('brs-best', JSON.stringify(game.bests));
+    storage.setItem('brs-best', JSON.stringify(game.bests));
   } catch {
     /* storage unavailable */
   }
@@ -271,6 +274,25 @@ function saveBest(id, score) {
 // below (it runs while this module is still loading).
 let snapSettings = null; // the snapshot's copy of game.settings, kept until a setting changes
 let runSummary = { stats: null, value: null }; // summarizeRunStats of one run, computed once
+// The last object published for each structurally shared snapshot field (see shared()).
+const lastShared = { kavach: null, kavachTarget: null, vcd: null, lesson: null, signal: null };
+
+/**
+ * Structural sharing: returns the previously published object for `key` when every field
+ * is equal, so memo'd components and selectors see the same reference. Published objects
+ * are never mutated; a changed field produces a new object.
+ */
+function shared(key, next) {
+  if (next === null) {
+    lastShared[key] = null;
+    return null;
+  }
+  const prev = lastShared[key] ?? null;
+  const keys = Object.keys(next);
+  const same = prev !== null && keys.length === Object.keys(prev).length && keys.every((k) => prev[k] === next[k]);
+  lastShared[key] = same ? prev : next;
+  return lastShared[key];
+}
 
 /**
  * The snapshot's `settings`: the same object until a setting actually changes,
@@ -377,15 +399,15 @@ function buildSnapshot() {
     stats: game.screen === 'completed' ? runStatsSummary() : null,
     runRecord: game.runRecord,
     kavachOn: kavachActive(),
-    kavach: { state: game.kavach.state, permitted: game.kavach.permittedKmh, target: game.kavach.target },
+    kavach: shared('kavach', { state: game.kavach.state, permitted: game.kavach.permittedKmh, target: shared('kavachTarget', game.kavach.target ? { ...game.kavach.target } : null) }),
     vcdOn: difficultyFor(game.settings.difficulty).vcd,
-    vcd: { phase: game.vcd.phase, left: vcdSecondsLeft(game.vcd) },
+    vcd: shared('vcd', { phase: game.vcd.phase, left: vcdSecondsLeft(game.vcd) }),
     adhesionOn: difficultyFor(game.settings.difficulty).adhesion,
     slipping: !!t.slipping,
     sanding: !!game.input.sand,
     stoppingHud: difficultyFor(game.settings.difficulty).stoppingHud,
-    signal: game.signalling ? publicSignal(findNextSignal(game.signalling, t.routeDistance)) : null,
-    lesson: game.lesson ? { id: game.lesson.id, step: game.lesson.step, done: game.lesson.done } : null,
+    signal: shared('signal', game.signalling ? publicSignal(findNextSignal(game.signalling, t.routeDistance)) : null),
+    lesson: shared('lesson', game.lesson ? { id: game.lesson.id, step: game.lesson.step, done: game.lesson.done } : null),
     schoolDone: game.schoolDone,
     newBest: game.newBest ?? false,
     result: game.journey.result,
@@ -894,7 +916,7 @@ export function updateSettings(patch) {
 }
 
 /** Graphics presets from lightest to heaviest: lowerQualityAuto steps one place left. */
-const QUALITY_ORDER = ['ultraLow', 'low', 'medium', 'high'];
+const QUALITY_ORDER = ['ultraLow', 'low', 'medium', 'high', 'ultra'];
 
 /**
  * Setting `autoQuality` ('on' by default): called by the frame-rate watchdog when

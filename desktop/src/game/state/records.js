@@ -1,10 +1,12 @@
-// Personal records and the driving log, kept in localStorage (no server, no
-// account; nothing ever leaves the browser). A storage object can be passed
-// in for tests.
+// Personal records and the driving log, kept locally (no server, no account;
+// nothing ever leaves the machine). The storage adapter (state/storage.js) is
+// passed in; tests pass createMemoryStorage().
 //
 //   brs-records  { v: 1, runs: { "<route>|<loco>|<consist>|<difficulty>": Entry },
 //                  log: { started, completed, failed, spads, emergencies, km, kWh, regenKWh } }
 //   Entry        { runs, bestScore, bestTime, bestStopCm, last: {score, date} }
+
+import { storage as defaultStorage } from './storage.js';
 
 const KEY = 'brs-records';
 
@@ -12,7 +14,7 @@ function emptyLog() {
   return { started: 0, completed: 0, failed: 0, spads: 0, emergencies: 0, km: 0, kWh: 0, regenKWh: 0 };
 }
 
-export function createRecords(storage = globalThis.localStorage) {
+export function createRecords(storage = defaultStorage) {
   let data = { v: 1, runs: {}, log: emptyLog() };
   try {
     const saved = JSON.parse(storage?.getItem(KEY) || 'null');

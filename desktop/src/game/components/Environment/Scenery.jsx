@@ -2,160 +2,29 @@
 // (round neem/peepal, tall eucalyptus, coconut palms), crop fields and ponds,
 // basalt/laterite boulders, towns around the big stations, villages along the
 // line, and km posts. Everything stands on the terrain (world/terrain.js) and
-// keeps off roads, platforms, water, steep slopes and bridges. Placement is
-// seeded-random (identical every run) and thinned out on lower presets.
+// keeps off roads, platforms, water, steep slopes and bridges.
+// The placement is generated per 600 m cell by world/sceneryGen.js (pure, seeded
+// per cell with world/cellSeed.js); this file only turns the typed buffers into
+// instanced meshes.
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { route, useQuality, useGameValue } from '../../state/gameStore.js';
-import { ROUTE, STATIONS, TUNNELS, BRIDGES } from '../../config/gameConfig.js';
-import { seededRandom } from '../../world/geometry.js';
-import { onRoad } from '../../world/roadLayout.js';
+import { useQuality, useGameValue } from '../../state/gameStore.js';
+import { STATIONS, QUALITY_PRESETS } from '../../config/gameConfig.js';
+import { ROUTE, route } from '../../routes/activeRoute.js';
+import { terrain } from '../../world/terrain.js';
+import { branchLines } from '../../world/trackLayout.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
-import { makeFacadeTexture } from '../../world/textures.js';
+import { stationFacadeTexture } from '../../world/stationSigns.js';
 import { onEnvironmentChange } from '../../world/environment.js';
 import { biomeFor } from '../../world/biomes.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
-import { inStationYard, townAt, onBridgeOrPortal, footprint } from '../../world/placement.js';
 import ChunkedMeshes from '../../world/ChunkedMeshes.jsx';
+import { generateScenery, sceneryObjects } from '../../world/sceneryGen.js';
 import { buildRichScenery, setRichPeople } from '../../world/richScenery.js';
 import { makeSceneryAtlas, makeKitMaterial, kitGlow } from '../../world/sceneryAtlas.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 
 const CELL = 600;
-
-function pickWeighted(rand, weights) {
-  const total = Object.values(weights).reduce((n, w) => n + w, 0);
-  let r = rand() * total;
-  for (const [k, w] of Object.entries(weights)) if ((r -= w) <= 0) return k;
-  return Object.keys(weights)[0];
-}
-
-function generate() {
-  const rand = seededRandom(2024);
-  const biome = biomeFor(ROUTE);
-  const L = route.length;
-  const p = {};
-  const out = { roundTrees: [], tallTrees: [], palms: [], fields: [], ponds: [], buildings: [], tanks: [], kmPosts: [], rocks: [] };
-  const place = (s, lat) => {
-    route.sample(s, p);
-    return { x: p.x + p.lx * lat, z: p.z + p.lz * lat, yaw: -p.heading };
-  };
-  const leafTints = ['#ffffff', '#e8f5d8', '#f4ffe6', '#dbe9c8', '#fff8e0'];
-
-  // trees
-  const treeStep = 8;
-  for (let s = -400; s < L + 400; s += treeStep) {
-    const town = townAt(s);
-    for (const side of [1, -1]) {
-      if (rand() > biome.treeDensity * (town ? 0.4 : 0.6)) continue;
-      const lat = side * (14 + rand() * rand() * 360);
-      const ts = s + rand() * treeStep;
-      if (inStationYard(ts, lat) || onRoad(ts, lat, 3.2) || onBridgeOrPortal(ts, lat)) continue;
-      const fp = footprint(ts, lat, 2, 2);
-      if (!fp || fp.max - fp.min > 2.2) continue; // no trees in water or on cliff faces
-      const pos = place(ts, lat);
-      const kind = pickWeighted(rand, biome.trees);
-      const scale = 0.75 + rand() * 0.6;
-      const list = kind === 'palm' ? out.palms : kind === 'tall' ? out.tallTrees : out.roundTrees;
-      const short = kind === 'palm' && ROUTE.scenery.biome === 'bengal' && rand() < 0.35; // banana-like
-      list.push({
-        ...pos,
-        y: fp.min,
-        yaw: rand() * Math.PI * 2,
-        sx: scale,
-        sy: scale * (short ? 0.35 : 0.85 + rand() * 0.3),
-        sz: scale,
-        color: leafTints[Math.floor(rand() * leafTints.length)],
-        r: rand(),
-        s: ts,
-        lat,
-        kind,
-        short,
-      });
-    }
-  }
-
-  // fields and ponds on level ground away from towns
-  for (let s = -300; s < L + 300; s += 55) {
-    if (townAt(s) >= 1) continue;
-    for (const side of [1, -1]) {
-      if (rand() > biome.fieldDensity) continue;
-      const w = 40 + rand() * 90;
-      const d = 30 + rand() * 80;
-      const lat = side * (24 + d / 2 + rand() * 230);
-      let blocked = inStationYard(s, lat) || onBridgeOrPortal(s, lat);
-      for (let i = -2; i <= 2 && !blocked; i++) for (let j = -2; j <= 2 && !blocked; j++) blocked = onRoad(s + (i * w) / 4, lat + (j * d) / 4, 0, 4);
-      if (blocked) continue;
-      const fp = footprint(s, lat, w, d);
-      if (!fp || fp.max - fp.min > 1.4) continue;
-      const pond = rand() < biome.ponds;
-      if (pond) {
-        const r = Math.min(w, d) * 0.35;
-        out.ponds.push({ ...place(s, lat), y: fp.max + 0.04, sx: r, sy: 1, sz: r * (0.7 + rand() * 0.5), r: rand(), s, lat, rad: r });
-      } else {
-        out.fields.push({ ...place(s, lat), y: (fp.min + fp.max) / 2 + 0.02, sx: w, sy: fp.max - fp.min + 0.12, sz: d, color: biome.fields[Math.floor(rand() * biome.fields.length)], r: rand(), s, lat });
-      }
-    }
-  }
-
-  const addBuilding = (s, lat, big) => {
-    if (inStationYard(s, lat) || onBridgeOrPortal(s, lat)) return;
-    const floors = big ? 2 + Math.floor(rand() * 4) : 1 + Math.floor(rand() * 2);
-    const h = floors * 3 + 0.6;
-    const w = 4 * (2 + Math.floor(rand() * (big ? 3 : 2)));
-    const d = 6 + rand() * 8;
-    if (onRoad(s, lat, Math.hypot(w, d) / 2, 3)) return; // never build on a road
-    const fp = footprint(s, lat, w, d);
-    if (!fp || fp.max - fp.min > 2.5) return;
-    const pos = place(s, lat);
-    const base = fp.min - 0.3;
-    const hh = h + (fp.max - base);
-    const building = { ...pos, y: base + hh / 2, sx: w, sy: hh, sz: d, color: biome.plaster[Math.floor(rand() * biome.plaster.length)], r: rand(), s, lat, floors, base, big };
-    out.buildings.push(building);
-    if (rand() < 0.6) {
-      // the ubiquitous black plastic water tank on the roof
-      route.sample(s, p);
-      const off = (rand() - 0.5) * (w * 0.5);
-      out.tanks.push({ x: pos.x + Math.cos(p.heading) * off, y: base + hh + 0.75, z: pos.z + Math.sin(p.heading) * off, r: rand(), building });
-    }
-  };
-  // towns around stations
-  for (let s = 0; s < L; s += 13) {
-    const town = townAt(s);
-    if (!town) continue;
-    for (const side of [1, -1]) if (rand() < 0.75 * town * biome.buildingDensity) addBuilding(s, side * (26 + rand() * 280 * town), town >= 1);
-  }
-  // villages along the line
-  for (const vs of ROUTE.scenery.villages ?? []) {
-    for (let k = 0; k < 2; k++) {
-      const side = rand() < 0.5 ? 1 : -1;
-      const lat0 = 60 + rand() * 200;
-      const n = Math.round((6 + Math.floor(rand() * 10)) * Math.min(1.4, biome.buildingDensity + 0.2));
-      for (let j = 0; j < n; j++) addBuilding(vs + (rand() - 0.5) * 160, side * (lat0 + rand() * 80), false);
-    }
-  }
-
-  // boulders on hillsides (basalt in the ghats, laterite in the Konkan)
-  if (biome.rocks > 0) {
-    const rockCols = ROUTE.scenery.biome === 'konkan' ? ['#8a4a32', '#9b5a3c', '#7a4330'] : ['#5b5850', '#6a665c', '#4f4c45'];
-    for (let s = 0; s < L; s += 14) {
-      if (rand() > biome.rocks) continue;
-      const side = rand() < 0.5 ? 1 : -1;
-      const lat = side * (10 + rand() * 260);
-      if (inStationYard(s, lat) || onRoad(s, lat, 3) || onBridgeOrPortal(s, lat)) continue;
-      const fp = footprint(s, lat, 3, 3);
-      if (!fp) continue;
-      const sc = 0.8 + rand() * rand() * 4;
-      out.rocks.push({ ...place(s, lat), y: fp.min + sc * 0.3, yaw: rand() * 6.3, sx: sc * (0.8 + rand() * 0.6), sy: sc * (0.5 + rand() * 0.5), sz: sc, color: rockCols[Math.floor(rand() * rockCols.length)], r: rand() });
-    }
-  }
-
-  for (let s = 1000; s < L; s += 1000) {
-    if (TUNNELS.some((t) => s > t.from - 5 && s < t.to + 5) || BRIDGES.some((b) => b.track !== false && s > b.from - 5 && s < b.to + 5)) continue;
-    out.kmPosts.push({ ...place(s, 3.4), y: route.heightAt(s) + 0.6, sx: 0.25, sy: 1.2, sz: 0.25 });
-  }
-  return out;
-}
 
 function buildTreeGeometries() {
   const round = new ModelBuilder();
@@ -195,7 +64,8 @@ function buildTreeGeometries() {
  */
 const windowGlow = { value: 0 };
 function makeBuildingMaterial(cheap = false) {
-  const map = makeFacadeTexture();
+  // the station facade texture is shared with the station signs: never dispose it here
+  const map = stationFacadeTexture();
   // Lambert (cheap) has every chunk patched below: common, uv_vertex, emissivemap_fragment
   const mat = litMaterial({ map, roughness: 0.95 }, cheap);
   mat.onBeforeCompile = (shader) => {
@@ -252,38 +122,45 @@ function makeBuildingMaterial(cheap = false) {
 
 export default function Scenery() {
   const quality = useQuality();
-  const all = useMemo(generate, []);
+  const qKey = useGameValue((s) => s.settings.quality);
+  const density = quality.sceneryDensity;
   // Ultra Low (quality.forceClassic) draws Classic whatever the setting says
   const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
+
+  // Classic placement, generated per 600 m cell (pure; see world/sceneryGen.js)
+  const all = useMemo(() => {
+    const gen = generateScenery({ routeDef: ROUTE, route, terrain, quality: { sceneryDensity: density }, settings: {}, branchLines });
+    return sceneryObjects(gen);
+  }, [density]);
+
   // Rich scenery: built on top of the classic placement (see world/richScenery.js)
   const richWorld = useMemo(() => {
     if (!rich) return null;
     const t0 = performance.now();
-    const out = buildRichScenery(all, quality.sceneryDensity);
+    const out = buildRichScenery({ routeDef: ROUTE, route, terrain, branchLines, classic: all, density });
     if (import.meta.env.DEV) console.info(`[scenery] rich world built in ${Math.round(performance.now() - t0)} ms: ${out.far.size} far + ${out.near.size} near patches, ${out.people.length} people`);
     return out;
-  }, [rich, all, quality.sceneryDensity]);
+  }, [rich, all, density]);
   useEffect(() => {
     setRichPeople(richWorld?.people ?? []);
     return () => setRichPeople([]);
   }, [richWorld]);
   const data = useMemo(() => {
-    // Lower presets keep a deterministic subset (each item has a random r in 0..1);
     // rich mode also drops the classic items it replaced with richer models
     const removed = richWorld?.removed;
-    const keep = (list) => list.filter((it) => (it.r === undefined || it.r < quality.sceneryDensity) && !removed?.has(it));
+    const keep = (list) => list.filter((it) => !removed?.has(it));
     return Object.fromEntries(Object.entries(all).map(([k, v]) => [k, keep(v)]));
-  }, [all, quality.sceneryDensity, richWorld]);
+  }, [all, richWorld]);
   // Low/Ultra Low (preset cheapMaterials): rough scenery uses MeshLambertMaterial (litMaterial.js);
   // a preset switch rebuilds only the materials below, not the scenery or the atlas
   const cheap = cheapFor(quality);
   const kitAtlas = useMemo(() => {
     if (!rich) return null;
     const script = STATIONS.find((st) => st.regionalScript && st.regionalScript !== 'deva')?.regionalScript ?? 'deva';
-    return makeSceneryAtlas(script);
-  }, [rich]);
+    return makeSceneryAtlas(script, QUALITY_PRESETS[qKey]?.sceneryAtlasMax);
+  }, [rich, qKey]);
   useEffect(() => () => kitAtlas?.dispose(), [kitAtlas]);
-  const kitRes = useMemo(() => (kitAtlas ? { atlas: kitAtlas, material: makeKitMaterial(kitAtlas, cheap) } : null), [kitAtlas, cheap]);
+  const kitRes = useMemo(() => (kitAtlas ? { atlas: kitAtlas, material: makeKitMaterial(kitAtlas, cheap, QUALITY_PRESETS[qKey]?.pbr) } : null), [kitAtlas, cheap, qKey]);
   useEffect(() => () => kitRes?.material.dispose(), [kitRes]);
 
   const rough = useMemo(
@@ -297,10 +174,7 @@ export default function Scenery() {
   );
   useEffect(
     () => () => {
-      for (const m of Object.values(rough)) {
-        m.map?.dispose();
-        m.dispose();
-      }
+      for (const m of Object.values(rough)) m.dispose();
     },
     [rough],
   );

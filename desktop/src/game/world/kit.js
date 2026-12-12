@@ -99,10 +99,17 @@ const rep = (len, unit) => (unit ? Math.max(len / unit, 0.0001) : 1);
 // copies the chunks once into exact-size arrays.
 const CHUNK_MAX = 3 * 21846; // 65 538 vertices (≈3 MB a chunk)
 
+// Vertex storage is 32 bytes: position 3×Float32, normal 4×Int8 (normalised, /127),
+// colour 4×Uint8 (normalised, /255, alpha 255), uv 2×Float32, aTile 1×Float32.
+const qn = (v) => Math.max(-127, Math.min(127, Math.round(v * 127)));
+const qc = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+
 export class Kit {
   constructor(capacity = 4096) {
-    this.n = 0; // vertices
+    this.n = 0; // vertices (all chunks)
     this.chunks = []; // filled chunks: [pos, nor, col, uvs, til]
+    this.idx = []; // triangle indices (global vertex numbers)
+    this._W = new Float64Array(12); // scratch: the corners of one triangle or quad, in world space
     this._alloc(Math.max(3, Math.ceil(capacity / 3) * 3));
     this.frames = [setFrame(newFrame(), 0, 0, 0)]; // one per sub() depth, reused
     this.depth = 0;
@@ -117,8 +124,8 @@ export class Kit {
     this.cap = cap; // vertices in the current chunk
     this.k = 0; // vertices used in it
     this.pos = new Float32Array(cap * 3);
-    this.nor = new Float32Array(cap * 3);
-    this.col = new Float32Array(cap * 3);
+    this.nor = new Int8Array(cap * 4);
+    this.col = new Uint8Array(cap * 4);
     this.uvs = new Float32Array(cap * 2);
     this.til = new Float32Array(cap);
   }
@@ -150,67 +157,108 @@ export class Kit {
    * One triangle (corners a, b, c in the current frame). hasUv = 0 writes uv 0.5
    * at every corner (an untextured part), else (u0, v0) (u1, v1) (u2, v2).
    */
+  /** Sets W[i..i+2] to the world position of local point (x, y, z). */
+  _xf(i, x, y, z) {
+    const m = this.frame;
+    const W = this._W;
+    W[i] = m[0] * x + m[3] * y + m[6] * z + m[9];
+    W[i + 1] = m[1] * x + m[4] * y + m[7] * z + m[10];
+    W[i + 2] = m[2] * x + m[5] * y + m[8] * z + m[11];
+  }
+
+  /** Linear [r, g, b] of a colour (a hex string, or an array already linear). */
+  _lin(color) {
+    if (typeof color !== 'string') return color;
+    if (color !== this._hex) {
+      this._hex = color;
+      this._rgb = lin(color);
+    }
+    return this._rgb;
+  }
+
+  /** Writes one vertex into the current chunk (world position, quantised normal and colour). */
+  _vtx(x, y, z, nx, ny, nz, r, g, b, tv, u, v) {
+    const k = this.k;
+    const o = k * 3;
+    const p = this.pos;
+    p[o] = x;
+    p[o + 1] = y;
+    p[o + 2] = z;
+    const q = k * 4;
+    const N = this.nor;
+    N[q] = qn(nx);
+    N[q + 1] = qn(ny);
+    N[q + 2] = qn(nz);
+    N[q + 3] = 0;
+    const C = this.col;
+    C[q] = qc(r);
+    C[q + 1] = qc(g);
+    C[q + 2] = qc(b);
+    C[q + 3] = 255;
+    this.til[k] = tv;
+    const U = this.uvs;
+    U[k * 2] = u;
+    U[k * 2 + 1] = v;
+    this.k = k + 1;
+    this.n++;
+  }
+
+  /**
+   * One triangle (corners a, b, c in the current frame). hasUv = 0 writes uv 0.5
+   * at every corner (an untextured part), else (u0, v0) (u1, v1) (u2, v2).
+   */
   _tri(ax, ay, az, bx, by, bz, cx, cy, cz, color, tile, hasUv, u0, v0, u1, v1, u2, v2) {
     if (this.k + 3 > this.cap) this._next();
-    const m = this.frame;
-    const p = this.pos;
-    const o = this.k * 3;
-    p[o] = m[0] * ax + m[3] * ay + m[6] * az + m[9];
-    p[o + 1] = m[1] * ax + m[4] * ay + m[7] * az + m[10];
-    p[o + 2] = m[2] * ax + m[5] * ay + m[8] * az + m[11];
-    p[o + 3] = m[0] * bx + m[3] * by + m[6] * bz + m[9];
-    p[o + 4] = m[1] * bx + m[4] * by + m[7] * bz + m[10];
-    p[o + 5] = m[2] * bx + m[5] * by + m[8] * bz + m[11];
-    p[o + 6] = m[0] * cx + m[3] * cy + m[6] * cz + m[9];
-    p[o + 7] = m[1] * cx + m[4] * cy + m[7] * cz + m[10];
-    p[o + 8] = m[2] * cx + m[5] * cy + m[8] * cz + m[11];
-    // normal from the stored (float32) corners
-    const ux = p[o + 3] - p[o], uy = p[o + 4] - p[o + 1], uz = p[o + 5] - p[o + 2];
-    const vx = p[o + 6] - p[o], vy = p[o + 7] - p[o + 1], vz = p[o + 8] - p[o + 2];
+    const W = this._W;
+    this._xf(0, ax, ay, az);
+    this._xf(3, bx, by, bz);
+    this._xf(6, cx, cy, cz);
+    // flat normal from the corners
+    const ux = W[3] - W[0], uy = W[4] - W[1], uz = W[5] - W[2];
+    const vx = W[6] - W[0], vy = W[7] - W[1], vz = W[8] - W[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1;
     nx /= l;
     ny /= l;
     nz /= l;
-    let c = color;
-    if (typeof color === 'string') {
-      if (color !== this._hex) {
-        this._hex = color;
-        this._rgb = lin(color);
-      }
-      c = this._rgb;
-    }
-    const r = c[0], g = c[1], b = c[2];
-    const N = this.nor, C = this.col;
-    N[o] = nx; N[o + 1] = ny; N[o + 2] = nz;
-    N[o + 3] = nx; N[o + 4] = ny; N[o + 5] = nz;
-    N[o + 6] = nx; N[o + 7] = ny; N[o + 8] = nz;
-    C[o] = r; C[o + 1] = g; C[o + 2] = b;
-    C[o + 3] = r; C[o + 4] = g; C[o + 5] = b;
-    C[o + 6] = r; C[o + 7] = g; C[o + 8] = b;
+    const c = this._lin(color);
+    const base = this.n;
     const tv = tile + 0.05 + this.seed * 0.9;
-    const t = this.til, k = this.k;
-    t[k] = tv;
-    t[k + 1] = tv;
-    t[k + 2] = tv;
-    const U = this.uvs, q = k * 2;
-    if (hasUv) {
-      U[q] = u0; U[q + 1] = v0;
-      U[q + 2] = u1; U[q + 3] = v1;
-      U[q + 4] = u2; U[q + 5] = v2;
-    } else {
-      U[q] = 0.5; U[q + 1] = 0.5;
-      U[q + 2] = 0.5; U[q + 3] = 0.5;
-      U[q + 4] = 0.5; U[q + 5] = 0.5;
-    }
-    this.k = k + 3;
-    this.n += 3;
+    this._vtx(W[0], W[1], W[2], nx, ny, nz, c[0], c[1], c[2], tv, hasUv ? u0 : 0.5, hasUv ? v0 : 0.5);
+    this._vtx(W[3], W[4], W[5], nx, ny, nz, c[0], c[1], c[2], tv, hasUv ? u1 : 0.5, hasUv ? v1 : 0.5);
+    this._vtx(W[6], W[7], W[8], nx, ny, nz, c[0], c[1], c[2], tv, hasUv ? u2 : 0.5, hasUv ? v2 : 0.5);
+    this.idx.push(base, base + 1, base + 2);
   }
 
-  /** Quad p0..p3 as 12 numbers (see quad()). */
+  /**
+   * Quad p0..p3 (counter-clockwise): 4 vertices and 6 indices. Its corners are
+   * planar in every caller, so one normal (both triangles' cross products summed) serves all four.
+   */
   _quad(x0, y0, z0, x1, y1, z1, x2, y2, z2, x3, y3, z3, color, tile, uw, uh, u0, v0) {
-    this._tri(x0, y0, z0, x1, y1, z1, x2, y2, z2, color, tile, 1, u0, v0, u0 + uw, v0, u0 + uw, v0 + uh);
-    this._tri(x0, y0, z0, x2, y2, z2, x3, y3, z3, color, tile, 1, u0, v0, u0 + uw, v0 + uh, u0, v0 + uh);
+    if (this.k + 4 > this.cap) this._next();
+    const W = this._W;
+    this._xf(0, x0, y0, z0);
+    this._xf(3, x1, y1, z1);
+    this._xf(6, x2, y2, z2);
+    this._xf(9, x3, y3, z3);
+    const ax = W[3] - W[0], ay = W[4] - W[1], az = W[5] - W[2]; // p0 → p1
+    const bx = W[6] - W[0], by = W[7] - W[1], bz = W[8] - W[2]; // p0 → p2
+    const cx = W[9] - W[0], cy = W[10] - W[1], cz = W[11] - W[2]; // p0 → p3
+    let nx = ay * bz - az * by + by * cz - bz * cy;
+    let ny = az * bx - ax * bz + bz * cx - bx * cz;
+    let nz = ax * by - ay * bx + bx * cy - by * cx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l;
+    ny /= l;
+    nz /= l;
+    const c = this._lin(color);
+    const base = this.n;
+    const tv = tile + 0.05 + this.seed * 0.9;
+    this._vtx(W[0], W[1], W[2], nx, ny, nz, c[0], c[1], c[2], tv, u0, v0);
+    this._vtx(W[3], W[4], W[5], nx, ny, nz, c[0], c[1], c[2], tv, u0 + uw, v0);
+    this._vtx(W[6], W[7], W[8], nx, ny, nz, c[0], c[1], c[2], tv, u0 + uw, v0 + uh);
+    this._vtx(W[9], W[10], W[11], nx, ny, nz, c[0], c[1], c[2], tv, u0, v0 + uh);
+    this.idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
 
   /** One triangle in local coordinates (counter-clockwise seen from the front). */
@@ -376,29 +424,27 @@ export class Kit {
     const n = this.n;
     if (n) {
       const all = [...this.chunks, [this.pos, this.nor, this.col, this.uvs, this.til]];
-      const size = [3, 3, 3, 2, 1];
-      let out;
-      if (all.length === 1 && this.k === this.cap) out = all[0]; // exactly full: use as is
-      else {
-        out = size.map((sz) => new Float32Array(n * sz));
-        let v = 0;
-        for (let c = 0; c < all.length; c++) {
-          const cnt = c < all.length - 1 ? all[c][4].length : this.k;
-          for (let a = 0; a < 5; a++) out[a].set(cnt === all[c][4].length ? all[c][a] : all[c][a].subarray(0, cnt * size[a]), v * size[a]);
-          v += cnt;
-        }
+      const size = [3, 4, 4, 2, 1]; // components per vertex, in the order of the arrays above
+      const out = [new Float32Array(n * 3), new Int8Array(n * 4), new Uint8Array(n * 4), new Float32Array(n * 2), new Float32Array(n)];
+      let v = 0;
+      for (let c = 0; c < all.length; c++) {
+        const cnt = c < all.length - 1 ? all[c][4].length : this.k; // full chunks hold `cap` vertices
+        for (let a = 0; a < 5; a++) out[a].set(all[c][a].subarray(0, cnt * size[a]), v * size[a]);
+        v += cnt;
       }
       g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.BufferAttribute(out[0], 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(out[1], 3));
-      g.setAttribute('color', new THREE.BufferAttribute(out[2], 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(out[1], 4, true)); // Int8, normalised
+      g.setAttribute('color', new THREE.BufferAttribute(out[2], 4, true)); // Uint8, normalised
       g.setAttribute('uv', new THREE.BufferAttribute(out[3], 2));
       g.setAttribute('aTile', new THREE.BufferAttribute(out[4], 1));
+      g.setIndex(new THREE.BufferAttribute(n <= 65535 ? new Uint16Array(this.idx) : new Uint32Array(this.idx), 1));
       g.computeBoundingSphere();
     }
     this.geometry = g;
     this.chunks = null;
     this.pos = this.nor = this.col = this.uvs = this.til = null;
+    this.idx = null;
     this.cap = 0; // the next part would call _next(), which throws
     return g;
   }

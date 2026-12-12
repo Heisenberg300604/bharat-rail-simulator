@@ -169,3 +169,37 @@ export function grass(kb, rand, sc = 1, color = '#8a9a52') {
 }
 
 export const PLANTS = { peepal, banyan, mango, neem, areca, palmyra, banana, bamboo, scrub, bush, grass };
+
+// ---- Wind sway (preset key `windSway`, Medium+) ----
+// Shared clock for every swaying material; Sky (Atmosphere.jsx) writes
+// elapsedTime into it once per frame. Cost: one vertex-shader lerp, no draw calls.
+export const swayTime = { value: 0 };
+
+/**
+ * Makes a plant material bend in the wind: the top of each plant moves most, the
+ * base stays planted (weight = (y / height)²). Vertex-only, so the fragment cost
+ * is unchanged. Only the `#include <begin_vertex>` chunk is touched; the
+ * logdepthbuf chunks stay as they are. Call it on the kit material only when the
+ * preset's `windSway` is on, so every other preset keeps the old shader.
+ * Returns the same material.
+ */
+export function applyWindSway(material, { amp = 0.12, height = 7 } = {}) {
+  material.customProgramCacheKey = () => 'windSway';
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uSwayTime = swayTime;
+    shader.uniforms.uSwayAmp = { value: amp };
+    shader.uniforms.uSwayH = { value: height };
+    shader.vertexShader =
+      'uniform float uSwayTime;\nuniform float uSwayAmp;\nuniform float uSwayH;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float swayW = clamp(position.y / uSwayH, 0.0, 1.0);
+        swayW *= swayW;
+        float swayPh = position.x * 0.7 + position.z * 0.9;
+        transformed.x += sin(uSwayTime * 1.7 + swayPh) * uSwayAmp * swayW;
+        transformed.z += cos(uSwayTime * 1.3 + swayPh * 0.8) * uSwayAmp * 0.6 * swayW;`,
+      );
+  };
+  return material;
+}

@@ -23,7 +23,8 @@ import { ROAD, LEVEL_CROSSINGS, TRACK, STATIONS } from '../../config/gameConfig.
 import { terrain } from '../../world/terrain.js';
 import { highwayOffset, crossRoadSpan, ROAD_END_VEER } from '../../world/roadLayout.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
-import { seededRandom } from '../../world/geometry.js';
+import { hashSeed, seededRandom } from '../../world/cellSeed.js';
+import { ROUTE } from '../../routes/activeRoute.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { VEHICLE_TYPES, createVehicleMaterial } from '../../world/models/roadVehicles.js';
 import { createTraffic, stepTraffic, placeAlongLane } from '../../simulation/roadTraffic.js';
@@ -347,7 +348,7 @@ function crossingY(lat) {
 }
 
 function buildFleet(lanes, density) {
-  const rand = seededRandom(91);
+  const rand = seededRandom(hashSeed(ROUTE.id ?? 'route', 'road', 0)); // per route, not one global stream
   const types = Object.entries(VEHICLE_TYPES);
   const total = types.reduce((n, [, t]) => n + t.weight, 0);
   const pickType = () => {
@@ -495,6 +496,8 @@ export default function Road() {
     });
   }, [traffic, assets]);
 
+  // the flasher pattern last written to night.flash (see the frame loop)
+  const flashSig = useRef(-1);
   // night: streetlight glows + pools, flashing LC lamps, vehicle lamps
   const night = useMemo(() => {
     const glowItems = [];
@@ -516,6 +519,7 @@ export default function Road() {
       }
     }
     const flashMat = createGlowMaterial({ manual: true });
+    flashSig.current = -1; // a new flasher mesh must be written on the next shut (its matrices are fresh)
     return {
       glows: makeGlowMesh(glowItems, createGlowMaterial()),
       pools: makeGlowMesh(poolItems, createPoolMaterial({ strength: 0.6 }), { ground: true }),
@@ -653,20 +657,32 @@ export default function Road() {
     const blink = Math.floor(state.clock.elapsedTime * 2.5) % 2;
     let flashIntensity = 0;
     if (anyShut) {
-      // per-crossing on/off by scaling the sprites (cheap: few instances)
-      let k = 0;
+      // which crossings are shut, and which flasher lamp is lit: the sprites are rewritten
+      // and uploaded only when that pattern changes (twice a second at most)
+      let bits = 0;
       for (let i = 0; i < net.crossings.length; i++) {
-        const on = gates.current[i].closing || gates.current[i].angle < 1.2;
-        for (let j = 0; j < 4; j++) {
-          night.flash.getMatrixAt(k, _mat);
-          _mat.decompose(_pos, _quat, _v);
-          const lit = on && (j % 2 === blink);
-          _v.setScalar(lit ? 1.4 : 0.0001);
-          night.flash.setMatrixAt(k++, _mat.compose(_pos, _quat, _v));
-        }
+        if (gates.current[i].closing || gates.current[i].angle < 1.2) bits |= 1 << i;
       }
-      night.flash.instanceMatrix.needsUpdate = true;
+      const sig = blink + 2 * bits;
+      if (sig !== flashSig.current) {
+        flashSig.current = sig;
+        // per-crossing on/off by scaling the sprites (cheap: few instances)
+        let k = 0;
+        for (let i = 0; i < net.crossings.length; i++) {
+          const on = ((bits >> i) & 1) === 1;
+          for (let j = 0; j < 4; j++) {
+            night.flash.getMatrixAt(k, _mat);
+            _mat.decompose(_pos, _quat, _v);
+            const lit = on && (j % 2 === blink);
+            _v.setScalar(lit ? 1.4 : 0.0001);
+            night.flash.setMatrixAt(k++, _mat.compose(_pos, _quat, _v));
+          }
+        }
+        night.flash.instanceMatrix.needsUpdate = true;
+      }
       flashIntensity = 0.9 + 1.2 * envState.lamps;
+    } else {
+      flashSig.current = -1; // rewrite on the next shut
     }
     night.flash.material.uniforms.uIntensity.value = flashIntensity;
     // additive layers at zero brightness add nothing: skip their draw calls (and overdraw) by day

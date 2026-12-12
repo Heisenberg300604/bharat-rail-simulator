@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 import { ModelBuilder } from '../modelBuilder.js';
 import { makeLhbSideTexture, LHB_SIDE, makeIcfSideTexture, ICF_SIDE } from '../textures.js';
-import { LIVERIES, COACH_TYPES } from '../../config/gameConfig.js';
+import { LIVERIES, COACH_TYPES, QUALITY_PRESETS } from '../../config/gameConfig.js';
+import { game } from '../../state/gameStore.js';
 import { onRouteChange } from '../../routes/activeRoute.js';
 import { onEnvironmentChange } from '../environment.js';
 
@@ -163,16 +164,23 @@ for (const [key, liv] of Object.entries(ICF_VARIANTS)) {
   SIDE_VARIANTS[`${key}-slr`] = ['icf', liv];
 }
 /** The side texture of one variant, painted with the current route's boards (each texture uses its own seeded random). */
+/** Side canvas width for the active graphics preset (QUALITY_PRESETS.coachCanvas). */
+function coachCanvasWidth() {
+  return QUALITY_PRESETS[game.settings?.quality]?.coachCanvas ?? 4096;
+}
 function sideTexture(key) {
   const [type, liv] = SIDE_VARIANTS[key];
   const l = LIVERIES[liv];
-  if (type === 'lhb') return makeLhbSideTexture({ primary: l.paint, secondary: l.paint2, label: SIDE_VARIANTS[key][2], ...boards });
+  const width = coachCanvasWidth();
+  if (type === 'lhb') return makeLhbSideTexture({ primary: l.paint, secondary: l.paint2, label: SIDE_VARIANTS[key][2], ...boards, width });
   // ICF sleeper sides pass no `kind` (the texture's default); the SLR passes 'slr'
-  if (key.endsWith('-slr')) return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes, kind: 'slr' });
-  return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes });
+  if (key.endsWith('-slr')) return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes, kind: 'slr', width });
+  return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes, width });
 }
 /** Variants whose parts (and side texture) exist: a variant is built on first use (getCoachVariants). */
 const builtSides = new Set();
+/** Canvas width the cached coach set was built with (the cache is keyed by it). */
+let sharedWidth = null;
 onRouteChange((r) => {
   boards = routeBoards(r);
   if (!shared) return;
@@ -207,7 +215,12 @@ function sideMaterial(texture, type) {
 }
 
 export function getCoachVariants() {
-  if (shared) return shared;
+  const width = coachCanvasWidth();
+  if (shared && sharedWidth === width) return shared;
+  // a different canvas width (graphics preset changed): rebuild the set on the new width
+  shared = null;
+  builtSides.clear();
+  sharedWidth = width;
   const geo = { lhb: lhbGeometry(), icf: icfGeometry() };
   const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.25 });
   const make = (type, liveryKey, texture) => {
@@ -223,21 +236,22 @@ export function getCoachVariants() {
   // Lazy: a run draws only a few liveries, so each variant's side texture (LHB: 4096×512 + glow
   // canvas) and materials are made on first access. The keys stay enumerable (same order); the getter
   // replaces itself with a plain value once built. Index by key: enumerating the VALUES builds them all.
-  shared = {};
+  const cache = {};
+  shared = cache;
   for (const [key, [type, liv]] of Object.entries(SIDE_VARIANTS)) {
-    Object.defineProperty(shared, key, {
+    Object.defineProperty(cache, key, {
       configurable: true,
       enumerable: true,
       get() {
         const parts = make(type, liv, sideTexture(key));
-        Object.defineProperty(shared, key, { value: parts, writable: true, configurable: true, enumerable: true });
+        Object.defineProperty(cache, key, { value: parts, writable: true, configurable: true, enumerable: true });
         builtSides.add(key);
         return parts;
       },
     });
   }
   const boxn = boxnGeometry();
-  shared['boxn'] = [
+  cache['boxn'] = [
     { geometry: boxn.body, material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, metalness: 0.2 }) },
     { geometry: boxn.load, material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 }) },
   ];

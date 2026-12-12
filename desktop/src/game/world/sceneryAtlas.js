@@ -63,8 +63,12 @@ function fontFor(script) {
   return script === 'deva' ? DEVANAGARI : (REGIONAL_FONTS[script] ?? DEVANAGARI);
 }
 
-/** Draws every tile. `script` = the route's regional script ('deva' | 'beng' | 'taml'). */
-export function makeSceneryAtlas(script = 'deva') {
+/**
+ * Draws every tile. `script` = the route's regional script ('deva' | 'beng' | 'taml').
+ * `maxWidth` (a preset's sceneryAtlasMax, px; 0 or missing = full 1024 px) caps the atlas
+ * width: the layout is by fraction, so a scaled copy works the same.
+ */
+export function makeSceneryAtlas(script = 'deva', maxWidth = 0) {
   const c = document.createElement('canvas');
   c.width = T * COLS;
   c.height = T * ROWS;
@@ -411,9 +415,16 @@ export function makeSceneryAtlas(script = 'deva') {
     noise(150, (r) => `rgba(60,50,40,${r * 0.12})`, 2, 6);
   });
 
-  const tex = new THREE.CanvasTexture(c);
+  let out = c;
+  if (maxWidth > 0 && maxWidth < c.width) {
+    out = document.createElement('canvas');
+    out.width = Math.round(maxWidth);
+    out.height = Math.round((maxWidth * c.height) / c.width);
+    out.getContext('2d').drawImage(c, 0, 0, out.width, out.height);
+  }
+  const tex = new THREE.CanvasTexture(out);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 16; // GameCanvas' AnisotropyCap lowers it to the preset's maxAnisotropy
   tex.generateMipmaps = true;
   tex.minFilter = THREE.LinearMipmapLinearFilter;
   return tex;
@@ -427,9 +438,12 @@ export const kitGlow = { value: 0 };
  * tile, flat lighting, fog, and lit windows / signboards at night.
  * `cheap` (preset cheapMaterials): MeshLambertMaterial; the patch below only
  * hooks chunks Lambert also has (common, uv_vertex, map_fragment, emissivemap_fragment).
+ * `pbr` (High/Ultra): roughness and metalness per tile, read from aTile in the shader
+ * (no extra draw calls). Ignored when `cheap`, because Lambert has no roughness.
  */
-export function makeKitMaterial(atlas, cheap = false) {
+export function makeKitMaterial(atlas, cheap = false, pbr = false) {
   const mat = litMaterial({ map: atlas, vertexColors: true, roughness: 0.92, metalness: 0 }, cheap);
+  const tilePbr = pbr && !cheap;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uKitGlow = kitGlow;
     shader.vertexShader = shader.vertexShader
@@ -453,7 +467,27 @@ export function makeKitMaterial(atlas, cheap = false) {
         `#include <common>
         uniform float uKitGlow;
         varying vec2 vKitUv;
-        varying float vKitTile;`,
+        varying float vKitTile;
+        float kitRoughness(float t) {
+          if (t > 4.5 && t < 5.5) return 0.55; // shutter
+          if (t > 9.5 && t < 10.5) return 0.4; // tin sheet
+          if (t > 10.5 && t < 11.5) return 0.85; // tarpaulin
+          if (t > 15.5 && t < 23.5) return 0.5; // shop signboards
+          return 0.92;
+        }
+        float kitMetalness(float t) {
+          if (t > 9.5 && t < 10.5) return 0.35;
+          if (t > 4.5 && t < 5.5) return 0.2;
+          return 0.0;
+        }`,
+      )
+      .replace(
+        '#include <roughnessmap_fragment>',
+        tilePbr ? '#include <roughnessmap_fragment>\n        roughnessFactor = kitRoughness(floor(vKitTile));' : '#include <roughnessmap_fragment>',
+      )
+      .replace(
+        '#include <metalnessmap_fragment>',
+        tilePbr ? '#include <metalnessmap_fragment>\n        metalnessFactor = kitMetalness(floor(vKitTile));' : '#include <metalnessmap_fragment>',
       )
       .replace(
         '#include <map_fragment>',

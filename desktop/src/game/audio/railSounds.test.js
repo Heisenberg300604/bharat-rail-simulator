@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { planRailSounds, classifyRailSound } from './railSounds.js';
 
-const INDEX = JSON.parse(readFileSync(new URL('../../../public/assets/audio/rail/sounds.json', import.meta.url), 'utf8'));
+const INDEX = JSON.parse(readFileSync(new URL('../../../assets/audio/rail/sounds.json', import.meta.url), 'utf8'));
 const names = (plan) => plan.map((p) => p.name);
 
 // the engine's name rules before 2026-12-09 (loadRail's if/else chain), as the reference

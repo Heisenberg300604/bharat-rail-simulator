@@ -7,7 +7,7 @@ function canvasTexture(canvas, { repeat = 1, srgb = true } = {}) {
   if (srgb) tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeat, repeat);
-  tex.anisotropy = 4;
+  tex.anisotropy = 16; // capped per preset by GameCanvas AnisotropyCap (maxAnisotropy)
   return tex;
 }
 
@@ -161,16 +161,25 @@ export function makeWindowStripTexture() {
   return canvasTexture(c);
 }
 
-/** Ballast: dense grey-brown stones with darker oily centre strip (from trains). */
-export function makeBallastTexture() {
+/**
+ * Ballast: dense grey-brown stones with darker oily centre strip (from trains).
+ * sleepers: paint the sleeper pattern too (plan 1B). The texture spans BALLAST_TILE_M
+ * along the line (u = s / uvScale in buildRibbonGeometry), so three sleepers at
+ * 0.7 m spacing fit one tile exactly and the pattern repeats without a seam.
+ * bump: grey-scale stones for a bumpMap (pbr presets only).
+ */
+export const BALLAST_TILE_M = 2.1;
+export function makeBallastTexture({ sleepers = false, bump = false } = {}) {
   const size = 256;
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
-  g.fillStyle = '#6f6860';
+  g.fillStyle = bump ? '#808080' : '#6f6860';
   g.fillRect(0, 0, size, size);
   const rand = seededRandom(5);
-  const tones = ['#5a544d', '#857d73', '#9a9288', '#4c4742', '#7a7168', '#a69f95', '#635b52'];
+  const tones = bump
+    ? ['#5a5a5a', '#a8a8a8', '#b8b8b8', '#4a4a4a', '#c8c8c8', '#707070']
+    : ['#5a544d', '#857d73', '#9a9288', '#4c4742', '#7a7168', '#a69f95', '#635b52'];
   for (let i = 0; i < 5200; i++) {
     g.fillStyle = tones[Math.floor(rand() * tones.length)];
     const x = rand() * size;
@@ -179,6 +188,18 @@ export function makeBallastTexture() {
     g.beginPath();
     g.ellipse(x, y, r, r * (0.6 + rand() * 0.5), rand() * Math.PI, 0, Math.PI * 2);
     g.fill();
+  }
+  if (bump) return canvasTexture(c, { srgb: false });
+  if (sleepers) {
+    // sleepers 0.26 m wide (along the line) at tile x = 0, 1/3, 2/3; 2.75 m long across the
+    // 3.7 m top. The band is painted over the whole profile height: the same texture covers
+    // the shoulders too, so it reads as sleeper ends running out to the edge.
+    const w = (0.26 / BALLAST_TILE_M) * size;
+    g.fillStyle = '#a29d93';
+    for (let k = 0; k < 3; k++) {
+      const x = (k / 3) * size;
+      for (const dx of [-size, 0, size]) g.fillRect(x - w / 2 + dx, size * 0.1, w, size * 0.8);
+    }
   }
   // V coordinate runs across the ballast profile edge; darken the middle (rust/oil stain)
   const grad = g.createLinearGradient(0, 0, 0, size);
@@ -249,9 +270,10 @@ export function makeFacadeGlowTexture() {
  */
 export const LHB_SIDE = { length: 23.54, bottom: 1.05, top: 3.65 };
 
-export function makeLhbSideTexture({ primary, secondary = '#b9bdc1', label = 'AC 3 TIER', hindi = 'वातानुकूलित 3-टियर', route = ['NEW DELHI', 'GHAZIABAD'], routeHi = 'नई दिल्ली ⇄ गाज़ियाबाद' }) {
-  const W = 4096;
-  const H = 512;
+export function makeLhbSideTexture({ primary, secondary = '#b9bdc1', label = 'AC 3 TIER', hindi = 'वातानुकूलित 3-टियर', route = ['NEW DELHI', 'GHAZIABAD'], routeHi = 'नई दिल्ली ⇄ गाज़ियाबाद', width = 4096 }) {
+  // width = QUALITY_PRESETS.coachCanvas (4096 on High/Ultra, 2048 Ultra Low, 1024 Low/Medium); height = width / 8
+  const W = width;
+  const H = width / 8;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -381,7 +403,7 @@ export function makeLhbSideTexture({ primary, secondary = '#b9bdc1', label = 'AC
 
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 16;
   tex.userData.glow = glowTexture(glow.c);
   return tex;
 }
@@ -400,9 +422,10 @@ export const ICF_SIDE = { length: 21.337, bottom: 1.1, top: 3.62 };
  * luggage-cum-guard's van at the end of the rake: two wide luggage doors,
  * the guard's compartment windows, and "SLR" lettering.
  */
-export function makeIcfSideTexture({ primary = '#24448f', band = '#a9d3e0', codes = 'GZB ⇄ NDLS', kind = 'sleeper' } = {}) {
-  const W = 4096;
-  const H = 512;
+export function makeIcfSideTexture({ primary = '#24448f', band = '#a9d3e0', codes = 'GZB ⇄ NDLS', kind = 'sleeper', width = 4096 } = {}) {
+  // width = QUALITY_PRESETS.coachCanvas (see makeLhbSideTexture); height = width / 8
+  const W = width;
+  const H = width / 8;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
@@ -553,7 +576,7 @@ export function makeIcfSideTexture({ primary = '#24448f', band = '#a9d3e0', code
   }
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = 16;
   tex.userData.glow = glowTexture(glow.c);
   return tex;
 }

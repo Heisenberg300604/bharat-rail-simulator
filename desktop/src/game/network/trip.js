@@ -1,11 +1,13 @@
 // Bharat Network trips (docs/NETWORK_PLAN.md, phase N4): the trip you are on,
 // legs driven or skipped, and a clock that carries over from leg to leg (night
-// falls somewhere around Itarsi). Kept in localStorage; nothing leaves the
-// browser. A storage object can be passed in for tests.
+// falls somewhere around Itarsi). Kept locally (state/storage.js); nothing leaves the
+// machine. A storage object can be passed in for tests.
 //
 //   brs-network  { v: 1, trip: Trip | null, driven: { "<legId>": count } }
 //   Trip         { from, to, legs: [{ id, from, to, realKm, highlight }], index, done: [ 'driven' | 'skipped' ], clockMin, startedAt, highlights }
 //   highlights: true = Highlights mode (N7): legs without a highlight are ridden as a passenger automatically
+
+import { storage as defaultStorage } from '../state/storage.js';
 
 const KEY = 'brs-network';
 
@@ -30,7 +32,7 @@ export function formatClock(clockMin) {
   return `Day ${day} · ${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 }
 
-export function createTrips(storage = globalThis.localStorage) {
+export function createTrips(storage = defaultStorage) {
   let data = { v: 1, trip: null, driven: {}, savedRoutes: [] };
   try {
     const saved = JSON.parse(storage?.getItem(KEY) || 'null');

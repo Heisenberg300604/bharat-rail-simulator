@@ -36,19 +36,53 @@ function pickVoice(lang) {
   return voices.find((v) => v.lang === lang) ?? voices.find((v) => v.lang?.startsWith(lang.slice(0, 2))) ?? null;
 }
 
-/**
- * Speak the announcement: Hindi first (if the system has a Hindi voice), then
- * English, as on Indian platforms. volume 0…1. onStart/onEnd let the audio
- * engine duck the background recording.
- */
-export function speakAnnouncement({ hindi, english }, { volume = 0.8, onStart, onEnd } = {}) {
-  const s = synth();
-  if (!s || volume <= 0) return false;
+// WebView2 (Windows) starts with an empty voice list and fills it later:
+// wait for `voiceschanged`, but no longer than this, before choosing a voice.
+const VOICE_WAIT_MS = 1000;
+// The safety timer ends the announcement this long after its estimated speaking time.
+const SAFETY_EXTRA_MS = 3000;
+const SPEECH_CHARS_PER_S = 10; // a slow estimate, so the timer never cuts speech short
+let safety = null; // the current announcement's safety timer
+
+/** Wrap fn so it runs once, however many of onend / onerror / the timer call it. */
+function once(fn) {
+  let done = false;
+  return () => {
+    if (done) return;
+    done = true;
+    fn();
+  };
+}
+
+/** Run `run` once the voice list is available (or after VOICE_WAIT_MS). */
+function whenVoicesReady(s, run) {
+  if (s.getVoices().length > 0) return run();
+  let go = null;
+  const cap = setTimeout(() => go(), VOICE_WAIT_MS);
+  go = once(() => {
+    clearTimeout(cap);
+    s.removeEventListener('voiceschanged', go);
+    run();
+  });
+  s.addEventListener('voiceschanged', go);
+}
+
+/** Speak now (voices are known, or the wait has ended). */
+function speakNow(s, { hindi, english }, { volume, onStart, onEnd }) {
   s.cancel();
+  clearTimeout(safety); // the previous announcement's timer; its utterances were just cancelled
   const parts = [];
   const hi = pickVoice('hi-IN');
   if (hi) parts.push([hindi, hi, 'hi-IN']);
   parts.push([english, pickVoice('en-IN') ?? pickVoice('en-GB'), 'en-IN']);
+  // onEnd runs once: from the last utterance's onend/onerror, or from the safety timer
+  // when neither fires (a stuck speech engine would otherwise leave the background ducked)
+  let t = null;
+  const end = once(() => {
+    clearTimeout(t);
+    if (t === safety) safety = null;
+    if (onEnd) onEnd();
+  });
   parts.forEach(([text, voice, lang], i) => {
     const u = new SpeechSynthesisUtterance(text);
     if (voice) u.voice = voice;
@@ -57,11 +91,25 @@ export function speakAnnouncement({ hindi, english }, { volume = 0.8, onStart, o
     u.volume = Math.min(1, volume);
     if (i === 0 && onStart) u.onstart = onStart;
     if (i === parts.length - 1 && onEnd) {
-      u.onend = onEnd;
-      u.onerror = onEnd;
+      u.onend = end;
+      u.onerror = end;
     }
     s.speak(u);
   });
+  const chars = parts.reduce((n, [text]) => n + text.length, 0);
+  t = setTimeout(end, (chars / SPEECH_CHARS_PER_S) * 1000 + SAFETY_EXTRA_MS);
+  safety = t;
+}
+
+/**
+ * Speak the announcement: Hindi first (if the system has a Hindi voice), then
+ * English, as on Indian platforms. volume 0…1. onStart/onEnd let the audio
+ * engine duck the background recording. onEnd runs exactly once.
+ */
+export function speakAnnouncement({ hindi, english }, { volume = 0.8, onStart, onEnd } = {}) {
+  const s = synth();
+  if (!s || volume <= 0) return false;
+  whenVoicesReady(s, () => speakNow(s, { hindi, english }, { volume, onStart, onEnd }));
   return true;
 }
 

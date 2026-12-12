@@ -54,21 +54,29 @@ function getScratch(traffic) {
   return sc;
 }
 
-/** Leader-first order: larger d first; equal d keeps the order of traffic.vehicles (as a stable sort would). */
+/**
+ * Leader-first order on vehicle INDICES: larger d first; equal d keeps the lower
+ * index first (the order of traffic.vehicles, as a stable sort would).
+ */
 function goesBefore(vehicles, a, b) {
-  if (a.d !== b.d) return a.d > b.d;
-  return vehicles.indexOf(a) < vehicles.indexOf(b);
+  const da = vehicles[a].d;
+  const db = vehicles[b].d;
+  if (da !== db) return da > db;
+  return a < b;
 }
 
-/** Bring each lane's list up to date (members, then order) without allocating. */
+/**
+ * Bring each lane's list up to date (members, then order) without allocating.
+ * The list holds indices into traffic.vehicles, so no lookup is needed to order it.
+ */
 function laneList(traffic, e) {
   const vehicles = traffic.vehicles;
   const list = e.list;
   let valid = list.length === e.count;
-  for (let i = 0; valid && i < list.length; i++) valid = list[i].active && list[i].lane === e.id;
+  for (let i = 0; valid && i < list.length; i++) valid = vehicles[list[i]].active && vehicles[list[i]].lane === e.id;
   if (!valid) {
     list.length = 0;
-    for (let i = 0; i < vehicles.length; i++) if (vehicles[i].active && vehicles[i].lane === e.id) list.push(vehicles[i]);
+    for (let i = 0; i < vehicles.length; i++) if (vehicles[i].active && vehicles[i].lane === e.id) list.push(i);
   }
   for (let i = 1; i < list.length; i++) {
     const x = list[i];
@@ -103,8 +111,8 @@ export function stepTraffic(traffic, dt, stops) {
     const list = laneList(traffic, sc.byId.get(lane.id)); // leader first
     const laneStops = (stops && stops[lane.id]) ?? NO_STOPS;
     for (let i = 0; i < list.length; i++) {
-      const veh = list[i];
-      const leader = i > 0 ? list[i - 1] : undefined;
+      const veh = vehicles[list[i]];
+      const leader = i > 0 ? vehicles[list[i - 1]] : undefined;
       let gap = leader ? leader.d - leader.length / 2 - (veh.d + veh.length / 2) : Infinity;
       let dv = leader ? veh.v - leader.v : 0;
       // closest stop line ahead that we can still stop for
@@ -124,11 +132,11 @@ export function stepTraffic(traffic, dt, stops) {
     // vehicles leaving the end of the lane re-enter at the start (out of sight),
     // as long as the entry isn't blocked
     for (let i = 0; i < list.length; i++) {
-      const veh = list[i];
+      const veh = vehicles[list[i]];
       if (veh.d - veh.length / 2 <= lane.length) continue;
       let entryClear = true;
       for (let k = 0; entryClear && k < list.length; k++) {
-        const o = list[k];
+        const o = vehicles[list[k]];
         entryClear = o === veh || o.d > veh.length + 12 + o.length / 2 || o.d > lane.length;
       }
       if (entryClear) {

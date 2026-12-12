@@ -123,7 +123,6 @@ async function warmModel(parts) {
 // Per-vehicle matrix cache (updateAll): every recompute gets a new number from this counter, so a
 // slot that still holds (vehicle, version) needs no rewrite, even across a rebuilt vehicle list
 let poseVersion = 0;
-const ZERO = new Float32Array(16); // a zero-scale matrix (cheap procedural parts hidden in place)
 
 /**
  * Write a 16-float matrix into one instance slot, unless the slot already holds it: `token` says
@@ -882,6 +881,7 @@ export default function Train() {
     if (!locoShadowProxy) return null;
     const geos = Object.values(assets.loco).map((g) => new THREE.BufferGeometry().setAttribute('position', g.attributes.position));
     const geo = mergeGeometries(geos, false);
+    geos.forEach((w) => w.dispose()); // temporary wrappers (never drawn): only the merged copy stays
     geo.scale(locoLength(playerLoco) / FORMATION.locomotive.length, 1, 1);
     geo.computeBoundingSphere();
     return geo;
@@ -957,7 +957,7 @@ export default function Train() {
   /**
    * The mesh lists each vehicle writes to (built once, not looked up by name every frame):
    * glbMeshes = its detailed GLB body (packed: near instances only), procMeshes = its procedural
-   * body (fixed slot), extrasMesh, bogieMesh / wheelMesh (packed: within the camera's far plane).
+   * body and extrasMesh (packed: only while the GLB is not shown), bogieMesh / wheelMesh (packed: within the camera's far plane).
    * Also forgets every cached pose, so the next pass rewrites all slots.
    */
   function buildTargets() {
@@ -1094,8 +1094,9 @@ export default function Train() {
   /**
    * Place every rail vehicle. Each instanced mesh is written only where a slot's content changed
    * (vehicle + pose version) and uploaded / re-bounded only then. Detailed GLB bodies and all
-   * running gear are PACKED into the first slots and `mesh.count` is set (a zero-scaled instance
-   * still costs every vertex); procedural bodies keep a fixed slot per vehicle.
+   * running gear, and the procedural stand-ins while their GLB is shown, are PACKED into the first
+   * slots and `mesh.count` is set (a zero-scaled instance still costs every vertex). Distant parked
+   * stock takes no slots.
    * `force`: rebuild the mesh lists and recompute every pose.
    */
   function updateAll(force = false) {
@@ -1135,6 +1136,11 @@ export default function Train() {
       poseVehicle(v, centerS, dist);
       const camD = cam.distanceTo(v.pos);
       const inRange = camD < farM;
+      // distant parked stock takes no slots at all (its pose above stays cached for camD)
+      if (!v.dynamic && !inRange) {
+        v.lodNear = false;
+        continue;
+      }
       const tok = v.uid * 16; // slot owner id: +0 body, +1/+2 bogies, +3… wheelsets
 
       if (v.kind === 'locomotive') {
@@ -1155,10 +1161,8 @@ export default function Train() {
         const near = !!v.glbMeshes?.length && (locoLodM == null || camD < locoLodM + (v.lodNear ? 10 : 0));
         v.lodNear = near;
         if (near && inRange) for (const m of v.glbMeshes) pushSlot(m, v.mat, tok, v.ver);
-        for (const m of v.procMeshes) {
-          if (near) writeSlot(m, v.modelIndex, ZERO, -1, 0);
-          else writeSlot(m, v.modelIndex, v.mat, tok, v.ver);
-        }
+        // the procedural body is packed: a stand-in behind the GLB takes no slot (no zero scale)
+        if (!near) for (const m of v.procMeshes) pushSlot(m, v.mat, tok, v.ver);
         if (lit) {
           _m.fromArray(v.mat);
           glowIdx = addLocoGlows(v, glowIdx);
@@ -1171,10 +1175,7 @@ export default function Train() {
         v.lodNear = near;
         if (near && inRange) for (const m of v.glbMeshes) pushSlot(m, v.mat, tok, v.ver);
         if (v.procMeshes.length) {
-          for (const m of v.procMeshes) {
-            if (near) writeSlot(m, v.glbIndex, ZERO, -1, 0);
-            else writeSlot(m, v.glbIndex, v.mat, tok, v.ver);
-          }
+          if (!near) for (const m of v.procMeshes) pushSlot(m, v.mat, tok, v.ver);
           if (!near && inRange) packGear(v, tok);
         }
       } else {
@@ -1199,14 +1200,11 @@ export default function Train() {
             for (const m of v.glbMeshes) pushSlot(m, v.mat, tok, v.ver);
           }
         }
-        for (const m of v.procMeshes) {
-          if (near) writeSlot(m, v.variantIndex, ZERO, -1, 0);
-          else writeSlot(m, v.variantIndex, v.mat, tok, v.ver);
-        }
-        // near: the model has its own bogies, wheelsets, buffers and couplers
-        if (v.extrasMesh) {
-          if (near) writeSlot(v.extrasMesh, v.typeIndex, ZERO, -1, 0);
-          else writeSlot(v.extrasMesh, v.typeIndex, v.mat, tok, v.ver);
+        // near: the GLB model has its own body, bogies, wheelsets, buffers and couplers, so the
+        // procedural body and extras take no slot (they are packed, never zero-scaled)
+        if (!near) {
+          for (const m of v.procMeshes) pushSlot(m, v.mat, tok, v.ver);
+          if (v.extrasMesh) pushSlot(v.extrasMesh, v.mat, tok, v.ver);
         }
         if (!near && inRange) packGear(v, tok);
       }
@@ -1472,7 +1470,7 @@ export default function Train() {
           <instancedMesh key={`${model}${p.key}`} ref={register(`ploco_${model}_${p.key}`, true)} args={[p.geometry, p.shared, n]} receiveShadow renderOrder={opaqueOrder(p.shared, T)} />
         )),
         ...(!glbLocoParts[model] || locoLod != null ? procLocoParts : []).map((p) => (
-          <instancedMesh key={`${model}${p.key}`} ref={register(`ploco_${model}_${p.key}`)} args={[p.geometry, p.shared, n]} receiveShadow renderOrder={opaqueOrder(p.shared, T)} />
+          <instancedMesh key={`${model}${p.key}`} ref={register(`ploco_${model}_${p.key}`, true)}args={[p.geometry, p.shared, n]} receiveShadow renderOrder={opaqueOrder(p.shared, T)} />
         )),
       ])}
 
@@ -1486,7 +1484,7 @@ export default function Train() {
         return sets.flatMap(([g, parts]) => parts.map((p, k) => (p.shadowOnly && parked ? null : (
           <instancedMesh
             key={`${variant}${g}${k}`}
-            ref={register(`cv_${variant}${g}_${k}`, g === 'g')}
+            ref={register(`cv_${variant}${g}_${k}`, true)}
             args={[p.geometry, p.material, n]}
             castShadow={!parked && (g === '' || p.shadowOnly)}
             receiveShadow={!p.shadowOnly}
@@ -1496,10 +1494,10 @@ export default function Train() {
       })}
 
       {/* LHB coach extras (bellows, water tanks, CBC couplers) */}
-      {nLhb > 0 && <instancedMesh ref={register('lhbCoachExtras')} args={[assets.lhbExtras, assets.mats.body, nLhb]} castShadow receiveShadow renderOrder={T} />}
+      {nLhb > 0 && <instancedMesh ref={register('lhbCoachExtras', true)}args={[assets.lhbExtras, assets.mats.body, nLhb]} castShadow receiveShadow renderOrder={T} />}
 
       {/* ICF coach extras (buffers, screw couplers, battery boxes, brake hoses) */}
-      {nIcf > 0 && <instancedMesh ref={register('icfCoachExtras')} args={[assets.icfExtras, assets.mats.body, nIcf]} castShadow receiveShadow renderOrder={T} />}
+      {nIcf > 0 && <instancedMesh ref={register('icfCoachExtras', true)}args={[assets.icfExtras, assets.mats.body, nIcf]} castShadow receiveShadow renderOrder={T} />}
 
       {/* Licensed wagons and brake vans (own bogies) */}
       {Object.entries(counts.glb).flatMap(([type, n]) =>
@@ -1509,7 +1507,7 @@ export default function Train() {
       )}
       {/* their procedural stand-ins (preset wagonModelLod): beyond the distance and until the GLB loads */}
       {Object.entries(wagonProxyGeos).map(([type, geo]) => (
-        <instancedMesh key={`wproxy${type}`} ref={register(`wproxy_${type}`)} args={[geo, assets.mats.body, counts.glb[type]]} castShadow={type !== 'bcna' && type !== 'btpn'} receiveShadow renderOrder={T} />
+        <instancedMesh key={`wproxy${type}`} ref={register(`wproxy_${type}`, true)}args={[geo, assets.mats.body, counts.glb[type]]} castShadow={type !== 'bcna' && type !== 'btpn'} receiveShadow renderOrder={T} />
       ))}
 
       {/* Bogies and wheels (packed: only vehicles within the camera's far plane take a slot) */}

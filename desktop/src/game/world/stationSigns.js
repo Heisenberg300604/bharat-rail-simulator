@@ -10,13 +10,18 @@
 // The Hindi wording of direction signs and the food/brake-test boards is the
 // game's own (labelled in the plan); English in Helvetica, Hindi in the system
 // Devanagari font (nothing downloaded).
+//
+// Art that is the same at every station (clock, Way Out / Waiting Hall / Booking Office
+// plates, a platform number per platform id) is drawn once and reused. The station-
+// independent textures the station materials use (noise, facade, plates) are shared too.
 import * as THREE from 'three';
-import { drawStationBoard, DEVANAGARI, REGIONAL_FONTS } from './textures.js';
+import { drawStationBoard, makeNoiseTexture, makeFacadeTexture, makePlateTexture, DEVANAGARI, REGIONAL_FONTS } from './textures.js';
 import { boardNames } from '../routes/stationRules.js';
 
 const W = 2048;
 const SANS = 'Helvetica, Arial, sans-serif';
 const NAVY = '#0b2a5b';
+const ANISOTROPY = 16;
 
 /** Shelf packer: rects in canvas pixels. */
 function packer() {
@@ -59,6 +64,69 @@ function drawPlate(g, r, bg, lines) {
     fitText(g, text, font, size, r.x + r.w / 2, r.y + (r.h * (i + 0.5)) / lines.length + 2, r.w - 30);
   });
 }
+
+// Station-independent art, drawn once per key at origin (0, 0) and blitted into each atlas.
+const artCache = new Map();
+function invariantArt(key, w, h, draw) {
+  let c = artCache.get(key);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    draw(c.getContext('2d'), { x: 0, y: 0, w, h });
+    artCache.set(key, c);
+  }
+  return c;
+}
+
+function drawClock(g, r) {
+  const cx = r.x + 128;
+  const cy = r.y + 128;
+  g.fillStyle = '#f8f6ee';
+  g.fillRect(r.x, r.y, 256, 256);
+  g.strokeStyle = '#111';
+  for (let i = 0; i < 60; i++) {
+    const a = (i / 60) * Math.PI * 2;
+    const r0 = i % 5 === 0 ? 96 : 108;
+    g.lineWidth = i % 5 === 0 ? 8 : 3;
+    g.beginPath();
+    g.moveTo(cx + Math.sin(a) * r0, cy - Math.cos(a) * r0);
+    g.lineTo(cx + Math.sin(a) * 118, cy - Math.cos(a) * 118);
+    g.stroke();
+  }
+  const hand = (a, len, w) => {
+    g.lineWidth = w;
+    g.beginPath();
+    g.moveTo(cx, cy);
+    g.lineTo(cx + Math.sin(a) * len, cy - Math.cos(a) * len);
+    g.stroke();
+  };
+  hand((10.17 / 12) * Math.PI * 2, 62, 10); // 10:10
+  hand((2 / 12) * Math.PI * 2, 92, 6);
+}
+
+// Textures shared by every station (module cache). They are never disposed: a route switch
+// unmounts the stations, but these are small and the next station reuses them.
+const sharedTextures = new Map();
+function sharedTexture(key, make) {
+  let t = sharedTextures.get(key);
+  if (!t) {
+    t = make();
+    sharedTextures.set(key, t);
+  }
+  return t;
+}
+
+/** Rough platform surface (Realistic and classic stations alike). */
+export const stationNoiseTexture = () =>
+  sharedTexture('noise', () => makeNoiseTexture({ base: '#ffffff', speckles: ['#e2ddd4', '#f0ece4', '#d3cdc2'], density: 1.5, seed: 3 }));
+/** Station building facade (the window pattern). */
+export const stationFacadeTexture = () => sharedTexture('facade', makeFacadeTexture);
+/** Platform number plate for a platform id, e.g. "1" or "1 A" (white on dark blue). */
+export const stationPlateTexture = (pfId) =>
+  sharedTexture(`pf:${pfId}`, () => makePlateTexture(pfId.replace(' ', ' | '), { bg: '#123c7a', fg: '#ffffff', width: 256, height: 128, font: 'bold 80px Helvetica, Arial, sans-serif' }));
+/** The red STOP plate of a halt. */
+export const stationStopTexture = () => sharedTexture('stop', () => makePlateTexture('STOP', { bg: '#ffffff', fg: '#c4161c' }));
 
 /**
  * Builds the atlas for one station. `station` is a built station (buildRoute) with name, hindi,
@@ -119,42 +187,20 @@ export function buildSignAtlas(station) {
   }
 
   // clock face (platform clocks and the signature towers): Roman-free, plain IR-style dial
-  {
-    const r = rects.clock;
-    const cx = r.x + 128;
-    const cy = r.y + 128;
-    g.fillStyle = '#f8f6ee';
-    g.fillRect(r.x, r.y, 256, 256);
-    g.strokeStyle = '#111';
-    for (let i = 0; i < 60; i++) {
-      const a = (i / 60) * Math.PI * 2;
-      const r0 = i % 5 === 0 ? 96 : 108;
-      g.lineWidth = i % 5 === 0 ? 8 : 3;
-      g.beginPath();
-      g.moveTo(cx + Math.sin(a) * r0, cy - Math.cos(a) * r0);
-      g.lineTo(cx + Math.sin(a) * 118, cy - Math.cos(a) * 118);
-      g.stroke();
-    }
-    const hand = (a, len, w) => {
-      g.lineWidth = w;
-      g.beginPath();
-      g.moveTo(cx, cy);
-      g.lineTo(cx + Math.sin(a) * len, cy - Math.cos(a) * len);
-      g.stroke();
-    };
-    hand((10.17 / 12) * Math.PI * 2, 62, 10); // 10:10
-    hand((2 / 12) * Math.PI * 2, 92, 6);
-  }
+  g.drawImage(invariantArt('clock', 256, 256, drawClock), rects.clock.x, rects.clock.y);
 
-  // platform number boards: 25 × 25 in, white on dark blue
+  // platform number boards: 25 × 25 in, white on dark blue (one per platform id, the same everywhere)
   for (const pf of station.layout.platforms) {
-    const r = rects.pf[pf.id];
     const ids = pf.id.split(' ');
-    drawPlate(g, r, NAVY, [[ids.join(' | '), SANS, ids.length > 1 ? 104 : 170, '#ffffff']]);
+    const art = invariantArt(`pf:${pf.id}`, 256, 256, (pg, r) => drawPlate(pg, r, NAVY, [[ids.join(' | '), SANS, ids.length > 1 ? 104 : 170, '#ffffff']]));
+    const r = rects.pf[pf.id];
+    g.drawImage(art, r.x, r.y);
   }
-  drawPlate(g, rects.way, NAVY, [['निकास  ·  WAY OUT', DEVANAGARI, 60, '#ffd21f']]);
-  drawPlate(g, rects.wait, NAVY, [['प्रतीक्षालय  ·  WAITING HALL', DEVANAGARI, 56, '#ffffff']]);
-  drawPlate(g, rects.book, NAVY, [['टिकट घर  ·  BOOKING OFFICE', DEVANAGARI, 56, '#ffffff']]);
+  const plate = (key, w, h, text, font, size, color) =>
+    g.drawImage(invariantArt(key, w, h, (pg, r) => drawPlate(pg, r, NAVY, [[text, font, size, color]])), rects[key].x, rects[key].y);
+  plate('way', 512, 128, 'निकास  ·  WAY OUT', DEVANAGARI, 60, '#ffd21f');
+  plate('wait', 512, 128, 'प्रतीक्षालय  ·  WAITING HALL', DEVANAGARI, 56, '#ffffff');
+  plate('book', 512, 128, 'टिकट घर  ·  BOOKING OFFICE', DEVANAGARI, 56, '#ffffff');
   if (rects.food) {
     const r = rects.food;
     g.fillStyle = '#fff4dc';
@@ -184,7 +230,7 @@ export function buildSignAtlas(station) {
 
   const texture = new THREE.CanvasTexture(c);
   texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 8;
+  texture.anisotropy = ANISOTROPY;
   texture.generateMipmaps = true;
   return { texture, rects, size: [c.width, c.height] };
 }

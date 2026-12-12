@@ -2,6 +2,8 @@ import { invoke } from '@tauri-apps/api/core';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { readTextFile, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
 
+const PNG_PREFIX = 'data:image/png;base64,';
+
 export function isTauri() {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
@@ -33,29 +35,38 @@ export async function quitApp() {
   return invoke('quit_app');
 }
 
-export async function setDiscordPresence(details, status) {
-  if (!isTauri()) return;
-  try {
-    await invoke('set_discord_presence', { details, status });
-  } catch {
-    /* ignore if Discord is unavailable */
-  }
+/** A PNG Blob of a canvas (no base64 round trip). Rejects if the browser cannot encode it. */
+export function canvasToPngBlob(canvas) {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('the image could not be encoded'))), 'image/png');
+  });
 }
 
-export async function savePngFile(dataUrl, defaultName) {
+/** PNG bytes from a `data:image/png;base64,` URL (validated) or from a Blob. */
+async function pngBytes(image) {
+  if (typeof Blob !== 'undefined' && image instanceof Blob) return new Uint8Array(await image.arrayBuffer());
+  if (typeof image !== 'string' || !image.startsWith(PNG_PREFIX)) throw new Error('not a PNG data URL');
+  const res = await fetch(image);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** "Save as…" dialog, then write the PNG. Resolves false if the player cancels. */
+export async function savePngFile(image, defaultName) {
   if (!isTauri()) return false;
+  const bytes = await pngBytes(image); // validate before the dialog opens
   const path = await save({
     defaultPath: defaultName,
     filters: [{ name: 'PNG Image', extensions: ['png'] }],
   });
   if (!path) return false;
-
-  const base64 = dataUrl.split(',')[1] ?? '';
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
   await writeFile(path, bytes);
   return true;
+}
+
+/** Writes a PNG into data/screenshots/ with no dialog (Rust `save_png`). */
+export async function savePngToData(bytes, name) {
+  if (!isTauri()) return null;
+  return invoke('save_png', { bytes: Array.from(bytes), name });
 }
 
 export async function exportJsonFile(data, defaultName) {

@@ -23,13 +23,17 @@ function useHornList() {
   });
   useEffect(() => {
     if (hornListCache || engineHornList().length) return;
-    fetch(HORN_INDEX_URL)
+    const ac = new AbortController();
+    fetch(HORN_INDEX_URL, { signal: ac.signal })
       .then((r) => (r.ok ? r.json() : []))
       .then((d) => {
         hornListCache = (Array.isArray(d) ? d : d.horns ?? []).filter((h) => h.kind !== 'distant');
         setList(hornListCache);
       })
-      .catch(() => setList([]));
+      .catch((err) => {
+        if (err?.name !== 'AbortError') setList([]);
+      });
+    return () => ac.abort();
   }, []);
   return list;
 }
@@ -149,6 +153,17 @@ export default function SettingsPanel({ settings, inRun = false }) {
         <span className="setting__label">Graphics</span>
         <CustomSelect ariaLabel="Graphics quality" value={settings.quality} options={qualityOpts} onChange={(quality) => updateSettings({ quality })} />
       </div>
+      {settings.quality === 'high' && (
+        <label className="setting setting--check" htmlFor="set-postfx">
+          <input
+            id="set-postfx"
+            type="checkbox"
+            checked={settings.postFx === 'on'}
+            onChange={(e) => updateSettings({ postFx: e.target.checked ? 'on' : 'off' })}
+          />
+          <span>Post-processing: bloom and smoothing (heavier on the GPU; Ultra always has it)</span>
+        </label>
+      )}
       <div className="setting">
         <span className="setting__label">Auto-lower graphics when slow</span>
         <CustomSelect ariaLabel="Auto-lower graphics" value={settings.autoQuality ?? 'on'} options={autoOpts} onChange={(autoQuality) => updateSettings({ autoQuality })} />

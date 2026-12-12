@@ -12,13 +12,9 @@
 // two layers: "far" (houses, trees, towers — drawn to the scenery distance) and
 // "near" (animals, small props, bushes, wires — drawn to the detail distance).
 // Placement is seeded: the same world every run.
-import { ROUTE, STATIONS, ROAD, LEVEL_CROSSINGS } from '../config/gameConfig.js';
-import { route } from '../state/gameStore.js';
-import { terrain } from './terrain.js';
-import { onRoad, highwayOffset, crossRoadSpan, CROSS_HALF_WIDTH } from './roadLayout.js';
-import { inStationYard, townAt, onBridgeOrPortal, overTunnelOrBridge, place, footprint } from './placement.js';
+import { createPlacement, CROSS_HALF_WIDTH } from './placement.js';
 import { biomeFor } from './biomes.js';
-import { seededRandom } from './geometry.js';
+import { hashSeed, seededRandom } from './cellSeed.js';
 import { Kit } from './kit.js';
 import { Occupancy } from './occupancy.js';
 import { HOUSES } from './models/houses.js';
@@ -70,14 +66,25 @@ function pickWeighted(rand, weights) {
 const pick = (rand, a) => a[Math.floor(rand() * a.length)];
 
 /**
- * Build the rich scenery for the active route.
- * classic: the output of Scenery.jsx generate() (items carry s/lat).
- * density: the quality preset's sceneryDensity (0.45 Low … 1 High).
+ * Build the rich scenery for a route. Pure apart from the Kit/Map objects it returns.
+ * params: { routeDef (built route), route (its geometry), terrain (world/terrain.js object),
+ *           branchLines ([] if none), classic (object lists from sceneryObjects()), density (0.45 Low … 1 High) }
  * Returns { far: Map<cell, Kit>, near: Map<cell, Kit>, removed: Set<classic item>, people: [] };
  * every Kit is already finished (kit.build() returns its geometry, or null).
  */
-export function buildRichScenery(classic, density = 1) {
-  const rand = seededRandom(9001);
+export function buildRichScenery({ routeDef, route, terrain, branchLines = [], classic, density = 1 }) {
+  const ROUTE = routeDef;
+  const STATIONS = routeDef.stations ?? [];
+  const ROAD = routeDef.road ?? null;
+  const LEVEL_CROSSINGS = routeDef.levelCrossings ?? [];
+  const { inStationYard, townAt, onBridgeOrPortal, overTunnelOrBridge, place, footprint, highwayOffset, crossRoadSpan, onRoad } = createPlacement({
+    routeDef,
+    route,
+    terrain,
+    branchLines,
+  });
+  // one stream for the whole rich layer: its placement depends on what is already built (occupancy)
+  const rand = seededRandom(hashSeed(routeDef.id ?? 'route', 'rich', 0));
   const biomeKey = biomeFor(ROUTE).kit ?? ROUTE.scenery?.biome ?? 'plains'; // network biomes borrow an existing kit
   const biome = biomeFor(ROUTE);
   const mix = MIX[biomeKey] ?? MIX.plains;

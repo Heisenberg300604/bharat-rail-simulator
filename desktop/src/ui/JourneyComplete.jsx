@@ -4,11 +4,12 @@
 // (kept in localStorage). "Save card" downloads it as a PNG with a snapshot
 // of the scene, ready to share.
 import { memo } from 'react';
-import { confirmRestart, returnToTitle, destination, trips, driveNetworkLeg, useGameValue } from '../game/state/gameStore.js';
+import { confirmRestart, returnToTitle, destination, trips, driveNetworkLeg, showToast, useGameValue } from '../game/state/gameStore.js';
 import { NETWORK } from '../game/network/indiaNetwork.js';
 import { formatClock } from '../game/network/trip.js';
 import { ROUTE, LOCOMOTIVES, CONSISTS, difficultyFor } from '../game/config/gameConfig.js';
 import { sceneRefs } from '../game/state/sceneRefs.js';
+import { canvasToPngBlob, isTauri, savePngFile } from '../desktop/tauriBridge.js';
 
 function formatTime(sec) {
   const s = Math.max(0, Math.round(sec));
@@ -24,8 +25,27 @@ function grade(score) {
   return 'D';
 }
 
-/** Render the card (+ a frame of the 3D view) to a PNG and download it. */
-function saveCard(result, stats, meta) {
+/** Render the card (+ a frame of the 3D view) to a PNG and save it (desktop: Save As; browser: download). */
+async function saveCard(result, stats, meta) {
+  try {
+    const c = drawCard(result, stats, meta);
+    const fileName = `run-${ROUTE.id}-${new Date().toISOString().slice(0, 10)}.png`;
+    if (isTauri()) {
+      await savePngFile(await canvasToPngBlob(c), fileName);
+      return;
+    }
+    const a = document.createElement('a');
+    a.download = fileName;
+    a.href = c.toDataURL('image/png');
+    a.click();
+  } catch (err) {
+    console.error('[brs] run card failed', err);
+    showToast('The run card could not be saved. The game is still running.');
+  }
+}
+
+/** Draws the card onto a new canvas. */
+function drawCard(result, stats, meta) {
   const W = 1200;
   const H = 630;
   const c = document.createElement('canvas');
@@ -78,10 +98,7 @@ function saveCard(result, stats, meta) {
     `${stats.energyKWh.toFixed(0)} kWh used · ${Math.round(stats.regenShare * 100)}% regenerated`,
   ].filter(Boolean);
   lines.forEach((l, i) => g.fillText(l, 48, 410 + i * 44));
-  const a = document.createElement('a');
-  a.download = `run-${ROUTE.id}-${new Date().toISOString().slice(0, 10)}.png`;
-  a.href = c.toDataURL('image/png');
-  a.click();
+  return c;
 }
 
 // Subscribes to its own fields: the result, the run's stats (summarised once) and

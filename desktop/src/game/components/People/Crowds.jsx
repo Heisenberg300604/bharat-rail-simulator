@@ -336,6 +336,7 @@ const _v = new THREE.Vector3();
 const _m4 = new THREE.Matrix4();
 const _m4b = new THREE.Matrix4();
 const _box = new THREE.Box3();
+const _ends = []; // scratch beat-end pairs for updateNearCrowd, one per chosen person
 
 /** Pick the nearest people, hide them in their far crowd and draw them in the near one. */
 function updateNearCrowd(near, groups, cam, t) {
@@ -386,21 +387,23 @@ function updateNearCrowd(near, groups, cam, t) {
   // bounds (world space) over every animated position of the chosen people, for frustum culling
   // in both the main and the shadow pass; they stay valid until the next change of people
   _box.makeEmpty();
-  const ends = chosen.map((c) => {
+  for (let k = 0; k < chosen.length; k++) {
+    const c = chosen[k];
+    if (!_ends[k]) _ends[k] = [new THREE.Vector3(), new THREE.Vector3()]; // scratch pair, grown once
+    const [a, b] = _ends[k];
     const w = c.mesh.parent.matrixWorld;
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
     beatEnds(c.mesh.userData.people[c.i], a, b);
     a.applyMatrix4(w);
     b.applyMatrix4(w);
     _box.expandByPoint(a).expandByPoint(b);
-    return [a, b];
-  });
+  }
   const bs = near.boundingSphere;
   if (_box.isEmpty()) bs.makeEmpty();
   else {
     _box.getCenter(bs.center);
-    bs.radius = PERSON_REACH + ends.reduce((r, [a, b]) => Math.max(r, bs.center.distanceTo(a), bs.center.distanceTo(b)), 0);
+    let reach = 0;
+    for (let k = 0; k < chosen.length; k++) reach = Math.max(reach, bs.center.distanceTo(_ends[k][0]), bs.center.distanceTo(_ends[k][1]));
+    bs.radius = PERSON_REACH + reach;
   }
   near.userData.slots = chosen.map(({ mesh, i }) => ({ mesh, i }));
 }

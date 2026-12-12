@@ -56,25 +56,59 @@ export function curveSpeed(distance, vTkmh, speedMps, k = KAVACH) {
  * k.emergency, k.state, k.permittedKmh, k.target.
  * Returns 'intervene' | 'trip' | 'warn' when that starts this step, else null.
  */
+// Level names, in escalation order (module constant: no per-step array).
+const LEVELS = ['normal', 'warning', 'service', 'full', 'emergency'];
+const NO_LIMITS = Object.freeze([]);
+
+// Scratch for one updateKavach() call. The target object is reused: k.target points
+// at it, so it is overwritten by the next call (readers take what they need at once).
+const SCR = {
+  cfg: KAVACH,
+  speedMps: 0,
+  lineLimitKmh: 0,
+  limitPermitted: 0, // permitted speed from the line/restriction limits
+  eoaPermitted: Infinity, // permitted speed from the end of authority
+  hasTarget: false,
+  target: { distance: 0, kmh: 0, label: null, name: null },
+};
+
+/** Consider one target (a restriction ahead, or the end of authority); only lower targets matter. */
+function considerTarget(distance, kmh, label, name) {
+  const s = SCR;
+  const cfg = s.cfg;
+  if (distance > cfg.range || distance < 0 || kmh >= s.lineLimitKmh) return;
+  const p = curveSpeed(distance, kmh, s.speedMps, cfg);
+  const t = s.target;
+  if (!s.hasTarget || kmh < t.kmh || p < Math.min(s.limitPermitted, s.eoaPermitted)) {
+    t.distance = distance;
+    t.kmh = kmh;
+    t.label = label;
+    t.name = name;
+    s.hasTarget = true;
+  }
+  if (label === 'EoA') s.eoaPermitted = Math.min(s.eoaPermitted, Math.max(kmh, p));
+  else s.limitPermitted = Math.min(s.limitPermitted, Math.max(kmh, p));
+}
+
 export function updateKavach(k, ctx, cfg = KAVACH) {
   const v = ctx.speedMps * 3.6;
   // permitted speed from the speed limits, and from the end of authority, kept apart:
   // each has its own margins (see the top of this file)
-  let limitPermitted = ctx.lineLimitKmh;
-  let eoaPermitted = Infinity;
-  let target = null;
-  const consider = (distance, kmh, label, name) => {
-    if (distance > cfg.range || distance < 0 || kmh >= ctx.lineLimitKmh) return; // only lower targets matter
-    const p = curveSpeed(distance, kmh, ctx.speedMps, cfg);
-    if (!target || kmh < target.kmh || p < Math.min(limitPermitted, eoaPermitted)) target = { distance, kmh, label, name };
-    if (label === 'EoA') eoaPermitted = Math.min(eoaPermitted, Math.max(kmh, p));
-    else limitPermitted = Math.min(limitPermitted, Math.max(kmh, p));
-  };
-  for (const l of ctx.limitsAhead ?? []) consider(l.distance, l.kmh, 'PSR', l.label);
-  if (ctx.redAhead) consider(ctx.redAhead.distance, 0, 'EoA', ctx.redAhead.name);
+  const s = SCR;
+  s.cfg = cfg;
+  s.speedMps = ctx.speedMps;
+  s.lineLimitKmh = ctx.lineLimitKmh;
+  s.limitPermitted = ctx.lineLimitKmh;
+  s.eoaPermitted = Infinity;
+  s.hasTarget = false;
+  const limits = ctx.limitsAhead ?? NO_LIMITS;
+  for (let i = 0; i < limits.length; i++) considerTarget(limits[i].distance, limits[i].kmh, 'PSR', limits[i].label);
+  if (ctx.redAhead) considerTarget(ctx.redAhead.distance, 0, 'EoA', ctx.redAhead.name);
+  const limitPermitted = s.limitPermitted;
+  const eoaPermitted = s.eoaPermitted;
   const permitted = Math.min(limitPermitted, eoaPermitted);
   k.permittedKmh = permitted;
-  k.target = target;
+  k.target = s.hasTarget ? s.target : null;
 
   const prev = k.state;
   let event = null;
@@ -89,7 +123,6 @@ export function updateKavach(k, ctx, cfg = KAVACH) {
     k.throttleOff = true;
     return event;
   }
-  const LEVELS = ['normal', 'warning', 'service', 'full', 'emergency'];
   // speed limits: warn past +5, service brake past +10, full service past +15 (never emergency)
   const overLimit = v - limitPermitted;
   const limitLevel = overLimit > cfg.limitFullOver ? 3 : overLimit > cfg.limitBrakeOver ? 2 : overLimit > cfg.limitWarnOver ? 1 : 0;

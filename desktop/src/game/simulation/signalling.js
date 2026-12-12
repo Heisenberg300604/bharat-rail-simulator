@@ -104,23 +104,38 @@ function chain(next, four) {
   return ASPECT.GREEN;
 }
 
+// Reused every step (no allocation). Callers read it before the next call and copy
+// anything they keep (the SimulationDriver loops over it at once).
+const EVENTS = [];
+const NO_SPANS = Object.freeze([]);
+const NO_HALTS = Object.freeze([]);
+
+/** Set a signal's aspect; returns true when it changed. */
+function setAspect(sig, a) {
+  if (sig.aspect === a) return false;
+  sig.aspect = a;
+  return true;
+}
+
+/** Is halt index `idx` in the guard's right-away list? (indexed loop, no allocation) */
+function hasHalt(list, idx) {
+  for (let i = 0; i < list.length; i++) if (list[i] === idx) return true;
+  return false;
+}
+
 /**
  * Advance one step.
  * ctx: { front, speed, dt, stopIndex, dwellDone (bool for the current stop),
  *        rightAway: [halt indexes dispatched by the guard],
  *        aiSpans: [[sMin, sMax], …] for trains on the opposite line }
  * Returns events: [{ type: 'spad', signal }, { type: 'passed', signal }, { type: 'cleared', signal }]
+ * The returned array is shared and is overwritten by the next call: read it at once.
  */
 export function updateSignalling(st, ctx) {
-  const events = [];
+  const events = EVENTS;
+  events.length = 0;
   const { front, speed, dt } = ctx;
   let changed = false;
-  const set = (sig, a) => {
-    if (sig.aspect !== a) {
-      sig.aspect = a;
-      changed = true;
-    }
-  };
 
   // held home signals: clear once the driver has waited at it (or after a while)
   for (const sig of st.up) {
@@ -154,22 +169,23 @@ export function updateSignalling(st, ctx) {
     // (leaving early or running through doesn't clear it — passing it then is a SPAD)
     if (sig.kind === 'starter' && sig.stopIdx >= 0) {
       if (sig.final) danger = true;
-      else if (!(ctx.rightAway ?? []).includes(sig.stopIdx) && !(ctx.stopIndex === sig.stopIdx && ctx.dwellDone)) danger = true;
+      else if (!hasHalt(ctx.rightAway ?? NO_HALTS, sig.stopIdx) && !(ctx.stopIndex === sig.stopIdx && ctx.dwellDone)) danger = true;
     }
     const a = danger ? ASPECT.RED : chain(next, st.fourAspect);
-    set(sig, a);
+    if (setAspect(sig, a)) changed = true;
     next = a;
   }
 
   // opposite direction: blocks occupied by AI trains are protected by red
   next = ASPECT.GREEN;
-  const spans = ctx.aiSpans ?? [];
+  const spans = ctx.aiSpans ?? NO_SPANS;
   for (let i = st.down.length - 1; i >= 0; i--) {
     const sig = st.down[i]; // down is sorted by descending s; walk from the far end (low s)
     const blockEnd = i + 1 < st.down.length ? st.down[i + 1].s : -Infinity;
-    const occupied = spans.some(([a, b]) => b >= blockEnd && a <= sig.s);
+    let occupied = false;
+    for (let k = 0; !occupied && k < spans.length; k++) occupied = spans[k][1] >= blockEnd && spans[k][0] <= sig.s;
     const a = occupied ? ASPECT.RED : chain(next, st.fourAspect);
-    set(sig, a);
+    if (setAspect(sig, a)) changed = true;
     next = a;
   }
 
@@ -210,12 +226,22 @@ export function nextStopSignalAfter(st, s) {
   return st.up.find((x) => x.s > s + 0.5 && x.kind !== 'distant') ?? null;
 }
 
-/** The next signal ahead of the train (player's direction), with its distance. */
+// The object nextSignal() returns is shared: it is overwritten by the next call.
+const NEXT = { distance: 0 };
+
+/**
+ * The next signal ahead of the train (player's direction), with its distance.
+ * Returns a shared object, overwritten by the next call: copy the fields you keep.
+ */
 export function nextSignal(st, front, range = 2500) {
-  for (const sig of st.up) {
+  for (let i = 0; i < st.up.length; i++) {
+    const sig = st.up[i];
     if (sig.s > front + 0.5) {
       const distance = sig.s - front;
-      return distance <= range ? { ...sig, distance } : null;
+      if (distance > range) return null;
+      for (const key in sig) NEXT[key] = sig[key];
+      NEXT.distance = distance;
+      return NEXT;
     }
   }
   return null;

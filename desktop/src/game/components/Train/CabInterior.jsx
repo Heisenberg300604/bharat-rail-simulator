@@ -296,7 +296,7 @@ export function buildCabMoving() {
   const ctx2d = canvas.getContext('2d');
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = 16; // capped per preset by AnisotropyCap (GameCanvas)
   const panelMat = mat({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0.32, roughness: 0.55 });
   const panels = new THREE.Mesh(buildPanelFaces(), panelMat);
   group.add(panels);
