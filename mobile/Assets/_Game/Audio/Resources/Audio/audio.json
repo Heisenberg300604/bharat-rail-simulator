@@ -1,0 +1,1401 @@
+{
+  "_generated": "2026-12-12T09:46:46.527Z",
+  "_source": "web/scripts/export-shared.mjs (src/game/audio/audioManifest.js, railSounds.js, audioEngine.js constants, horns.json)",
+  "mix": {
+    "master": 1,
+    "rolling": 0.9,
+    "joint": 0.85,
+    "frog": 1.6,
+    "heel": 1.15,
+    "lc": 1.25,
+    "squeal": 0.22,
+    "brakeSqueal": 0.32,
+    "horn": 0.75,
+    "hornSynth": 0.3,
+    "brakeRelease": 0.6,
+    "brakeHiss": 0.1,
+    "announcement": 0.75,
+    "passby": 1,
+    "aiRoll": 0.55,
+    "hum": 0.05,
+    "blower": 0.22,
+    "inverter": 0.035,
+    "compressor": 0.16,
+    "wind": 0.55,
+    "station": 0.45,
+    "birds": 0.55,
+    "insects": 0.5,
+    "rain": 0.7,
+    "rainRoof": 0.6,
+    "traffic": 0.55,
+    "honk": 0.35,
+    "lcBell": 0.4,
+    "thunder": 0.9,
+    "whistle": 0.55,
+    "click": 0.35,
+    "buzzer": 0.9,
+    "kids": 0.6
+  },
+  "mixKeys": [
+    "master",
+    "rolling",
+    "joint",
+    "frog",
+    "heel",
+    "lc",
+    "squeal",
+    "brakeSqueal",
+    "horn",
+    "hornSynth",
+    "brakeRelease",
+    "brakeHiss",
+    "announcement",
+    "passby",
+    "aiRoll",
+    "hum",
+    "blower",
+    "inverter",
+    "compressor",
+    "wind",
+    "station",
+    "birds",
+    "insects",
+    "rain",
+    "rainRoof",
+    "traffic",
+    "honk",
+    "lcBell",
+    "thunder",
+    "whistle",
+    "click",
+    "buzzer",
+    "kids"
+  ],
+  "mixLevels": [
+    {
+      "key": "master",
+      "value": 1
+    },
+    {
+      "key": "rolling",
+      "value": 0.9
+    },
+    {
+      "key": "joint",
+      "value": 0.85
+    },
+    {
+      "key": "frog",
+      "value": 1.6
+    },
+    {
+      "key": "heel",
+      "value": 1.15
+    },
+    {
+      "key": "lc",
+      "value": 1.25
+    },
+    {
+      "key": "squeal",
+      "value": 0.22
+    },
+    {
+      "key": "brakeSqueal",
+      "value": 0.32
+    },
+    {
+      "key": "horn",
+      "value": 0.75
+    },
+    {
+      "key": "hornSynth",
+      "value": 0.3
+    },
+    {
+      "key": "brakeRelease",
+      "value": 0.6
+    },
+    {
+      "key": "brakeHiss",
+      "value": 0.1
+    },
+    {
+      "key": "announcement",
+      "value": 0.75
+    },
+    {
+      "key": "passby",
+      "value": 1
+    },
+    {
+      "key": "aiRoll",
+      "value": 0.55
+    },
+    {
+      "key": "hum",
+      "value": 0.05
+    },
+    {
+      "key": "blower",
+      "value": 0.22
+    },
+    {
+      "key": "inverter",
+      "value": 0.035
+    },
+    {
+      "key": "compressor",
+      "value": 0.16
+    },
+    {
+      "key": "wind",
+      "value": 0.55
+    },
+    {
+      "key": "station",
+      "value": 0.45
+    },
+    {
+      "key": "birds",
+      "value": 0.55
+    },
+    {
+      "key": "insects",
+      "value": 0.5
+    },
+    {
+      "key": "rain",
+      "value": 0.7
+    },
+    {
+      "key": "rainRoof",
+      "value": 0.6
+    },
+    {
+      "key": "traffic",
+      "value": 0.55
+    },
+    {
+      "key": "honk",
+      "value": 0.35
+    },
+    {
+      "key": "lcBell",
+      "value": 0.4
+    },
+    {
+      "key": "thunder",
+      "value": 0.9
+    },
+    {
+      "key": "whistle",
+      "value": 0.55
+    },
+    {
+      "key": "click",
+      "value": 0.35
+    },
+    {
+      "key": "buzzer",
+      "value": 0.9
+    },
+    {
+      "key": "kids",
+      "value": 0.6
+    }
+  ],
+  "onDemand": [
+    {
+      "group": "rain",
+      "keys": [
+        "rain",
+        "rainRoof",
+        "thunder1",
+        "thunder2"
+      ]
+    },
+    {
+      "group": "night",
+      "keys": [
+        "insects"
+      ]
+    },
+    {
+      "group": "day",
+      "keys": [
+        "birds"
+      ]
+    },
+    {
+      "group": "wind",
+      "keys": [
+        "wind"
+      ]
+    },
+    {
+      "group": "road",
+      "keys": [
+        "traffic",
+        "honk1",
+        "honk2",
+        "honk3",
+        "honk4",
+        "honk5",
+        "honk6",
+        "lcBell"
+      ]
+    },
+    {
+      "group": "kids",
+      "keys": [
+        "kids"
+      ]
+    },
+    {
+      "group": "aiPass",
+      "keys": [
+        "passby"
+      ]
+    }
+  ],
+  "looped": [
+    "birds",
+    "insects",
+    "rain",
+    "rainRoof",
+    "traffic",
+    "lcBell",
+    "stationBusy1",
+    "stationBusy2",
+    "station",
+    "wind",
+    "buzzer"
+  ],
+  "hornSynth": {
+    "loopStart": 1.5,
+    "loopEnd": 6.8,
+    "synthFrequencies": [
+      311,
+      370,
+      466
+    ]
+  },
+  "railAudioExt": "\\.(mp3|ogg|wav|m4a)$",
+  "railRules": [
+    {
+      "slot": "rollExt",
+      "multi": true,
+      "bed": true,
+      "group": "",
+      "seamlessFade": 1
+    },
+    {
+      "slot": "rollInt",
+      "multi": true,
+      "bed": true,
+      "group": "",
+      "seamlessFade": 1
+    },
+    {
+      "slot": "jointExt",
+      "multi": true,
+      "bed": false,
+      "group": "",
+      "seamlessFade": 0
+    },
+    {
+      "slot": "jointInt",
+      "multi": true,
+      "bed": false,
+      "group": "",
+      "seamlessFade": 0
+    },
+    {
+      "slot": "turnout",
+      "multi": true,
+      "bed": false,
+      "group": "",
+      "seamlessFade": 0
+    },
+    {
+      "slot": "brakeSqueal",
+      "multi": false,
+      "bed": false,
+      "group": "",
+      "seamlessFade": 0.3
+    },
+    {
+      "slot": "squeal",
+      "multi": false,
+      "bed": false,
+      "group": "",
+      "seamlessFade": 0.4
+    },
+    {
+      "slot": "passby",
+      "multi": true,
+      "bed": false,
+      "group": "aiPass",
+      "seamlessFade": 0
+    },
+    {
+      "slot": "hornOnboard",
+      "multi": false,
+      "bed": false,
+      "group": "",
+      "seamlessFade": 0
+    },
+    {
+      "slot": "locoIdle",
+      "multi": false,
+      "bed": false,
+      "group": "",
+      "seamlessFade": 0.6
+    },
+    {
+      "slot": "locoBlower",
+      "multi": false,
+      "bed": false,
+      "group": "",
+      "seamlessFade": 0.6
+    },
+    {
+      "slot": "locoCompressor",
+      "multi": false,
+      "bed": false,
+      "group": "",
+      "seamlessFade": 0.4
+    }
+  ],
+  "engine": {
+    "lookahead": 0.14,
+    "maxVoices": 48,
+    "railTop": 0.66,
+    "mixSea": 0.5,
+    "speedOfSound": 343,
+    "perspective": [
+      {
+        "id": "cab",
+        "train": 0.62,
+        "trainLp": 4200,
+        "loco": 1,
+        "locoLp": 9000,
+        "amb": 0.5,
+        "ambLp": 3800,
+        "wind": 0.45,
+        "roof": 0.8
+      },
+      {
+        "id": "interiorAc",
+        "train": 0.85,
+        "trainLp": 1700,
+        "loco": 0.1,
+        "locoLp": 900,
+        "amb": 0.22,
+        "ambLp": 1500,
+        "wind": 0.06,
+        "roof": 0.6
+      },
+      {
+        "id": "interiorOpen",
+        "train": 1.05,
+        "trainLp": 5200,
+        "loco": 0.16,
+        "locoLp": 1600,
+        "amb": 0.85,
+        "ambLp": 9000,
+        "wind": 0.75,
+        "roof": 0.45
+      },
+      {
+        "id": "exterior",
+        "train": 1,
+        "trainLp": 16000,
+        "loco": 0.85,
+        "locoLp": 16000,
+        "amb": 1,
+        "ambLp": 18000,
+        "wind": 0.35,
+        "roof": 0
+      }
+    ]
+  },
+  "files": [
+    {
+      "key": "horn",
+      "slot": "",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "horn-india.mp3",
+      "role": "fixed",
+      "folder": "misc",
+      "name": "horn-india",
+      "resource": "Audio/misc/horn-india"
+    },
+    {
+      "key": "brakeRelease",
+      "slot": "",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "brake-release.mp3",
+      "role": "fixed",
+      "folder": "misc",
+      "name": "brake-release",
+      "resource": "Audio/misc/brake-release"
+    },
+    {
+      "key": "station",
+      "slot": "",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 0.8,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "station-new-delhi.mp3",
+      "role": "fixed",
+      "folder": "misc",
+      "name": "station-new-delhi",
+      "resource": "Audio/misc/station-new-delhi"
+    },
+    {
+      "key": "announcement",
+      "slot": "",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "announcement-india.mp3",
+      "role": "fixed",
+      "folder": "misc",
+      "name": "announcement-india",
+      "resource": "Audio/misc/announcement-india"
+    },
+    {
+      "key": "passby",
+      "slot": "",
+      "group": "aiPass",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "train-passby-india.mp3",
+      "role": "fixed",
+      "folder": "misc",
+      "name": "train-passby-india",
+      "resource": "Audio/misc/train-passby-india"
+    },
+    {
+      "key": "birds",
+      "slot": "",
+      "group": "day",
+      "looped": true,
+      "seamlessFade": 0.8,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/day-birds.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "day-birds",
+      "resource": "Audio/ambience/day-birds"
+    },
+    {
+      "key": "insects",
+      "slot": "",
+      "group": "night",
+      "looped": true,
+      "seamlessFade": 0.8,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/night-insects.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "night-insects",
+      "resource": "Audio/ambience/night-insects"
+    },
+    {
+      "key": "rain",
+      "slot": "",
+      "group": "rain",
+      "looped": true,
+      "seamlessFade": 0.8,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/rain-loop.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "rain-loop",
+      "resource": "Audio/ambience/rain-loop"
+    },
+    {
+      "key": "rainRoof",
+      "slot": "",
+      "group": "rain",
+      "looped": true,
+      "seamlessFade": 0.8,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/rain-roof.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "rain-roof",
+      "resource": "Audio/ambience/rain-roof"
+    },
+    {
+      "key": "thunder1",
+      "slot": "",
+      "group": "rain",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/thunder-1.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "thunder-1",
+      "resource": "Audio/ambience/thunder-1"
+    },
+    {
+      "key": "thunder2",
+      "slot": "",
+      "group": "rain",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/thunder-2.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "thunder-2",
+      "resource": "Audio/ambience/thunder-2"
+    },
+    {
+      "key": "traffic",
+      "slot": "",
+      "group": "road",
+      "looped": true,
+      "seamlessFade": 0.8,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/road-traffic.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "road-traffic",
+      "resource": "Audio/ambience/road-traffic"
+    },
+    {
+      "key": "honk1",
+      "slot": "",
+      "group": "road",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/honk-1.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "honk-1",
+      "resource": "Audio/ambience/honk-1"
+    },
+    {
+      "key": "honk2",
+      "slot": "",
+      "group": "road",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/honk-2.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "honk-2",
+      "resource": "Audio/ambience/honk-2"
+    },
+    {
+      "key": "honk3",
+      "slot": "",
+      "group": "road",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/honk-3.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "honk-3",
+      "resource": "Audio/ambience/honk-3"
+    },
+    {
+      "key": "honk4",
+      "slot": "",
+      "group": "road",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/honk-4.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "honk-4",
+      "resource": "Audio/ambience/honk-4"
+    },
+    {
+      "key": "honk5",
+      "slot": "",
+      "group": "road",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/honk-5.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "honk-5",
+      "resource": "Audio/ambience/honk-5"
+    },
+    {
+      "key": "honk6",
+      "slot": "",
+      "group": "road",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/honk-6.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "honk-6",
+      "resource": "Audio/ambience/honk-6"
+    },
+    {
+      "key": "lcBell",
+      "slot": "",
+      "group": "road",
+      "looped": true,
+      "seamlessFade": 0.8,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/lc-bell.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "lc-bell",
+      "resource": "Audio/ambience/lc-bell"
+    },
+    {
+      "key": "guardWhistle",
+      "slot": "",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/guard-whistle-long.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "guard-whistle-long",
+      "resource": "Audio/ambience/guard-whistle-long"
+    },
+    {
+      "key": "stationBusy1",
+      "slot": "",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 0.8,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/station-busy-1.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "station-busy-1",
+      "resource": "Audio/ambience/station-busy-1"
+    },
+    {
+      "key": "stationBusy2",
+      "slot": "",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 0.8,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/station-busy-2.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "station-busy-2",
+      "resource": "Audio/ambience/station-busy-2"
+    },
+    {
+      "key": "click1",
+      "slot": "",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/cab-click-1.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "cab-click-1",
+      "resource": "Audio/ambience/cab-click-1"
+    },
+    {
+      "key": "click2",
+      "slot": "",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/cab-click-2.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "cab-click-2",
+      "resource": "Audio/ambience/cab-click-2"
+    },
+    {
+      "key": "click3",
+      "slot": "",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/cab-click-3.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "cab-click-3",
+      "resource": "Audio/ambience/cab-click-3"
+    },
+    {
+      "key": "click4",
+      "slot": "",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/cab-click-4.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "cab-click-4",
+      "resource": "Audio/ambience/cab-click-4"
+    },
+    {
+      "key": "buzzer",
+      "slot": "",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 0.05,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/buzzer.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "buzzer",
+      "resource": "Audio/ambience/buzzer"
+    },
+    {
+      "key": "wind",
+      "slot": "",
+      "group": "wind",
+      "looped": true,
+      "seamlessFade": 0.8,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/wind-loop.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "wind-loop",
+      "resource": "Audio/ambience/wind-loop"
+    },
+    {
+      "key": "kids",
+      "slot": "",
+      "group": "kids",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "ambience/kids-wave.mp3",
+      "role": "fixed",
+      "folder": "ambience",
+      "name": "kids-wave",
+      "resource": "Audio/ambience/kids-wave"
+    },
+    {
+      "key": "roll-int-slow",
+      "slot": "rollInt",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 1,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/roll-int-slow.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "roll-int-slow",
+      "resource": "Audio/rail/roll-int-slow"
+    },
+    {
+      "key": "roll-int-fast",
+      "slot": "rollInt",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 1,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/roll-int-fast.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "roll-int-fast",
+      "resource": "Audio/rail/roll-int-fast"
+    },
+    {
+      "key": "roll-ext-mid",
+      "slot": "rollExt",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 1,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/roll-ext-mid.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "roll-ext-mid",
+      "resource": "Audio/rail/roll-ext-mid"
+    },
+    {
+      "key": "roll-ext-fast",
+      "slot": "rollExt",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 1,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/roll-ext-fast.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "roll-ext-fast",
+      "resource": "Audio/rail/roll-ext-fast"
+    },
+    {
+      "key": "roll-ext-vestibule",
+      "slot": "rollExt",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 1,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/roll-ext-vestibule.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "roll-ext-vestibule",
+      "resource": "Audio/rail/roll-ext-vestibule"
+    },
+    {
+      "key": "joint-ext-1",
+      "slot": "jointExt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-ext-1.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-ext-1",
+      "resource": "Audio/rail/joint-ext-1"
+    },
+    {
+      "key": "joint-ext-2",
+      "slot": "jointExt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-ext-2.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-ext-2",
+      "resource": "Audio/rail/joint-ext-2"
+    },
+    {
+      "key": "joint-ext-3",
+      "slot": "jointExt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-ext-3.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-ext-3",
+      "resource": "Audio/rail/joint-ext-3"
+    },
+    {
+      "key": "joint-ext-4",
+      "slot": "jointExt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-ext-4.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-ext-4",
+      "resource": "Audio/rail/joint-ext-4"
+    },
+    {
+      "key": "joint-ext-5",
+      "slot": "jointExt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-ext-5.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-ext-5",
+      "resource": "Audio/rail/joint-ext-5"
+    },
+    {
+      "key": "joint-ext-6",
+      "slot": "jointExt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-ext-6.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-ext-6",
+      "resource": "Audio/rail/joint-ext-6"
+    },
+    {
+      "key": "joint-ext-7",
+      "slot": "jointExt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-ext-7.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-ext-7",
+      "resource": "Audio/rail/joint-ext-7"
+    },
+    {
+      "key": "joint-ext-8",
+      "slot": "jointExt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-ext-8.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-ext-8",
+      "resource": "Audio/rail/joint-ext-8"
+    },
+    {
+      "key": "joint-int-1",
+      "slot": "jointInt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-int-1.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-int-1",
+      "resource": "Audio/rail/joint-int-1"
+    },
+    {
+      "key": "joint-int-2",
+      "slot": "jointInt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-int-2.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-int-2",
+      "resource": "Audio/rail/joint-int-2"
+    },
+    {
+      "key": "joint-int-3",
+      "slot": "jointInt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-int-3.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-int-3",
+      "resource": "Audio/rail/joint-int-3"
+    },
+    {
+      "key": "joint-int-4",
+      "slot": "jointInt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-int-4.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-int-4",
+      "resource": "Audio/rail/joint-int-4"
+    },
+    {
+      "key": "joint-int-5",
+      "slot": "jointInt",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/joint-int-5.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "joint-int-5",
+      "resource": "Audio/rail/joint-int-5"
+    },
+    {
+      "key": "turnout-1",
+      "slot": "turnout",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/turnout-1.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "turnout-1",
+      "resource": "Audio/rail/turnout-1"
+    },
+    {
+      "key": "turnout-2",
+      "slot": "turnout",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/turnout-2.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "turnout-2",
+      "resource": "Audio/rail/turnout-2"
+    },
+    {
+      "key": "turnout-3",
+      "slot": "turnout",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/turnout-3.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "turnout-3",
+      "resource": "Audio/rail/turnout-3"
+    },
+    {
+      "key": "turnout-4",
+      "slot": "turnout",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/turnout-4.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "turnout-4",
+      "resource": "Audio/rail/turnout-4"
+    },
+    {
+      "key": "squeal-1",
+      "slot": "squeal",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 0.4,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/squeal-1.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "squeal-1",
+      "resource": "Audio/rail/squeal-1"
+    },
+    {
+      "key": "squeal-2",
+      "slot": "squeal",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 0.4,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/squeal-2.mp3",
+      "role": "railAlternate",
+      "folder": "rail",
+      "name": "squeal-2",
+      "resource": "Audio/rail/squeal-2"
+    },
+    {
+      "key": "brake-squeal-1",
+      "slot": "brakeSqueal",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 0.3,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/brake-squeal-1.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "brake-squeal-1",
+      "resource": "Audio/rail/brake-squeal-1"
+    },
+    {
+      "key": "brake-squeal-2",
+      "slot": "brakeSqueal",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 0.3,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/brake-squeal-2.mp3",
+      "role": "railAlternate",
+      "folder": "rail",
+      "name": "brake-squeal-2",
+      "resource": "Audio/rail/brake-squeal-2"
+    },
+    {
+      "key": "passby-1",
+      "slot": "passby",
+      "group": "aiPass",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/passby-1.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "passby-1",
+      "resource": "Audio/rail/passby-1"
+    },
+    {
+      "key": "passby-2",
+      "slot": "passby",
+      "group": "aiPass",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/passby-2.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "passby-2",
+      "resource": "Audio/rail/passby-2"
+    },
+    {
+      "key": "passby-3",
+      "slot": "passby",
+      "group": "aiPass",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/passby-3.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "passby-3",
+      "resource": "Audio/rail/passby-3"
+    },
+    {
+      "key": "loco-aux-hum",
+      "slot": "locoBlower",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 0.6,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/loco-aux-hum.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "loco-aux-hum",
+      "resource": "Audio/rail/loco-aux-hum"
+    },
+    {
+      "key": "loco-traction-idle",
+      "slot": "locoIdle",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 0.6,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/loco-traction-idle.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "loco-traction-idle",
+      "resource": "Audio/rail/loco-traction-idle"
+    },
+    {
+      "key": "loco-compressor",
+      "slot": "locoCompressor",
+      "group": "",
+      "looped": true,
+      "seamlessFade": 0.4,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/loco-compressor.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "loco-compressor",
+      "resource": "Audio/rail/loco-compressor"
+    },
+    {
+      "key": "horn-alt-onboard",
+      "slot": "hornOnboard",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "rail/horn-alt-onboard.mp3",
+      "role": "rail",
+      "folder": "rail",
+      "name": "horn-alt-onboard",
+      "resource": "Audio/rail/horn-alt-onboard"
+    },
+    {
+      "key": "kerala-single",
+      "slot": "",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": true,
+      "loopStart": 2.50016,
+      "loopEnd": 3.22381,
+      "web": "horns/horn-kerala.flac",
+      "role": "hornPlayer",
+      "folder": "horns",
+      "name": "horn-kerala",
+      "resource": "Audio/horns/horn-kerala"
+    },
+    {
+      "key": "rajasthan-twotone",
+      "slot": "",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": true,
+      "loopStart": 0.74993,
+      "loopEnd": 2.7956,
+      "web": "horns/horn-rajasthan.flac",
+      "role": "hornPlayer",
+      "folder": "horns",
+      "name": "horn-rajasthan",
+      "resource": "Audio/horns/horn-rajasthan"
+    },
+    {
+      "key": "kerala-passing",
+      "slot": "",
+      "group": "aiPass",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": false,
+      "loopStart": 0,
+      "loopEnd": 0,
+      "web": "horns/horn-passing-kerala.mp3",
+      "role": "hornDistant",
+      "folder": "horns",
+      "name": "horn-passing-kerala",
+      "resource": "Audio/horns/horn-passing-kerala"
+    }
+  ]
+}

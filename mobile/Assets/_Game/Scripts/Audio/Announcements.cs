@@ -1,5 +1,8 @@
-// Announcements — C# port of web/src/game/audio/announcements.js
-// Pure text builder (tested). Synthesis uses Unity's platform TTS or pre-recorded clips.
+// Announcements — C# port of web/src/game/audio/announcements.js (arrivalAnnouncement; checked line by line
+// 2026-12-12 and golden-tested by AudioGoldenTests on real stations). Pure text builder. Speaking it (the web uses the
+// browser's speech synthesiser: Hindi voice first if the system has one, then English, rate 0.92, ducking the
+// background via audioEngine.duckAnnouncement) is the runtime's job (Android TextToSpeech).
+// Web `x.hindi ?? x.name`: JsonUtility turns an absent hindi into "" (never null), so "" counts as absent here.
 //
 // Real Indian Railways announcements open with "yatriganh kripaya dhyan dein"
 // and are given in Hindi, English and the regional language.
@@ -13,6 +16,9 @@ namespace BharatRailSim.Audio
         public string id;
         public string name;
         public string hindi; // Hindi script name (nullable)
+
+        public static AnnouncementStation From(BharatRailSim.Core.StationJson st) =>
+            new AnnouncementStation { id = st.id, name = st.name, hindi = st.hindi };
     }
 
     public struct AnnouncementText

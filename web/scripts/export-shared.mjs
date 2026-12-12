@@ -8,6 +8,8 @@
 //   ../shared/routes/net-<from>-<to>.json — one per Bharat Network leg, both directions
 //   ../shared/network/india-network.json  — hubs, corridors, legs, map layout
 //   ../shared/golden-tests/*.json        — input/output pairs for C# validation
+//   ../shared/audio/audio.json            — mix levels, ON_DEMAND groups, rail rules, every sound file the
+//                                           web can load (mobile/scripts/convert-audio.mjs converts them)
 //
 // The mobile Unity project reads these from Assets/_Game/Data/.
 
@@ -20,7 +22,7 @@ const webRoot = join(__dirname, '..');
 const sharedRoot = join(webRoot, '..', 'shared');
 
 // Ensure output directories exist
-for (const dir of ['config', 'routes', 'golden-tests', 'network']) {
+for (const dir of ['config', 'routes', 'golden-tests', 'network', 'audio']) {
   mkdirSync(join(sharedRoot, dir), { recursive: true });
 }
 
@@ -365,5 +367,113 @@ const networkOut = {
 };
 writeFileSync(join(sharedRoot, 'network', 'india-network.json'), JSON.stringify(networkOut, null, 2));
 console.log(`   -> shared/network/india-network.json (${hubCodes.length} hubs, ${networkLegs.length} legs)`);
+
+// ── 6. Audio manifest ──
+// From src/game/audio/audioManifest.js (MIX, ON_DEMAND, LOOPED, AUDIO_FILES, HORN), railSounds.js (RAIL_RULES,
+// planRailSounds on the real rail/sounds.json) and horns/horns.json. A few engine constants are not exported by
+// audioEngine.js (it builds a Web Audio graph), so they are read from its SOURCE TEXT (evaluated literals, never
+// retyped): LOOKAHEAD, MAX_VOICES, RAIL_TOP, MIX_SEA, PERSPECTIVE, and the makeSeamless fade of every looped
+// recording (loadBuffer + storeRailSound). mobile/scripts/convert-audio.mjs bakes those loops offline.
+// JsonUtility cannot read null: absent strings are '', absent numbers 0.
+console.log('6. Audio manifest (mix levels, on-demand groups, rail rules, sound files)');
+{
+  const audioRoot = join(webRoot, 'public', 'assets', 'audio');
+  const { AUDIO_FILES, ON_DEMAND, LOOPED, MIX, HORN } = await import('../src/game/audio/audioManifest.js');
+  const { RAIL_RULES, RAIL_AUDIO_EXT, planRailSounds } = await import('../src/game/audio/railSounds.js');
+  const engineSrc = readFileSync(join(webRoot, 'src', 'game', 'audio', 'audioEngine.js'), 'utf8');
+
+  // `const NAME = <literal>;` at the top level of audioEngine.js, evaluated
+  const engineConst = (name) => {
+    const m = new RegExp(`\\nconst ${name} = `).exec(engineSrc);
+    if (!m) throw new Error(`audioEngine.js: const ${name} not found`);
+    let i = m.index + m[0].length;
+    let j = i;
+    if (engineSrc[i] === '{') {
+      let depth = 0;
+      for (; j < engineSrc.length; j++) {
+        if (engineSrc[j] === '{') depth++;
+        else if (engineSrc[j] === '}' && --depth === 0) break;
+      }
+      j++;
+    } else j = engineSrc.indexOf(';', i);
+    return Function(`return (${engineSrc.slice(i, j)});`)();
+  };
+  // makeSeamless fades: loadBuffer (AUDIO_FILES loops) and storeRailSound (one per rail slot)
+  const fixedFade = /LOOPED\.has\(key\) \? makeSeamless\(this\.ctx, buf, key === '(\w+)' \? ([\d.]+) : ([\d.]+)\)/.exec(engineSrc);
+  if (!fixedFade) throw new Error('audioEngine.js: loadBuffer makeSeamless fade not found');
+  const loopFade = (key) => (key === fixedFade[1] ? Number(fixedFade[2]) : Number(fixedFade[3]));
+  const storeStart = engineSrc.indexOf('  storeRailSound(');
+  const storeBody = engineSrc.slice(storeStart, engineSrc.indexOf('\n  }\n', storeStart));
+  const slotFade = {};
+  let pending = [];
+  for (const line of storeBody.split('\n')) {
+    const c = /case '(\w+)':/.exec(line);
+    if (c) pending.push(c[1]);
+    const f = /seamless\(([\d.]+)\)/.exec(line);
+    if (f) for (const sl of pending) slotFade[sl] = Number(f[1]);
+    if (/\bbreak;/.test(line)) pending = [];
+  }
+  for (const r of RAIL_RULES) if (!(r.slot in slotFade)) slotFade[r.slot] = 0; // stored as recorded (not looped)
+  if (!slotFade.rollExt || !slotFade.locoIdle) throw new Error('audioEngine.js: storeRailSound fades not found');
+
+  const AUDIO_PREFIX = '/assets/audio/';
+  const webPath = (url) => url.slice(url.indexOf(AUDIO_PREFIX) + AUDIO_PREFIX.length).replace(/\?.*$/, '');
+  const groupOf = {};
+  for (const [g, keys] of Object.entries(ON_DEMAND)) for (const k of keys) groupOf[k] = g;
+  const files = [];
+  const add = (f) => {
+    const dir = f.web.includes('/') ? f.web.slice(0, f.web.indexOf('/')) : '';
+    const name = f.web.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
+    const folder = dir || 'misc';
+    files.push({ key: '', slot: '', group: '', looped: false, seamlessFade: 0, lossless: false, loopStart: 0, loopEnd: 0, ...f, folder, name, resource: `Audio/${folder}/${name}` });
+  };
+  for (const [key, url] of Object.entries(AUDIO_FILES)) {
+    const looped = LOOPED.has(key);
+    add({ key, web: webPath(url), role: 'fixed', group: groupOf[key] ?? '', looped, seamlessFade: looped ? loopFade(key) : 0 });
+  }
+  const railIndex = JSON.parse(readFileSync(join(audioRoot, 'rail', 'sounds.json'), 'utf8'));
+  for (const p of planRailSounds(railIndex)) {
+    for (const it of [p, ...p.alternates]) {
+      const fade = slotFade[it.slot];
+      add({ key: it.name, web: `rail/${it.file}`, role: it === p ? 'rail' : 'railAlternate', slot: it.slot, group: p.group ?? '', looped: fade > 0, seamlessFade: fade });
+    }
+  }
+  const hornIndex = JSON.parse(readFileSync(join(audioRoot, 'horns', 'horns.json'), 'utf8')).horns;
+  for (const h of hornIndex) {
+    // player horns keep their loop points: converted from the lossless file, never baked
+    const lossless = /\.(flac|wav)$/i.test(h.file);
+    add({ key: h.id, web: `horns/${h.file}`, role: h.kind === 'distant' ? 'hornDistant' : 'hornPlayer', group: h.kind === 'distant' ? 'aiPass' : '', lossless, loopStart: Number(h.loopStart) || 0, loopEnd: Number(h.loopEnd) || 0 });
+  }
+  const seen = new Set();
+  for (const f of files) {
+    if (seen.has(f.resource)) throw new Error(`audio: two files map to ${f.resource}`);
+    seen.add(f.resource);
+    if (!existsSync(join(audioRoot, f.web))) throw new Error(`audio: missing ${f.web}`);
+  }
+
+  const audioOut = {
+    _generated: generatedAt,
+    _source: 'web/scripts/export-shared.mjs (src/game/audio/audioManifest.js, railSounds.js, audioEngine.js constants, horns.json)',
+    mix: { ...MIX },
+    mixKeys: Object.keys(MIX),
+    mixLevels: Object.entries(MIX).map(([key, value]) => ({ key, value })),
+    onDemand: Object.entries(ON_DEMAND).map(([group, keys]) => ({ group, keys: [...keys] })),
+    looped: [...LOOPED],
+    hornSynth: { loopStart: HORN.loopStart, loopEnd: HORN.loopEnd, synthFrequencies: [...HORN.synthFrequencies] },
+    railAudioExt: RAIL_AUDIO_EXT.source,
+    railRules: RAIL_RULES.map((r) => ({ slot: r.slot, multi: !!r.multi, bed: !!r.bed, group: r.group ?? '', seamlessFade: slotFade[r.slot] })),
+    engine: {
+      lookahead: engineConst('LOOKAHEAD'),
+      maxVoices: engineConst('MAX_VOICES'),
+      railTop: engineConst('RAIL_TOP'),
+      mixSea: engineConst('MIX_SEA'),
+      speedOfSound: engineConst('SPEED_OF_SOUND'),
+      perspective: Object.entries(engineConst('PERSPECTIVE')).map(([id, p]) => ({ id, ...p })),
+    },
+    files,
+  };
+  writeFileSync(join(sharedRoot, 'audio', 'audio.json'), JSON.stringify(audioOut, null, 2));
+  console.log(`   -> shared/audio/audio.json (${files.length} files, ${Object.keys(MIX).length} mix levels)`);
+}
 
 console.log('\nDone. Run mobile/scripts/sync-shared.sh to copy shared/ into the Unity project.');

@@ -25,6 +25,7 @@ namespace BharatRailSim.Core
         public string horn = "auto";
         public string incidents = "off"; // "off", "occasional", "always"
         public bool spokenAnnouncements;
+        public string ambience = "occasional"; // background sounds: "occasional" (they come and go), "always", "off" (web settings.ambience)
         public string scenery = "rich"; // "rich", "classic"
         public string controls = "right"; // "right", "left" hand
         public bool haptics = true;

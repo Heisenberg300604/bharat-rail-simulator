@@ -1,6 +1,6 @@
 #!/bin/bash
-# import-web-assets.sh — copy audio from the web project (models: scripts/convert-models.mjs)
-# into the Unity project's Assets folder.
+# import-web-assets.sh — bring the web project's assets into the Unity project: everything goes through
+# scripts/sync-shared.sh (exported data, models via scripts/convert-models.mjs, sounds via scripts/convert-audio.mjs).
 # Run from the mobile/ directory.
 
 set -e
@@ -16,27 +16,15 @@ echo "=== Importing web assets into Unity project ==="
 echo "--- Models: run node scripts/convert-models.mjs ---"
 
 # ── Audio ──
-echo "--- Rail audio ---"
-mkdir -p "$UNITY/Audio/Rail"
-for f in "$WEB/audio/rail/"*.{mp3,wav,ogg} 2>/dev/null; do
-    [ -f "$f" ] && cp -v "$f" "$UNITY/Audio/Rail/"
-done
-
-echo "--- Horn audio ---"
-mkdir -p "$UNITY/Audio/Horns"
-for f in "$WEB/audio/horns/"*.{mp3,wav,ogg} 2>/dev/null; do
-    [ -f "$f" ] && cp -v "$f" "$UNITY/Audio/Horns/"
-done
-
-echo "--- Ambience audio ---"
-mkdir -p "$UNITY/Audio/Ambience"
-for f in "$WEB/audio/ambience/"*.{mp3,wav,ogg} 2>/dev/null; do
-    [ -f "$f" ] && cp -v "$f" "$UNITY/Audio/Ambience/"
-done
+# Sounds are NOT copied raw: scripts/convert-audio.mjs decodes the web MP3/FLAC files to WAV sources (Unity encodes
+# them per platform, see Assets/Editor/AudioImportSettings.cs), bakes the web's seamless loops and copies the index
+# JSONs and CREDITS.md into Assets/_Game/Audio/Resources/Audio/. It needs ../shared/audio/audio.json
+# (web/scripts/export-shared.mjs), so the shared-data sync below runs it.
+echo "--- Audio: run by sync-shared.sh (node scripts/convert-audio.mjs) ---"
 
 # ── Shared data (JSON) ──
 echo "--- Shared data ---"
-bash ../scripts/sync-shared.sh 2>/dev/null || echo "(sync-shared.sh not found, skipping JSON sync)"
+bash "$(dirname "$0")/sync-shared.sh"
 
 echo ""
 echo "=== Done! ==="

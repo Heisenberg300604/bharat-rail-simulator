@@ -28,7 +28,7 @@ Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
 **Status (2026-12-12, P4 + touch HUD of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
-87/87 EditMode tests. P1: the app drives the web's REAL Bharat Network legs (104 routes `net-<from>-<to>`, loaded by
+106/106 EditMode tests. P1: the app drives the web's REAL Bharat Network legs (104 routes `net-<from>-<to>`, loaded by
 `RouteLoader.LoadById`, checked by `RouteDataTests`/`NetworkDataTests`). P2: every simulation module and the whole step
 loop (`Simulation/RunLoop.cs` = web `SimulationDriver.jsx` step + `resetJourney`) match the web; `RecordedRunTests`
 replays 4 recorded web drives step by step. P3: the world is ported from the web builders, placement golden-tested
@@ -54,7 +54,17 @@ double tap reset; `BlockedAt` = `DrivingHUD.IsOverControl`). `TestDriveHud` butt
 self-test flags in `UI/Hud/HudSelfTest.cs` (`-hudshot <dir>` composites the panel over the camera, `-hudtest`).
 Lighting: `Atmosphere.ApplyLights` adds the web's sky reflection light to the ambient and maps every light level
 through the web's exposure + ACES + sRGB (Gamma project, approximation).
-Still missing: sounds (P5), other UI Toolkit screens (title, planner, settings, run card), trainee combined slider,
+P5 (sound, 2026-12-12): `scripts/convert-audio.mjs` turns the web's audio into 16-bit WAV sources (seamless loops
+baked, player horns lossless) in `Assets/_Game/Audio/Resources/Audio/{rail,horns,ambience,misc}` + index JSONs;
+`Editor/AudioImportSettings.cs` sets Vorbis/PCM import (≈6 MB in the APK). Pure logic golden-tested
+(`AudioGoldenTests`, `web/scripts/golden/audio.mjs`): `Audio/RailSounds.cs`, `RailAcoustics.cs` (use `RailJoints`,
+`JointScheduler`, `JointGain`; the float shims are legacy), `AudioManifest.cs` (mix levels etc. from
+`shared/audio/audio.json`, exported by `export-shared.mjs`), `Announcements.cs`. Runtime: `Core/AudioEngine.cs` +
+`Audio/Runtime/*` (beds, per-axle joints via PlayScheduled, loco synth `LocoSynth` with the inverter whine, horns,
+AI pass-bys with Doppler, buzzer, weather, occasional ambience, recorded announcement; 12 joint voices, ~11–21 voices).
+Self-test: `-audiolog`, `-audiorec <wav>`, `-audiohorn`, `-audioenv night rain`. Spoken announcements: hook
+`AudioEngine.SpeakAnnouncement` (not implemented). Door view sounds as outside (web).
+Still missing: other UI Toolkit screens (title, planner, settings, run card), trainee combined slider,
 haptics, Android back = pause, crowds and coach passengers, 'model' interiors, chase camera clips the second coach,
 ground grain texture (Simple Lit has no vertex colours), Indic shaping off Android (letters unjoined on Mac/Editor),
 `GameManager.CompleteLeg` not called (trips don't advance). Never run on a phone yet: multi-touch and FPS unmeasured.
