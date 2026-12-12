@@ -1,19 +1,39 @@
-// Vigilance Control Device (VCD) — C# port of web/src/game/simulation/vcd.js
+// Vigilance Control Device (VCD) — C# port of web/src/game/simulation/vcd.js (line by line).
 // Pure logic: no Unity imports except Mathf. Testable without a scene.
 //
-// WAP-7/WAG-9: driver must act every 60 s. After 8 s warning, emergency brake.
-// Active above 1.5 km/h. After penalty: lever to 0, wait 160 s, then reset.
+// As described for the ABB-derived WAP-7/WAG-9 (loco pilot training handbook, IRFCA):
+//   • the driver must act at least every 60 s — the VCD foot switch / push button,
+//     moving the throttle by more than 3 %, or sanding resets it;
+//   • otherwise a buzzer and lamp warn for 8 s, then the emergency brake is applied
+//     and traction goes to zero;
+//   • the VCD is only active above 1.5 km/h;
+//   • after a penalty: throttle to 0, wait 160 s (WAP-7/WAG-9), then reset.
+//
+// Timers are double: summing 1/60 s steps in float reaches 60 s one step late
+// (step 3601 instead of the web's 3600), so the warning came a step after the web's.
 
+using System;
 using UnityEngine;
 
 namespace BharatRailSim.Simulation
 {
     public static class VcdConstants
     {
-        public const float Cycle = 60f;
-        public const float Warn = 8f;
-        public const float ActiveAboveKmh = 1.5f;
-        public const float ResetWait = 160f;
+        public const double Cycle = 60;
+        public const double Warn = 8;
+        public const double ActiveAboveKmh = 1.5;
+        public const double ResetWait = 160;
+    }
+
+    /// <summary>Web VCD object.</summary>
+    public sealed class VcdConfig
+    {
+        public double cycle = VcdConstants.Cycle;
+        public double warn = VcdConstants.Warn;
+        public double activeAboveKmh = VcdConstants.ActiveAboveKmh;
+        public double resetWait = VcdConstants.ResetWait;
+
+        public static readonly VcdConfig Default = new VcdConfig();
     }
 
     public enum VcdPhase { Ok, Warning, Penalty }
@@ -21,18 +41,19 @@ namespace BharatRailSim.Simulation
     public class VcdState
     {
         public VcdPhase phase;
-        public float timer;
-        public float warnT;
-        public float penaltyT;
+        public double timer;
+        public double warnT;
+        public double penaltyT;
         public int penalties;
     }
 
+    /// <summary>Web ctx: { speedKmh, ack (driver acted this step), leverZero, dt }.</summary>
     public struct VcdContext
     {
-        public float speedKmh;
-        public bool ack;       // driver acted this step
+        public double speedKmh;
+        public bool ack;
         public bool leverZero;
-        public float dt;
+        public double dt;
     }
 
     public enum VcdEvent { None, Warn, Penalty, Reset }
@@ -41,89 +62,71 @@ namespace BharatRailSim.Simulation
     {
         public static VcdState Create()
         {
-            return new VcdState
-            {
-                phase = VcdPhase.Ok,
-                timer = 0f,
-                warnT = 0f,
-                penaltyT = 0f,
-                penalties = 0
-            };
+            return new VcdState { phase = VcdPhase.Ok, timer = 0, warnT = 0, penaltyT = 0, penalties = 0 };
         }
 
-        public static VcdEvent Update(VcdState v, VcdContext ctx,
-            float cycle = VcdConstants.Cycle,
-            float warn = VcdConstants.Warn,
-            float activeAboveKmh = VcdConstants.ActiveAboveKmh,
-            float resetWait = VcdConstants.ResetWait)
+        /// <summary>Web updateVcd. Returns Warn | Penalty | Reset when that happens this step.</summary>
+        public static VcdEvent Update(VcdState v, VcdContext ctx, VcdConfig cfg = null)
         {
-            float dt = ctx.dt;
-
+            cfg ??= VcdConfig.Default;
+            double dt = ctx.dt;
             if (v.phase == VcdPhase.Penalty)
             {
                 v.penaltyT += dt;
-                if (v.penaltyT >= resetWait && ctx.leverZero && ctx.ack)
+                if (v.penaltyT >= cfg.resetWait && ctx.leverZero && ctx.ack)
                 {
                     v.phase = VcdPhase.Ok;
-                    v.timer = 0f;
-                    v.warnT = 0f;
+                    v.timer = 0;
+                    v.warnT = 0;
                     return VcdEvent.Reset;
                 }
                 return VcdEvent.None;
             }
-
-            if (ctx.speedKmh <= activeAboveKmh)
+            if (ctx.speedKmh <= cfg.activeAboveKmh)
             {
                 v.phase = VcdPhase.Ok;
-                v.timer = 0f;
-                v.warnT = 0f;
+                v.timer = 0;
+                v.warnT = 0;
                 return VcdEvent.None;
             }
-
             if (ctx.ack)
             {
                 v.phase = VcdPhase.Ok;
-                v.timer = 0f;
-                v.warnT = 0f;
+                v.timer = 0;
+                v.warnT = 0;
                 return VcdEvent.None;
             }
-
             if (v.phase == VcdPhase.Ok)
             {
                 v.timer += dt;
-                if (v.timer >= cycle)
+                if (v.timer >= cfg.cycle)
                 {
                     v.phase = VcdPhase.Warning;
-                    v.warnT = 0f;
+                    v.warnT = 0;
                     return VcdEvent.Warn;
                 }
                 return VcdEvent.None;
             }
-
-            // Warning phase
             v.warnT += dt;
-            if (v.warnT >= warn)
+            if (v.warnT >= cfg.warn)
             {
                 v.phase = VcdPhase.Penalty;
-                v.penaltyT = 0f;
+                v.penaltyT = 0;
                 v.penalties++;
                 return VcdEvent.Penalty;
             }
             return VcdEvent.None;
         }
 
-        /// <summary>Seconds left before the next event (for HUD lamp).</summary>
-        public static float SecondsLeft(VcdState v,
-            float cycle = VcdConstants.Cycle,
-            float warn = VcdConstants.Warn,
-            float resetWait = VcdConstants.ResetWait)
+        /// <summary>Seconds left before the next event (for the HUD lamp).</summary>
+        public static float SecondsLeft(VcdState v, VcdConfig cfg = null) => (float)SecondsLeftD(v, cfg);
+
+        public static double SecondsLeftD(VcdState v, VcdConfig cfg = null)
         {
-            return v.phase switch
-            {
-                VcdPhase.Ok => cycle - v.timer,
-                VcdPhase.Warning => warn - v.warnT,
-                _ => Mathf.Max(0f, resetWait - v.penaltyT)
-            };
+            cfg ??= VcdConfig.Default;
+            if (v.phase == VcdPhase.Ok) return cfg.cycle - v.timer;
+            if (v.phase == VcdPhase.Warning) return cfg.warn - v.warnT;
+            return Math.Max(0, cfg.resetWait - v.penaltyT);
         }
     }
 }

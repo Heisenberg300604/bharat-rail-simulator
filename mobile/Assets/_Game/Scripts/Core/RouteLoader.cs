@@ -82,16 +82,19 @@ namespace BharatRailSim.Core
     public class SegmentJson
     {
         public string type; // "straight", "arc"
-        public float length;
-        public float radius;
+        // double: the run loop (Simulation/RunLoop.cs RunGeometry) needs the web's exact numbers
+        public double length;
+        public double radius;
         public string turn; // "left" | "right" (arc only), as in web routeMath.js
     }
 
     [Serializable]
     public class ProfilePointJson
     {
-        public float s;
-        public float z; // elevation in metres, as in web routeMath.js
+        // double: elevations like 208.4088205128205 lose 1e-5 m in float, which shifts the gradient
+        // under the train and, over a run, where it stops (Simulation/RunLoop.cs RunGeometry)
+        public double s;
+        public double z; // elevation in metres, as in web routeMath.js
     }
 
     [Serializable]
@@ -191,8 +194,8 @@ namespace BharatRailSim.Core
     [Serializable]
     public class SpeedLimitJson
     {
-        public float from;
-        public float to;
+        public double from;   // double: see Simulation SpeedLimit
+        public double to;
         public float kmh;
         public string reason;
     }
@@ -423,8 +426,8 @@ namespace BharatRailSim.Core
                 segs[i] = new SegmentDef
                 {
                     type = src[i].type == "arc" ? SegmentDef.SegType.Arc : SegmentDef.SegType.Straight,
-                    length = src[i].length,
-                    radius = src[i].radius,
+                    length = (float)src[i].length,
+                    radius = (float)src[i].radius,
                     turnLeft = src[i].turn == "left"
                 };
             }
@@ -436,7 +439,7 @@ namespace BharatRailSim.Core
             var src = route.profile ?? Array.Empty<ProfilePointJson>();
             var pts = new ProfilePoint[src.Length];
             for (int i = 0; i < src.Length; i++)
-                pts[i] = new ProfilePoint { s = src[i].s, z = src[i].z };
+                pts[i] = new ProfilePoint { s = (float)src[i].s, z = (float)src[i].z };
             return pts;
         }
 

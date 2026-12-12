@@ -1,5 +1,8 @@
 // ThermalManager — monitor device temperature and downgrade quality dynamically.
 // Uses Unity Adaptive Performance on Samsung, falls back to frame time heuristics.
+// Steps go through QualityTier.Apply (quality level by name + that level's URP asset: MSAA, shadows, render
+// scale), so a step down and the later restore are exact. With "-quality" on the command line (self-tests)
+// the tier is pinned and this component does nothing.
 
 using UnityEngine;
 
@@ -20,11 +23,14 @@ namespace BharatRailSim.Core
         private void Start()
         {
             originalTier = QualityTier.Current;
+            if (QualityTier.IsForced) enabled = false;
         }
 
         private void Update()
         {
+            if (Time.unscaledDeltaTime <= 0f) return;
             float frameMs = Time.unscaledDeltaTime * 1000f;
+            if (frameMs > 250f) return; // a loading hitch (route build, scene switch), not heat
             smoothFrameMs = Mathf.Lerp(smoothFrameMs, frameMs, 0.05f);
 
             if (!downgraded && smoothFrameMs > criticalFrameMs)

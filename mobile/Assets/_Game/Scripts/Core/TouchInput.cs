@@ -1,7 +1,12 @@
-// TouchInput — translates touch gestures into simulation inputs.
-// Maps vertical sliders (TE/A9), horn hold, VCD tap, emergency double-tap,
-// and camera swipes to the same inputs the simulation expects.
+// TouchInput — finger and mouse gestures on the 3D view (not on the HUD controls), for the camera:
+//   one finger / left mouse drag   orbit around the train (orbit view) or look around (cab, coach, door, last coach)
+//   two-finger pinch / mouse wheel zoom (orbit distance, trackside distance, interior FOV, drone reach)
+//   double tap / double click      back to the view's default angle (web: double-click)
+// The driving controls themselves live in the UI Toolkit HUD (UI/DrivingHUD); a touch that starts on one of
+// them is ignored here (BlockedAt). Rates follow the web CameraRig (0.004-0.005 rad per CSS pixel); phone
+// pixels are converted to density-independent points first, so a drag turns the view the same on any screen.
 
+using BharatRailSim.Cameras;
 using UnityEngine;
 
 namespace BharatRailSim.Core
@@ -10,200 +15,120 @@ namespace BharatRailSim.Core
 
     public class TouchInput : MonoBehaviour
     {
-        [Header("Configuration")]
-        public ControlHand hand = ControlHand.Right;
-        public float sliderWidth = 120f;  // dp
-        public float deadZone = 8f;       // dp, ignore micro-drags
+        [Tooltip("The camera the gestures steer (set by DrivingScene).")]
+        public CameraRig cameraRig;
 
-        // Output: simulation reads these every frame
-        [HideInInspector] public float teLever;        // 0..1
-        [HideInInspector] public float brakeLever;     // 0..1
-        [HideInInspector] public bool hornDown;
-        [HideInInspector] public bool vcdAck;
-        [HideInInspector] public bool emergencyTap;
-        [HideInInspector] public int cameraSwipe;      // -1 left, +1 right, 0 none
-        [HideInInspector] public Vector2 cameraPinch;   // pinch delta
-        [HideInInspector] public Vector2 cameraPan;     // two-finger pan delta
+        /// <summary>Screen point (pixels, bottom-left origin) → true when it is on a HUD control or open sheet.
+        /// Set by the driving scene from the HUD; null = nothing blocks.</summary>
+        public static System.Func<Vector2, bool> BlockedAt;
 
-        // Slider tracking
-        private int teFingerID = -1;
-        private float teAnchorY;
-        private float teStartValue;
+        private const float DoubleTapWindow = 0.3f;
+        private const float DoubleTapSlopDp = 24f;
+        private const float WheelToPinch = 60f; // one wheel notch ≈ a 60-point pinch
 
-        private int brakeFingerID = -1;
-        private float brakeAnchorY;
-        private float brakeStartValue;
-
-        private int hornFingerID = -1;
-
-        // Swipe detection
-        private int swipeFingerID = -1;
-        private Vector2 swipeStart;
-        private const float SwipeThreshold = 60f;
-
-        // Emergency: double-tap on brake slider
-        private float lastBrakeTapTime;
-        private const float DoubleTapWindow = 0.35f;
-
-        // Screen regions (computed in dp)
-        private float dpi;
-        private float dpScale;
+        private float dpScale = 1f;
+        private int dragFinger = -1;        // the finger that steers (first one down on the view)
+        private Vector2 dragLast;
+        private bool pinching;
+        private float pinchLastDp;
+        private bool mouseDragging;
+        private Vector2 mouseLast;
+        private float lastTapTime = -1f;
+        private Vector2 lastTapPos;
 
         private void Start()
         {
-            dpi = Screen.dpi > 0 ? Screen.dpi : 160f;
-            dpScale = dpi / 160f;
+            float dpi = Screen.dpi > 0 ? Screen.dpi : 160f;
+            dpScale = Mathf.Max(0.5f, dpi / 160f);
+            if (cameraRig == null) cameraRig = FindFirstObjectByType<CameraRig>();
         }
+
+        private static bool Blocked(Vector2 screenPos) => BlockedAt != null && BlockedAt(screenPos);
 
         private void Update()
         {
-            // Reset per-frame signals
-            vcdAck = false;
-            emergencyTap = false;
-            cameraSwipe = 0;
-            cameraPinch = Vector2.zero;
-            cameraPan = Vector2.zero;
+            if (cameraRig == null) return;
+            if (Input.touchCount > 0) Touches();
+            else
+            {
+                dragFinger = -1;
+                pinching = false;
+                viewFingers.Clear();
+                if (!Application.isMobilePlatform) Mouse();
+            }
+        }
 
+        private void Touches()
+        {
+            // Only fingers that went down on the 3D view steer the camera; fingers on the HUD never do.
+            Touch a = default, b = default;
+            int n = 0;
             for (int i = 0; i < Input.touchCount; i++)
             {
                 Touch t = Input.GetTouch(i);
-                ProcessTouch(t);
+                if (t.phase == TouchPhase.Began && !Blocked(t.position))
+                {
+                    viewFingers.Add(t.fingerId);
+                    if (viewFingers.Count == 1) DoubleTap(t.position);
+                }
+                bool onView = viewFingers.Contains(t.fingerId);
+                if (t.phase == TouchPhase.Ended || t.phase == TouchPhase.Canceled) { viewFingers.Remove(t.fingerId); continue; }
+                if (!onView) continue;
+                if (n == 0) a = t; else if (n == 1) b = t;
+                n++;
             }
 
-            // Horn is based on finger tracking
-            hornDown = hornFingerID >= 0 && IsFingerActive(hornFingerID);
-            if (hornFingerID >= 0 && !IsFingerActive(hornFingerID))
-                hornFingerID = -1;
-        }
-
-        private void ProcessTouch(Touch t)
-        {
-            Vector2 pos = t.position;
-            float screenW = Screen.width;
-            float screenH = Screen.height;
-
-            // Convert to dp
-            float xDp = pos.x / dpScale;
-            float yDp = pos.y / dpScale;
-            float wDp = screenW / dpScale;
-            float hDp = screenH / dpScale;
-
-            bool isRight = hand == ControlHand.Right;
-
-            // TE slider zone: right edge (or left if left-handed)
-            float teEdge = isRight ? wDp - sliderWidth : sliderWidth;
-            bool inTeZone = isRight ? xDp > teEdge : xDp < sliderWidth;
-            // Brake slider zone: next to TE
-            float brakeEdge = isRight ? wDp - sliderWidth * 2f : sliderWidth * 2f;
-            bool inBrakeZone = isRight
-                ? xDp > brakeEdge && xDp <= teEdge
-                : xDp >= sliderWidth && xDp < brakeEdge;
-
-            // Horn zone: center bottom 30%
-            bool inHornZone = yDp < hDp * 0.3f
-                && xDp > wDp * 0.3f && xDp < wDp * 0.7f;
-
-            // VCD zone: just above horn
-            bool inVcdZone = yDp >= hDp * 0.3f && yDp < hDp * 0.4f
-                && xDp > wDp * 0.35f && xDp < wDp * 0.65f;
-
-            // Camera viewport: everything else
-            bool inViewport = !inTeZone && !inBrakeZone && !inHornZone && !inVcdZone;
-
-            switch (t.phase)
+            if (n >= 2)
             {
-                case TouchPhase.Began:
-                    if (inTeZone && teFingerID < 0)
-                    {
-                        teFingerID = t.fingerId;
-                        teAnchorY = yDp;
-                        teStartValue = teLever;
-                    }
-                    else if (inBrakeZone && brakeFingerID < 0)
-                    {
-                        brakeFingerID = t.fingerId;
-                        brakeAnchorY = yDp;
-                        brakeStartValue = brakeLever;
-
-                        // Double-tap detection
-                        if (Time.unscaledTime - lastBrakeTapTime < DoubleTapWindow)
-                            emergencyTap = true;
-                        lastBrakeTapTime = Time.unscaledTime;
-                    }
-                    else if (inHornZone && hornFingerID < 0)
-                    {
-                        hornFingerID = t.fingerId;
-                    }
-                    else if (inVcdZone)
-                    {
-                        vcdAck = true;
-                    }
-                    else if (inViewport && swipeFingerID < 0)
-                    {
-                        swipeFingerID = t.fingerId;
-                        swipeStart = pos;
-                    }
-                    break;
-
-                case TouchPhase.Moved:
-                    if (t.fingerId == teFingerID)
-                    {
-                        float deltaY = (yDp - teAnchorY) / (hDp * 0.4f); // 40% of screen = full range
-                        teLever = Mathf.Clamp01(teStartValue + deltaY);
-                    }
-                    else if (t.fingerId == brakeFingerID)
-                    {
-                        float deltaY = (brakeAnchorY - yDp) / (hDp * 0.4f);
-                        brakeLever = Mathf.Clamp01(brakeStartValue + deltaY);
-                    }
-                    else if (t.fingerId == swipeFingerID && inViewport)
-                    {
-                        float dx = pos.x - swipeStart.x;
-                        if (Mathf.Abs(dx) > SwipeThreshold * dpScale)
-                        {
-                            cameraSwipe = dx > 0 ? 1 : -1;
-                            swipeFingerID = -1; // consumed
-                        }
-                    }
-                    break;
-
-                case TouchPhase.Ended:
-                case TouchPhase.Canceled:
-                    if (t.fingerId == teFingerID) teFingerID = -1;
-                    if (t.fingerId == brakeFingerID) brakeFingerID = -1;
-                    if (t.fingerId == hornFingerID) hornFingerID = -1;
-                    if (t.fingerId == swipeFingerID) swipeFingerID = -1;
-                    break;
+                float d = Vector2.Distance(a.position, b.position) / dpScale;
+                if (pinching) cameraRig.HandlePinch(d - pinchLastDp);
+                pinchLastDp = d;
+                pinching = true;
+                dragFinger = -1; // the drag restarts cleanly when one finger lifts
+                return;
             }
+            pinching = false;
+            if (n == 0) { dragFinger = -1; return; }
+            if (a.fingerId != dragFinger) { dragFinger = a.fingerId; dragLast = a.position; return; }
+            Vector2 delta = (a.position - dragLast) / dpScale;
+            dragLast = a.position;
+            if (delta.sqrMagnitude > 0f) cameraRig.HandleOrbitDrag(delta.x, delta.y);
         }
 
-        private bool IsFingerActive(int fingerID)
+        private readonly System.Collections.Generic.HashSet<int> viewFingers = new();
+
+        private void Mouse()
         {
-            for (int i = 0; i < Input.touchCount; i++)
+            Vector2 pos = Input.mousePosition;
+            if (Input.GetMouseButtonDown(0) && !Blocked(pos))
             {
-                if (Input.GetTouch(i).fingerId == fingerID)
-                    return true;
+                mouseDragging = true;
+                mouseLast = pos;
+                DoubleTap(pos);
             }
-            return false;
+            if (!Input.GetMouseButton(0)) mouseDragging = false;
+            if (mouseDragging)
+            {
+                Vector2 delta = pos - mouseLast;
+                mouseLast = pos;
+                if (delta.sqrMagnitude > 0f) cameraRig.HandleOrbitDrag(delta.x, delta.y);
+            }
+
+            float wheel = Input.mouseScrollDelta.y;
+            if (wheel != 0f && !Blocked(pos)) cameraRig.HandlePinch(wheel * WheelToPinch);
         }
 
-        /// <summary>
-        /// Build TrainInputs from current touch state for SimulationDriver.
-        /// </summary>
-        public GameInput ToGameInput()
+        private void DoubleTap(Vector2 pos)
         {
-            return new GameInput
+            float now = Time.unscaledTime;
+            if (lastTapTime >= 0f && now - lastTapTime < DoubleTapWindow && Vector2.Distance(pos, lastTapPos) / dpScale < DoubleTapSlopDp)
             {
-                leverUp = teLever > 0.02f,
-                leverDown = false,
-                brakeApply = brakeLever > 0.02f,
-                brakeRelease = brakeLever < 0.02f && brakeFingerID >= 0,
-                horn = hornDown,
-                vcdAck = vcdAck,
-                emergency = emergencyTap,
-                teLeverValue = teLever,
-                brakeLeverValue = brakeLever
-            };
+                cameraRig.ResetView();
+                lastTapTime = -1f;
+                return;
+            }
+            lastTapTime = now;
+            lastTapPos = pos;
         }
     }
 }

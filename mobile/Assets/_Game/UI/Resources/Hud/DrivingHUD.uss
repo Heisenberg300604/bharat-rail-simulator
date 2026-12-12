@@ -1,0 +1,401 @@
+/* DrivingHUD — touch driving HUD (Scripts/UI/DrivingHUD.cs builds the tree).
+   Units: the panel is 432 units tall (about 1 dp on a 6.5" phone), 768-960 wide in landscape.
+   Colours: web/src/styles/global.css (ink #f4f6f9, dim #b6c2d2, muted #8b98ab, saffron #f2a93b,
+   green #38c96b, red #ef4444, sky #38bdf8). Dark, see-through panels; every control >= 48 units. */
+
+.hud-root {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    color: #f4f6f9;
+    /* the advanced (ICU) text generator scrambled every label in about half the test runs with the
+       runtime-built HUD font; the standard generator does not, and the HUD shows only Latin text */
+    -unity-text-generator: standard;
+}
+
+Label { -unity-text-generator: standard; }
+
+.hud-safe, .sheet-safe {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+}
+
+Label {
+    margin: 0;
+    padding: 0;
+    -unity-font-style: bold;
+}
+
+.row { flex-direction: row; }
+.col { flex-direction: column; justify-content: center; }
+.spacer { flex-grow: 1; }
+
+.tag {
+    font-size: 10px;
+    color: #8b98ab;
+    letter-spacing: 1px;
+}
+
+/* ───────────── cards ───────────── */
+
+.card {
+    flex-direction: row;
+    align-items: center;
+    background-color: rgba(10, 14, 20, 0.68);
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.14);
+    border-radius: 14px;
+    padding: 6px 12px;
+    margin-right: 6px;
+}
+
+/* ───────────── top bar ───────────── */
+
+.topbar {
+    position: absolute;
+    top: 8px; left: 8px; right: 8px;
+    height: 56px;
+    flex-direction: row;
+    align-items: stretch;
+}
+
+.card--sig { width: 126px; padding-left: 10px; }
+.sig-head { width: 17px; height: 44px; margin-right: 10px; flex-shrink: 0; }
+.sig-word { font-size: 15px; }
+.sig-dist { font-size: 12px; color: #b6c2d2; margin-top: 1px; }
+
+.card--speed { padding: 4px 8px 4px 10px; }
+.speed-col { align-items: flex-end; justify-content: center; }
+.speed-value {
+    font-size: 34px;
+    min-width: 58px;
+    -unity-text-align: middle-right;
+    margin-top: -3px;
+    margin-bottom: -5px;
+}
+.speed-unit { font-size: 10px; color: #8b98ab; }
+.card--speed.is-over { background-color: rgba(127, 29, 29, 0.78); border-color: #f87171; }
+.card--speed.is-over .speed-value { color: #fecaca; }
+
+.limit-sign {
+    width: 40px; height: 40px;
+    border-radius: 20px;
+    background-color: #ffffff;
+    border-width: 4px;
+    border-color: #e11d48;
+    margin-left: 10px;
+    justify-content: center;
+    align-items: center;
+}
+.limit-value { font-size: 14px; color: #111111; -unity-text-align: middle-center; }
+
+.card--stop {
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: center;
+    flex-grow: 1;
+    flex-shrink: 1;
+    min-width: 140px;
+    max-width: 300px;
+}
+.stop-row { justify-content: space-between; align-items: center; }
+.stop-dist { font-size: 12px; color: #f2a93b; }
+.stop-name {
+    font-size: 15px;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    margin-top: 1px;
+}
+.progress {
+    height: 4px;
+    margin-top: 4px;
+    border-radius: 2px;
+    background-color: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+}
+.progress__fill {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    background-color: #f2a93b;
+    transform-origin: left;
+    scale: 0 1;
+}
+
+.card--kavach { width: 112px; padding-left: 10px; }
+.kavach-dot {
+    width: 10px; height: 10px;
+    border-radius: 5px;
+    background-color: #38c96b;
+    margin-right: 8px;
+    flex-shrink: 0;
+}
+.kavach-value { font-size: 14px; color: #7ee887; margin-top: 1px; }
+.card--kavach.is-amber { border-color: rgba(251, 191, 36, 0.7); }
+.card--kavach.is-amber .kavach-dot { background-color: #fbbf24; }
+.card--kavach.is-amber .kavach-value { color: #fbbf24; }
+.card--kavach.is-red { background-color: rgba(127, 29, 29, 0.8); border-color: #f87171; }
+.card--kavach.is-red .kavach-dot { background-color: #ef4444; }
+.card--kavach.is-red .kavach-value { color: #fecaca; }
+
+.card--clock { padding: 0 12px; flex-direction: column; justify-content: center; }
+.clock { font-size: 16px; }
+.fps { font-size: 10px; color: #7ee887; margin-top: 1px; -unity-text-align: middle-center; }
+.fps.is-low { color: #fbbf24; }
+
+/* ───────────── buttons ───────────── */
+
+.hud-btn {
+    justify-content: center;
+    align-items: center;
+    flex-shrink: 0;
+}
+.hud-btn__label {
+    font-size: 10px;
+    color: #b6c2d2;
+    letter-spacing: 1px;
+    -unity-text-align: middle-center;
+}
+
+.btn-square {
+    width: 56px; height: 56px;
+    border-radius: 14px;
+    background-color: rgba(10, 14, 20, 0.68);
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.14);
+    margin-left: 6px;
+}
+.btn-square.is-down, .btn-square.is-on {
+    background-color: rgba(242, 169, 59, 0.3);
+    border-color: #f2a93b;
+}
+
+.btn-round {
+    background-color: rgba(10, 14, 20, 0.7);
+    border-width: 2px;
+    border-color: rgba(226, 232, 240, 0.28);
+    transition-property: scale, background-color;
+    transition-duration: 0.08s;
+}
+.btn-round.is-down {
+    background-color: rgba(242, 169, 59, 0.45);
+    border-color: #f2a93b;
+    scale: 0.94 0.94;
+}
+.btn-horn { width: 56px; height: 56px; border-radius: 28px; border-color: rgba(242, 169, 59, 0.6); margin-right: 8px; }
+.btn-horn .hud-btn__label { font-size: 9px; color: #f4f6f9; letter-spacing: 0; }
+.btn-small { width: 44px; height: 44px; border-radius: 22px; margin-right: 8px; }
+.btn-small .hud-btn__label { font-size: 8px; letter-spacing: 0; }
+.btn-vcd { margin-right: 0; }
+.btn-vcd.is-asking { background-color: rgba(242, 169, 59, 0.5); border-color: #fde68a; }
+.btn-vcd.is-pulse { background-color: #f2a93b; border-color: #ffffff; }
+.btn-vcd.is-asking .hud-btn__label { color: #171003; }
+.btn-vcd.is-penalty { background-color: rgba(185, 28, 28, 0.7); border-color: #f87171; }
+.btn-vcd.is-penalty .hud-btn__label { color: #ffffff; }
+.btn-vcd.is-off { opacity: 0.35; }
+
+.btn-emg {
+    width: 40px; height: 40px;
+    border-radius: 20px;
+    background-color: rgba(185, 28, 28, 0.9);
+    border-color: #fca5a5;
+}
+.btn-emg.is-down { background-color: #ef4444; border-color: #ffffff; }
+
+/* ───────────── banner (alerts, toasts) ───────────── */
+
+.banner {
+    position: absolute;
+    top: 72px; left: 8px; right: 8px;
+    align-items: center;
+}
+.alert, .toast {
+    max-width: 62%;
+    font-size: 13px;
+    padding: 6px 16px;
+    border-radius: 16px;
+    border-width: 1px;
+    margin-bottom: 6px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.25s;
+}
+.alert { background-color: rgba(185, 28, 28, 0.92); border-color: #fca5a5; color: #ffffff; }
+.alert--amber { background-color: rgba(180, 83, 9, 0.94); border-color: #fde68a; }
+.toast { background-color: rgba(10, 14, 20, 0.86); border-color: rgba(242, 169, 59, 0.65); color: #f4f6f9; }
+.alert.is-shown, .toast.is-shown { opacity: 1; }
+
+/* ───────────── left corner: hint, BP / BC strip, HORN SAND VCD ───────────── */
+
+.left-group {
+    position: absolute;
+    left: 8px; bottom: 8px;
+    width: 204px;
+    align-items: flex-start;
+}
+.hint-card {
+    max-width: 204px;
+    padding: 5px 9px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background-color: rgba(10, 14, 20, 0.62);
+}
+.hint {
+    font-size: 11px;
+    color: #d5dde8;
+    white-space: normal;
+    -unity-font-style: normal;
+}
+.strip {
+    flex-direction: row;
+    align-items: center;
+    height: 28px;
+    padding: 0 8px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background-color: rgba(10, 14, 20, 0.68);
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.12);
+}
+.mini-gauge { flex-direction: row; align-items: center; margin-right: 7px; }
+.mini-gauge__name { font-size: 10px; color: #b6c2d2; width: 16px; }
+.mini-gauge__track {
+    width: 24px; height: 6px;
+    margin: 0 4px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.14);
+    overflow: hidden;
+}
+.mini-gauge__fill {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    transform-origin: left;
+    scale: 0 1;
+}
+.gauge--bp .mini-gauge__fill { background-color: #38bdf8; }
+.gauge--bc .mini-gauge__fill { background-color: #ef4444; }
+.mini-gauge__value { font-size: 12px; width: 22px; -unity-text-align: middle-right; }
+.dir-text {
+    font-size: 10px;
+    padding: 2px 5px;
+    border-radius: 6px;
+    background-color: rgba(255, 255, 255, 0.1);
+}
+.dir-text.is-warn { background-color: rgba(242, 169, 59, 0.3); color: #fde68a; }
+.btn-row { flex-direction: row; align-items: flex-end; }
+
+/* ───────────── right corner: R N F + EMG over the levers ───────────── */
+
+.right-group {
+    position: absolute;
+    right: 8px; bottom: 8px;
+    align-items: flex-end;
+}
+/* code order: reverser, EMG; row-reverse puts the reverser over the levers and EMG at its inner end */
+.dir-row { flex-direction: row-reverse; align-items: center; margin-bottom: 6px; }
+.dir-row .btn-emg { margin-right: 4px; }
+.reverser {
+    flex-direction: row;
+    width: 136px;
+    padding: 2px;
+    border-radius: 12px;
+    background-color: rgba(10, 14, 20, 0.7);
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.14);
+    justify-content: space-between;
+}
+/* 16:9 (DrivingHUD adds .narrow): EMG sits above the reverser at the screen edge */
+.narrow .dir-row { flex-direction: column-reverse; align-items: flex-end; }
+.narrow .dir-row .btn-emg { margin-right: 0; margin-bottom: 6px; }
+.rev-seg { width: 44px; height: 36px; border-radius: 9px; }
+.rev-seg .hud-btn__label { font-size: 15px; letter-spacing: 0; }
+.rev-seg.is-down { background-color: rgba(255, 255, 255, 0.14); }
+.rev-seg.is-current { background-color: #f2a93b; }
+.rev-seg.is-current .hud-btn__label { color: #171003; }
+
+.levers { flex-direction: row; align-items: flex-end; }
+.lever {
+    width: 65px;
+    height: 200px;
+    padding: 4px 2px 3px 2px;
+    border-radius: 12px;
+    background-color: rgba(10, 14, 20, 0.66);
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.14);
+    flex-shrink: 0;
+}
+.lever--brake { margin-left: 6px; }
+/* Trainee: one combined DRIVE lever, as wide as the reverser above it */
+.lever--combined { width: 136px; }
+.lever.is-dragging { border-color: rgba(242, 169, 59, 0.7); }
+.lever__header { display: none; }
+.lever__track { flex-grow: 1; }
+.lever__footer { font-size: 11px; -unity-text-align: middle-center; }
+.lever__footer.is-red { color: #f87171; }
+.lever__tick {
+    position: absolute;
+    left: 1px;
+    width: 22px;
+    height: 14px;
+    font-size: 8px;
+    color: #8b98ab;
+    -unity-text-align: middle-left;
+}
+.lever__tick--te { color: #38c96b; }
+.lever__tick--be { color: #38bdf8; }
+.lever__tick--emg { color: #f87171; }
+.lever__tick--brk { color: #fbbf24; }
+.lever__tick.is-active { color: #f4f6f9; }
+.lever__tick.is-prompt { color: #f2a93b; }
+
+/* ───────────── sheets ───────────── */
+
+.hud-overlay, .sheet-layer {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+}
+.scrim {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    background-color: rgba(0, 0, 0, 0.28);
+}
+.scrim--dark { background-color: rgba(0, 0, 0, 0.6); }
+
+.sheet-safe--camera { align-items: flex-end; padding: 72px 8px 0 0; }
+
+.sheet {
+    padding: 12px;
+    border-radius: 18px;
+    background-color: rgba(14, 18, 25, 0.96);
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.18);
+}
+.sheet-title { font-size: 11px; color: #8b98ab; letter-spacing: 2px; margin: 0 4px 6px 4px; }
+
+.cam-grid { flex-direction: row; flex-wrap: wrap; width: 296px; }
+.cam-item {
+    width: 136px; height: 48px;
+    margin: 4px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.07);
+}
+.cam-item .hud-btn__label { font-size: 14px; color: #f4f6f9; letter-spacing: 0; }
+.cam-item.is-down { background-color: rgba(255, 255, 255, 0.16); }
+.cam-item.is-current { background-color: #f2a93b; }
+.cam-item.is-current .hud-btn__label { color: #171003; }
+
+/* ───────────── left-handed (GameSettings.controls == "left"): DrivingHUD swaps the corners ───────────── */
+
+.left-hand .left-group { align-items: flex-end; }
+.left-hand .btn-row { flex-direction: row-reverse; }
+.left-hand .btn-horn { margin-right: 0; margin-left: 8px; }
+.left-hand .btn-small { margin-right: 0; margin-left: 8px; }
+.left-hand .btn-vcd { margin-left: 0; }
+.left-hand .right-group { align-items: flex-start; }
+.left-hand .dir-row { flex-direction: row; }
+.left-hand .dir-row .btn-emg { margin-right: 0; margin-left: 4px; }
+.left-hand.narrow .dir-row { flex-direction: column-reverse; align-items: flex-start; }
+.left-hand.narrow .dir-row .btn-emg { margin-left: 0; }
+.left-hand .levers { flex-direction: row-reverse; }
+.left-hand .lever--brake { margin-left: 0; margin-right: 6px; }

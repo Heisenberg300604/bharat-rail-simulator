@@ -1,7 +1,7 @@
 # CLAUDE.md — Bharat Rail Simulator Mobile (Unity 6)
 
 Read this first. It is the full context for the mobile app project.
-Updated: 2026-12-11.
+Updated: 2026-12-12.
 
 ---
 
@@ -27,18 +27,58 @@ UI:     Unity UI Toolkit, touch-first, thumb-zone design
 Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
-**Status (2026-12-11, after P1 of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
-27/27 EditMode tests. The app drives the web game's REAL Bharat Network legs: 49 hubs, 52 legs, 104 routes (each leg
-both ways, ids `net-<from>-<to>`), exported by `web/scripts/export-shared.mjs` and loaded by `RouteLoader.LoadById`;
-`RouteDataTests` checks every route against the web (length, stations, signals, stops, start, 8 track samples: worst
-error 4 mm) and `NetworkDataTests` checks the graph and that the trip planner gives the web's NDLS→MAS plan.
-`LegGenerator.cs` is deleted. Test builds boot straight into `net-ndls-agc` (`BootScene.quickStartCorridor`;
-`-route <id>` overrides) with a plain IMGUI panel (`Scripts/Debug/TestDriveHud.cs`, also shows toasts). All 8
-cameras, rails/sleepers/ballast/OHE, platforms (web canopy length, platform 1 at its web lat) and name boards work.
-Still missing: UI Toolkit screens not wired, no GLB models or sounds (needs glTFast, not approved), single track only
-(no second line, station tracks or other platforms yet), flat terrain, placeholder scenery, AI trains parsed but not
-run, `GameManager.CompleteLeg` not called yet (trips don't advance), classic web routes not exported (owner: network
-only).
+**Status (2026-12-12, P4 + touch HUD of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
+110/110 EditMode tests. P1: the app drives the web's REAL Bharat Network legs (104 routes `net-<from>-<to>`, loaded by
+`RouteLoader.LoadById`, checked by `RouteDataTests`/`NetworkDataTests`). P2: every simulation module and the whole step
+loop (`Simulation/RunLoop.cs` = web `SimulationDriver.jsx` step + `resetJourney`) match the web; `RecordedRunTests`
+replays 4 recorded web drives step by step. P3: the world is ported from the web builders, placement golden-tested
+(`TerrainWorldTests`, `TrackWorldTests`, `StationWorldTests`, `SceneryWorldTests`): terrain (`TerrainField`), sky/sun/
+fog/weather (`Atmosphere`, `EnvironmentModel`, `WeatherEffects`, shaders in `Shaders/Resources`), both lines + yard
+tracks + branches + OHE (`TrackLayout`, `TrackBuilder`), signals with live lamps on both lines (`SignalRenderer`),
+bridges/tunnels (`StructuresBuilder`), speed and caution boards (`TrackBoards`), realistic + classic stations with
+sign atlases (`StationGeometry`, `StationBuilder`, `StationSigns`), rich + classic scenery (`SceneryWorld`,
+`SceneryModels`, `SceneryBuilder`, `SceneryAtlas`), roads/level crossings (`RoadBuilder`, `LevelCrossings`; no network
+leg has any yet). DrivingScene culls around the CAMERA's route distance. Test builds boot into `net-ndls-agc`
+(`-route <id>` overrides) with `Scripts/Debug/TestDriveHud.cs`.
+P4 (trains): glTFast 6.21.0 (approved 2026-12-12) imports the web GLBs, converted by `scripts/convert-models.mjs`
+(meshopt decoded, WebP → JPEG/PNG; output `Assets/Resources/Models/{Locomotive,Stock,Station}`, run by
+`sync-shared.sh`). `Train/`: `RakeLayout` + `TrainController` (rake, `RakeGoldenTests`), `VehicleModels`/`VehicleVisual`/
+`RunningGear` (GLB or procedural bodies, LOD), `CoachBodies`/`CoachLiveries`/`CoachTextures`/`LiveryArt` (liveries;
+the palette repaint needs a GPU, so the self-test runs without `-nographics`), `OtherTrains` (AI + parked rakes),
+`CabInterior`/`CabDisplays` (WAP-7 cab, `CabDisplayGoldenTests`), `CoachInterior` (classic interiors).
+Touch HUD (2026-12-12): `UI/DrivingHUD.cs` + `UI/Hud/*` builds a UI Toolkit panel in code (own PanelSettings, theme
+`UI/Resources/Hud/HudTheme.tss`, USS `DrivingHUD.uss`, LegacyRuntime font, Painter2D icons): drag levers set a target
+and hold `leverUp/leverDown` until the sim's lever reaches it; A9 detents REL/LAP/SRV/EMG map to `brakeRelease`/none/
+`brakeApply`/`emergency`. `Core/TouchInput.cs` = camera gestures on the 3D view only (drag orbit/look, pinch/wheel zoom,
+double tap reset; `BlockedAt` = `DrivingHUD.IsOverControl`). `TestDriveHud` buttons only with `-testhud`; HUD
+self-test flags in `UI/Hud/HudSelfTest.cs` (`-hudshot <dir>` composites the panel over the camera, `-hudtest`).
+Lighting: `Atmosphere.ApplyLights` adds the web's sky reflection light to the ambient and maps every light level
+through the web's exposure + ACES + sRGB (Gamma project, approximation).
+P5 (sound, 2026-12-12): `scripts/convert-audio.mjs` turns the web's audio into 16-bit WAV sources (seamless loops
+baked, player horns lossless) in `Assets/_Game/Audio/Resources/Audio/{rail,horns,ambience,misc}` + index JSONs;
+`Editor/AudioImportSettings.cs` sets Vorbis/PCM import (≈6 MB in the APK). Pure logic golden-tested
+(`AudioGoldenTests`, `web/scripts/golden/audio.mjs`): `Audio/RailSounds.cs`, `RailAcoustics.cs` (use `RailJoints`,
+`JointScheduler`, `JointGain`; the float shims are legacy), `AudioManifest.cs` (mix levels etc. from
+`shared/audio/audio.json`, exported by `export-shared.mjs`), `Announcements.cs`. Runtime: `Core/AudioEngine.cs` +
+`Audio/Runtime/*` (beds, per-axle joints via PlayScheduled, loco synth `LocoSynth` with the inverter whine, horns,
+AI pass-bys with Doppler, buzzer, weather, occasional ambience, recorded announcement; 12 joint voices, ~11–21 voices).
+Self-test: `-audiolog`, `-audiorec <wav>`, `-audiohorn`, `-audioenv night rain`. Spoken announcements: hook
+`AudioEngine.SpeakAnnouncement` (not implemented). Door view sounds as outside (web).
+P6 (screens, 2026-12-12): `UI/Title/*` (ScreenHost panel following `GameState.screen`, Painter2D `IndiaMapView`,
+`TripPlannerView`, `QuickPlayView`, `TrainSetupPanel`, `LoadingView`; self-test `-titleshot <dir>`), `UI/TitleScreen.cs`,
+`UI/LegInterlude.cs`; `GameManager` trip flow (`StartNetworkTrip`, `StartQuickPlay`, `OnJourneyComplete`, `CompleteLeg`,
+`RetryLeg`, `QuitToTitle`, `ResumeSavedTrip`, `LoadProgress`; `TripGoldenTests`). `UI/SettingsScreen.cs`
+(`Show(host, onClose)`, `Validate`), `UI/PauseMenu.cs`, `UI/RunCard.cs` + `RunCard/RunRecords.cs`, `UI/Hud/UiKit.cs`
+(layer, dialogs, `UiBack` = Android Back), Trainee `CombinedLever`, haptics; self-test `-uishot <dir>`. Normal builds open
+the title; self-test flags boot straight into a drive. `DrivingScene.Start` builds the world over several frames
+(`BuildProgress`, `WorldReady`). Test runs are silent (batch mode or `-mute`, `MasterTap`).
+Graphics (2026-12-12): three URP assets `Settings/URP_{Low,Medium,High}` chosen by name in `QualityTier.Apply`
+(MSAA off/2x/4x, render scale 0.7/0.85/1, shadows off / hard 80 m / soft 2 cascades 150 m); `-quality low|medium|high`,
+`-gfxstats`. Lit shaders share `Shaders/BharatRailLighting.hlsl` (main-light shadows + trilight ambient from
+`Core/AmbientGlobals.cs`). Mac M4 720p orbit: Low 77 draws/346k tris, Medium 89/476k, High 103/661k, 24 casters.
+Still missing: crowds and coach passengers, 'model' interiors, chase camera clips the second coach,
+ground grain texture (Simple Lit has no vertex colours), Indic shaping off Android (letters unjoined on Mac/Editor),
+`GameManager.CompleteLeg` not called (trips don't advance). Never run on a phone yet: multi-touch and FPS unmeasured.
 
 **Coordinates (important):** `Core/RouteSpace.cs` is the ONLY bridge from route samples (web numbers, Three.js
 right-handed) to Unity (left-handed): Unity z = -web z, rotation yaw = heading + 90°, `Left()` / `At(s, lat, h)`
@@ -70,13 +110,12 @@ lookLat lookH` (web `__BRS__.view` meaning), logging speed/signal/camera per sho
 1. **C#, Unity 6, URP only.** No experimental packages without asking.
 2. **Web is the source of truth.** If physics, a rule or a route number differs
    between web and mobile, web is correct. Fix mobile.
-3. **Golden tests must pass.** `Tests/EditMode/GoldenTestRunner.cs` loads
-   `Tests/EditMode/TestData/*.json` (copies of `shared/golden-tests/`) and asserts the C# simulation
-   matches the JS output. Expected values must be COMPUTED by running the web code in
-   `web/scripts/export-shared.mjs` (physics and horn cases are; kavach/vcd are still hand-written),
-   never typed by hand. A failing golden test means the port is wrong. Train config comes from
-   `Data/Config/game-config.json`, exported straight from `web/src/game/config/gameConfig.js`
-   (`train` = TRAIN, `locomotives[].config` = `trainConfigFor(id)`); field names match C# `TrainConfig`.
+3. **Golden tests must pass.** `Tests/EditMode/*GoldenTests.cs`, `RouteDataTests`, `NetworkDataTests` and
+   `RecordedRunTests` load `Tests/EditMode/TestData/*.json` (copies of `shared/golden-tests/`) and assert the C#
+   matches the JS. Expected values are COMPUTED by running the web code — `web/scripts/export-shared.mjs` and
+   `web/scripts/golden/*.mjs` (one recorder per area; `scripts/sync-shared.sh` runs them all) — never typed by
+   hand. A failing golden test means the port is wrong. Train config and the difficulty flags come from
+   `Data/Config/game-config.json`, exported straight from `web/src/game/config/gameConfig.js`.
 4. **Shared data, not duplicated data.** Route JSON, config JSON and assets come
    from `../shared/`. Never hand-edit route data in the Unity project. Run
    `export-shared.mjs` in the web repo to regenerate.
@@ -156,19 +195,19 @@ web/simulation/*.js  -->  export-shared.mjs  -->  shared/
 | `Assets/_Game/Scripts/Network/` | IndiaNetwork (the exported graph: hubs, corridors, legs, map), TripPlanner (port of web `planner.js`), NetworkTripManager (port of web `trip.js`), NetworkSaveData |
 | `Assets/_Game/Scripts/Audio/` | AudioEngine, RailAcoustics (axle scheduling), AudioManifest |
 | `Assets/_Game/Scripts/World/` | TerrainGenerator, SceneryBuilder, TrackBuilder, StationBuilder, RoadBuilder |
-| `Assets/_Game/Scripts/Train/` | TrainController, CabInterior, CoachInterior, CoachLiveries |
+| `Assets/_Game/Scripts/Train/` | TrainController + RakeLayout, VehicleModels/VehicleVisual/RunningGear, CoachBodies/CoachLiveries/CoachTextures/LiveryArt, OtherTrains, CabInterior/CabDisplays, CoachInterior, VehicleContract |
 | `Assets/_Game/Scripts/Cameras/` | CameraRig (cab, coach, door, last coach, orbit, trackside, chase, drone; web `CameraRig.jsx` numbers, placed from the vehicle transforms; `PinView` for the self-test) |
-| `Assets/_Game/Scripts/UI/` | All UI controllers — see §6 |
+| `Assets/_Game/Scripts/UI/` | All UI controllers — see §6; `DrivingHUD.cs` + `Hud/` = the touch driving HUD |
 | `Assets/_Game/Data/Resources/Routes/` | Route JSON `net-*.json` from `shared/routes/` (`Resources.Load("Routes/<id>")`) |
 | `Assets/_Game/Data/Config/` | Config JSON from `shared/config/` |
 | `Assets/_Game/Data/Network/` | Network graph JSON from `shared/network/` |
-| `Assets/_Game/Models/` | Imported GLBs (locos, coaches, station) |
+| `Assets/Resources/Models/` | Converted web GLBs (locos, coaches, wagons, station) + their LICENSE files |
 | `Assets/_Game/Audio/` | Imported clips (rail, horns, ambience) |
 | `Assets/_Game/Materials/` | URP materials, livery shaders, terrain shader |
 | `Assets/_Game/Prefabs/` | Locomotives, coaches, environment, stations |
 | `Assets/_Game/Shaders/` | CoachLivery, Crowd (GPU-animated), Terrain |
 | `Assets/_Game/UI/` | UXML layouts, USS stylesheets, UI assets (icons, fonts) |
-| `Assets/Plugins/` | glTFast, Adaptive Performance |
+| `Packages/manifest.json` | glTFast (`com.unity.cloud.gltfast`) |
 | `Assets/Tests/EditMode/` | Golden tests, unit tests |
 | `Assets/Tests/PlayMode/` | Integration tests |
 | `Assets/Editor/` | GlbImportSettings, RouteDataValidator, BuildTools |
@@ -180,25 +219,21 @@ web/simulation/*.js  -->  export-shared.mjs  -->  shared/
 Every `simulation/*.js` module from the web game is ported to C#, one file at a
 time. The golden test system ensures they produce identical results.
 
-| JS source | C# target | Golden test |
+| JS source | C# target | Golden data (`web/scripts/golden/…` → `TestData/…`) |
 | :-- | :-- | :-- |
-| `trainSimulation.js` | `TrainSimulation.cs` | `physics-cases.json` |
-| `routeMath.js` | `RouteMath.cs` | via physics cases |
-| `journeyManager.js` | `JourneyManager.cs` | `journey-cases.json` |
-| `signalling.js` | `Signalling.cs` | `signalling-cases.json` |
-| `kavach.js` | `Kavach.cs` | `kavach-cases.json` |
-| `vcd.js` | `Vcd.cs` | `vcd-cases.json` |
-| `aiTraffic.js` | `AiTraffic.cs` | manual |
-| `incidents.js` | `Incidents.cs` | manual |
-| `hornCodes.js` | `HornCodes.cs` | manual |
-| `runStats.js` | `RunStats.cs` | manual |
-| `roadTraffic.js` | `RoadTraffic.cs` | manual |
+| `trainSimulation.js`, `kavach.js`, `vcd.js`, driver `protection()` | `TrainSimulation.cs`, `Kavach.cs` (+ `Protection`), `Vcd.cs` | `protection.mjs` → `physics-run-cases`, `kavach-run-cases`, `vcd-run-cases` |
+| `signalling.js`, `journeyManager.js`, `incidents.js` | `Signalling.cs`, `JourneyManager.cs`, `Incidents.cs` | `signalling-journey.mjs` → `signalling-journey` |
+| `aiTraffic.js`, `roadTraffic.js`, `runStats.js`, `hornCodes.js`, `weatherTimeline.js` | same names `.cs` | `traffic-stats.mjs` → `traffic-stats` |
+| `routeMath.js` + `buildRoute` | `RouteMath.cs`, `Core/RouteLoader.cs` | `export-shared.mjs` → `route-cases` |
+| `SimulationDriver.jsx` step + `gameStore.js` `resetJourney` | `RunLoop.cs` (driven by `Core/SimulationDriver.cs`) | `recorded-run.mjs` → `recorded-runs` (spec: `docs/RECORDED_RUN_SPEC.md`) |
 
 **Porting rules:**
 - Keep the same function signatures (adapted to C# conventions).
-- Use `float` not `double` (matches Unity and GPU precision).
+- Simulation state is `double` (as JS numbers are): float drifts over a 20-minute run and moves threshold
+  events (VCD 60 s, Kavach stages) by a step. Float properties stay for rendering/HUD callers.
 - No Unity-specific imports in simulation files except `Mathf`.
-- Every public method gets a `[Test]` with golden test data.
+- Every public method gets a `[Test]` with golden test data. `JsonUtility` may parse a 17-digit double 1 ulp
+  off, so "bit-identical" checks allow ~1e-15 relative.
 - If in doubt, the JS version is correct.
 
 ---

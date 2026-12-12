@@ -106,7 +106,8 @@ namespace BharatRailSim.Network
     }
 
     [Serializable] public class NetworkViewBox { public float x; public float y; public float w; public float h; }
-    [Serializable] public class NetworkMapHub { public string code; public float x; public float y; }
+    /// <summary>A hub on the schematic map (web mapLayout hubXY); labelLeft = its name sits left of the dot (web LABEL_LEFT).</summary>
+    [Serializable] public class NetworkMapHub { public string code; public float x; public float y; public bool labelLeft; }
 
     [Serializable]
     public class NetworkMap

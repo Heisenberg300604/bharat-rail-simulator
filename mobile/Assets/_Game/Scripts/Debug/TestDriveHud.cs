@@ -25,6 +25,7 @@ namespace BharatRailSim.Diagnostics
         //                      the track at s).
         //   -drive <seconds>   how long to drive before the camera tour (default 14).
         private string autoDir;
+        private bool showButtons;
         private float autoT;
         private float driveSeconds = 14f;
         private float[] pinned; // s, lat, h, lookS, lookLat, lookH
@@ -44,6 +45,7 @@ namespace BharatRailSim.Diagnostics
         {
             var args = System.Environment.GetCommandLineArgs();
             var ci = System.Globalization.CultureInfo.InvariantCulture;
+            foreach (var a in args) if (a == "-testhud") showButtons = true;
             for (int i = 0; i < args.Length - 1; i++)
             {
                 if (args[i] == "-autodrive") autoDir = args[i + 1];
@@ -60,9 +62,6 @@ namespace BharatRailSim.Diagnostics
             if (GameManager.Instance != null)
                 GameManager.Instance.State.OnToast += OnToast;
 
-            // The invisible touch-zone controls would fight these buttons for the same thumbs.
-            var touch = FindFirstObjectByType<TouchInput>();
-            if (touch != null) touch.enabled = false;
         }
 
         // Held buttons are re-set every frame by OnGUI while the finger is down; clear them first.
@@ -169,7 +168,13 @@ namespace BharatRailSim.Diagnostics
             if (!Application.isBatchMode || offscreen != null) return;
             var cam = Camera.main;
             if (cam == null) return;
-            offscreen = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32) { name = "AutoDriveShot" };
+            // URP takes the MSAA of a camera's target texture (not the pipeline asset's), so match the tier's MSAA
+            var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            offscreen = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32)
+            {
+                name = "AutoDriveShot",
+                antiAliasing = urp != null ? Mathf.Max(1, urp.msaaSampleCount) : 1,
+            };
             offscreen.Create();
             cam.targetTexture = offscreen;
         }
@@ -202,6 +207,7 @@ namespace BharatRailSim.Diagnostics
         {
             var gm = GameManager.Instance;
             if (gm == null || gm.State.screen != GameScreen.Driving) return;
+            if (!showButtons) return; // the touch HUD (UI/DrivingHUD) is the real panel; -testhud brings these back
             if (button == null) MakeStyles();
 
             var input = gm.State.input;

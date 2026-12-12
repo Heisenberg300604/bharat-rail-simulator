@@ -1,5 +1,5 @@
 {
-  "_generated": "2026-12-11T04:42:56.476Z",
+  "_generated": "2026-12-12T10:24:46.556Z",
   "_description": "Bharat Network from web/src/game/network (indiaNetwork.js, planner.js, mapLayout.js)",
   "hubs": [
     {
@@ -5061,247 +5061,296 @@
       {
         "code": "NDLS",
         "x": 371,
-        "y": 80
+        "y": 80,
+        "labelLeft": false
       },
       {
         "code": "AGC",
         "x": 404,
-        "y": 145
+        "y": 145,
+        "labelLeft": false
       },
       {
         "code": "VGLJ",
         "x": 428,
-        "y": 220
+        "y": 220,
+        "labelLeft": false
       },
       {
         "code": "BPL",
         "x": 379,
-        "y": 316
+        "y": 316,
+        "labelLeft": true
       },
       {
         "code": "ET",
         "x": 394,
-        "y": 345
+        "y": 345,
+        "labelLeft": true
       },
       {
         "code": "NGP",
         "x": 450,
-        "y": 409
+        "y": 409,
+        "labelLeft": false
       },
       {
         "code": "BPQ",
         "x": 461,
-        "y": 467
+        "y": 467,
+        "labelLeft": false
       },
       {
         "code": "KZJ",
         "x": 467,
-        "y": 549
+        "y": 549,
+        "labelLeft": false
       },
       {
         "code": "BZA",
         "x": 514,
-        "y": 613
+        "y": 613,
+        "labelLeft": false
       },
       {
         "code": "GDR",
         "x": 482,
-        "y": 717
+        "y": 717,
+        "labelLeft": false
       },
       {
         "code": "MAS",
         "x": 499,
-        "y": 764
+        "y": 764,
+        "labelLeft": false
       },
       {
         "code": "CNB",
         "x": 503,
-        "y": 176
+        "y": 176,
+        "labelLeft": false
       },
       {
         "code": "PRYJ",
         "x": 565,
-        "y": 220
+        "y": 220,
+        "labelLeft": false
       },
       {
         "code": "DDU",
         "x": 619,
-        "y": 228
+        "y": 228,
+        "labelLeft": false
       },
       {
         "code": "GAYA",
         "x": 698,
-        "y": 249
+        "y": 249,
+        "labelLeft": false
       },
       {
         "code": "DHN",
         "x": 752,
-        "y": 299
+        "y": 299,
+        "labelLeft": false
       },
       {
         "code": "ASN",
         "x": 787,
-        "y": 292
+        "y": 292,
+        "labelLeft": false
       },
       {
         "code": "HWH",
         "x": 838,
-        "y": 346
+        "y": 346,
+        "labelLeft": false
       },
       {
         "code": "KGP",
         "x": 781,
-        "y": 351
+        "y": 351,
+        "labelLeft": true
       },
       {
         "code": "BLS",
         "x": 779,
-        "y": 394
+        "y": 394,
+        "labelLeft": false
       },
       {
         "code": "CTC",
         "x": 743,
-        "y": 432
+        "y": 432,
+        "labelLeft": false
       },
       {
         "code": "BBS",
         "x": 727,
-        "y": 460
+        "y": 460,
+        "labelLeft": false
       },
       {
         "code": "VSKP",
         "x": 626,
-        "y": 560
+        "y": 560,
+        "labelLeft": false
       },
       {
         "code": "KOTA",
         "x": 313,
-        "y": 232
+        "y": 232,
+        "labelLeft": false
       },
       {
         "code": "RTM",
         "x": 280,
-        "y": 313
+        "y": 313,
+        "labelLeft": false
       },
       {
         "code": "BRC",
         "x": 202,
-        "y": 358
+        "y": 358,
+        "labelLeft": false
       },
       {
         "code": "ST",
         "x": 187,
-        "y": 407
+        "y": 407,
+        "labelLeft": false
       },
       {
         "code": "MMCT",
         "x": 172,
-        "y": 495
+        "y": 495,
+        "labelLeft": true
       },
       {
         "code": "CSMT",
         "x": 197,
-        "y": 525
+        "y": 525,
+        "labelLeft": true
       },
       {
         "code": "PUNE",
         "x": 231,
-        "y": 525
+        "y": 525,
+        "labelLeft": false
       },
       {
         "code": "SUR",
         "x": 316,
-        "y": 563
+        "y": 563,
+        "labelLeft": false
       },
       {
         "code": "WADI",
         "x": 362,
-        "y": 589
+        "y": 589,
+        "labelLeft": false
       },
       {
         "code": "GTL",
         "x": 378,
-        "y": 673
+        "y": 673,
+        "labelLeft": false
       },
       {
         "code": "RU",
         "x": 467,
-        "y": 740
+        "y": 740,
+        "labelLeft": false
       },
       {
         "code": "KPD",
         "x": 452,
-        "y": 769
+        "y": 769,
+        "labelLeft": false
       },
       {
         "code": "JTJ",
         "x": 428,
-        "y": 787
+        "y": 787,
+        "labelLeft": false
       },
       {
         "code": "BWT",
         "x": 412,
-        "y": 768
+        "y": 768,
+        "labelLeft": false
       },
       {
         "code": "SBC",
         "x": 386,
-        "y": 769
+        "y": 769,
+        "labelLeft": true
       },
       {
         "code": "KYN",
         "x": 209,
-        "y": 479
+        "y": 479,
+        "labelLeft": false
       },
       {
         "code": "IGP",
         "x": 218,
-        "y": 473
+        "y": 473,
+        "labelLeft": false
       },
       {
         "code": "MMR",
         "x": 254,
-        "y": 449
+        "y": 449,
+        "labelLeft": false
       },
       {
         "code": "BSL",
         "x": 311,
-        "y": 414
+        "y": 414,
+        "labelLeft": false
       },
       {
         "code": "R",
         "x": 556,
-        "y": 405
+        "y": 405,
+        "labelLeft": false
       },
       {
         "code": "BSP",
         "x": 578,
-        "y": 368
+        "y": 368,
+        "labelLeft": false
       },
       {
         "code": "JSG",
         "x": 657,
-        "y": 378
+        "y": 378,
+        "labelLeft": false
       },
       {
         "code": "TATA",
         "x": 748,
-        "y": 338
+        "y": 338,
+        "labelLeft": false
       },
       {
         "code": "GMO",
         "x": 734,
-        "y": 282
+        "y": 282,
+        "labelLeft": false
       },
       {
         "code": "ADRA",
         "x": 773,
-        "y": 310
+        "y": 310,
+        "labelLeft": false
       },
       {
         "code": "HIJ",
         "x": 803,
-        "y": 372
+        "y": 372,
+        "labelLeft": true
       }
     ],
     "mainlandPath": "M259,-292 L316,-281 L356,-237 L400,-220 L461,-207 L471,-169 L442,-130 L429,-94 L448,-59 L482,-28 L528,11 L492,73 L568,110 L660,132 L761,156 L826,167 L828,145 L835,110 L860,104 L862,141 L900,159 L990,159 L977,121 L1032,104 L1089,60 L1162,49 L1218,93 L1206,132 L1131,165 L1116,214 L1099,266 L1051,295 L1047,368 L1019,374 L1003,306 L969,324 L958,275 L1011,238 L910,233 L902,189 L851,178 L856,231 L841,266 L862,315 L870,354 L864,387 L809,390 L780,429 L738,471 L683,506 L632,561 L587,594 L549,623 L503,654 L496,715 L503,764 L483,814 L484,885 L459,932 L410,968 L385,984 L343,948 L329,902 L310,845 L270,775 L241,689 L227,662 L205,592 L183,506 L182,449 L178,408 L172,361 L161,385 L107,428 L49,387 L23,352 L70,330 L26,337 L-8,296 L108,271 L76,207 L48,154 L91,108 L181,60 L230,13 L259,-37 L266,-90 L226,-143 L223,-182 L244,-218 L219,-257 Z",

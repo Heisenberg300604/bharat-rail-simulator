@@ -15,6 +15,10 @@ namespace BharatRailSim.Core
         public string label;
         public float length;
         public bool standIn;
+        public string model;         // GLB file name in Resources/Models/Locomotive ("" = procedural body)
+        public string livery;        // web LOCOMOTIVES[id].livery ("" = the WAP-7 colours)
+        public float couplerReach;   // how far the model's couplers/buffers reach past each end of `length`
+        public bool ownRunningGear;  // the model has its own bogies and wheels (procedural ones hidden)
         public TrainConfig config; // web trainConfigFor(id): TRAIN with this loco's figures
     }
 
@@ -22,11 +26,16 @@ namespace BharatRailSim.Core
     public class ConsistJson
     {
         public string id;
+        public string label;   // web CONSISTS[id].label, for the pickers ("Red-grey LHB (standard)")
         public string type;    // "lhb", "icf", "boxn", etc.
+        public string livery;  // web CONSISTS[id].livery
         public int count;
         public float massT;    // per vehicle, loaded
         public bool passenger;
         public string brakeVan;
+        public bool slr;       // last coach is a luggage-cum-guard's van (SLR)
+        public string paint;   // web LIVERIES[livery].paint: body colour ("" for wagons), for the rake picker
+        public string paint2;  // web LIVERIES[livery].paint2: band colour
     }
 
     [Serializable]
@@ -35,6 +44,67 @@ namespace BharatRailSim.Core
         public string id;
         public float length;
         public float gap;
+        public float bogieSpacing;
+        public float wheelRadius;
+        public float[] axleOffsets;  // per bogie, metres from the bogie pivot
+        public float couplerReach;
+        public string model;         // GLB in Resources/Models/Stock ("" = procedural body)
+    }
+
+    /// <summary>Web FORMATION (gameConfig.js): default dimensions of a loco and a coach.</summary>
+    [Serializable]
+    public class VehicleDimJson
+    {
+        public float length;
+        public float width;
+        public float bogieSpacing;
+        public float wheelRadius;
+        public float[] axleOffsets;
+    }
+
+    [Serializable]
+    public class FormationJson
+    {
+        public VehicleDimJson locomotive;
+        public VehicleDimJson coach;
+        public int coachCount;
+        public float couplingGap;
+    }
+
+    [Serializable]
+    public class ColourSwapJson
+    {
+        public string from;
+        public string to;
+    }
+
+    /// <summary>Web COACH_MODELS entry: a GLB coach body for one variant key (e.g. "lhb-humsafar").</summary>
+    [Serializable]
+    public class CoachModelJson
+    {
+        public string id;
+        public string file;          // GLB in Resources/Models/Stock
+        public float treadDrop;      // wheel flanges reach this far below the rail top
+        public float lodM;           // drawn within this distance of the camera; procedural body beyond
+        public string livery;        // repaint with this livery's colours / artwork ("" = own colours)
+        public string[] recolour;    // the model's own colours that take the livery
+        public ColourSwapJson[] swap;
+    }
+
+    /// <summary>One row of the web DIFFICULTY table (gameConfig.js), as exported to game-config.json.</summary>
+    [Serializable]
+    public class DifficultyJson
+    {
+        public string id;
+        public string label;
+        public string blurb;         // one line for the picker (web DIFFICULTY[id].blurb)
+        public float stopZoneHalf;   // 0 = the route's own stop zone (web: null)
+        public string spad;          // "warn" | "penalty" | "end"
+        public bool kavach;          // Kavach when the setting is "auto"
+        public bool vcd;
+        public bool adhesion;
+        public bool stoppingHud;
+        public bool hints;
     }
 
     [Serializable]
@@ -44,6 +114,10 @@ namespace BharatRailSim.Core
         public LocomotiveJson[] locomotives;
         public ConsistJson[] consists;
         public CoachTypeJson[] coachTypes;
+        public DifficultyJson[] difficulty;
+        public FormationJson formation;
+        public float coachModelLodM;
+        public CoachModelJson[] coachModels;
     }
 
     public static class ConfigLoader
@@ -51,6 +125,28 @@ namespace BharatRailSim.Core
         private static Dictionary<string, LocomotiveJson> locos = new();
         private static Dictionary<string, ConsistJson> consists = new();
         private static Dictionary<string, CoachTypeJson> coachTypes = new();
+        private static Dictionary<string, DifficultyRules> difficulties = new();
+        private static Dictionary<string, CoachModelJson> coachModels = new();
+        private static List<DifficultyJson> difficultyRows = new();
+
+        /// <summary>Web FORMATION (null before Load or with an old export).</summary>
+        public static FormationJson Formation { get; private set; }
+        /// <summary>Web COACH_MODEL_LOD_M (150 m).</summary>
+        public static float CoachModelLodM { get; private set; } = 150f;
+
+        public static LocomotiveJson LocoFor(string id) =>
+            id != null && locos.TryGetValue(id, out var l) ? l : locos.TryGetValue("wap7", out var w) ? w : null;
+        /// <summary>COACH_TYPES[type] || COACH_TYPES.lhb (web fallback).</summary>
+        public static CoachTypeJson CoachTypeFor(string type) =>
+            type != null && coachTypes.TryGetValue(type, out var ct) ? ct : coachTypes.TryGetValue("lhb", out var l) ? l : null;
+        /// <summary>COACH_MODELS[variantKey], or null when the variant is procedural only.</summary>
+        public static CoachModelJson CoachModelFor(string variantKey) =>
+            variantKey != null && coachModels.TryGetValue(variantKey, out var m) ? m : null;
+        public static IEnumerable<LocomotiveJson> Locomotives => locos.Values;
+        public static IEnumerable<ConsistJson> Consists => consists.Values;
+        public static IEnumerable<CoachTypeJson> CoachTypes => coachTypes.Values;
+        /// <summary>The web DIFFICULTY rows in their order (id, label, blurb) for the pickers.</summary>
+        public static IReadOnlyList<DifficultyJson> Difficulties => difficultyRows;
 
         public static void Load(TextAsset configAsset)
         {
@@ -72,6 +168,167 @@ namespace BharatRailSim.Core
             if (cfg.coachTypes != null)
                 foreach (var ct in cfg.coachTypes)
                     coachTypes[ct.id] = ct;
+
+            Formation = cfg.formation;
+            if (cfg.coachModelLodM > 0f) CoachModelLodM = cfg.coachModelLodM;
+            coachModels.Clear();
+            if (cfg.coachModels != null)
+                foreach (var m in cfg.coachModels)
+                    coachModels[m.id] = m;
+
+            difficulties.Clear();
+            difficultyRows.Clear();
+            if (cfg.difficulty != null) difficultyRows.AddRange(cfg.difficulty);
+            if (cfg.difficulty != null)
+                foreach (var d in cfg.difficulty)
+                    difficulties[d.id] = new DifficultyRules
+                    {
+                        id = d.id, stopZoneHalf = d.stopZoneHalf, spad = string.IsNullOrEmpty(d.spad) ? "penalty" : d.spad,
+                        kavach = d.kavach, vcd = d.vcd, adhesion = d.adhesion, stoppingHud = d.stoppingHud, hints = d.hints
+                    };
+        }
+
+        /// <summary>Web difficultyFor(id): the preset, or "pilot" for an unknown id. If game-config.json has no
+        /// difficulty table (an old export), the web's pilot flags are used.</summary>
+        public static DifficultyRules DifficultyFor(string id)
+        {
+            if (id != null && difficulties.TryGetValue(id, out var d)) return d;
+            if (difficulties.TryGetValue("pilot", out var pilot)) return pilot;
+            Debug.LogWarning("[ConfigLoader] game-config.json has no difficulty table; using Loco Pilot rules");
+            return new DifficultyRules();
+        }
+
+        // Web FORMATION fallbacks (gameConfig.js): loco 20.56 m, LHB coach 23.54 m, coupling gap 0.5 m.
+        private const double DefaultLocoLength = 20.56;
+        private const double DefaultCoachLength = 23.54;
+        private const double DefaultGap = 0.5;
+
+        private static double W(float f) => RunGeometry.Widen(f);
+        private static double LocoLengthExact(string locoId) =>
+            locoId != null && locos.TryGetValue(locoId, out var l) && l.length > 0f ? W(l.length) : DefaultLocoLength;
+        private static double CoachLengthExact(string type) =>
+            type != null && coachTypes.TryGetValue(type, out var ct) ? W(ct.length)
+            : coachTypes.TryGetValue("lhb", out var lhb) ? W(lhb.length) : DefaultCoachLength;
+        // web `ct.gap ?? 0.5` (every exported coach type has a gap)
+        private static double GapExact(string type) =>
+            type != null && coachTypes.TryGetValue(type, out var ct) ? W(ct.gap)
+            : coachTypes.TryGetValue("lhb", out var lhb) ? W(lhb.gap) : DefaultGap;
+
+        /// <summary>Web consistFor(id): unknown or retired ids fall back to the red LHB rake.</summary>
+        public static ConsistJson ConsistFor(string consistId)
+        {
+            if (consistId != null && consists.TryGetValue(consistId, out var c)) return c;
+            return consists.TryGetValue("red", out var red) ? red : null;
+        }
+
+        /// <summary>Web formationFor(consist, loco).totalLength: loco + coaches with their coupling gaps (+ brake van).</summary>
+        public static double FormationLength(string locoId, string consistId)
+        {
+            var c = ConsistFor(consistId);
+            string type = c != null ? c.type : "lhb";
+            int count = c != null ? c.count : 8;
+            double coach = CoachLengthExact(type), gap = GapExact(type);
+            double back = LocoLengthExact(locoId);
+            for (int i = 0; i < count; i++)
+            {
+                back += gap;
+                back += coach;
+            }
+            if (c != null && !string.IsNullOrEmpty(c.brakeVan) && coachTypes.TryGetValue(c.brakeVan, out var van))
+                back += gap + W(van.length);
+            return back;
+        }
+
+        /// <summary>Web lengthOfAiTrain(def).</summary>
+        public static double AiTrainLength(string type, string loco, int coaches)
+        {
+            string t = type != null && coachTypes.ContainsKey(type) ? type : "lhb";
+            double gap = GapExact(t);
+            double van = type == "boxn" && coachTypes.TryGetValue("bvzi", out var bv) ? gap + W(bv.length) : 0;
+            return LocoLengthExact(string.IsNullOrEmpty(loco) ? "wap7" : loco) + coaches * (CoachLengthExact(t) + gap) + van;
+        }
+
+        /// <summary>
+        /// Everything RunSetup.Create needs for a run on route r with these settings: what web resetJourney reads
+        /// from the active route, gameConfig.js and game.settings. The web draws both seeds from Math.random.
+        /// </summary>
+        public static RunSetupInput RunInputFor(RouteJson r, GameSettings settings, int signalSeed, int incidentSeed,
+            Func<double, bool> siteOk = null)
+        {
+            if (r == null) throw new ArgumentNullException(nameof(r));
+            settings ??= new GameSettings();
+            var consist = ConsistFor(settings.coachLivery);
+
+            var segs = r.segments ?? Array.Empty<SegmentJson>();
+            var segLen = new double[segs.Length];
+            var segCurv = new double[segs.Length];
+            for (int i = 0; i < segs.Length; i++)
+            {
+                segLen[i] = segs[i].length;
+                segCurv[i] = segs[i].type == "arc" ? (segs[i].turn == "left" ? -1.0 : 1.0) / segs[i].radius : 0.0;
+            }
+            var prof = r.profile ?? Array.Empty<ProfilePointJson>();
+            var ps = new double[prof.Length];
+            var pz = new double[prof.Length];
+            for (int i = 0; i < prof.Length; i++) { ps[i] = prof[i].s; pz[i] = prof[i].z; }
+
+            var aiSrc = r.aiTrains ?? Array.Empty<AiTrainJson>();
+            var ai = new AiTrainDef[aiSrc.Length];
+            var aiLen = new double[aiSrc.Length];
+            for (int i = 0; i < aiSrc.Length; i++)
+            {
+                var a = aiSrc[i];
+                AiHalt[] halts = null;
+                if (a.halts != null)
+                {
+                    halts = new AiHalt[a.halts.Length];
+                    for (int k = 0; k < halts.Length; k++)
+                        halts[k] = new AiHalt { front = W(a.halts[k].front), dwell = a.halts[k].dwell > 0f ? W(a.halts[k].dwell) : 30.0 };
+                }
+                ai[i] = new AiTrainDef
+                {
+                    id = a.id, type = a.type, livery = a.livery, loco = a.loco, coaches = a.coaches,
+                    startFront = W(a.startFront), stopFront = W(a.stopFront), departAt = W(a.departAt), maxKmh = W(a.maxKmh),
+                    halts = halts
+                };
+                aiLen[i] = AiTrainLength(a.type, a.loco, a.coaches);
+            }
+
+            // web tunnelAt(s, 15) || bridgeAt(s, 15)
+            var from = new List<double>();
+            var to = new List<double>();
+            if (r.tunnels != null) foreach (var t in r.tunnels) { from.Add(W(t.from)); to.Add(W(t.to)); }
+            if (r.bridges != null) foreach (var b in r.bridges) { from.Add(W(b.from)); to.Add(W(b.to)); }
+
+            float[] crossings = null;
+            if (r.levelCrossings != null)
+            {
+                crossings = new float[r.levelCrossings.Length];
+                for (int i = 0; i < crossings.Length; i++) crossings[i] = r.levelCrossings[i].s;
+            }
+
+            return new RunSetupInput
+            {
+                segmentLength = segLen, segmentCurvature = segCurv, profileS = ps, profileZ = pz,
+                signals = RouteLoader.ToSignalDefs(r),
+                stations = RouteLoader.ToStationDefs(r),
+                journey = RouteLoader.ToJourneyConfig(r),
+                bufferStop = r.journey != null ? r.journey.bufferStop : r.length - 40f,
+                doubleLine = r.@double,
+                speedLimits = RouteLoader.ToSpeedLimits(r),
+                aiTrains = ai, aiLengths = aiLen,
+                blockedFrom = from.ToArray(), blockedTo = to.ToArray(),
+                levelCrossings = crossings,
+                trainCfg = TrainConfigExactFor(settings.locomotive, settings.coachLivery),
+                coachCount = consist != null ? consist.count : 8,
+                passenger = consist == null || consist.passenger,
+                formationLength = FormationLength(settings.locomotive, settings.coachLivery),
+                difficulty = DifficultyFor(settings.difficulty),
+                kavach = settings.kavach, incidents = settings.incidents,
+                timeOfDay = settings.timeOfDay, weather = settings.weather,
+                signalSeed = signalSeed, incidentSeed = incidentSeed, holdChance = 0.35,
+                siteOk = siteOk,
+            };
         }
 
         private static TrainConfig trainDefaults;
@@ -79,9 +336,12 @@ namespace BharatRailSim.Core
         /// <summary>A fresh copy (callers may change it).</summary>
         private static TrainConfig Copy(TrainConfig c) => JsonUtility.FromJson<TrainConfig>(JsonUtility.ToJson(c));
 
-        /// <summary>Like web trainConfigFor(loco, consist): the loco's full config plus the consist's vehicle mass.
-        /// Every number comes from shared/config/game-config.json (exported from the web game).</summary>
-        public static TrainConfig TrainConfigFor(string locoId, string consistId = "red")
+        /// <summary>
+        /// Web trainConfigFor(loco, consist) with the web's own numbers (double): the loco's full config plus the
+        /// consist's vehicle mass. Every number comes from shared/config/game-config.json (exported from the web
+        /// game). This is what the game drives with (RunInputFor) and what RecordedRunTests checks.
+        /// </summary>
+        public static TrainConfig TrainConfigExactFor(string locoId, string consistId = "red")
         {
             TrainConfig cfg;
             if (locos.TryGetValue(locoId ?? "", out var loco) && loco.config != null) cfg = Copy(loco.config);
@@ -92,15 +352,22 @@ namespace BharatRailSim.Core
                 cfg = new TrainConfig();
             }
 
-            if (consistId != null && consists.TryGetValue(consistId, out var consist) && cfg.coach != null)
-                cfg.coach.massT = consist.massT;
+            // web: `if (consistId) cfg.coach.massT = consistFor(consistId).massT` (unknown ids = the red rake)
+            var consist = string.IsNullOrEmpty(consistId) ? null : ConsistFor(consistId);
+            if (consist != null && cfg.coach != null)
+                cfg.coach.massT = W(consist.massT);
             return cfg;
         }
+
+        /// <summary>The web config for this loco + consist (web trainConfigFor), exact.</summary>
+        public static TrainConfig TrainConfigFor(string locoId, string consistId = "red")
+            => TrainConfigExactFor(locoId, consistId);
 
         /// <summary>Number of vehicles in a consist (8 if unknown).</summary>
         public static int CoachCountFor(string consistId)
         {
-            return consistId != null && consists.TryGetValue(consistId, out var c) ? c.count : 8;
+            var c = ConsistFor(consistId);
+            return c != null ? c.count : 8;
         }
 
         /// <summary>Load from a JSON string (e.g. Resources TextAsset.text).</summary>
@@ -122,7 +389,7 @@ namespace BharatRailSim.Core
 
         public static float LocoLength(string locoId)
         {
-            return locos.TryGetValue(locoId, out var l) ? l.length : 21.5f;
+            return locoId != null && locos.TryGetValue(locoId, out var l) ? l.length : (float)DefaultLocoLength; // web FORMATION.locomotive.length
         }
     }
 }

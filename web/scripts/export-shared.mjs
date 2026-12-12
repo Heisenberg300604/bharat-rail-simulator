@@ -8,6 +8,8 @@
 //   ../shared/routes/net-<from>-<to>.json — one per Bharat Network leg, both directions
 //   ../shared/network/india-network.json  — hubs, corridors, legs, map layout
 //   ../shared/golden-tests/*.json        — input/output pairs for C# validation
+//   ../shared/audio/audio.json            — mix levels, ON_DEMAND groups, rail rules, every sound file the
+//                                           web can load (mobile/scripts/convert-audio.mjs converts them)
 //
 // The mobile Unity project reads these from Assets/_Game/Data/.
 
@@ -20,7 +22,7 @@ const webRoot = join(__dirname, '..');
 const sharedRoot = join(webRoot, '..', 'shared');
 
 // Ensure output directories exist
-for (const dir of ['config', 'routes', 'golden-tests', 'network']) {
+for (const dir of ['config', 'routes', 'golden-tests', 'network', 'audio']) {
   mkdirSync(join(sharedRoot, dir), { recursive: true });
 }
 
@@ -31,7 +33,7 @@ console.log('Exporting shared data from web game...\n');
 // mobile app always gets the game's real figures. Never hand-copy numbers here.
 console.log('1. Game config (train physics, locomotives, consists, coach types)');
 
-const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, locoLength, trainConfigFor } =
+const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, FORMATION, DIFFICULTY, LIVERIES, locoLength, trainConfigFor } =
   await import('../src/game/config/gameConfig.js');
 const { createTrainState, stepTrain } = await import('../src/game/simulation/trainSimulation.js');
 const { HORN_CODE_MEANING } = await import('../src/game/simulation/hornCodes.js');
@@ -46,13 +48,39 @@ const configOut = {
     label: l.label,
     length: locoLength(id),
     standIn: Boolean(l.standIn),
+    // drawing: GLB file in public/assets/models/locomotive/, coupler reach past each end, own bogies/wheels
+    model: l.model ?? '',
+    livery: l.livery ?? '',
+    couplerReach: l.couplerReach ?? 0,
+    ownRunningGear: Boolean(l.ownRunningGear),
     // TRAIN with this loco's figures applied (web trainConfigFor); the consist's coach mass is set at runtime.
     config: trainConfigFor(id),
   })),
   consists: Object.entries(CONSISTS).map(([id, c]) => ({
-    id, type: c.type, count: c.count, massT: c.massT, passenger: Boolean(c.passenger), brakeVan: c.brakeVan ?? '',
+    id, label: c.label ?? id, type: c.type, livery: c.livery ?? '', count: c.count, massT: c.massT, passenger: Boolean(c.passenger),
+    brakeVan: c.brakeVan ?? '', slr: Boolean(c.slr),
+    // the livery's body + band colours (LIVERIES), for the rake picker's swatch ('' for wagons)
+    paint: LIVERIES[c.livery]?.paint ?? '', paint2: LIVERIES[c.livery]?.paint2 ?? '',
   })),
-  coachTypes: Object.entries(COACH_TYPES).map(([id, t]) => ({ id, length: t.length, gap: t.gap })),
+  coachTypes: Object.entries(COACH_TYPES).map(([id, t]) => ({
+    id, length: t.length, gap: t.gap, bogieSpacing: t.bogieSpacing, wheelRadius: t.wheelRadius,
+    axleOffsets: t.axleOffsets, couplerReach: t.couplerReach ?? 0, model: t.model ?? '',
+  })),
+  // FORMATION: default loco/coach dimensions and the coupling gap (drawing + physics length)
+  formation: {
+    locomotive: FORMATION.locomotive, coach: FORMATION.coach, coachCount: FORMATION.coachCount, couplingGap: FORMATION.couplingGap,
+  },
+  // COACH_MODELS: GLB coach bodies per variant key; recolour = hex list, swap = [{from, to}]
+  coachModelLodM: COACH_MODEL_LOD_M,
+  coachModels: Object.entries(COACH_MODELS).map(([id, m]) => ({
+    id, file: m.file, treadDrop: m.treadDrop ?? 0, lodM: m.lodM ?? COACH_MODEL_LOD_M, livery: m.livery ?? '',
+    recolour: m.recolour ?? [], swap: (m.swap ?? []).map(([from, to]) => ({ from, to })),
+  })),
+  // DIFFICULTY flags (web gameConfig.js); stopZoneHalf null (use the stop's own zone) is exported as 0.
+  difficulty: Object.entries(DIFFICULTY).map(([id, d]) => ({
+    id, label: d.label, blurb: d.blurb ?? '', stopZoneHalf: d.stopZoneHalf ?? 0, spad: d.spad, kavach: d.kavach, vcd: d.vcd,
+    adhesion: d.adhesion, stoppingHud: d.stoppingHud, hints: d.hints,
+  })),
 };
 
 writeFileSync(
@@ -122,71 +150,7 @@ writeFileSync(
 );
 console.log('   -> shared/golden-tests/physics-cases.json');
 
-// ── 3. Golden tests (Kavach) ──
-const goldenKavach = {
-  _generated: new Date().toISOString(),
-  cases: [
-    {
-      name: 'normal: speed below permitted',
-      input: { speedMps: 20, lineLimitKmh: 110, permittedKmh: 110 },
-      expected: { state: 'Normal', brakeDemand: 0 }
-    },
-    {
-      name: 'warning: 3 km/h over permitted',
-      input: { speedMps: 113/3.6, lineLimitKmh: 110, permittedKmh: 110 },
-      expected: { state: 'Warning', brakeDemand: 0 }
-    },
-    {
-      name: 'service: 6 km/h over permitted',
-      input: { speedMps: 116/3.6, lineLimitKmh: 110, permittedKmh: 110 },
-      expected: { state: 'Service', brakeDemand: 0.45 }
-    },
-    {
-      name: 'trip: 31 m past red signal',
-      input: { speedMps: 5, passedRedBy: 31, lineLimitKmh: 110 },
-      expected: { state: 'Trip', emergency: true }
-    }
-  ]
-};
-
-writeFileSync(
-  join(sharedRoot, 'golden-tests', 'kavach-cases.json'),
-  JSON.stringify(goldenKavach, null, 2)
-);
-console.log('   -> shared/golden-tests/kavach-cases.json');
-
-// ── 4. Golden tests (VCD) ──
-const goldenVcd = {
-  _generated: new Date().toISOString(),
-  cases: [
-    {
-      name: 'ok phase: timer increments',
-      input: { phase: 'ok', speedKmh: 80, ack: false, dt: 1 },
-      expected: { phase: 'ok', timerDelta: 1 }
-    },
-    {
-      name: 'warn after 60s without ack',
-      input: { phase: 'ok', timer: 59.9, speedKmh: 80, ack: false, dt: 0.2 },
-      expected: { phase: 'warning', event: 'warn' }
-    },
-    {
-      name: 'penalty after 8s warning without ack',
-      input: { phase: 'warning', warnT: 7.9, speedKmh: 80, ack: false, dt: 0.2 },
-      expected: { phase: 'penalty', event: 'penalty' }
-    },
-    {
-      name: 'ack resets to ok',
-      input: { phase: 'warning', speedKmh: 80, ack: true, dt: 0.016 },
-      expected: { phase: 'ok', timer: 0 }
-    }
-  ]
-};
-
-writeFileSync(
-  join(sharedRoot, 'golden-tests', 'vcd-cases.json'),
-  JSON.stringify(goldenVcd, null, 2)
-);
-console.log('   -> shared/golden-tests/vcd-cases.json');
+// ── 3–4. Kavach and VCD golden data: computed by scripts/golden/protection.mjs (web modules). ──
 
 // ── 5. Golden tests (Horn codes) ──
 const goldenHorn = {
@@ -256,7 +220,7 @@ const { NETWORK } = await import('../src/game/network/indiaNetwork.js');
 const { allLegs, legLengthM, legMinutes, legHighlight } = await import('../src/game/network/planner.js');
 const { getRouteDef, isRouteId } = await import('../src/game/routes/index.js');
 const { buildRoute } = await import('../src/game/routes/buildRoute.js');
-const { hubXY, MAP_W, MAP_H, INDIA_VIEWBOX, NETWORK_VIEWBOX, INDIA_MAINLAND_PATH, INDIA_ISLANDS_PATHS } =
+const { hubXY, MAP_W, MAP_H, INDIA_VIEWBOX, NETWORK_VIEWBOX, INDIA_MAINLAND_PATH, INDIA_ISLANDS_PATHS, LABEL_LEFT } =
   await import('../src/game/network/mapLayout.js');
 const { legId } = await import('../src/game/network/generateLeg.js');
 
@@ -397,7 +361,7 @@ const networkOut = {
     hubs: hubCodes.map((code) => {
       const xy = hubXY(code);
       if (!xy) throw new Error(`No map position for hub ${code}`);
-      return { code, x: xy[0], y: xy[1] };
+      return { code, x: xy[0], y: xy[1], labelLeft: LABEL_LEFT.has(code) }; // labelLeft: name drawn left of the dot
     }),
     mainlandPath: INDIA_MAINLAND_PATH,
     islandsPaths: [...INDIA_ISLANDS_PATHS],
@@ -405,5 +369,113 @@ const networkOut = {
 };
 writeFileSync(join(sharedRoot, 'network', 'india-network.json'), JSON.stringify(networkOut, null, 2));
 console.log(`   -> shared/network/india-network.json (${hubCodes.length} hubs, ${networkLegs.length} legs)`);
+
+// ── 6. Audio manifest ──
+// From src/game/audio/audioManifest.js (MIX, ON_DEMAND, LOOPED, AUDIO_FILES, HORN), railSounds.js (RAIL_RULES,
+// planRailSounds on the real rail/sounds.json) and horns/horns.json. A few engine constants are not exported by
+// audioEngine.js (it builds a Web Audio graph), so they are read from its SOURCE TEXT (evaluated literals, never
+// retyped): LOOKAHEAD, MAX_VOICES, RAIL_TOP, MIX_SEA, PERSPECTIVE, and the makeSeamless fade of every looped
+// recording (loadBuffer + storeRailSound). mobile/scripts/convert-audio.mjs bakes those loops offline.
+// JsonUtility cannot read null: absent strings are '', absent numbers 0.
+console.log('6. Audio manifest (mix levels, on-demand groups, rail rules, sound files)');
+{
+  const audioRoot = join(webRoot, 'public', 'assets', 'audio');
+  const { AUDIO_FILES, ON_DEMAND, LOOPED, MIX, HORN } = await import('../src/game/audio/audioManifest.js');
+  const { RAIL_RULES, RAIL_AUDIO_EXT, planRailSounds } = await import('../src/game/audio/railSounds.js');
+  const engineSrc = readFileSync(join(webRoot, 'src', 'game', 'audio', 'audioEngine.js'), 'utf8');
+
+  // `const NAME = <literal>;` at the top level of audioEngine.js, evaluated
+  const engineConst = (name) => {
+    const m = new RegExp(`\\nconst ${name} = `).exec(engineSrc);
+    if (!m) throw new Error(`audioEngine.js: const ${name} not found`);
+    let i = m.index + m[0].length;
+    let j = i;
+    if (engineSrc[i] === '{') {
+      let depth = 0;
+      for (; j < engineSrc.length; j++) {
+        if (engineSrc[j] === '{') depth++;
+        else if (engineSrc[j] === '}' && --depth === 0) break;
+      }
+      j++;
+    } else j = engineSrc.indexOf(';', i);
+    return Function(`return (${engineSrc.slice(i, j)});`)();
+  };
+  // makeSeamless fades: loadBuffer (AUDIO_FILES loops) and storeRailSound (one per rail slot)
+  const fixedFade = /LOOPED\.has\(key\) \? makeSeamless\(this\.ctx, buf, key === '(\w+)' \? ([\d.]+) : ([\d.]+)\)/.exec(engineSrc);
+  if (!fixedFade) throw new Error('audioEngine.js: loadBuffer makeSeamless fade not found');
+  const loopFade = (key) => (key === fixedFade[1] ? Number(fixedFade[2]) : Number(fixedFade[3]));
+  const storeStart = engineSrc.indexOf('  storeRailSound(');
+  const storeBody = engineSrc.slice(storeStart, engineSrc.indexOf('\n  }\n', storeStart));
+  const slotFade = {};
+  let pending = [];
+  for (const line of storeBody.split('\n')) {
+    const c = /case '(\w+)':/.exec(line);
+    if (c) pending.push(c[1]);
+    const f = /seamless\(([\d.]+)\)/.exec(line);
+    if (f) for (const sl of pending) slotFade[sl] = Number(f[1]);
+    if (/\bbreak;/.test(line)) pending = [];
+  }
+  for (const r of RAIL_RULES) if (!(r.slot in slotFade)) slotFade[r.slot] = 0; // stored as recorded (not looped)
+  if (!slotFade.rollExt || !slotFade.locoIdle) throw new Error('audioEngine.js: storeRailSound fades not found');
+
+  const AUDIO_PREFIX = '/assets/audio/';
+  const webPath = (url) => url.slice(url.indexOf(AUDIO_PREFIX) + AUDIO_PREFIX.length).replace(/\?.*$/, '');
+  const groupOf = {};
+  for (const [g, keys] of Object.entries(ON_DEMAND)) for (const k of keys) groupOf[k] = g;
+  const files = [];
+  const add = (f) => {
+    const dir = f.web.includes('/') ? f.web.slice(0, f.web.indexOf('/')) : '';
+    const name = f.web.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
+    const folder = dir || 'misc';
+    files.push({ key: '', slot: '', group: '', looped: false, seamlessFade: 0, lossless: false, loopStart: 0, loopEnd: 0, ...f, folder, name, resource: `Audio/${folder}/${name}` });
+  };
+  for (const [key, url] of Object.entries(AUDIO_FILES)) {
+    const looped = LOOPED.has(key);
+    add({ key, web: webPath(url), role: 'fixed', group: groupOf[key] ?? '', looped, seamlessFade: looped ? loopFade(key) : 0 });
+  }
+  const railIndex = JSON.parse(readFileSync(join(audioRoot, 'rail', 'sounds.json'), 'utf8'));
+  for (const p of planRailSounds(railIndex)) {
+    for (const it of [p, ...p.alternates]) {
+      const fade = slotFade[it.slot];
+      add({ key: it.name, web: `rail/${it.file}`, role: it === p ? 'rail' : 'railAlternate', slot: it.slot, group: p.group ?? '', looped: fade > 0, seamlessFade: fade });
+    }
+  }
+  const hornIndex = JSON.parse(readFileSync(join(audioRoot, 'horns', 'horns.json'), 'utf8')).horns;
+  for (const h of hornIndex) {
+    // player horns keep their loop points: converted from the lossless file, never baked
+    const lossless = /\.(flac|wav)$/i.test(h.file);
+    add({ key: h.id, web: `horns/${h.file}`, role: h.kind === 'distant' ? 'hornDistant' : 'hornPlayer', group: h.kind === 'distant' ? 'aiPass' : '', lossless, loopStart: Number(h.loopStart) || 0, loopEnd: Number(h.loopEnd) || 0 });
+  }
+  const seen = new Set();
+  for (const f of files) {
+    if (seen.has(f.resource)) throw new Error(`audio: two files map to ${f.resource}`);
+    seen.add(f.resource);
+    if (!existsSync(join(audioRoot, f.web))) throw new Error(`audio: missing ${f.web}`);
+  }
+
+  const audioOut = {
+    _generated: generatedAt,
+    _source: 'web/scripts/export-shared.mjs (src/game/audio/audioManifest.js, railSounds.js, audioEngine.js constants, horns.json)',
+    mix: { ...MIX },
+    mixKeys: Object.keys(MIX),
+    mixLevels: Object.entries(MIX).map(([key, value]) => ({ key, value })),
+    onDemand: Object.entries(ON_DEMAND).map(([group, keys]) => ({ group, keys: [...keys] })),
+    looped: [...LOOPED],
+    hornSynth: { loopStart: HORN.loopStart, loopEnd: HORN.loopEnd, synthFrequencies: [...HORN.synthFrequencies] },
+    railAudioExt: RAIL_AUDIO_EXT.source,
+    railRules: RAIL_RULES.map((r) => ({ slot: r.slot, multi: !!r.multi, bed: !!r.bed, group: r.group ?? '', seamlessFade: slotFade[r.slot] })),
+    engine: {
+      lookahead: engineConst('LOOKAHEAD'),
+      maxVoices: engineConst('MAX_VOICES'),
+      railTop: engineConst('RAIL_TOP'),
+      mixSea: engineConst('MIX_SEA'),
+      speedOfSound: engineConst('SPEED_OF_SOUND'),
+      perspective: Object.entries(engineConst('PERSPECTIVE')).map(([id, p]) => ({ id, ...p })),
+    },
+    files,
+  };
+  writeFileSync(join(sharedRoot, 'audio', 'audio.json'), JSON.stringify(audioOut, null, 2));
+  console.log(`   -> shared/audio/audio.json (${files.length} files, ${Object.keys(MIX).length} mix levels)`);
+}
 
 console.log('\nDone. Run mobile/scripts/sync-shared.sh to copy shared/ into the Unity project.');

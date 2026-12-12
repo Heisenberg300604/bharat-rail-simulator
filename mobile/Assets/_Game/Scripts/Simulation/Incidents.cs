@@ -1,14 +1,28 @@
-// Incidents — C# port of web/src/game/simulation/incidents.js
+// Incidents — C# port of web/src/game/simulation/incidents.js (line by line).
 // Pure logic: no Unity imports except Mathf. Testable without a scene.
+// Golden test: Tests/EditMode/SignallingJourneyGoldenTests.cs.
 //
-// 1. Caution order / temporary speed restriction (GR 15.09(1)(d))
-// 2. Automatic signal failed at 'On' (GR 9.02)
-// 3. Alarm chain pulling (ACP)
-// 4. Derailment site on the adjacent line
+// Occasional events a loco pilot has to handle by the rulebook (ENHANCEMENTS_PLAN B5).
+// Sources and game assumptions: web incidents.js header and web/docs/DRIVING_RULES.md §9.
+// 1. CAUTION ORDER / TEMPORARY SPEED RESTRICTION for permanent-way work, GR 15.09(1)(d):
+//    speed indicator 30 m before, caution indicator ≥ 800 m before, termination
+//    indicators T/P and T/G beyond the end (IRFCA signalling FAQ pt 5). GAME ASSUMPTIONS:
+//    30 km/h, site 250–550 m, T/P 600 m / T/G 700 m.
+// 2. AUTOMATIC SIGNAL FAILED AT 'ON' — GR 9.02 (double line): stop in rear, wait
+//    1 min by day / 2 min by night, whistle '-----', proceed with great caution to the
+//    next stop signal; 8 km/h when the view is obscured (9.02(3)). GAME ASSUMPTION:
+//    15 km/h with a clear view.
+// 3. ALARM CHAIN PULLING (ACP): the vent valve drains the brake pipe until the coach is
+//    reset by hand (CAMTECH; indiarailinfo FAQ 1949). Whistle 'o o --' (IRFCA). GAME
+//    ASSUMPTION: 120 s to reset.
+// 4. DERAILMENT SITE ON THE ADJACENT LINE (practice scenario): a caution order past
+//    a derailed rake on the loop. GAME ASSUMPTIONS: 30 km/h, 520 m, main line clear.
+//
+// All planning arithmetic is double and uses the web's seeded PRNG
+// (Signalling.Seeded), so the same seed gives the same plan as the web.
 
 using System;
 using System.Collections.Generic;
-using UnityEngine;
 
 namespace BharatRailSim.Simulation
 {
@@ -16,20 +30,26 @@ namespace BharatRailSim.Simulation
     {
         public const float TsrKmh = 30f;
         public static readonly float[] TsrLength = { 250f, 550f };
-        public const float CautionBefore = 800f;
-        public const float SpeedBoardBefore = 30f;
-        public const float TerminationP = 600f;
-        public const float TerminationG = 700f;
-        public const float AutoWaitDay = 60f;
+        public const float CautionBefore = 800f;     // GR 15.09(1)(d): at least 800 m before the obstruction
+        public const float SpeedBoardBefore = 30f;   // GR 15.09(1)(d)
+        public const float TerminationP = 600f;      // beyond the end: longest passenger train (assumption)
+        public const float TerminationG = 700f;      // longest goods train (assumption)
+        public const float AutoWaitDay = 60f;        // GR 9.02(1)
         public const float AutoWaitNight = 120f;
-        public const float AutoKmhObscured = 8f;
-        public const float AutoKmhClear = 15f;
-        public const float AcpResetSeconds = 120f;
-        public const float OccasionalChance = 0.5f;
-        public const float DerailKmh = 30f;
-        public const float DerailHalf = 260f;
-        public const float DerailLoopHalf = 330f;
-        public const float DerailLat = 9f;
+        public const float AutoKmhObscured = 8f;     // GR 9.02(3)
+        public const float AutoKmhClear = 15f;       // game assumption
+        public const float AcpResetSeconds = 120f;   // game assumption
+        public const double OccasionalChance = 0.5;
+        public const float DerailKmh = 30f;          // game assumption
+        public const float DerailHalf = 260f;        // restricted length either side of the site centre (game assumption)
+        public const float DerailLoopHalf = 330f;    // the loop line the derailed rake stands on
+        public const float DerailLat = 9f;           // loop centre-line, left of the up line
+    }
+
+    public static class IncidentModes
+    {
+        public static readonly string[] All = { "off", "occasional", "always", "derailment" };
+        public static bool IsValid(string mode) => Array.IndexOf(All, mode) >= 0;
     }
 
     [Serializable]
@@ -39,7 +59,7 @@ namespace BharatRailSim.Simulation
         public float to;
         public float kmh;
         public string reason;
-        public float maxOverKmh;
+        public double maxOverKmh;
     }
 
     [Serializable]
@@ -66,7 +86,7 @@ namespace BharatRailSim.Simulation
         public float s;
         public int coach;
         public string phase; // "pending", "venting", "resetting", "done"
-        public float resetLeft;
+        public double resetLeft;
         public bool codeSounded;
     }
 
@@ -104,12 +124,18 @@ namespace BharatRailSim.Simulation
         // "acpPulled", "acpStopped", "acpReset", "restrictionEnded", "acpCode", "signalCode"
     }
 
+    /// <summary>
+    /// One step (web SimulationDriver: after updateJourney, before updateSignalling):
+    /// front = train.routeDistance, rear = front − formation.totalLength (null = front, as the web default),
+    /// speed (m/s), dt, hornCode = the code the horn reader finished THIS step (or null),
+    /// waitingAtFailed = failedSignal exists, not passed, 0 &lt; fs.s − front &lt; 450 and speed &lt; 0.5.
+    /// </summary>
     public struct IncidentContext
     {
-        public float front;
-        public float rear;
-        public float speed; // m/s
-        public float dt;
+        public double front;
+        public double? rear;
+        public double speed; // m/s
+        public double dt;
         public string hornCode; // finished code or null
         public bool waitingAtFailed;
     }
@@ -128,15 +154,15 @@ namespace BharatRailSim.Simulation
         public bool ventBp;
     }
 
-    // Route info needed for incident planning
+    /// <summary>The route fields planIncidents reads (route.journey, stations, speedLimits, double, levelCrossings).</summary>
     public struct IncidentRouteInfo
     {
-        public float startDistance;
-        public float stopMarker;
+        public float startDistance;    // route.journey.startDistance
+        public float stopMarker;       // route.journey.stopMarker
         public StationDef[] stations;
         public SpeedLimit[] speedLimits;
         public bool doubleLine;
-        public float[] levelCrossingPositions;
+        public float[] levelCrossingPositions; // route.levelCrossings[].s
     }
 
     public struct AutoSignalInfo
@@ -147,146 +173,127 @@ namespace BharatRailSim.Simulation
 
     public static class Incidents
     {
-        public static IncidentState CreateState()
+        private static readonly IReadOnlyList<IncidentEvent> NoEvents = Array.Empty<IncidentEvent>();
+
+        public static IncidentState CreateState() => new IncidentState();
+
+        // web speedLimitFor (trainSimulation.js), in double so the plan matches the web exactly
+        private static double SpeedLimitFor(SpeedLimit[] limits, double rear, double front)
         {
-            return new IncidentState();
+            double limit = double.PositiveInfinity;
+            if (limits != null)
+                foreach (var l in limits) if (l.to > rear && l.from < front) limit = Math.Min(limit, l.kmh);
+            return limit;
         }
 
-        private static bool NearStation(StationDef[] stations, float a, float b, float margin)
+        private static bool NearStation(StationDef[] stations, double a, double b, double margin)
         {
             foreach (var st in stations)
-            {
-                if (b > st.platformStart - margin && a < st.platformEnd + margin)
-                    return true;
-            }
+                if (b > st.platformStart - margin && a < st.platformEnd + margin) return true;
             return false;
         }
 
-        public static List<TsrBoard> TsrBoards(TsrData tsr)
-        {
-            if (tsr == null) return new List<TsrBoard>();
-            return new List<TsrBoard>
-            {
-                new() { s = tsr.from - IncidentRules.CautionBefore, kind = "caution", label = "" },
-                new() { s = tsr.from - IncidentRules.SpeedBoardBefore, kind = "tsrSpeed", label = tsr.kmh.ToString() },
-                new() { s = tsr.to + IncidentRules.TerminationP, kind = "termination", label = "T/P" },
-                new() { s = tsr.to + IncidentRules.TerminationG, kind = "termination", label = "T/G" }
-            };
-        }
-
-        private static TsrData PlanTsr(IncidentRouteInfo route, Func<float> rand, Func<float, bool> blocked)
-        {
-            float start = route.startDistance;
-            float end = route.stopMarker;
-            for (int i = 0; i < 80; i++)
-            {
-                float len = IncidentRules.TsrLength[0] + rand() * (IncidentRules.TsrLength[1] - IncidentRules.TsrLength[0]);
-                float from = start + 900f + IncidentRules.CautionBefore + rand() * (end - start);
-                float to = from + len;
-                float boardsTo = to + IncidentRules.TerminationG;
-                if (boardsTo > end - 400f) continue;
-                if (NearStation(route.stations, from - IncidentRules.CautionBefore, boardsTo, 250f)) continue;
-                if (TrainSimulation.SpeedLimitFor(route.speedLimits, from - IncidentRules.CautionBefore, to) < IncidentRules.TsrKmh + 20f) continue;
-                float[] boardS = {
-                    from - IncidentRules.CautionBefore,
-                    from - IncidentRules.SpeedBoardBefore,
-                    to + IncidentRules.TerminationP,
-                    to + IncidentRules.TerminationG
-                };
-                bool anyBlocked = false;
-                foreach (float s in boardS)
-                    if (blocked(s)) { anyBlocked = true; break; }
-                if (anyBlocked) continue;
-
-                return new TsrData
-                {
-                    from = Mathf.Round(from),
-                    to = Mathf.Round(to),
-                    kmh = IncidentRules.TsrKmh,
-                    reason = "Caution order: P-way work",
-                    maxOverKmh = 0f
-                };
-            }
-            return null;
-        }
-
+        /// <summary>
+        /// Site for the derailment scenario; null when the route has no room.
+        /// siteOk(s) → true where the ground beside the line is level enough for the loop.
+        /// </summary>
         public static (DerailmentSite site, TsrData tsr)? PlanDerailment(
-            IncidentRouteInfo route, Func<float> rand,
-            Func<float, bool> blocked = null, Func<float, bool> siteOk = null)
+            IncidentRouteInfo route, Func<double> rand,
+            Func<double, bool> blocked = null, Func<double, bool> siteOk = null)
         {
             blocked ??= _ => false;
             siteOk ??= _ => true;
-
-            float start = route.startDistance;
-            float end = route.stopMarker;
-
+            double start = route.startDistance;
+            double end = route.stopMarker;
+            var lcs = route.levelCrossingPositions ?? Array.Empty<float>();
             for (int i = 0; i < 160; i++)
             {
-                float s = start + 700f + IncidentRules.CautionBefore + IncidentRules.DerailHalf + rand() * (end - start);
-                float from = s - IncidentRules.DerailHalf;
-                float to = s + IncidentRules.DerailHalf;
-                if (from - IncidentRules.CautionBefore < start + 300f || to + IncidentRules.TerminationG > end - 400f) continue;
-                if (NearStation(route.stations, s - IncidentRules.DerailLoopHalf - 300f, s + IncidentRules.DerailLoopHalf + 300f, 0f)) continue;
-
+                double s = start + 700 + IncidentRules.CautionBefore + IncidentRules.DerailHalf + rand() * (end - start);
+                double from = s - IncidentRules.DerailHalf;
+                double to = s + IncidentRules.DerailHalf;
+                if (from - IncidentRules.CautionBefore < start + 300 || to + IncidentRules.TerminationG > end - 400) continue;
+                if (NearStation(route.stations, s - IncidentRules.DerailLoopHalf - 300, s + IncidentRules.DerailLoopHalf + 300, 0)) continue;
                 bool lcNear = false;
-                if (route.levelCrossingPositions != null)
-                {
-                    foreach (float lc in route.levelCrossingPositions)
-                        if (Mathf.Abs(lc - s) < IncidentRules.DerailLoopHalf + 150f) { lcNear = true; break; }
-                }
+                foreach (float lc in lcs) if (Math.Abs(lc - s) < IncidentRules.DerailLoopHalf + 150) { lcNear = true; break; }
                 if (lcNear) continue;
-
-                if (TrainSimulation.SpeedLimitFor(route.speedLimits, from - IncidentRules.CautionBefore, to) < IncidentRules.DerailKmh + 20f) continue;
-
+                if (SpeedLimitFor(route.speedLimits, from - IncidentRules.CautionBefore, to) < IncidentRules.DerailKmh + 20) continue;
                 bool ok = true;
-                for (float k = -IncidentRules.DerailLoopHalf; k <= IncidentRules.DerailLoopHalf && ok; k += 40f)
-                    ok = !blocked(s + k) && siteOk(s + k);
-
-                float[] boardPositions = {
-                    from - IncidentRules.CautionBefore,
-                    from - IncidentRules.SpeedBoardBefore,
-                    to + IncidentRules.TerminationP,
-                    to + IncidentRules.TerminationG
-                };
-                foreach (float b in boardPositions)
-                    if (blocked(b)) { ok = false; break; }
+                for (double k = -IncidentRules.DerailLoopHalf; k <= IncidentRules.DerailLoopHalf && ok; k += 40) ok = !blocked(s + k) && siteOk(s + k);
+                foreach (double b in new[] { from - IncidentRules.CautionBefore, from - IncidentRules.SpeedBoardBefore, to + IncidentRules.TerminationP, to + IncidentRules.TerminationG })
+                    if (blocked(b)) ok = false;
                 if (!ok) continue;
-
                 var site = new DerailmentSite
                 {
-                    s = Mathf.RoundToInt(s),
-                    from = Mathf.RoundToInt(s - IncidentRules.DerailLoopHalf),
-                    to = Mathf.RoundToInt(s + IncidentRules.DerailLoopHalf),
+                    s = (float)RulesJs.Round(s),
+                    from = (float)RulesJs.Round(s - IncidentRules.DerailLoopHalf),
+                    to = (float)RulesJs.Round(s + IncidentRules.DerailLoopHalf),
                     lat = IncidentRules.DerailLat,
-                    seed = Mathf.FloorToInt(rand() * 1e6f)
+                    seed = (int)Math.Floor(rand() * 1e6),
                 };
                 var tsr = new TsrData
                 {
-                    from = Mathf.RoundToInt(from),
-                    to = Mathf.RoundToInt(to),
+                    from = (float)RulesJs.Round(from),
+                    to = (float)RulesJs.Round(to),
                     kmh = IncidentRules.DerailKmh,
                     reason = "Caution order: derailed coaches on the adjacent loop line, staff on line",
-                    maxOverKmh = 0f
                 };
                 return (site, tsr);
             }
             return null;
         }
 
+        /// <summary>Pick a site for a temporary restriction; null when the route has no room.</summary>
+        private static TsrData PlanTsr(IncidentRouteInfo route, Func<double> rand, Func<double, bool> blocked)
+        {
+            double start = route.startDistance;
+            double end = route.stopMarker;
+            for (int i = 0; i < 80; i++)
+            {
+                double len = IncidentRules.TsrLength[0] + rand() * (IncidentRules.TsrLength[1] - IncidentRules.TsrLength[0]);
+                double from = start + 900 + IncidentRules.CautionBefore + rand() * (end - start);
+                double to = from + len;
+                double boardsTo = to + IncidentRules.TerminationG;
+                if (boardsTo > end - 400) continue;
+                if (NearStation(route.stations, from - IncidentRules.CautionBefore, boardsTo, 250)) continue;
+                if (SpeedLimitFor(route.speedLimits, from - IncidentRules.CautionBefore, to) < IncidentRules.TsrKmh + 20) continue;
+                if (blocked(from - IncidentRules.CautionBefore) || blocked(from - IncidentRules.SpeedBoardBefore)
+                    || blocked(to + IncidentRules.TerminationP) || blocked(to + IncidentRules.TerminationG)) continue;
+                return new TsrData { from = (float)RulesJs.Round(from), to = (float)RulesJs.Round(to), kmh = IncidentRules.TsrKmh, reason = "Caution order: P-way work" };
+            }
+            return null;
+        }
+
+        /// <summary>Boards for a restriction: caution indicator, speed indicator, T/P and T/G.</summary>
+        public static List<TsrBoard> TsrBoards(TsrData tsr)
+        {
+            if (tsr == null) return new List<TsrBoard>();
+            return new List<TsrBoard>
+            {
+                new() { s = tsr.from - IncidentRules.CautionBefore, kind = "caution", label = "" },
+                new() { s = tsr.from - IncidentRules.SpeedBoardBefore, kind = "tsrSpeed", label = RulesJs.Num(tsr.kmh) },
+                new() { s = tsr.to + IncidentRules.TerminationP, kind = "termination", label = "T/P" },
+                new() { s = tsr.to + IncidentRules.TerminationG, kind = "termination", label = "T/G" },
+            };
+        }
+
+        /// <summary>
+        /// web planIncidents(route, { seed, mode, passenger, coachCount, night, autoSignals, blocked, siteOk }).
+        /// mode: "off" | "occasional" | "always" | "derailment" (anything else = off).
+        /// autoSignals = Signalling.AutoSignals(signalling); blocked(s) = tunnelAt(s, 15) || bridgeAt(s, 15).
+        /// Web resetJourney then calls Signalling.FailSignal(sg, failedSignal.s, failedSignal.waitS)
+        /// and runLimits = RunSpeedLimits(route limits, state).
+        /// </summary>
         public static IncidentState Plan(IncidentRouteInfo route, int seed = 1,
             string mode = "off", bool passenger = true, int coachCount = 12,
             bool night = false, AutoSignalInfo[] autoSignals = null,
-            Func<float, bool> blocked = null, Func<float, bool> siteOk = null)
+            Func<double, bool> blocked = null, Func<double, bool> siteOk = null)
         {
             var st = CreateState();
-            if (mode == "off") return st;
-
+            if (!IncidentModes.IsValid(mode) || mode == "off") return st;
             blocked ??= _ => false;
             siteOk ??= _ => true;
             autoSignals ??= Array.Empty<AutoSignalInfo>();
-
             var rand = Signalling.Seeded(seed);
-
             if (mode == "derailment")
             {
                 var d = PlanDerailment(route, rand, blocked, siteOk);
@@ -294,125 +301,89 @@ namespace BharatRailSim.Simulation
                 {
                     st.derailment = d.Value.site;
                     st.tsr = d.Value.tsr;
+                    st.tsr.maxOverKmh = 0;
                     st.boards = TsrBoards(d.Value.tsr);
                 }
                 return st;
             }
+            double start = route.startDistance;
+            double end = route.stopMarker;
 
-            float start = route.startDistance;
-            float end = route.stopMarker;
             var kinds = new List<string>();
-
             var tsr = PlanTsr(route, rand, blocked);
             if (tsr != null) kinds.Add("tsr");
-
+            // an automatic signal well clear of the start, so its approach aspects are seen
             var autos = new List<AutoSignalInfo>();
             if (route.doubleLine)
-            {
                 foreach (var sg in autoSignals)
-                    if (sg.s > start + 1800f && sg.s < end - 600f)
-                        autos.Add(sg);
-            }
+                    if (sg.s > start + 1800 && sg.s < end - 600) autos.Add(sg);
             if (autos.Count > 0) kinds.Add("signal");
-
-            float? acpS = null;
+            // alarm chain: passenger trains only, mid-section, off bridges and out of tunnels
+            double? acpS = null;
             if (passenger)
             {
-                for (int i = 0; i < 60 && !acpS.HasValue; i++)
+                for (int i = 0; i < 60 && acpS == null; i++)
                 {
-                    float s = start + 1200f + rand() * (end - start - 2400f);
-                    if (!NearStation(route.stations, s - 900f, s + 1500f, 0f) && !blocked(s) && !blocked(s - 400f))
-                        acpS = Mathf.Round(s);
+                    double s = start + 1200 + rand() * (end - start - 2400);
+                    if (!NearStation(route.stations, s - 900, s + 1500, 0) && !blocked(s) && !blocked(s - 400)) acpS = RulesJs.Round(s);
                 }
-                if (acpS.HasValue) kinds.Add("acp");
+                if (acpS != null) kinds.Add("acp");
             }
 
-            var chosen = new List<string>(kinds);
+            var chosen = kinds;
             if (mode == "occasional")
-            {
-                if (rand() < IncidentRules.OccasionalChance && kinds.Count > 0)
-                    chosen = new List<string> { kinds[Mathf.FloorToInt(rand() * kinds.Count)] };
-                else
-                    chosen.Clear();
-            }
+                chosen = rand() < IncidentRules.OccasionalChance && kinds.Count > 0
+                    ? new List<string> { kinds[(int)Math.Floor(rand() * kinds.Count)] }
+                    : new List<string>();
 
             if (chosen.Contains("tsr"))
             {
-                st.tsr = tsr;
+                st.tsr = new TsrData { from = tsr.from, to = tsr.to, kmh = tsr.kmh, reason = tsr.reason, maxOverKmh = 0 };
                 st.boards = TsrBoards(tsr);
             }
-            if (chosen.Contains("signal") && autos.Count > 0)
+            if (chosen.Contains("signal"))
             {
-                var sg = autos[Mathf.FloorToInt(rand() * autos.Count)];
-                st.failedSignal = new FailedSignalData
-                {
-                    s = sg.s,
-                    name = sg.name,
-                    waitS = night ? IncidentRules.AutoWaitNight : IncidentRules.AutoWaitDay,
-                    codeSounded = false,
-                    passed = false
-                };
+                var sg = autos[(int)Math.Floor(rand() * autos.Count)];
+                st.failedSignal = new FailedSignalData { s = sg.s, name = sg.name, waitS = night ? IncidentRules.AutoWaitNight : IncidentRules.AutoWaitDay, codeSounded = false, passed = false };
             }
-            if (chosen.Contains("acp") && acpS.HasValue)
+            if (chosen.Contains("acp"))
             {
-                st.acp = new AcpData
-                {
-                    s = acpS.Value,
-                    coach = 1 + Mathf.FloorToInt(rand() * Mathf.Max(1, coachCount)),
-                    phase = "pending",
-                    resetLeft = IncidentRules.AcpResetSeconds,
-                    codeSounded = false
-                };
+                st.acp = new AcpData { s = (float)acpS.Value, coach = 1 + (int)Math.Floor(rand() * Math.Max(1, coachCount)), phase = "pending", resetLeft = IncidentRules.AcpResetSeconds, codeSounded = false };
             }
-
             return st;
         }
 
-        /// <summary>
-        /// The route's speed restrictions plus this run's caution order.
-        /// </summary>
+        /// <summary>The route's speed restrictions plus this run's caution order (web runSpeedLimits).</summary>
         public static SpeedLimit[] RunSpeedLimits(SpeedLimit[] baseLimits, IncidentState st)
         {
             if (st?.tsr == null) return baseLimits;
             var result = new SpeedLimit[baseLimits.Length + 1];
             Array.Copy(baseLimits, result, baseLimits.Length);
-            result[baseLimits.Length] = new SpeedLimit
-            {
-                from = st.tsr.from,
-                to = st.tsr.to,
-                kmh = st.tsr.kmh
-            };
+            result[baseLimits.Length] = new SpeedLimit { from = st.tsr.from, to = st.tsr.to, kmh = st.tsr.kmh, reason = st.tsr.reason };
             return result;
         }
 
-        /// <summary>
-        /// Extra speed ceiling (km/h) at the front after passing a failed automatic signal.
-        /// </summary>
-        public static float IncidentLimitAt(IncidentState st, float front)
+        /// <summary>Extra speed ceiling (km/h) at the front after passing a failed automatic signal.</summary>
+        public static float IncidentLimitAt(IncidentState st, double front)
         {
-            if (st?.restriction != null && front < st.restriction.to)
-                return st.restriction.kmh;
-            return float.PositiveInfinity;
+            var r = st?.restriction;
+            return r != null && front < r.to ? r.kmh : float.PositiveInfinity;
         }
 
-        /// <summary>
-        /// Inputs the incidents give the physics: the alarm-chain vent valve.
-        /// </summary>
+        /// <summary>Inputs the incidents give the physics: the alarm-chain vent valve.</summary>
         public static IncidentInputs GetIncidentInputs(IncidentState st)
         {
-            if (st?.acp == null) return new IncidentInputs { ventBp = false };
-            string p = st.acp.phase;
+            string p = st?.acp?.phase;
             return new IncidentInputs { ventBp = p == "venting" || p == "resetting" };
         }
 
         /// <summary>
-        /// The train passed the failed automatic signal with authority.
+        /// The train passed the failed automatic signal with authority (after the wait).
+        /// nextStopSignalS = Signalling.NextStopSignalAfter(sg, signalS)?.s; the restriction ends there.
         /// </summary>
-        public static RestrictionData StartCautiousRun(IncidentState st,
-            float signalS, float? nextStopSignalS, bool obscured)
+        public static RestrictionData StartCautiousRun(IncidentState st, float signalS, float? nextStopSignalS, bool obscured)
         {
-            if (st.failedSignal != null)
-                st.failedSignal.passed = true;
+            if (st.failedSignal != null) st.failedSignal.passed = true;
             st.restriction = new RestrictionData
             {
                 from = signalS,
@@ -422,96 +393,88 @@ namespace BharatRailSim.Simulation
             return st.restriction;
         }
 
-        public static List<IncidentEvent> Update(IncidentState st, IncidentContext ctx)
+        /// <summary>Advance one step. The returned list is read-only and may be shared.</summary>
+        public static IReadOnlyList<IncidentEvent> Update(IncidentState st, IncidentContext ctx)
         {
-            var ev = new List<IncidentEvent>();
-
+            List<IncidentEvent> ev = null;
+            void Emit(string type) => (ev ??= new List<IncidentEvent>()).Add(new IncidentEvent { type = type });
+            double front = ctx.front, rear = ctx.rear ?? ctx.front, speed = ctx.speed, dt = ctx.dt;
+            string hornCode = ctx.hornCode;
             if (st.tsr != null)
             {
-                bool inZone = TrainSimulation.SpeedLimitFor(
-                    new[] { new SpeedLimit { from = st.tsr.from, to = st.tsr.to, kmh = st.tsr.kmh } },
-                    ctx.rear, ctx.front) < float.PositiveInfinity;
-                // The original checks < Infinity which is true when SpeedLimitFor returns the TSR kmh
-                if (inZone)
-                    st.tsr.maxOverKmh = Mathf.Max(st.tsr.maxOverKmh, ctx.speed * 3.6f - st.tsr.kmh);
+                bool inZone = st.tsr.to > rear && st.tsr.from < front; // speedLimitFor([tsr], rear, front) < Infinity
+                if (inZone) st.tsr.maxOverKmh = Math.Max(st.tsr.maxOverKmh, speed * 3.6 - st.tsr.kmh);
             }
-
             var a = st.acp;
             if (a != null)
             {
-                if (a.phase == "pending" && ctx.front >= a.s && ctx.speed > 4f)
+                if (a.phase == "pending" && front >= a.s && speed > 4)
                 {
                     a.phase = "venting";
-                    ev.Add(new IncidentEvent { type = "acpPulled" });
+                    Emit("acpPulled");
                 }
-                else if (a.phase == "venting" && ctx.speed < 0.1f)
+                else if (a.phase == "venting" && speed < 0.1)
                 {
                     a.phase = "resetting";
-                    ev.Add(new IncidentEvent { type = "acpStopped" });
+                    Emit("acpStopped");
                 }
                 else if (a.phase == "resetting")
                 {
-                    a.resetLeft = Mathf.Max(0f, a.resetLeft - ctx.dt);
-                    if (a.resetLeft == 0f)
+                    a.resetLeft = Math.Max(0, a.resetLeft - dt);
+                    if (a.resetLeft == 0)
                     {
                         a.phase = "done";
-                        ev.Add(new IncidentEvent { type = "acpReset" });
+                        Emit("acpReset");
                     }
                 }
-                if (ctx.hornCode != null && (a.phase == "venting" || a.phase == "resetting")
-                    && ctx.hornCode.Contains("o o --") && !a.codeSounded)
+                if (!string.IsNullOrEmpty(hornCode) && (a.phase == "venting" || a.phase == "resetting") && hornCode.Contains("o o --") && !a.codeSounded)
                 {
                     a.codeSounded = true;
-                    ev.Add(new IncidentEvent { type = "acpCode" });
+                    Emit("acpCode");
                 }
             }
-
             var f = st.failedSignal;
-            if (f != null && !f.passed && ctx.hornCode != null
-                && ctx.hornCode.Contains("-----") && ctx.waitingAtFailed && !f.codeSounded)
+            if (f != null && !f.passed && !string.IsNullOrEmpty(hornCode) && hornCode.Contains("-----") && ctx.waitingAtFailed && !f.codeSounded)
             {
                 f.codeSounded = true;
-                ev.Add(new IncidentEvent { type = "signalCode" });
+                Emit("signalCode");
             }
-
-            if (st.restriction != null && ctx.front >= st.restriction.to)
+            if (st.restriction != null && front >= st.restriction.to)
             {
                 st.restriction = null;
-                ev.Add(new IncidentEvent { type = "restrictionEnded" });
+                Emit("restrictionEnded");
             }
-
-            return ev;
+            return (IReadOnlyList<IncidentEvent>)ev ?? NoEvents;
         }
 
+        /// <summary>For the run card (web summarizeIncidents).</summary>
         public static List<IncidentSummary> Summarize(IncidentState st)
         {
             var @out = new List<IncidentSummary>();
             if (st == null) return @out;
-
             if (st.tsr != null)
             {
-                float over = st.tsr.maxOverKmh;
+                double over = st.tsr.maxOverKmh;
                 string what = st.derailment != null ? "Derailment site" : "Caution order";
                 @out.Add(new IncidentSummary
                 {
                     kind = "tsr",
-                    title = $"{what} · {st.tsr.kmh} km/h at km {(st.tsr.from / 1000f):F1}",
-                    ok = over <= 1f,
-                    note = over > 1f ? $"exceeded by {Mathf.RoundToInt(over)} km/h" : "observed"
+                    title = what + " · " + RulesJs.Num(st.tsr.kmh) + " km/h at km " + RulesJs.ToFixed(st.tsr.from / 1000.0, 1),
+                    ok = over <= 1,
+                    note = over > 1 ? "exceeded by " + RulesJs.Num(RulesJs.Round(over)) + " km/h" : "observed"
                 });
             }
             if (st.failedSignal != null)
             {
                 var fs = st.failedSignal;
-                string note = fs.passed
-                    ? (fs.codeSounded ? "waited, whistled '-----', passed with authority" : "waited and passed with authority (no whistle code)")
-                    : "not passed with authority";
                 @out.Add(new IncidentSummary
                 {
                     kind = "signal",
-                    title = $"{fs.name} failed at 'On' (GR 9.02)",
+                    title = fs.name + " failed at 'On' (GR 9.02)",
                     ok = fs.passed,
-                    note = note
+                    note = fs.passed
+                        ? (fs.codeSounded ? "waited, whistled '-----', passed with authority" : "waited and passed with authority (no whistle code)")
+                        : "not passed with authority"
                 });
             }
             if (st.acp != null && st.acp.phase != "pending")
@@ -519,12 +482,11 @@ namespace BharatRailSim.Simulation
                 @out.Add(new IncidentSummary
                 {
                     kind = "acp",
-                    title = $"Alarm chain pulled · coach {st.acp.coach}",
+                    title = "Alarm chain pulled · coach " + RulesJs.Num(st.acp.coach),
                     ok = st.acp.phase == "done",
                     note = st.acp.codeSounded ? "stopped, whistled 'o o --'" : "stopped (no whistle code)"
                 });
             }
-
             return @out;
         }
     }

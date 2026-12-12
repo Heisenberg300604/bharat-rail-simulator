@@ -25,6 +25,7 @@ namespace BharatRailSim.Core
         public string horn = "auto";
         public string incidents = "off"; // "off", "occasional", "always"
         public bool spokenAnnouncements;
+        public string ambience = "occasional"; // background sounds: "occasional" (they come and go), "always", "off" (web settings.ambience)
         public string scenery = "rich"; // "rich", "classic"
         public string controls = "right"; // "right", "left" hand
         public bool haptics = true;
@@ -71,6 +72,9 @@ namespace BharatRailSim.Core
         public GameInput input = new();
 
         // ── Simulation ──
+        /// <summary>The run in progress (Simulation/RunLoop.cs): RunSetup.Create makes it, RunLoop.Step advances it.
+        /// The fields below are the same objects, kept for the HUD, cameras and world code (see AttachRun).</summary>
+        public RunState run;
         public TrainState train;
         public TrainConfig trainCfg;
         public Journey journey;
@@ -85,6 +89,7 @@ namespace BharatRailSim.Core
 
         // ── Run state ──
         public SpeedLimit[] runLimits;  // route limits + caution order
+        public SpeedLimit[] routeLimits; // the route's own limits (web SPEED_LIMITS): AI trains use these, never the caution order
         public float elapsed;
         public float maxSpeedKmh;
 
@@ -105,6 +110,28 @@ namespace BharatRailSim.Core
         public event Action<string> OnToast;
         public event Action OnHudUpdated;
         public event Action OnJourneyComplete;
+
+        /// <summary>Start using a fresh run (web resetJourney): point the per-module fields at its objects.</summary>
+        public void AttachRun(RunState r)
+        {
+            run = r;
+            train = r.train;
+            trainCfg = r.trainCfg;
+            journey = r.journey;
+            journeyCfg = r.journeyCfg;
+            signalling = r.signalling;
+            kavach = r.kavach;
+            vcd = r.vcd;
+            runStats = r.stats;
+            incidents = r.incidents;
+            hornReader = r.horn;
+            aiTrains = r.aiTrains;
+            runLimits = r.runLimits;
+            routeLimits = r.routeLimits;
+            elapsed = 0f;
+            maxSpeedKmh = 0f;
+            input.vcdAck = input.emergency = input.reverser = false;
+        }
 
         public void ShowToast(string message) => OnToast?.Invoke(message);
         public void NotifyHudUpdated() => OnHudUpdated?.Invoke();
@@ -133,6 +160,8 @@ namespace BharatRailSim.Core
         public float journeyProgress;
         public string nextStopName;
         public float stoppingDistanceM;
+        public string hint;            // web journeyHint: one line of guidance ("" = nothing to say)
+        public float speedLimitKmh;    // limit that applies to the whole train now (Infinity = none)
 
         // Signal
         public string nextSignalAspect;

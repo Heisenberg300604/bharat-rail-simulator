@@ -1,5 +1,12 @@
-// NetworkSaveData — trip progress persistence.
-// Stored in Android SharedPreferences / iOS NSUserDefaults (via PlayerPrefs).
+// NetworkSaveData — the Bharat Network trip in progress and the legs driven, kept on the phone (PlayerPrefs =
+// Android SharedPreferences / iOS NSUserDefaults). Same model as the web's localStorage "brs-network"
+// (web/src/game/network/trip.js): ONE trip in progress (starting a new trip replaces it) and a count of how
+// often each leg was driven to the end on a trip (the map lights those legs up).
+//
+//   PlayerPrefs "brs-network" = NetworkProgress { v, hasTrip, trip: NetworkSaveData, driven: [{id, count}], tripsFinished }
+//
+// The trip is saved every time it changes (start, a leg finished or ridden as a passenger), so "Save & quit" and
+// quitting from the pause menu lose nothing; a leg left half-driven is driven again from its start.
 
 using System;
 using System.Collections.Generic;
@@ -14,7 +21,7 @@ namespace BharatRailSim.Network
         public string tripId;               // stop codes joined: "NDLS-MAS", "NDLS-BPL-MAS"
         public List<string> stops = new();  // hub codes [from, ...vias, to]; the trip is re-planned from these
         public List<string> routeIds = new(); // route id of every leg in direction of travel (checked on resume)
-        public int currentLeg;              // index of the next leg to drive
+        public int currentLeg;              // index of the next leg to drive (web trip.index)
         public List<int> legsCompleted = new(); // leg indices finished (driven or skipped), in order
         public List<float> scores = new();      // parallel to legsCompleted; -1 = skipped
         public List<float> elapsed = new();     // parallel; seconds driven
@@ -30,63 +37,119 @@ namespace BharatRailSim.Network
     }
 
     [Serializable]
-    public class SaveDataList
+    public class DrivenCount
     {
-        public List<NetworkSaveData> saves = new();
+        public string id;   // route id in the direction driven ("net-ndls-agc")
+        public int count;
+    }
+
+    /// <summary>Everything kept under "brs-network" (JsonUtility cannot store null or dictionaries, hence hasTrip and a list).</summary>
+    [Serializable]
+    public class NetworkProgress
+    {
+        public int v = 1;
+        public bool hasTrip;
+        public NetworkSaveData trip = new();
+        public List<DrivenCount> driven = new();
+        public int tripsFinished;
     }
 
     public static class NetworkPersistence
     {
-        private const string SaveKey = "brs-network-saves";
+        private const string Key = "brs-network";
 
-        public static void Save(NetworkSaveData data)
+        /// <summary>Self-tests: keep everything in memory and never read or write PlayerPrefs.</summary>
+        public static bool Volatile;
+
+        private static NetworkProgress data;
+
+        public static NetworkProgress Data => data ??= Load();
+
+        private static NetworkProgress Load()
         {
-            if (data == null) return;
-            var all = LoadAll();
-            // Replace existing save for the same trip, or add new
-            int idx = all.saves.FindIndex(s => s.tripId == data.tripId);
-            if (idx >= 0)
-                all.saves[idx] = data;
-            else
-                all.saves.Add(data);
-
-            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(all));
-            PlayerPrefs.Save();
-        }
-
-        public static SaveDataList LoadAll()
-        {
-            string json = PlayerPrefs.GetString(SaveKey, "");
-            if (string.IsNullOrEmpty(json))
-                return new SaveDataList();
+            if (Volatile) return new NetworkProgress();
+            string json = PlayerPrefs.GetString(Key, "");
+            if (string.IsNullOrEmpty(json)) return new NetworkProgress();
             try
             {
-                return JsonUtility.FromJson<SaveDataList>(json);
+                var p = JsonUtility.FromJson<NetworkProgress>(json);
+                if (p == null || p.v != 1) return new NetworkProgress();
+                p.trip ??= new NetworkSaveData();
+                p.driven ??= new List<DrivenCount>();
+                return p;
             }
             catch
             {
-                return new SaveDataList();
+                return new NetworkProgress(); // corrupt: start fresh (web does the same)
             }
         }
 
-        public static NetworkSaveData LoadTrip(string tripId)
+        private static void Write()
         {
-            var all = LoadAll();
-            return all.saves.Find(s => s.tripId == tripId);
-        }
-
-        public static void DeleteTrip(string tripId)
-        {
-            var all = LoadAll();
-            all.saves.RemoveAll(s => s.tripId == tripId);
-            PlayerPrefs.SetString(SaveKey, JsonUtility.ToJson(all));
+            if (Volatile) return;
+            PlayerPrefs.SetString(Key, JsonUtility.ToJson(Data));
             PlayerPrefs.Save();
         }
 
-        public static void DeleteAll()
+        /// <summary>The trip in progress, or null.</summary>
+        public static NetworkSaveData CurrentTrip => Data.hasTrip && Data.trip != null && Data.trip.stops.Count >= 2 ? Data.trip : null;
+
+        public static void SaveTrip(NetworkSaveData trip)
         {
-            PlayerPrefs.DeleteKey(SaveKey);
-            PlayerPrefs.Save();
+            if (trip == null) return;
+            Data.trip = trip;
+            Data.hasTrip = true;
+            Write();
         }
+
+        /// <summary>Forget the trip in progress (abandoned or finished).</summary>
+        public static void ClearTrip()
+        {
+            Data.hasTrip = false;
+            Data.trip = new NetworkSaveData();
+            Write();
+        }
+
+        public static void TripFinished()
+        {
+            Data.tripsFinished++;
+            ClearTrip();
+        }
+
+        /// <summary>A trip leg was driven to the end (web trips.completeLeg: driven[id] += 1).</summary>
+        public static void RecordDriven(string routeId)
+        {
+            if (string.IsNullOrEmpty(routeId)) return;
+            var e = Data.driven.Find(d => d.id == routeId);
+            if (e == null) Data.driven.Add(new DrivenCount { id = routeId, count = 1 });
+            else e.count++;
+            Write();
+        }
+
+        public static int DrivenCountOf(string routeId)
+        {
+            var e = Data.driven.Find(d => d.id == routeId);
+            return e != null ? e.count : 0;
+        }
+
+        /// <summary>Has this leg been driven in either direction (web trips.drivenEither)?</summary>
+        public static bool DrivenEither(string fromHub, string toHub)
+        {
+            string a = $"net-{fromHub}-{toHub}".ToLowerInvariant();
+            string b = $"net-{toHub}-{fromHub}".ToLowerInvariant();
+            return DrivenCountOf(a) + DrivenCountOf(b) > 0;
+        }
+
+        /// <summary>How many network legs (either direction counted once) have been driven at least once.</summary>
+        public static int DrivenLegCount()
+        {
+            int n = 0;
+            foreach (var leg in IndiaNetwork.AllLegs())
+                if (DrivenEither(leg.from, leg.to)) n++;
+            return n;
+        }
+
+        /// <summary>Drop the cached copy (tests, or after Volatile changes).</summary>
+        public static void Reload() => data = null;
     }
 }
