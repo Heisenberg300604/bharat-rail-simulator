@@ -116,6 +116,8 @@ namespace BharatRailSim.Core
                 // the self-tests always drive the WAP-7 + red LHB rake they were written for (settings not saved)
                 GameManager.Instance.State.settings.locomotive = "wap7";
                 GameManager.Instance.State.settings.coachLivery = "red";
+                for (int i = 0; i < args.Length - 1; i++)   // "-rake duronto": test another coach set
+                    if (args[i] == "-rake") GameManager.Instance.State.settings.coachLivery = args[i + 1];
                 GameManager.Instance.StartQuickPlay(routeId, null, null);
             }
         }

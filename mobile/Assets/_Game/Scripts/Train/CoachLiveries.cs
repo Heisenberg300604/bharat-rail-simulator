@@ -139,8 +139,13 @@ namespace BharatRailSim.Train
         private static Material Repainted(Material src, CoachModelJson model, string livery, Matrix4x4 toVehicle)
         {
             // every opaque palette part; everything else keeps the model's own material (web Train.jsx)
-            if (src == null || !src.HasProperty(BaseTex) || src.renderQueue > 2450) return null;
-            var palette = src.GetTexture(BaseTex) as Texture2D;
+            if (src == null || src.renderQueue > 2450) return null;
+            // The merged GLB bodies use BharatRail/Vehicle materials (VehicleModels.Convert): the palette texture and
+            // the glTF factors are read from the glTFast material each one was converted from.
+            Material gl = VehicleModels.SourceOf(src) ?? src;
+            bool converted = gl != src;
+            if (!gl.HasProperty(BaseTex)) return null;
+            var palette = gl.GetTexture(BaseTex) as Texture2D;
             if (palette == null) return null;
 
             string baseKey = model.id + "|" + Serial(src);
@@ -151,11 +156,15 @@ namespace BharatRailSim.Train
             if (painted == null) return null;
 
             Material m;
-            Color emissive = src.HasProperty(EmissiveFactor) ? src.GetColor(EmissiveFactor) : Color.black;
+            // converted materials carry the strength-scaled emission: always-on, or the saloon lights (with the lamps)
+            Color emissive = converted
+                ? (src.HasProperty("_EmissionLamp") && src.GetColor("_EmissionLamp").maxColorComponent > 0f
+                    ? src.GetColor("_EmissionLamp") : (src.HasProperty("_EmissionColor") ? src.GetColor("_EmissionColor") : Color.black))
+                : (gl.HasProperty(EmissiveFactor) ? gl.GetColor(EmissiveFactor) : Color.black);
             if (livery == null)
             {
                 m = new Material(src) { name = src.name + ":swap" };
-                m.SetTexture(BaseTex, painted);
+                m.SetTexture(converted ? "_BaseMap" : BaseTex, painted);
             }
             else
             {
@@ -168,12 +177,12 @@ namespace BharatRailSim.Train
                 }
                 m = new Material(shader) { name = src.name + ":" + livery };
                 m.SetTexture(BaseTex, painted);
-                m.SetVector(BaseTexSt, src.HasProperty(BaseTexSt) ? src.GetVector(BaseTexSt) : new Vector4(1, 1, 0, 0));
-                m.SetColor(BaseFactor, src.HasProperty(BaseFactor) ? src.GetColor(BaseFactor) : Color.white);
-                if (src.HasProperty(MrTex) && src.GetTexture(MrTex) != null) m.SetTexture(MrTex, src.GetTexture(MrTex));
-                m.SetFloat(MetallicFactor, src.HasProperty(MetallicFactor) ? src.GetFloat(MetallicFactor) : 1f);
-                m.SetFloat(RoughnessFactor, src.HasProperty(RoughnessFactor) ? src.GetFloat(RoughnessFactor) : 1f);
-                if (src.HasProperty(EmissiveTex) && src.GetTexture(EmissiveTex) != null) m.SetTexture(EmissiveTex, src.GetTexture(EmissiveTex));
+                m.SetVector(BaseTexSt, gl.HasProperty(BaseTexSt) ? gl.GetVector(BaseTexSt) : new Vector4(1, 1, 0, 0));
+                m.SetColor(BaseFactor, gl.HasProperty(BaseFactor) ? gl.GetColor(BaseFactor) : Color.white);
+                if (gl.HasProperty(MrTex) && gl.GetTexture(MrTex) != null) m.SetTexture(MrTex, gl.GetTexture(MrTex));
+                m.SetFloat(MetallicFactor, gl.HasProperty(MetallicFactor) ? gl.GetFloat(MetallicFactor) : 1f);
+                m.SetFloat(RoughnessFactor, gl.HasProperty(RoughnessFactor) ? gl.GetFloat(RoughnessFactor) : 1f);
+                if (gl.HasProperty(EmissiveTex) && gl.GetTexture(EmissiveTex) != null) m.SetTexture(EmissiveTex, gl.GetTexture(EmissiveTex));
                 m.SetColor(EmissiveFactor, emissive);
                 m.SetFloat(LampScale, 1f);
                 m.SetMatrix(LivToVehicle, toVehicle);
