@@ -338,7 +338,7 @@ namespace BharatRailSim.Train
         /// <summary>
         /// Web LOD (updateAll): the detailed GLB body near the camera, the procedural stand-in beyond, +10 m to
         /// switch back (no flicker). Coaches: lodLimit = COACH_MODELS lodM ?? COACH_MODEL_LOD_M, preset
-        /// coachModelLod 0 = never near. Other trains' locos: preset locoModelLod (unset = any distance); the
+        /// coachModelLod 0 = never near, &gt; 0 = near only within min(that, lodM) metres (mobile Low). Other trains' locos: preset locoModelLod (unset = any distance); the
         /// player's loco is always the detailed one. GLB wagons/vans: preset wagonModelLod (unset = any distance).
         /// forceFar: the coach whose classic interior the camera is in keeps its procedural shell (web `saloon`).
         /// </summary>
@@ -356,7 +356,8 @@ namespace BharatRailSim.Train
                     near = wagonLod < 0f || camD < wagonLod + hyst;
                     break;
                 default:
-                    near = !forceFar && camD < (coachLod == 0f ? 0f : v.def.lodM + hyst);
+                    // coachLod > 0 (mobile Low tier, the player's train): a shorter limit than lodM
+                    near = !forceFar && camD < (coachLod == 0f ? 0f : (coachLod > 0f ? Mathf.Min(coachLod, v.def.lodM) : v.def.lodM) + hyst);
                     break;
             }
             if (v.lodSet && near == v.lodNear) return;

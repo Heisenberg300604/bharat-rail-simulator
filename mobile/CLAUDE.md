@@ -81,6 +81,14 @@ P7 (2026-12-12): drone Fly/Hover/Follow (`Cameras/Drone.cs`, port of web drone.j
 Pictures/Bharat Rail via MediaStore), camera sheet in web groups, chase eye at -20 m (web -32 m: the deliberate
 difference keeps the coach roof out of shot), haptics on driving events (`Core/HapticEvents.cs`, `HapticFeedback`
 waveforms with a duty cap, `-haptictest`). Self-tests `-camtest <dir>`, `-rake <consist>`.
+P8 no-phone part (2026-12-12): APK 134.6 -> 67.3 MB. `convert-models.mjs` mobile pass (drops unused texture slots,
+tangents, uv1/uv2; images >= 512 px as files in `<Folder>/Textures/`, ASTC 6x6 via `Editor/ModelImportSettings.cs`);
+station-building GLB moved to `Assets/_Game/Models/Station` (not loaded yet); Android managed stripping Medium with
+`Assets/link.xml`; every test APK writes `Builds/BharatRail-test-size.txt` (`Editor/BuildSizeReport.cs`). Low: other
+trains' locos procedural, sleepers to 280 m, HDR off (cab view 63 draws/203k; orbit still 488k: player GLBs).
+`-gfxstats` logs triangles per part, `-gfxcam <Mode>`; `BuildToolsMac -macOut <path>`. App icon/splash:
+`Editor/Branding/AppIconBuilder.cs` -> `_Game/Branding/`. Left for <50 MB: unused purchasing/analytics packages
+(~8 MB), editor-merged compressed meshes, IL2CPP size codegen.
 Still missing: crowds and coach passengers, 'model' interiors, photo lens not saved,
 ground grain texture (Simple Lit has no vertex colours), Indic shaping off Android (letters unjoined on Mac/Editor),
 Never run on a phone yet: multi-touch and FPS unmeasured.

@@ -1,0 +1,6 @@
+<!-- Managed code stripping (P8): the game's own assembly is kept whole. Its JSON data classes are filled by
+     JsonUtility and Audio/AudioManifest reads AudioMix fields by reflection, which the linker cannot see.
+     Engine and package code is stripped at the level set in Editor/BuildTools.cs (Android: Medium). -->
+<linker>
+  <assembly fullname="BharatRailSim" preserve="all"/>
+</linker>

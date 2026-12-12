@@ -391,17 +391,24 @@ namespace BharatRailSim.Core
             }
         }
 
-        /// <summary>Web quality switches coachModelLod / wagonModelLod / locoModelLod: Low draws the procedural
-        /// bodies only for other trains' coaches and wagons (web ultraLow coachModelLod 0); -1 = web default.</summary>
+        /// <summary>Web quality switches coachModelLod / wagonModelLod / locoModelLod (-1 = web default), per tier
+        /// (mobile CLAUDE.md §8.1). Per-tier detail (mobile CLAUDE.md §8.1). Low = the web's ultraLow preset (gameConfig.js
+        /// QUALITY_PRESETS.ultraLow, "phones"): other trains' coaches, wagons AND locos always procedural
+        /// (locoModelLod 0: a GLB loco is 130-150k triangles, half the Low budget), sleepers only within
+        /// detailDistance 280 m; the player's own coaches GLB only within 40 m of the camera (mobile choice,
+        /// the web ultraLow draws them all procedural). Medium/High unchanged (every GLB at any distance, sleepers 450 m).
+        /// The player's loco always keeps its GLB body.</summary>
         private void ApplyModelLods()
         {
             bool low = QualityTier.Current == Tier.Low;
-            trainController.coachModelLod = -1f;
+            // the player's coaches: the GLB body only within 40 m of the camera on Low (the coach beside it), else lodM
+            trainController.coachModelLod = low ? 40f : -1f;
             trainController.wagonModelLod = -1f;
+            if (track != null) track.sleeperDrawDistance = low ? 280f : 450f;
             if (otherTrains == null) return;
             otherTrains.coachModelLod = low ? 0f : -1f;
             otherTrains.wagonModelLod = low ? 0f : -1f;
-            otherTrains.locoModelLod = -1f;
+            otherTrains.locoModelLod = low ? 0f : -1f;
         }
 
         private float camS = float.NaN;
