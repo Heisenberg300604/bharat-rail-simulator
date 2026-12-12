@@ -228,7 +228,26 @@ namespace BharatRailSim.World
                 trackGo.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = trackGo.AddComponent<MeshRenderer>();
                 mr.sharedMaterials = new[] { ballastMat, TrackMaterials.Palette };
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; // rails/wires: thinner than a shadow texel
+            }
+
+            // OHE masts and portals cast the sun's shadow through a shadow-only copy of just their boxes, so the
+            // ballast, rails and wires above stay out of the shadow pass. 0 extra draw calls in the colour pass;
+            // in the shadow pass 1 per chunk inside the shadow distance (none on Low).
+            if (ohe != null && ohe.Count > 0)
+            {
+                var sb = new TrackMeshBuilder(1);
+                Vector2 steel = TrackMaterials.Uv(TrackColor.OheSteel);
+                foreach (var it in ohe) sb.Box(0, it, steel);
+                var shadowMesh = sb.ToMesh($"OheShadow_{index}");
+                owned.Add(shadowMesh);
+                var shadowGo = new GameObject("OheShadow");
+                shadowGo.transform.SetParent(go.transform, false);
+                shadowGo.AddComponent<MeshFilter>().sharedMesh = shadowMesh;
+                var smr = shadowGo.AddComponent<MeshRenderer>();
+                smr.sharedMaterial = TrackMaterials.Palette;
+                smr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly;
+                smr.receiveShadows = false;
             }
 
             // ── sleepers of every line (web: s = line.from + 0.4 + k * 0.7 while s < line.to) ──

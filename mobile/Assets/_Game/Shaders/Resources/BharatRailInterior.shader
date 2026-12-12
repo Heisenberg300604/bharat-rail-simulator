@@ -38,7 +38,7 @@ Shader "BharatRail/Interior"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #include "Assets/_Game/Shaders/BharatRailLighting.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _LampColor;
@@ -81,8 +81,7 @@ Shader "BharatRail/Interior"
                 o.positionCS = TransformWorldToHClip(positionWS);
                 float3 n = normalize(TransformObjectToWorldNormal(v.normalOS));
                 float3 l = normalize(_MainLightPosition.xyz);
-                float4 n4 = float4(n, 1.0);
-                float3 ambient = max(float3(dot(unity_SHAr, n4), dot(unity_SHAg, n4), dot(unity_SHAb, n4)), 0.0);
+                float3 ambient = BharatAmbient(n);
                 float3 paint = PaintToWorking(v.color.rgb);
                 float3 lit = paint * (ambient + _MainLightColor.rgb * saturate(dot(n, l)) * _SunShare + _Fill);
                 // lamp surfaces: add the glow, never brighter than the lamp's own colour (no tone mapping here)

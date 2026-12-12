@@ -1,0 +1,959 @@
+{
+ "_generated": "2026-12-12T10:11:12.156Z",
+ "_source": "web/scripts/golden/trip.mjs (web/src/game/network/trip.js)",
+ "realAvgKmh": 62,
+ "departMin": 360,
+ "clocks": [
+  {
+   "clockMin": 0,
+   "timeOfDay": "night",
+   "formatted": "Day 1 · 00:00"
+  },
+  {
+   "clockMin": 1,
+   "timeOfDay": "night",
+   "formatted": "Day 1 · 00:01"
+  },
+  {
+   "clockMin": 299.5,
+   "timeOfDay": "night",
+   "formatted": "Day 1 · 05:00"
+  },
+  {
+   "clockMin": 300,
+   "timeOfDay": "morning",
+   "formatted": "Day 1 · 05:00"
+  },
+  {
+   "clockMin": 359,
+   "timeOfDay": "morning",
+   "formatted": "Day 1 · 05:59"
+  },
+  {
+   "clockMin": 360,
+   "timeOfDay": "morning",
+   "formatted": "Day 1 · 06:00"
+  },
+  {
+   "clockMin": 599.9,
+   "timeOfDay": "morning",
+   "formatted": "Day 1 · 10:00"
+  },
+  {
+   "clockMin": 600,
+   "timeOfDay": "noon",
+   "formatted": "Day 1 · 10:00"
+  },
+  {
+   "clockMin": 959,
+   "timeOfDay": "noon",
+   "formatted": "Day 1 · 15:59"
+  },
+  {
+   "clockMin": 960,
+   "timeOfDay": "evening",
+   "formatted": "Day 1 · 16:00"
+  },
+  {
+   "clockMin": 1169,
+   "timeOfDay": "evening",
+   "formatted": "Day 1 · 19:29"
+  },
+  {
+   "clockMin": 1170,
+   "timeOfDay": "night",
+   "formatted": "Day 1 · 19:30"
+  },
+  {
+   "clockMin": 1171,
+   "timeOfDay": "night",
+   "formatted": "Day 1 · 19:31"
+  },
+  {
+   "clockMin": 1380,
+   "timeOfDay": "night",
+   "formatted": "Day 1 · 23:00"
+  },
+  {
+   "clockMin": 1439.4,
+   "timeOfDay": "night",
+   "formatted": "Day 1 · 23:59"
+  },
+  {
+   "clockMin": 1439.6,
+   "timeOfDay": "night",
+   "formatted": "Day 1 · 24:00"
+  },
+  {
+   "clockMin": 1440,
+   "timeOfDay": "night",
+   "formatted": "Day 2 · 00:00"
+  },
+  {
+   "clockMin": 1441,
+   "timeOfDay": "night",
+   "formatted": "Day 2 · 00:01"
+  },
+  {
+   "clockMin": 1739.5,
+   "timeOfDay": "night",
+   "formatted": "Day 2 · 05:00"
+  },
+  {
+   "clockMin": 1740,
+   "timeOfDay": "morning",
+   "formatted": "Day 2 · 05:00"
+  },
+  {
+   "clockMin": 1799,
+   "timeOfDay": "morning",
+   "formatted": "Day 2 · 05:59"
+  },
+  {
+   "clockMin": 1800,
+   "timeOfDay": "morning",
+   "formatted": "Day 2 · 06:00"
+  },
+  {
+   "clockMin": 2039.9,
+   "timeOfDay": "morning",
+   "formatted": "Day 2 · 10:00"
+  },
+  {
+   "clockMin": 2040,
+   "timeOfDay": "noon",
+   "formatted": "Day 2 · 10:00"
+  },
+  {
+   "clockMin": 2399,
+   "timeOfDay": "noon",
+   "formatted": "Day 2 · 15:59"
+  },
+  {
+   "clockMin": 2400,
+   "timeOfDay": "evening",
+   "formatted": "Day 2 · 16:00"
+  },
+  {
+   "clockMin": 2609,
+   "timeOfDay": "evening",
+   "formatted": "Day 2 · 19:29"
+  },
+  {
+   "clockMin": 2610,
+   "timeOfDay": "night",
+   "formatted": "Day 2 · 19:30"
+  },
+  {
+   "clockMin": 2611,
+   "timeOfDay": "night",
+   "formatted": "Day 2 · 19:31"
+  },
+  {
+   "clockMin": 2820,
+   "timeOfDay": "night",
+   "formatted": "Day 2 · 23:00"
+  },
+  {
+   "clockMin": 2879.4,
+   "timeOfDay": "night",
+   "formatted": "Day 2 · 23:59"
+  },
+  {
+   "clockMin": 2879.6,
+   "timeOfDay": "night",
+   "formatted": "Day 2 · 24:00"
+  },
+  {
+   "clockMin": 2880,
+   "timeOfDay": "night",
+   "formatted": "Day 3 · 00:00"
+  },
+  {
+   "clockMin": 2881,
+   "timeOfDay": "night",
+   "formatted": "Day 3 · 00:01"
+  },
+  {
+   "clockMin": 3179.5,
+   "timeOfDay": "night",
+   "formatted": "Day 3 · 05:00"
+  },
+  {
+   "clockMin": 3180,
+   "timeOfDay": "morning",
+   "formatted": "Day 3 · 05:00"
+  },
+  {
+   "clockMin": 3239,
+   "timeOfDay": "morning",
+   "formatted": "Day 3 · 05:59"
+  },
+  {
+   "clockMin": 3240,
+   "timeOfDay": "morning",
+   "formatted": "Day 3 · 06:00"
+  },
+  {
+   "clockMin": 3479.9,
+   "timeOfDay": "morning",
+   "formatted": "Day 3 · 10:00"
+  },
+  {
+   "clockMin": 3480,
+   "timeOfDay": "noon",
+   "formatted": "Day 3 · 10:00"
+  },
+  {
+   "clockMin": 3839,
+   "timeOfDay": "noon",
+   "formatted": "Day 3 · 15:59"
+  },
+  {
+   "clockMin": 3840,
+   "timeOfDay": "evening",
+   "formatted": "Day 3 · 16:00"
+  },
+  {
+   "clockMin": 4049,
+   "timeOfDay": "evening",
+   "formatted": "Day 3 · 19:29"
+  },
+  {
+   "clockMin": 4050,
+   "timeOfDay": "night",
+   "formatted": "Day 3 · 19:30"
+  },
+  {
+   "clockMin": 4051,
+   "timeOfDay": "night",
+   "formatted": "Day 3 · 19:31"
+  },
+  {
+   "clockMin": 4260,
+   "timeOfDay": "night",
+   "formatted": "Day 3 · 23:00"
+  },
+  {
+   "clockMin": 4319.4,
+   "timeOfDay": "night",
+   "formatted": "Day 3 · 23:59"
+  },
+  {
+   "clockMin": 4319.6,
+   "timeOfDay": "night",
+   "formatted": "Day 3 · 24:00"
+  },
+  {
+   "clockMin": 377.4193548,
+   "timeOfDay": "morning",
+   "formatted": "Day 1 · 06:17"
+  },
+  {
+   "clockMin": 548.7096774193549,
+   "timeOfDay": "morning",
+   "formatted": "Day 1 · 09:09"
+  },
+  {
+   "clockMin": 1234.5678,
+   "timeOfDay": "night",
+   "formatted": "Day 1 · 20:35"
+  }
+ ],
+ "scenarios": [
+  {
+   "name": "NDLS-MAS drive all",
+   "stops": [
+    "NDLS",
+    "MAS"
+   ],
+   "highlights": false,
+   "legIds": [
+    "net-ndls-agc",
+    "net-agc-vglj",
+    "net-vglj-bpl",
+    "net-bpl-et",
+    "net-et-ngp",
+    "net-ngp-bpq",
+    "net-bpq-kzj",
+    "net-kzj-bza",
+    "net-bza-gdr",
+    "net-gdr-mas"
+   ],
+   "legHighlights": [
+    "Leaving New Delhi",
+    "",
+    "",
+    "Budni ghat",
+    "Dharakhoh-Maramjhiri ghat",
+    "",
+    "",
+    "",
+    "",
+    "Arriving at Chennai Central"
+   ],
+   "steps": [
+    {
+     "action": "start",
+     "index": 0,
+     "clockMin": 360,
+     "timeOfDay": "morning",
+     "formatted": "Day 1 · 06:00",
+     "finished": false,
+     "currentLeg": "net-ndls-agc",
+     "done": []
+    },
+    {
+     "action": "drive",
+     "index": 1,
+     "clockMin": 548.709677419,
+     "timeOfDay": "morning",
+     "formatted": "Day 1 · 09:09",
+     "finished": false,
+     "currentLeg": "net-agc-vglj",
+     "done": [
+      "driven"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 2,
+     "clockMin": 756.774193548,
+     "timeOfDay": "noon",
+     "formatted": "Day 1 · 12:37",
+     "finished": false,
+     "currentLeg": "net-vglj-bpl",
+     "done": [
+      "driven",
+      "driven"
+     ]
+    },
+    {
+     "action": "skip",
+     "index": 3,
+     "clockMin": 1038.38709677,
+     "timeOfDay": "evening",
+     "formatted": "Day 1 · 17:18",
+     "finished": false,
+     "currentLeg": "net-bpl-et",
+     "done": [
+      "driven",
+      "driven",
+      "skipped"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 4,
+     "clockMin": 1127.41935484,
+     "timeOfDay": "evening",
+     "formatted": "Day 1 · 18:47",
+     "finished": false,
+     "currentLeg": "net-et-ngp",
+     "done": [
+      "driven",
+      "driven",
+      "skipped",
+      "driven"
+     ]
+    },
+    {
+     "action": "skip",
+     "index": 5,
+     "clockMin": 1414.83870968,
+     "timeOfDay": "night",
+     "formatted": "Day 1 · 23:35",
+     "finished": false,
+     "currentLeg": "net-ngp-bpq",
+     "done": [
+      "driven",
+      "driven",
+      "skipped",
+      "driven",
+      "skipped"
+     ]
+    },
+    {
+     "action": "skip",
+     "index": 6,
+     "clockMin": 1619.03225806,
+     "timeOfDay": "night",
+     "formatted": "Day 2 · 02:59",
+     "finished": false,
+     "currentLeg": "net-bpq-kzj",
+     "done": [
+      "driven",
+      "driven",
+      "skipped",
+      "driven",
+      "skipped",
+      "skipped"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 7,
+     "clockMin": 1846.4516129,
+     "timeOfDay": "morning",
+     "formatted": "Day 2 · 06:46",
+     "finished": false,
+     "currentLeg": "net-kzj-bza",
+     "done": [
+      "driven",
+      "driven",
+      "skipped",
+      "driven",
+      "skipped",
+      "skipped",
+      "driven"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 8,
+     "clockMin": 2054.51612903,
+     "timeOfDay": "noon",
+     "formatted": "Day 2 · 10:15",
+     "finished": false,
+     "currentLeg": "net-bza-gdr",
+     "done": [
+      "driven",
+      "driven",
+      "skipped",
+      "driven",
+      "skipped",
+      "skipped",
+      "driven",
+      "driven"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 9,
+     "clockMin": 2338.06451613,
+     "timeOfDay": "noon",
+     "formatted": "Day 2 · 14:58",
+     "finished": false,
+     "currentLeg": "net-gdr-mas",
+     "done": [
+      "driven",
+      "driven",
+      "skipped",
+      "driven",
+      "skipped",
+      "skipped",
+      "driven",
+      "driven",
+      "driven"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 10,
+     "clockMin": 2470.64516129,
+     "timeOfDay": "evening",
+     "formatted": "Day 2 · 17:11",
+     "finished": true,
+     "currentLeg": "",
+     "done": [
+      "driven",
+      "driven",
+      "skipped",
+      "driven",
+      "skipped",
+      "skipped",
+      "driven",
+      "driven",
+      "driven",
+      "driven"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "NDLS-MAS highlights",
+   "stops": [
+    "NDLS",
+    "MAS"
+   ],
+   "highlights": true,
+   "legIds": [
+    "net-ndls-agc",
+    "net-agc-vglj",
+    "net-vglj-bpl",
+    "net-bpl-et",
+    "net-et-ngp",
+    "net-ngp-bpq",
+    "net-bpq-kzj",
+    "net-kzj-bza",
+    "net-bza-gdr",
+    "net-gdr-mas"
+   ],
+   "legHighlights": [
+    "Leaving New Delhi",
+    "",
+    "",
+    "Budni ghat",
+    "Dharakhoh-Maramjhiri ghat",
+    "",
+    "",
+    "",
+    "",
+    "Arriving at Chennai Central"
+   ],
+   "steps": [
+    {
+     "action": "start",
+     "index": 0,
+     "clockMin": 360,
+     "timeOfDay": "morning",
+     "formatted": "Day 1 · 06:00",
+     "finished": false,
+     "currentLeg": "net-ndls-agc",
+     "done": []
+    },
+    {
+     "action": "drive",
+     "index": 3,
+     "clockMin": 1038.38709677,
+     "timeOfDay": "evening",
+     "formatted": "Day 1 · 17:18",
+     "finished": false,
+     "currentLeg": "net-bpl-et",
+     "done": [
+      "driven",
+      "skipped",
+      "skipped"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 4,
+     "clockMin": 1127.41935484,
+     "timeOfDay": "evening",
+     "formatted": "Day 1 · 18:47",
+     "finished": false,
+     "currentLeg": "net-et-ngp",
+     "done": [
+      "driven",
+      "skipped",
+      "skipped",
+      "driven"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 9,
+     "clockMin": 2338.06451613,
+     "timeOfDay": "noon",
+     "formatted": "Day 2 · 14:58",
+     "finished": false,
+     "currentLeg": "net-gdr-mas",
+     "done": [
+      "driven",
+      "skipped",
+      "skipped",
+      "driven",
+      "driven",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 10,
+     "clockMin": 2470.64516129,
+     "timeOfDay": "evening",
+     "formatted": "Day 2 · 17:11",
+     "finished": true,
+     "currentLeg": "",
+     "done": [
+      "driven",
+      "skipped",
+      "skipped",
+      "driven",
+      "driven",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped",
+      "driven"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "MAS-NDLS skip first",
+   "stops": [
+    "MAS",
+    "NDLS"
+   ],
+   "highlights": false,
+   "legIds": [
+    "net-mas-gdr",
+    "net-gdr-bza",
+    "net-bza-kzj",
+    "net-kzj-bpq",
+    "net-bpq-ngp",
+    "net-ngp-et",
+    "net-et-bpl",
+    "net-bpl-vglj",
+    "net-vglj-agc",
+    "net-agc-ndls"
+   ],
+   "legHighlights": [
+    "Leaving Chennai Central",
+    "",
+    "",
+    "",
+    "",
+    "Dharakhoh-Maramjhiri ghat",
+    "Budni ghat",
+    "",
+    "",
+    "Arriving at New Delhi"
+   ],
+   "steps": [
+    {
+     "action": "start",
+     "index": 0,
+     "clockMin": 360,
+     "timeOfDay": "morning",
+     "formatted": "Day 1 · 06:00",
+     "finished": false,
+     "currentLeg": "net-mas-gdr",
+     "done": []
+    },
+    {
+     "action": "skip",
+     "index": 1,
+     "clockMin": 492.580645161,
+     "timeOfDay": "morning",
+     "formatted": "Day 1 · 08:13",
+     "finished": false,
+     "currentLeg": "net-gdr-bza",
+     "done": [
+      "skipped"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 2,
+     "clockMin": 776.129032258,
+     "timeOfDay": "noon",
+     "formatted": "Day 1 · 12:56",
+     "finished": false,
+     "currentLeg": "net-bza-kzj",
+     "done": [
+      "skipped",
+      "driven"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 3,
+     "clockMin": 984.193548387,
+     "timeOfDay": "evening",
+     "formatted": "Day 1 · 16:24",
+     "finished": false,
+     "currentLeg": "net-kzj-bpq",
+     "done": [
+      "skipped",
+      "driven",
+      "driven"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "HWH-CSMT highlights",
+   "stops": [
+    "HWH",
+    "CSMT"
+   ],
+   "highlights": true,
+   "legIds": [
+    "net-hwh-kgp",
+    "net-kgp-tata",
+    "net-tata-jsg",
+    "net-jsg-bsp",
+    "net-bsp-r",
+    "net-r-ngp",
+    "net-ngp-bsl",
+    "net-bsl-mmr",
+    "net-mmr-igp",
+    "net-igp-kyn",
+    "net-kyn-csmt"
+   ],
+   "legHighlights": [
+    "Leaving Howrah Jn",
+    "",
+    "Saranda tunnels",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "",
+    "Thal Ghat / Thul Ghat / Kasara Ghat",
+    "Arriving at Mumbai CSMT"
+   ],
+   "steps": [
+    {
+     "action": "start",
+     "index": 0,
+     "clockMin": 360,
+     "timeOfDay": "morning",
+     "formatted": "Day 1 · 06:00",
+     "finished": false,
+     "currentLeg": "net-hwh-kgp",
+     "done": []
+    },
+    {
+     "action": "skip",
+     "index": 2,
+     "clockMin": 601.935483871,
+     "timeOfDay": "noon",
+     "formatted": "Day 1 · 10:02",
+     "finished": false,
+     "currentLeg": "net-tata-jsg",
+     "done": [
+      "skipped",
+      "skipped"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 9,
+     "clockMin": 2132.90322581,
+     "timeOfDay": "noon",
+     "formatted": "Day 2 · 11:33",
+     "finished": false,
+     "currentLeg": "net-igp-kyn",
+     "done": [
+      "skipped",
+      "skipped",
+      "driven",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 10,
+     "clockMin": 2213.22580645,
+     "timeOfDay": "noon",
+     "formatted": "Day 2 · 12:53",
+     "finished": false,
+     "currentLeg": "net-kyn-csmt",
+     "done": [
+      "skipped",
+      "skipped",
+      "driven",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped",
+      "driven"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 11,
+     "clockMin": 2265.48387097,
+     "timeOfDay": "noon",
+     "formatted": "Day 2 · 13:45",
+     "finished": true,
+     "currentLeg": "",
+     "done": [
+      "skipped",
+      "skipped",
+      "driven",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped",
+      "driven",
+      "driven"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "NDLS-BPL-MAS connecting",
+   "stops": [
+    "NDLS",
+    "BPL",
+    "MAS"
+   ],
+   "highlights": true,
+   "legIds": [
+    "net-ndls-agc",
+    "net-agc-vglj",
+    "net-vglj-bpl",
+    "net-bpl-et",
+    "net-et-ngp",
+    "net-ngp-bpq",
+    "net-bpq-kzj",
+    "net-kzj-bza",
+    "net-bza-gdr",
+    "net-gdr-mas"
+   ],
+   "legHighlights": [
+    "Leaving New Delhi",
+    "",
+    "Connect at Bhopal Jn",
+    "Budni ghat",
+    "Dharakhoh-Maramjhiri ghat",
+    "",
+    "",
+    "",
+    "",
+    "Arriving at Chennai Central"
+   ],
+   "steps": [
+    {
+     "action": "start",
+     "index": 0,
+     "clockMin": 360,
+     "timeOfDay": "morning",
+     "formatted": "Day 1 · 06:00",
+     "finished": false,
+     "currentLeg": "net-ndls-agc",
+     "done": []
+    },
+    {
+     "action": "drive",
+     "index": 2,
+     "clockMin": 756.774193548,
+     "timeOfDay": "noon",
+     "formatted": "Day 1 · 12:37",
+     "finished": false,
+     "currentLeg": "net-vglj-bpl",
+     "done": [
+      "driven",
+      "skipped"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 3,
+     "clockMin": 1038.38709677,
+     "timeOfDay": "evening",
+     "formatted": "Day 1 · 17:18",
+     "finished": false,
+     "currentLeg": "net-bpl-et",
+     "done": [
+      "driven",
+      "skipped",
+      "driven"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 4,
+     "clockMin": 1127.41935484,
+     "timeOfDay": "evening",
+     "formatted": "Day 1 · 18:47",
+     "finished": false,
+     "currentLeg": "net-et-ngp",
+     "done": [
+      "driven",
+      "skipped",
+      "driven",
+      "driven"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 9,
+     "clockMin": 2338.06451613,
+     "timeOfDay": "noon",
+     "formatted": "Day 2 · 14:58",
+     "finished": false,
+     "currentLeg": "net-gdr-mas",
+     "done": [
+      "driven",
+      "skipped",
+      "driven",
+      "driven",
+      "driven",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped"
+     ]
+    },
+    {
+     "action": "drive",
+     "index": 10,
+     "clockMin": 2470.64516129,
+     "timeOfDay": "evening",
+     "formatted": "Day 2 · 17:11",
+     "finished": true,
+     "currentLeg": "",
+     "done": [
+      "driven",
+      "skipped",
+      "driven",
+      "driven",
+      "driven",
+      "skipped",
+      "skipped",
+      "skipped",
+      "skipped",
+      "driven"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "CSMT-PUNE one leg",
+   "stops": [
+    "CSMT",
+    "PUNE"
+   ],
+   "highlights": false,
+   "legIds": [
+    "net-csmt-pune"
+   ],
+   "legHighlights": [
+    "Bhor Ghat incline"
+   ],
+   "steps": [
+    {
+     "action": "start",
+     "index": 0,
+     "clockMin": 360,
+     "timeOfDay": "morning",
+     "formatted": "Day 1 · 06:00",
+     "finished": false,
+     "currentLeg": "net-csmt-pune",
+     "done": []
+    },
+    {
+     "action": "drive",
+     "index": 1,
+     "clockMin": 545.806451613,
+     "timeOfDay": "morning",
+     "formatted": "Day 1 · 09:06",
+     "finished": true,
+     "currentLeg": "",
+     "done": [
+      "driven"
+     ]
+    }
+   ]
+  }
+ ]
+}

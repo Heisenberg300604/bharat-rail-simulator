@@ -168,7 +168,13 @@ namespace BharatRailSim.Diagnostics
             if (!Application.isBatchMode || offscreen != null) return;
             var cam = Camera.main;
             if (cam == null) return;
-            offscreen = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32) { name = "AutoDriveShot" };
+            // URP takes the MSAA of a camera's target texture (not the pipeline asset's), so match the tier's MSAA
+            var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            offscreen = new RenderTexture(1280, 720, 24, RenderTextureFormat.ARGB32)
+            {
+                name = "AutoDriveShot",
+                antiAliasing = urp != null ? Mathf.Max(1, urp.msaaSampleCount) : 1,
+            };
             offscreen.Create();
             cam.targetTexture = offscreen;
         }

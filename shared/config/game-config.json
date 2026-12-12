@@ -1,5 +1,5 @@
 {
-  "_generated": "2026-12-11T19:52:16.379Z",
+  "_generated": "2026-12-12T10:24:46.539Z",
   "_source": "web/scripts/export-shared.mjs (from src/game/config/gameConfig.js)",
   "train": {
     "loco": {
@@ -362,113 +362,146 @@
   "consists": [
     {
       "id": "icfBlue",
+      "label": "Classic Blue ICF (Mail/Express)",
       "type": "icf",
       "livery": "icfBlue",
       "count": 8,
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false
+      "slr": false,
+      "paint": "#24448f",
+      "paint2": "#a9d3e0"
     },
     {
       "id": "red",
+      "label": "Red-grey LHB (standard)",
       "type": "lhb",
       "livery": "lhb",
       "count": 8,
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false
+      "slr": false,
+      "paint": "#d8262b",
+      "paint2": "#b9bdc1"
     },
     {
       "id": "humsafar",
+      "label": "Humsafar Express LHB (3AC)",
       "type": "lhb",
       "livery": "humsafar",
       "count": 8,
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false
+      "slr": false,
+      "paint": "#27b2d3",
+      "paint2": "#ec9a35"
     },
     {
       "id": "shatabdi",
+      "label": "Shatabdi Express LHB (blue chair cars)",
       "type": "lhb",
       "livery": "lhbBlue",
       "count": 8,
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false
+      "slr": false,
+      "paint": "#3a8ee2",
+      "paint2": "#bcc1c6"
     },
     {
       "id": "tejas",
+      "label": "Tejas Express LHB (golden-orange)",
       "type": "lhb",
       "livery": "tejas",
       "count": 8,
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false
+      "slr": false,
+      "paint": "#f6a326",
+      "paint2": "#ec7a1b"
     },
     {
       "id": "duronto",
+      "label": "Duronto Express LHB (meadow livery)",
       "type": "lhb",
       "livery": "duronto",
       "count": 8,
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false
+      "slr": false,
+      "paint": "#9cbd3a",
+      "paint2": "#b9bcbe"
     },
     {
       "id": "freight",
+      "label": "Freight: BOXN coal wagons + BVZI brake van",
       "type": "boxn",
       "livery": "boxn",
       "count": 20,
       "massT": 81,
       "passenger": false,
       "brakeVan": "bvzi",
-      "slr": false
+      "slr": false,
+      "paint": "",
+      "paint2": ""
     },
     {
       "id": "freightBcna",
+      "label": "Freight: BCNA covered wagons + BVZI brake van",
       "type": "bcna",
       "livery": "bcna",
       "count": 20,
       "massT": 81.28,
       "passenger": false,
       "brakeVan": "bvzi",
-      "slr": false
+      "slr": false,
+      "paint": "",
+      "paint2": ""
     },
     {
       "id": "freightBtpn",
+      "label": "Freight: BTPN petrol tank wagons + BVZI brake van",
       "type": "btpn",
       "livery": "bcna",
       "count": 20,
       "massT": 81.28,
       "passenger": false,
       "brakeVan": "bvzi",
-      "slr": false
+      "slr": false,
+      "paint": "",
+      "paint2": ""
     },
     {
       "id": "icfBrick",
+      "label": "Heritage brick-red ICF (1955–1990s) + SLR",
       "type": "icf",
       "livery": "icfBrick",
       "count": 8,
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": true
+      "slr": true,
+      "paint": "#8a3726",
+      "paint2": "#7d3022"
     },
     {
       "id": "icfUtkrisht",
+      "label": "Utkrisht ICF, beige & maroon (2018) + SLR",
       "type": "icf",
       "livery": "icfUtkrisht",
       "count": 8,
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": true
+      "slr": true,
+      "paint": "#e6d4a6",
+      "paint2": "#e6d4a6"
     }
   ],
   "coachTypes": [
@@ -685,6 +718,7 @@
     {
       "id": "trainee",
       "label": "Trainee",
+      "blurb": "Kavach guides you and brakes for you, a generous stop zone, and a red signal only warns.",
       "stopZoneHalf": 45,
       "spad": "warn",
       "kavach": true,
@@ -696,6 +730,7 @@
     {
       "id": "pilot",
       "label": "Loco Pilot",
+      "blurb": "The standard game. Passing a red signal costs 25 points.",
       "stopZoneHalf": 0,
       "spad": "penalty",
       "kavach": false,
@@ -707,6 +742,7 @@
     {
       "id": "realistic",
       "label": "Realistic",
+      "blurb": "Tight stop zone, vigilance device, wheel slip on wet rail, no stopping-distance readout. A SPAD ends the run.",
       "stopZoneHalf": 15,
       "spad": "end",
       "kavach": false,

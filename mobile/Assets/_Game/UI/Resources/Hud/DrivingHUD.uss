@@ -137,8 +137,10 @@ Label {
 .card--kavach.is-red .kavach-dot { background-color: #ef4444; }
 .card--kavach.is-red .kavach-value { color: #fecaca; }
 
-.card--clock { padding: 0 12px; }
+.card--clock { padding: 0 12px; flex-direction: column; justify-content: center; }
 .clock { font-size: 16px; }
+.fps { font-size: 10px; color: #7ee887; margin-top: 1px; -unity-text-align: middle-center; }
+.fps.is-low { color: #fbbf24; }
 
 /* ───────────── buttons ───────────── */
 
@@ -324,6 +326,8 @@ Label {
     flex-shrink: 0;
 }
 .lever--brake { margin-left: 6px; }
+/* Trainee: one combined DRIVE lever, as wide as the reverser above it */
+.lever--combined { width: 136px; }
 .lever.is-dragging { border-color: rgba(242, 169, 59, 0.7); }
 .lever__header { display: none; }
 .lever__track { flex-grow: 1; }
@@ -341,6 +345,7 @@ Label {
 .lever__tick--te { color: #38c96b; }
 .lever__tick--be { color: #38bdf8; }
 .lever__tick--emg { color: #f87171; }
+.lever__tick--brk { color: #fbbf24; }
 .lever__tick.is-active { color: #f4f6f9; }
 .lever__tick.is-prompt { color: #f2a93b; }
 
@@ -358,7 +363,6 @@ Label {
 .scrim--dark { background-color: rgba(0, 0, 0, 0.6); }
 
 .sheet-safe--camera { align-items: flex-end; padding: 72px 8px 0 0; }
-.sheet-safe--pause { align-items: center; justify-content: center; }
 
 .sheet {
     padding: 12px;
@@ -380,22 +384,6 @@ Label {
 .cam-item.is-down { background-color: rgba(255, 255, 255, 0.16); }
 .cam-item.is-current { background-color: #f2a93b; }
 .cam-item.is-current .hud-btn__label { color: #171003; }
-
-.sheet--pause { padding: 20px 24px 24px 24px; align-items: center; }
-.pause-title { font-size: 22px; margin-bottom: 10px; }
-.sheet-btn {
-    width: 240px; height: 56px;
-    margin-top: 10px;
-    flex-direction: row;
-    border-radius: 14px;
-    background-color: rgba(255, 255, 255, 0.08);
-    border-width: 1px;
-    border-color: rgba(226, 232, 240, 0.16);
-}
-.sheet-btn .hud-btn__label { font-size: 16px; color: #f4f6f9; letter-spacing: 0; margin-left: 10px; }
-.sheet-btn.is-down { background-color: rgba(255, 255, 255, 0.18); }
-.sheet-btn--primary { background-color: #f2a93b; border-color: #fde68a; }
-.sheet-btn--primary .hud-btn__label { color: #171003; }
 
 /* ───────────── left-handed (GameSettings.controls == "left"): DrivingHUD swaps the corners ───────────── */
 

@@ -1,7 +1,8 @@
 // Rail vehicles (Train/VehicleModels.cs, Train/RunningGear.cs): one cheap lit shader for the GLB bodies
 // (replacing glTFast's PBR shader graphs) and for the procedural stock (web Train.jsx makeMaterials).
-// Self-contained like BharatRail/Scenery: main light + ambient probe + linear fog, no keywords that a build
-// could strip (the two multi_compile_local switches are always compiled), SRP-batcher compatible.
+// Self-contained like BharatRail/Scenery: main light + trilight ambient + linear fog (../BharatRailLighting.hlsl),
+// SRP-batcher compatible. The two multi_compile_local switches are always compiled; the main-light shadow
+// keywords follow the quality tier's URP asset (none on Low).
 //   _BASEMAP on : albedo = _BaseMap x _BaseColor (GLB materials with a texture).
 //   _BASEMAP off: albedo = _BaseColor (x vertex colour when _VertexColor = 1). The mesh's uv then carries
 //                 two masks: uv.x = retro-reflective paint (the X and the LV board: glows a little in its
@@ -12,7 +13,7 @@
 //   _EmissionLamp is what comes on with the lamps at dusk (saloon lights, lit windows).
 // Global float _BharatLampLevel = web env.lamps (0 day .. 1 night), set by VehicleVisual.SetLamps.
 // Not done (differs from the web's MeshStandardMaterial): no environment reflections, no normal / metallic
-// maps, does not RECEIVE shadows (it casts them), not lit by the headlight spot.
+// maps, not lit by the headlight spot. Receives the sun's shadow (Medium/High) and casts it.
 // Loaded with Resources.Load<Shader>("BharatRailVehicle").
 Shader "BharatRail/Vehicle"
 {
@@ -37,6 +38,7 @@ Shader "BharatRail/Vehicle"
 
         HLSLINCLUDE
         #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+        #include "Assets/_Game/Shaders/BharatRailLighting.hlsl"
 
         CBUFFER_START(UnityPerMaterial)
             float4 _BaseMap_ST;
@@ -68,6 +70,8 @@ Shader "BharatRail/Vehicle"
             #pragma target 3.0
             #pragma multi_compile_local _ _BASEMAP
             #pragma multi_compile_local _ _EMISSIONMAP
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
@@ -113,8 +117,7 @@ Shader "BharatRail/Vehicle"
                 float3 n = normalize(TransformObjectToWorldNormal(v.normalOS));
                 o.normalWS = n;
                 o.viewDirDepth = float4(_WorldSpaceCameraPos.xyz - positionWS, o.positionCS.w);
-                float4 n4 = float4(n, 1.0);
-                o.ambient = max(float3(dot(unity_SHAr, n4), dot(unity_SHAg, n4), dot(unity_SHAb, n4)), 0.0);
+                o.ambient = BharatAmbient(n);
                 return o;
             }
 
@@ -135,6 +138,9 @@ Shader "BharatRail/Vehicle"
                 float3 n = normalize(i.normalWS) * IS_FRONT_VFACE(face, 1.0, -1.0);
                 float3 l = normalize(_MainLightPosition.xyz);
                 float ndl = saturate(dot(n, l));
+            #ifdef BHARAT_SHADOWS
+                ndl *= BharatShadow(_WorldSpaceCameraPos.xyz - i.viewDirDepth.xyz);
+            #endif
                 float3 col = albedo * (i.ambient + _MainLightColor.rgb * ndl);
 
                 // one cheap highlight from the sun (paint and glass shine, underframes don't)
@@ -170,11 +176,6 @@ Shader "BharatRail/Vehicle"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #pragma multi_compile_vertex _ _CASTING_PUNCTUAL_LIGHT_SHADOW
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
-
-            float3 _LightDirection;
-            float3 _LightPosition;
 
             struct ShadowAttributes
             {
@@ -184,20 +185,7 @@ Shader "BharatRail/Vehicle"
 
             float4 vert(ShadowAttributes v) : SV_POSITION
             {
-                float3 positionWS = TransformObjectToWorld(v.positionOS.xyz);
-                float3 normalWS = TransformObjectToWorldNormal(v.normalOS);
-            #if _CASTING_PUNCTUAL_LIGHT_SHADOW
-                float3 lightDirectionWS = normalize(_LightPosition - positionWS);
-            #else
-                float3 lightDirectionWS = _LightDirection;
-            #endif
-                float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, lightDirectionWS));
-            #if UNITY_REVERSED_Z
-                positionCS.z = min(positionCS.z, UNITY_NEAR_CLIP_VALUE);
-            #else
-                positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE);
-            #endif
-                return positionCS;
+                return BharatShadowCasterPosition(TransformObjectToWorld(v.positionOS.xyz), TransformObjectToWorldNormal(v.normalOS));
             }
 
             half4 frag() : SV_Target

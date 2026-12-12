@@ -9,9 +9,11 @@
 //   _LIV_ART       the side samples painted artwork (_LivArt: Tejas, Duronto; Train/LiveryArt.cs)
 // _LivToVehicle maps the mesh's object space to the Unity vehicle frame (Train/VehicleContract.cs); the web
 // frame is (unity.z, unity.y, unity.x).
-// Lighting is self-contained like BharatRail/Scenery (ambient probe + sun, per pixel, with a specular
-// highlight from the model's metallic/roughness palette; linear fog computed here). It is NOT the glTFast
-// PBR graph: no reflection probe, no received shadows. Double sided, as the models' materials are.
+// Lighting is self-contained like BharatRail/Scenery (trilight ambient + sun with its shadow, per pixel, with a
+// specular highlight from the model's metallic/roughness palette; linear fog computed here; helpers in
+// ../BharatRailLighting.hlsl). It is NOT the glTFast PBR graph: no reflection probe. Double sided, as the
+// models' materials are. The ShadowCaster pass exists for completeness: VehicleModels gives GLB coaches a
+// cheap box that casts instead (web shadowBox), so the detailed body is normally drawn with casting off.
 Shader "BharatRail/Livery"
 {
     Properties
@@ -43,7 +45,9 @@ Shader "BharatRail/Livery"
             #pragma fragment frag
             #pragma target 3.0
             #pragma multi_compile_local_fragment _LIV_NONE _LIV_UTKRISHT _LIV_HUMSAFAR _LIV_ART
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #include "Assets/_Game/Shaders/BharatRailLighting.hlsl"
 
             TEXTURE2D(baseColorTexture);
             SAMPLER(sampler_baseColorTexture);
@@ -166,9 +170,8 @@ Shader "BharatRail/Livery"
                 float3 n = normalize(i.normalWS) * IS_FRONT_VFACE(face, 1.0, -1.0);
                 float3 l = normalize(_MainLightPosition.xyz);
                 float3 vdir = normalize(_WorldSpaceCameraPos.xyz - i.positionWS);
-                float4 n4 = float4(n, 1.0);
-                float3 ambient = max(float3(dot(unity_SHAr, n4), dot(unity_SHAg, n4), dot(unity_SHAb, n4)), 0.0);
-                float ndl = saturate(dot(n, l));
+                float3 ambient = BharatAmbient(n);
+                float ndl = saturate(dot(n, l)) * BharatShadow(i.positionWS);
                 float3 diffuse = albedo * (1.0 - 0.6 * metallic) * (ambient + _MainLightColor.rgb * ndl);
                 // one Blinn-Phong lobe: tighter and stronger on smooth paint, tinted on metal
                 float gloss = 1.0 - roughness;
@@ -184,6 +187,46 @@ Shader "BharatRail/Livery"
                 col = lerp(unity_FogColor.rgb, col, fog);
                 return float4(col, 1.0);
             }
+            ENDHLSL
+        }
+
+        Pass
+        {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Off
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #include "Assets/_Game/Shaders/BharatRailLighting.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 baseColorTexture_ST;
+                float4 baseColorFactor;
+                float4 emissiveFactor;
+                float4 _LivRoof;
+                float4 _LivEnd;
+                float4x4 _LivToVehicle;
+                float metallicFactor;
+                float roughnessFactor;
+                float _LampScale;
+            CBUFFER_END
+
+            struct ShadowAttributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+            };
+
+            float4 vert(ShadowAttributes v) : SV_POSITION
+            {
+                return BharatShadowCasterPosition(TransformObjectToWorld(v.positionOS.xyz), TransformObjectToWorldNormal(v.normalOS));
+            }
+            float4 frag() : SV_Target { return 0; }
             ENDHLSL
         }
 

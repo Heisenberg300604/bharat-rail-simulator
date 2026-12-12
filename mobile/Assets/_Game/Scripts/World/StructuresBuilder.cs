@@ -51,11 +51,11 @@ namespace BharatRailSim.World
 
             int i = 0;
             foreach (var plan in TrackLayout.Bridges(route, r, naturalY))
-                AddPart($"Bridge_{i++}_{plan.type}", BuildBridge(main, plan, r.@double), plan.deckFrom, plan.deckTo);
+                AddPart($"Bridge_{i++}_{plan.type}", BuildBridge(main, plan, r.@double), plan.deckFrom, plan.deckTo, true);
             i = 0;
             Bore bore = TrackLayout.BoreFor(r.@double);
             foreach (var plan in TrackLayout.Tunnels(route, r, groundY))
-                AddPart($"Tunnel_{i++}", BuildTunnel(main, plan, bore), plan.floorFrom - 2f, plan.floorTo + 2f);
+                AddPart($"Tunnel_{i++}", BuildTunnel(main, plan, bore), plan.floorFrom - 2f, plan.floorTo + 2f, false);
         }
 
         public void Clear()
@@ -81,7 +81,9 @@ namespace BharatRailSim.World
             }
         }
 
-        private void AddPart(string name, TrackMeshBuilder mb, float from, float to)
+        /// <param name="castShadow">bridges cast the sun's shadow (web Structures.jsx: decks and trusses castShadow);
+        /// tunnels do not (web: tube, floor and portals only receive).</param>
+        private void AddPart(string name, TrackMeshBuilder mb, float from, float to, bool castShadow)
         {
             if (mb.VertexCount == 0) return;
             Mesh mesh = mb.ToMesh(name);
@@ -91,7 +93,7 @@ namespace BharatRailSim.World
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = TrackMaterials.Palette;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.shadowCastingMode = castShadow ? UnityEngine.Rendering.ShadowCastingMode.On : UnityEngine.Rendering.ShadowCastingMode.Off;
             parts.Add(new Part { go = go, from = from, to = to });
         }
 

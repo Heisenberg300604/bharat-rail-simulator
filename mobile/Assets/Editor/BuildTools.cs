@@ -19,7 +19,7 @@ namespace BharatRailSim.Editor
     {
         private const string BootScene = "Assets/_Game/Scenes/Boot.unity";
         private const string DrivingScene = "Assets/_Game/Scenes/Driving.unity";
-        private const string PipelinePath = "Assets/Settings/URP_Mobile.asset";
+        private const string PipelinePath = "Assets/Settings/URP_Medium.asset"; // default; Low/High are URP_Low/URP_High
         public const string ApkPath = "Builds/BharatRail-test.apk";
 
         [MenuItem("Bharat Rail/Build Test APK", false, 60)]
@@ -77,12 +77,13 @@ namespace BharatRailSim.Editor
                 AssetDatabase.SaveAssets();
             }
 
-            GraphicsSettings.defaultRenderPipeline = asset;
+            if (GraphicsSettings.defaultRenderPipeline == null) GraphicsSettings.defaultRenderPipeline = asset;
+            // Each quality level (Low/Medium/High, Core/QualityTier.cs) carries its own URP asset: only fill gaps.
             int current = QualitySettings.GetQualityLevel();
             for (int i = 0; i < QualitySettings.names.Length; i++)
             {
                 QualitySettings.SetQualityLevel(i, false);
-                QualitySettings.renderPipeline = asset;
+                if (QualitySettings.renderPipeline == null) QualitySettings.renderPipeline = asset;
             }
             QualitySettings.SetQualityLevel(current, false);
             AssetDatabase.SaveAssets();

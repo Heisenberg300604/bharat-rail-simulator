@@ -4,8 +4,9 @@
 // _MainTex: RGB = the side (Train/CoachTextures.cs), A = the window glow mask; at dusk the windows add
 // _GlowTint x mask x _GlowScale x _BharatCoachGlow (web sideMaterial emissiveIntensity = env.lamps x 1.25
 // ICF / 1.5 LHB; _BharatCoachGlow is the global lamps level set by CoachBodies.SetLampLevel).
-// Self-contained like BharatRail/Scenery (main light + ambient probe per vertex, linear fog computed here),
-// plus a ShadowCaster pass so the coaches cast shadows where the quality tier draws them.
+// Self-contained like BharatRail/Scenery (main light + trilight ambient per vertex, the sun's shadow per pixel,
+// linear fog computed here; ../BharatRailLighting.hlsl), plus a ShadowCaster pass so the coaches cast shadows
+// where the quality tier draws them.
 Shader "BharatRail/CoachSide"
 {
     Properties
@@ -28,7 +29,9 @@ Shader "BharatRail/CoachSide"
             #pragma vertex vert
             #pragma fragment frag
             #pragma target 3.0
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #include "Assets/_Game/Shaders/BharatRailLighting.hlsl"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
@@ -51,9 +54,13 @@ Shader "BharatRail/CoachSide"
             {
                 float4 positionCS : SV_POSITION;
                 float2 uv : TEXCOORD0;
-                float3 light : TEXCOORD1;    // ambient + sun
+                float3 light : TEXCOORD1;    // ambient + sun; with shadows: ambient
                 float4 paint : TEXCOORD2;    // rgb paint, a = textured
                 float viewDepth : TEXCOORD3;
+            #ifdef BHARAT_SHADOWS
+                float3 sun : TEXCOORD4;      // sun (x the shadow per pixel)
+                float3 positionWS : TEXCOORD5;
+            #endif
             };
 
             float3 PaintToWorking(float3 c)
@@ -72,9 +79,14 @@ Shader "BharatRail/CoachSide"
                 o.positionCS = TransformWorldToHClip(positionWS);
                 float3 n = normalize(TransformObjectToWorldNormal(v.normalOS));
                 float3 l = normalize(_MainLightPosition.xyz);
-                float4 n4 = float4(n, 1.0);
-                float3 ambient = max(float3(dot(unity_SHAr, n4), dot(unity_SHAg, n4), dot(unity_SHAb, n4)), 0.0);
+                float3 ambient = BharatAmbient(n);
+            #ifdef BHARAT_SHADOWS
+                o.light = ambient;
+                o.sun = _MainLightColor.rgb * saturate(dot(n, l));
+                o.positionWS = positionWS;
+            #else
                 o.light = ambient + _MainLightColor.rgb * saturate(dot(n, l));
+            #endif
                 o.paint = float4(PaintToWorking(v.color.rgb), v.color.a);
                 o.uv = v.uv;
                 o.viewDepth = o.positionCS.w;
@@ -85,7 +97,12 @@ Shader "BharatRail/CoachSide"
             {
                 float4 texel = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv);
                 float side = step(0.5, i.paint.a);
-                float3 col = lerp(i.paint.rgb, texel.rgb, side) * i.light;
+            #ifdef BHARAT_SHADOWS
+                float3 light = i.light + i.sun * BharatShadow(i.positionWS);
+            #else
+                float3 light = i.light;
+            #endif
+                float3 col = lerp(i.paint.rgb, texel.rgb, side) * light;
                 col += _GlowTint.rgb * (texel.a * side * _GlowScale * _BharatCoachGlow);
                 // linear distance fog (World/Atmosphere.cs always uses FogMode.Linear)
                 float fog = saturate(i.viewDepth * unity_FogParams.z + unity_FogParams.w);
@@ -107,15 +124,13 @@ Shader "BharatRail/CoachSide"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Shadows.hlsl"
+            #include "Assets/_Game/Shaders/BharatRailLighting.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _MainTex_ST;
                 float4 _GlowTint;
                 float _GlowScale;
             CBUFFER_END
-            float3 _LightDirection;
 
             struct ShadowAttributes
             {
@@ -125,15 +140,7 @@ Shader "BharatRail/CoachSide"
 
             float4 vert(ShadowAttributes v) : SV_POSITION
             {
-                float3 positionWS = TransformObjectToWorld(v.positionOS.xyz);
-                float3 normalWS = TransformObjectToWorldNormal(v.normalOS);
-                float4 positionCS = TransformWorldToHClip(ApplyShadowBias(positionWS, normalWS, _LightDirection));
-            #if UNITY_REVERSED_Z
-                positionCS.z = min(positionCS.z, UNITY_NEAR_CLIP_VALUE);
-            #else
-                positionCS.z = max(positionCS.z, UNITY_NEAR_CLIP_VALUE);
-            #endif
-                return positionCS;
+                return BharatShadowCasterPosition(TransformObjectToWorld(v.positionOS.xyz), TransformObjectToWorldNormal(v.normalOS));
             }
             float4 frag() : SV_Target { return 0; }
             ENDHLSL

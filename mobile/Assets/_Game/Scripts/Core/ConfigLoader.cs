@@ -26,6 +26,7 @@ namespace BharatRailSim.Core
     public class ConsistJson
     {
         public string id;
+        public string label;   // web CONSISTS[id].label, for the pickers ("Red-grey LHB (standard)")
         public string type;    // "lhb", "icf", "boxn", etc.
         public string livery;  // web CONSISTS[id].livery
         public int count;
@@ -33,6 +34,8 @@ namespace BharatRailSim.Core
         public bool passenger;
         public string brakeVan;
         public bool slr;       // last coach is a luggage-cum-guard's van (SLR)
+        public string paint;   // web LIVERIES[livery].paint: body colour ("" for wagons), for the rake picker
+        public string paint2;  // web LIVERIES[livery].paint2: band colour
     }
 
     [Serializable]
@@ -94,6 +97,7 @@ namespace BharatRailSim.Core
     {
         public string id;
         public string label;
+        public string blurb;         // one line for the picker (web DIFFICULTY[id].blurb)
         public float stopZoneHalf;   // 0 = the route's own stop zone (web: null)
         public string spad;          // "warn" | "penalty" | "end"
         public bool kavach;          // Kavach when the setting is "auto"
@@ -123,6 +127,7 @@ namespace BharatRailSim.Core
         private static Dictionary<string, CoachTypeJson> coachTypes = new();
         private static Dictionary<string, DifficultyRules> difficulties = new();
         private static Dictionary<string, CoachModelJson> coachModels = new();
+        private static List<DifficultyJson> difficultyRows = new();
 
         /// <summary>Web FORMATION (null before Load or with an old export).</summary>
         public static FormationJson Formation { get; private set; }
@@ -140,6 +145,8 @@ namespace BharatRailSim.Core
         public static IEnumerable<LocomotiveJson> Locomotives => locos.Values;
         public static IEnumerable<ConsistJson> Consists => consists.Values;
         public static IEnumerable<CoachTypeJson> CoachTypes => coachTypes.Values;
+        /// <summary>The web DIFFICULTY rows in their order (id, label, blurb) for the pickers.</summary>
+        public static IReadOnlyList<DifficultyJson> Difficulties => difficultyRows;
 
         public static void Load(TextAsset configAsset)
         {
@@ -170,6 +177,8 @@ namespace BharatRailSim.Core
                     coachModels[m.id] = m;
 
             difficulties.Clear();
+            difficultyRows.Clear();
+            if (cfg.difficulty != null) difficultyRows.AddRange(cfg.difficulty);
             if (cfg.difficulty != null)
                 foreach (var d in cfg.difficulty)
                     difficulties[d.id] = new DifficultyRules

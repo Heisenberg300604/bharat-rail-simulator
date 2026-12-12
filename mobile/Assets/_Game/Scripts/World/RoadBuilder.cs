@@ -265,7 +265,7 @@ namespace BharatRailSim.World
                 if (n == 0) continue;
                 any = true;
                 block.SetVectorArray(PaintId, paints);
-                Graphics.DrawMeshInstanced(Types[ti].mesh, 0, material, matrices, n, block, UnityEngine.Rendering.ShadowCastingMode.Off, false);
+                Graphics.DrawMeshInstanced(Types[ti].mesh, 0, material, matrices, n, block, UnityEngine.Rendering.ShadowCastingMode.On, true); // web Road.jsx: bodies cast and receive
             }
             return any;
         }

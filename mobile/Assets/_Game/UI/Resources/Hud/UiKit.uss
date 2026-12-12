@@ -1,0 +1,136 @@
+/* UiKit — shared look of the touch screens (Scripts/UI/Hud/UiKit.cs): settings, pause menu, run card, sheets.
+   Units: panels are ~432 units tall in landscape (about 1 dp). Dark theme, saffron accent, web palette
+   (ink #f4f6f9, dim #b6c2d2, muted #8b98ab, saffron #f2a93b, green #38c96b, red #ef4444, sky #38bdf8).
+   Touch targets are >= 44 units, primary actions 52-56. */
+
+.ui-layer {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    color: #f4f6f9;
+    /* the runtime-built LegacyRuntime font scrambles text with the advanced generator: always standard */
+    -unity-text-generator: standard;
+}
+
+/* Single-class selector on purpose: `.ui-layer Label` (class + type) would outrank every one-class rule below and in
+   the screen sheets (white-space: normal, -unity-font-style: normal, margins). Screen sheets load after this one,
+   so their one-class rules win over this default. */
+.unity-label {
+    margin: 0;
+    padding: 0;
+    -unity-text-generator: standard;
+    -unity-font-style: bold;
+    white-space: nowrap;
+}
+
+.ui-safe {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+}
+
+.ui-scrim {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+    background-color: rgba(3, 6, 10, 0.62);
+}
+.ui-scrim--dark { background-color: rgba(3, 6, 10, 0.78); }
+.ui-scrim--light { background-color: rgba(3, 6, 10, 0.35); }
+
+.ui-sheet {
+    background-color: rgba(15, 19, 26, 0.97);
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.16);
+    border-radius: 18px;
+}
+
+.ui-eyebrow {
+    font-size: 11px;
+    color: #f2a93b;
+    letter-spacing: 1.5px;
+}
+.ui-title { font-size: 22px; color: #f4f6f9; }
+.ui-sub { font-size: 13px; color: #b6c2d2; -unity-font-style: normal; }
+.ui-note {
+    font-size: 11px;
+    color: #8b98ab;
+    -unity-font-style: normal;
+    white-space: normal;
+}
+.ui-good { color: #7ee887; }
+.ui-bad { color: #fca5a5; }
+.ui-muted { color: #8b98ab; }
+
+/* ───────────── buttons ───────────── */
+
+.ui-btn {
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    flex-shrink: 0;
+    height: 52px;
+    padding: 0 16px;
+    border-radius: 14px;
+    background-color: rgba(255, 255, 255, 0.08);
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.16);
+    transition-property: background-color, scale;
+    transition-duration: 0.08s;
+}
+.ui-btn__label {
+    font-size: 15px;
+    color: #f4f6f9;
+    -unity-text-align: middle-center;
+}
+.ui-btn .hud-icon { margin-right: 10px; flex-shrink: 0; }
+.ui-btn.is-down { background-color: rgba(255, 255, 255, 0.18); scale: 0.97 0.97; }
+.ui-btn.is-disabled { opacity: 0.38; }
+
+.ui-btn--primary { background-color: #f2a93b; border-color: #fde68a; }
+.ui-btn--primary .ui-btn__label { color: #171003; }
+.ui-btn--primary.is-down { background-color: #f7c06a; }
+.ui-btn--danger { background-color: rgba(185, 28, 28, 0.85); border-color: #fca5a5; }
+.ui-btn--danger.is-down { background-color: #ef4444; }
+
+/* a square icon-only button (close X, back) */
+.ui-icon-btn {
+    width: 48px; height: 48px;
+    padding: 0;
+    border-radius: 14px;
+}
+.ui-icon-btn .hud-icon { margin-right: 0; }
+
+/* ───────────── segmented control ───────────── */
+
+.ui-seg {
+    flex-direction: row;
+    padding: 3px;
+    border-radius: 12px;
+    background-color: rgba(255, 255, 255, 0.06);
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.12);
+}
+.ui-seg__btn {
+    height: 40px;
+    min-width: 64px;
+    padding: 0 12px;
+    flex-grow: 1;
+    border-radius: 9px;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+}
+.ui-seg__btn .ui-btn__label { font-size: 13px; color: #b6c2d2; }
+.ui-seg__btn.is-down { background-color: rgba(255, 255, 255, 0.12); }
+.ui-seg__btn.is-current { background-color: #f2a93b; }
+.ui-seg__btn.is-current .ui-btn__label { color: #171003; }
+.ui-seg__btn.is-disabled .ui-btn__label { color: #8b98ab; }
+
+/* ───────────── confirm dialog ───────────── */
+
+.ui-dialog-safe { justify-content: center; align-items: center; }
+.ui-dialog {
+    width: 380px;
+    padding: 20px 20px 16px 20px;
+}
+.ui-dialog__title { font-size: 19px; margin-bottom: 6px; white-space: normal; }
+.ui-dialog__text { font-size: 13px; color: #b6c2d2; -unity-font-style: normal; white-space: normal; margin-bottom: 16px; }
+.ui-dialog__buttons { flex-direction: row; justify-content: flex-end; }
+.ui-dialog__buttons .ui-btn { margin-left: 10px; min-width: 120px; }

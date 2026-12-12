@@ -1,7 +1,7 @@
 // River water: the look of the web water material (web/src/game/components/Environment/Terrain.jsx
 // makeWaterMaterial): a smooth, slightly transparent surface whose normal ripples with time.
-// Self-contained (main light, flat ambient, linear distance fog computed here) so it does not depend on the
-// URP lit-shader internals. The horizon (= fog) colour stands in for the web's reflection map.
+// Self-contained (main light with its shadow, trilight ambient, linear distance fog computed here;
+// ../BharatRailLighting.hlsl) so it does not depend on the URP lit-shader internals. The horizon (= fog) colour stands in for the web's reflection map.
 Shader "BharatRail/Water"
 {
     Properties
@@ -23,7 +23,9 @@ Shader "BharatRail/Water"
             HLSLPROGRAM
             #pragma vertex vert
             #pragma fragment frag
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #include "Assets/_Game/Shaders/BharatRailLighting.hlsl"
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseColor;
@@ -62,9 +64,9 @@ Shader "BharatRail/Water"
                     cos(q.y * 0.18 + t) * 0.05 + sin((q.x + q.y) * 0.5 + t * 1.7) * 0.03));
                 float3 v = normalize(_WorldSpaceCameraPos - i.positionWS);
                 float3 l = normalize(_MainLightPosition.xyz);
-                float3 lightCol = _MainLightColor.rgb;
-                // ambient for an upward surface: L0 + L1.y of the ambient probe
-                float3 ambient = max(float3(unity_SHAr.w + unity_SHAr.y, unity_SHAg.w + unity_SHAg.y, unity_SHAb.w + unity_SHAb.y), 0.0);
+                float3 lightCol = _MainLightColor.rgb * BharatShadow(i.positionWS);
+                // ambient for an upward surface
+                float3 ambient = BharatAmbient(float3(0.0, 1.0, 0.0));
 
                 float3 col = _BaseColor.rgb * (ambient + lightCol * saturate(dot(n, l)));
                 float fres = 0.04 + 0.96 * pow(1.0 - saturate(dot(n, v)), 5.0);

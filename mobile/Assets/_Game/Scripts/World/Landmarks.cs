@@ -126,7 +126,7 @@ namespace BharatRailSim.World
                 go.AddComponent<MeshFilter>().sharedMesh = mesh;
                 var mr = go.AddComponent<MeshRenderer>();
                 mr.sharedMaterial = mat;
-                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; // web Landmarks.jsx castShadow receiveShadow
                 built.Add(go);
             }
             if (built.Count == 0) return;

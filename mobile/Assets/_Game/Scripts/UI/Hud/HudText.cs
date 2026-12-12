@@ -50,11 +50,11 @@ namespace BharatRailSim.UI.Hud
 
         /// <summary>Every character the HUD font has in its atlas from the start (DrivingHUD.HudFont). Glyphs
         /// added on the fly while the panel draws can come out missing, so the HUD shows only these.</summary>
-        public const string Extra = "—–·→←↑↓°…’";
+        public const string Extra = "—–·→←↑↓°…’²³×";
 
         private static readonly (char from, string to)[] Swaps =
         {
-            ('\u2212', "-"), ('\u00b2', "2"), ('\u21c4', "<>"), ('\u2018', "'"), ('\u201c', "\""), ('\u201d', "\""),
+            ('\u2212', "-"), ('\u21c4', "<>"), ('\u2018', "'"), ('\u201c', "\""), ('\u201d', "\""),
             ('\u00a0', " "),
         };
 

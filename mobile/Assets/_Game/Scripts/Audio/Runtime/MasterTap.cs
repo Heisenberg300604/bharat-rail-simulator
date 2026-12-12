@@ -86,7 +86,20 @@ namespace BharatRailSim.Audio.Runtime
             }
         }
 
+        // Self-test runs (batch mode, or -mute) are silent on the speakers; meters and -audiorec still see the mix.
+        private bool silent;
+        private void Start()
+        {
+            silent = Application.isBatchMode || System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-mute") >= 0;
+        }
+
         private void OnAudioFilterRead(float[] data, int channels)
+        {
+            Process(data, channels);
+            if (silent) System.Array.Clear(data, 0, data.Length);
+        }
+
+        private void Process(float[] data, int channels)
         {
             int frames = data.Length / channels;
             float target = echoSend;

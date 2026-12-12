@@ -208,8 +208,10 @@ namespace BharatRailSim.World
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
+            // houses, trees, walls (far + classic layers) cast the sun's shadow; the near layer (bushes, grass,
+            // small props by the line) does not. URP only draws casters inside the shadow distance (0 on Low).
+            mr.shadowCastingMode = near ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
+            mr.receiveShadows = true;
             mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
             mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
             patches.Add(new Patch { go = go, mr = mr, bounds = mesh.bounds, near = near, tris = tris });

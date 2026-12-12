@@ -11,6 +11,11 @@
 //                       then drags the A9 handle part-way past Service (must NOT trip) and right to the bottom
 //                       (must trip the emergency brake), saving hud-toast.png and hud-emergency.png
 //   -huddifficulty <id> / -hudkavach <auto|on|off> / -hudhand <right|left>   settings for this run only
+//   -uishot <dir>       the touch screens, composited the same way: ui-trainee.png (combined lever), ui-pause.png,
+//                       ui-controls.png (controls help), ui-settings-<tab>.png (every tab, in-run), ui-settings-picker.png
+//                       (horn list), ui-confirm.png (restart question), ui-runcard.png (sample trip run) and
+//                       ui-runcard-failed.png; then checks the trainee lever's input flags and the Back stack
+//                       ([UiTest] lines in the log)
 //   -hudquit            quit after the shots / test (when no -autodrive does it)
 
 using System;
@@ -60,7 +65,7 @@ namespace BharatRailSim.UI.Hud
         /// <summary>Called by DrivingHUD while it builds: sets up the shot texture and the test runner when asked.</summary>
         public static void Attach(DrivingHUD hud, PanelSettings ps)
         {
-            bool shot = HasArg("-hudshot"), test = HasArg("-hudtest");
+            bool shot = HasArg("-hudshot") || HasArg("-uishot"), test = HasArg("-hudtest");
             if (!shot && !test) return;
             if (shot)
             {
@@ -123,6 +128,15 @@ namespace BharatRailSim.UI.Hud
                 for (int i = 0; i < 5; i++) yield return null;
                 yield return Shot(Path.Combine(dir, "hud-pause.png"));
                 hud.forcePauseSheet = false;
+            }
+            string ui = Arg("-uishot");
+            if (ui != null)
+            {
+                Directory.CreateDirectory(ui);
+                float at = ArgF("-hudshot-at", 8f);
+                while (Time.time - t0 < at) yield return null;
+                while (testRunning) yield return null; // after the drive test (it uses the levers)
+                yield return UiShots(gm, ui);
             }
             while (testRunning) yield return null;
             if (HasArg("-hudquit")) Application.Quit();
@@ -235,6 +249,120 @@ namespace BharatRailSim.UI.Hud
                     }
                 }
             Debug.Log($"[HudTest] over control: {sb}-> all {allOn}; strip {(stripOff ? "off" : "ON")}; clear middle: {hits}/{n} points on a control{firstHit}");
+        }
+
+        private IEnumerator Frames(int n)
+        {
+            for (int i = 0; i < n; i++) yield return null;
+        }
+
+        /// <summary>-uishot: every touch screen in turn, then the trainee lever and Back stack checks.</summary>
+        private IEnumerator UiShots(GameManager gm, string dir)
+        {
+            var st = gm.State;
+            // trainee HUD: the combined lever, part-way into power
+            hud.forceCombined = true;
+            yield return Frames(3);
+            hud.combined.SetValue(0.55f);
+            yield return Frames(30);
+            yield return Shot(Path.Combine(dir, "ui-trainee.png"));
+            yield return CombinedChecks(st);
+            hud.combined.SetValue(0f);
+            hud.forceCombined = false;
+            yield return Frames(3);
+
+            // pause menu, controls help, restart confirm
+            hud.forcePauseSheet = true;
+            yield return Frames(5);
+            yield return Shot(Path.Combine(dir, "ui-pause.png"));
+            var pm = hud.pauseMenu;
+            pm.OpenHelp();
+            yield return Frames(5);
+            yield return Shot(Path.Combine(dir, "ui-controls.png"));
+            pm.CloseHelp();
+            pm.restartBtn.SimulateClick();
+            yield return Frames(5);
+            yield return Shot(Path.Combine(dir, "ui-confirm.png"));
+            UiBack.Handle(); // Back = Cancel
+            yield return Frames(2);
+            Debug.Log($"[UiTest] restart confirm closed by Back: {hud.document.rootVisualElement.Q(className: "ui-dialog-layer") == null} (expect True)");
+
+            // settings, every tab, then the horn picker
+            pm.OpenSettings();
+            yield return Frames(5);
+            var set = SettingsScreen.Current;
+            foreach (var tab in new[] { "run", "driving", "graphics", "sound", "game" })
+            {
+                set.SelectTab(tab);
+                yield return Frames(4);
+                yield return Shot(Path.Combine(dir, $"ui-settings-{tab}.png"));
+            }
+            set.SelectTab("sound");
+            yield return Frames(2);
+            var horn = hud.document.rootVisualElement.Q<UiButton>(className: "set-pick-btn");
+            horn?.SimulateClick();
+            yield return Frames(5);
+            yield return Shot(Path.Combine(dir, "ui-settings-picker.png"));
+            // Back closes the picker, then the settings window
+            UiBack.Handle();
+            yield return Frames(2);
+            bool pickerGone = hud.document.rootVisualElement.Q(className: "set-picker") == null;
+            UiBack.Handle();
+            yield return Frames(2);
+            Debug.Log($"[UiTest] Back: picker closed {pickerGone}, settings closed {SettingsScreen.Current == null}, pause still open {pm.IsOpen} (expect True True True)");
+            hud.forcePauseSheet = false;
+            yield return Frames(3);
+
+            // run cards from sample stats (nothing is recorded)
+            hud.ShowRunCard(RunCardData.Sample(true), st.run);
+            yield return Frames(6);
+            yield return Shot(Path.Combine(dir, "ui-runcard.png"));
+            hud.HideRunCard();
+            var failed = RunCardData.Sample(false);
+            failed.failed = true;
+            failed.reason = "Signal passed at danger (SPAD)";
+            failed.spads = 1; failed.emergencies = 1;
+            failed.result.score = 0;
+            failed.record = null;
+            hud.ShowRunCard(failed, st.run);
+            yield return Frames(6);
+            yield return Shot(Path.Combine(dir, "ui-runcard-failed.png"));
+            hud.HideRunCard();
+            yield return Frames(2);
+
+            // Back with nothing open pauses for real; Back again resumes
+            UiBack.Handle();
+            yield return Frames(3);
+            bool paused = st.screen == GameScreen.Paused && pm.IsOpen;
+            UiBack.Handle();
+            yield return Frames(3);
+            Debug.Log($"[UiTest] Back pauses {paused}, Back again resumes {st.screen == GameScreen.Driving && !pm.IsOpen} (expect True True)");
+        }
+
+        /// <summary>The trainee lever writes the same held flags as the two levers.</summary>
+        private IEnumerator CombinedChecks(GameState st)
+        {
+            bool was = DrivingHUD.InputEnabled;
+            DrivingHUD.InputEnabled = true;
+            var c = hud.combined;
+            c.SetValue(0.55f);
+            yield return Frames(2);
+            var inp = st.input;
+            bool p1 = inp.leverUp || st.train.lever >= 0.53f;
+            bool r1 = inp.brakeRelease || st.train.brakeHandle <= 0f;
+            c.SetValue(-0.6f);
+            yield return Frames(2);
+            // the A9 heads for the lever's brake target from wherever it is (the drive may start with it applied)
+            float bh = st.train.brakeHandle, bt = c.BrakeTarget;
+            bool towards = bh < bt - 0.03f ? inp.brakeApply && !inp.brakeRelease
+                         : bh > bt + 0.03f ? inp.brakeRelease && !inp.brakeApply
+                         : !inp.brakeApply && !inp.brakeRelease;
+            bool p2 = (inp.leverDown || st.train.lever <= c.LeverTarget + 0.02f) && towards;
+            Debug.Log($"[UiTest] trainee lever: power -> up/at {p1}, release {r1}; brake -> regen down + A9 towards target {p2} " +
+                      $"(targets lever {c.LeverTarget:0.00}, A9 {bt:0.00}, A9 now {bh:0.00}) (expect True True True)");
+            c.SetValue(0f);
+            yield return Frames(2);
+            DrivingHUD.InputEnabled = was;
         }
 
         private static void Press(DrivingHUD h, string seg)

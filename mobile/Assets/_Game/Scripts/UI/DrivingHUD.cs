@@ -5,8 +5,14 @@
 //   Top bar     signal (aspect lamp + distance), speed + limit, next stop + progress, Kavach, clock, camera, pause
 //   Left corner  the web's hint line (hud.hint), a thin BP / BC / direction strip, and a row of
 //                HORN (hold), SAND (hold), VCD (tap; blinks while the vigilance device asks, shows the seconds)
-//   Right corner reverser R N F + EMG (long-press) above the POWER lever (TE/BE target) and A9 BRAKE handle
+//   Right corner reverser R N F + EMG (long-press) above the POWER lever (TE/BE target) and A9 BRAKE handle;
+//                on Trainee one combined DRIVE lever instead (up = power, down = brake; CombinedLever)
 //   The middle of the screen stays clear. Left-handed (settings.controls "left") swaps the corners.
+//   Sheets       camera picker, the pause menu (PauseMenu: settings, controls help, restart, quit), and the run
+//                card when the run ends (RunCard, from GameState.OnJourneyComplete). Android Back (Escape) closes
+//                the top sheet first (UiBack), else pauses.
+//   Feedback     a UI click (AudioEngine.PlayClick "switch") and a haptic tick (settings.haptics) on VCD, the
+//                reverser, the camera button and lever detents; a long rumble on the emergency brake.
 //
 // Input: every frame Update writes the held flags of GameState.input (leverUp/leverDown from the power lever's
 // target vs the real lever, brakeRelease/brakeApply from the A9 detent, horn, sand) and the one-shot presses
@@ -40,11 +46,12 @@ namespace BharatRailSim.UI
         private const float LeverDeadband = 0.02f;   // hold W/S until the real lever is this close to the target
         private const float RefreshInterval = 0.1f;  // readouts at 10 Hz
         private const float ToastSeconds = 3.5f;
+        private const float RunCardDelay = 1.5f;     // seconds after the run ends before the card comes up
 
         // ── panel ──
         internal PanelSettings panelSettings;
         internal UIDocument document;
-        private VisualElement root, safe, overlay;
+        internal VisualElement root, safe, overlay;
         private readonly System.Collections.Generic.List<VisualElement> safeAreas = new System.Collections.Generic.List<VisualElement>();
         private bool shown = true;
         private Rect lastSafe;
@@ -55,6 +62,10 @@ namespace BharatRailSim.UI
         private Label sigWord, sigDist, speedValue, limitValue, stopName, stopDist, stopTag, kavachTag, kavachValue, clock;
         private VisualElement speedCard, limitSign, progressFill, kavachCard, kavachDot;
         private HudButton camButton, pauseButton;
+        private Label fpsLabel;
+        private float fpsTime;
+        private int fpsFrames;
+        private bool fpsShown;
 
         // ── banner ──
         private Label alertPill, toastPill;
@@ -73,11 +84,22 @@ namespace BharatRailSim.UI
         private readonly HudButton[] revSegs = new HudButton[3]; // F, N, R
         internal PowerLever power;
         internal BrakeHandle brake;
+        internal CombinedLever combined;
+        internal bool combinedMode;      // Trainee: one DRIVE lever instead of POWER + BRAKE
+        internal bool forceCombined;     // self-test: show the trainee lever on any difficulty
 
         // ── sheets ──
-        private VisualElement cameraSheet, pauseSheet;
+        private VisualElement cameraSheet;
         private bool cameraOpen, pauseOpen;
-        internal bool forcePauseSheet; // self-test: show the pause sheet without pausing
+        internal bool forcePauseSheet; // self-test: show the pause menu without pausing
+        internal PauseMenu pauseMenu;
+        private Action cameraBack;
+        // ── run end ──
+        private bool runEnded;
+        private float runEndedAt;
+        internal RunCard runCard;
+        private RunState cardRun;
+        private JourneyOutcome endOutcome;
         private readonly HudButton[] cameraItems = new HudButton[8];
         private static readonly CameraMode[] CameraModes =
         {
@@ -117,28 +139,60 @@ namespace BharatRailSim.UI
             }
             Instance = this;
             Build();
+            UiBack.Fallback = OnBack;
+            UiBack.Poller.Ensure();
         }
 
         private void OnEnable()
         {
             if (Instance != this) return;
             var gm = GameManager.Instance;
-            if (gm != null) gm.State.OnToast += OnToast;
+            if (gm != null)
+            {
+                gm.State.OnToast += OnToast;
+            }
+            GameManager.OnJourneyComplete += OnRunEnded;
         }
 
         private void OnDisable()
         {
             var gm = GameManager.Instance;
-            if (gm != null) gm.State.OnToast -= OnToast;
+            if (gm != null)
+            {
+                gm.State.OnToast -= OnToast;
+            }
+            GameManager.OnJourneyComplete -= OnRunEnded;
         }
 
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            if (UiBack.Fallback == (Action)OnBack) UiBack.Fallback = null;
             if (panelSettings != null) Destroy(panelSettings);
         }
 
         private void OnToast(string message) => pendingToast = message; // raised from FixedUpdate; shown in Update
+
+        /// <summary>GameManager.OnJourneyComplete (after GameState.OnJourneyComplete, raised in FixedUpdate; the trip
+        /// has moved on): the card comes up shortly in Update.</summary>
+        private void OnRunEnded(JourneyOutcome outcome)
+        {
+            var gm = GameManager.Instance;
+            var run = gm != null ? gm.State.run : null;
+            if (run == null || run == cardRun) return;
+            endOutcome = outcome;
+            runEnded = true;
+            runEndedAt = Time.unscaledTime;
+        }
+
+        /// <summary>Android Back with no sheet open: pause (the run card ignores it).</summary>
+        private void OnBack()
+        {
+            if (!shown || runCard != null) return;
+            var gm = GameManager.Instance;
+            if (gm == null) return;
+            if (gm.State.screen == GameScreen.Driving) Pause();
+        }
 
         // ═══════════════════════════ building ═══════════════════════════
 
@@ -168,7 +222,7 @@ namespace BharatRailSim.UI
             var sheet = Resources.Load<StyleSheet>("Hud/DrivingHUD");
             if (sheet != null) docRoot.styleSheets.Add(sheet);
             else Debug.LogError("[DrivingHUD] Resources/Hud/DrivingHUD.uss not found");
-            var font = HudFont();
+            var font = UiKit.Font();
             docRoot.style.unityFontDefinition = font;
 
             root = El("hud-root");
@@ -183,45 +237,14 @@ namespace BharatRailSim.UI
             BuildBanner();
             BuildBottom();
             BuildCameraSheet();
-            BuildPauseSheet();
+            BuildPauseMenu();
             ApplyHandSetting();
             // inline, so no theme selector can swap the font on a label
             root.Query<Label>().ForEach(l => l.style.unityFontDefinition = font);
         }
 
-        private static UnityEngine.TextCore.Text.FontAsset hudFontAsset;
-
         /// <summary>Self-test log line: the HUD font's size and atlas.</summary>
-        internal static string FontInfo()
-        {
-            var f = hudFontAsset;
-            if (f == null) return "none";
-            var fi = f.faceInfo;
-            return $"pt={fi.pointSize} line={fi.lineHeight} atlases={f.atlasTextureCount} " +
-                   $"tex={(f.atlasTexture != null ? f.atlasTexture.width + "x" + f.atlasTexture.height : "null")}";
-        }
-
-        /// <summary>The built-in LegacyRuntime font as an SDF font asset with every character the HUD can show
-        /// already in its atlas (glyphs added on the fly while the panel draws can come out missing).</summary>
-        private static FontDefinition HudFont()
-        {
-            var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (hudFontAsset == null && font != null)
-            {
-                hudFontAsset = UnityEngine.TextCore.Text.FontAsset.CreateFontAsset(font, 64, 6,
-                    UnityEngine.TextCore.LowLevel.GlyphRenderMode.SDFAA, 1024, 1024,
-                    UnityEngine.TextCore.Text.AtlasPopulationMode.Dynamic, true);
-                if (hudFontAsset != null)
-                {
-                    var chars = new System.Text.StringBuilder();
-                    for (char c = ' '; c <= '~'; c++) chars.Append(c);
-                    chars.Append(HudText.Extra);
-                    hudFontAsset.TryAddCharacters(chars.ToString(), out _);
-                }
-            }
-            if (hudFontAsset != null) return FontDefinition.FromSDFFont(hudFontAsset);
-            return font != null ? FontDefinition.FromFont(font) : default;
-        }
+        internal static string FontInfo() => UiKit.FontInfo();
 
         private static VisualElement El(string cls, VisualElement parent = null)
         {
@@ -275,12 +298,14 @@ namespace BharatRailSim.UI
 
             var clk = El("card", bar); clk.AddToClassList("card--clock");
             clock = Text("00:00", "clock", clk);
+            fpsLabel = Text("", "fps", clk);
+            fpsLabel.style.display = DisplayStyle.None;
 
             camButton = new HudButton(null, HudIconKind.Camera, 24f, "btn-square");
-            camButton.Pressed += () => ShowCameraSheet(!cameraOpen);
+            camButton.Pressed += () => { Tick(); ShowCameraSheet(!cameraOpen); };
             bar.Add(camButton);
             pauseButton = new HudButton(null, HudIconKind.Pause, 22f, "btn-square");
-            pauseButton.Pressed += Pause;
+            pauseButton.Pressed += () => { Tick(); Pause(); };
             bar.Add(pauseButton);
         }
 
@@ -305,7 +330,7 @@ namespace BharatRailSim.UI
             hornButton = new HudButton("HORN", HudIconKind.Horn, 24f, "btn-round", "btn-horn");
             sandButton = new HudButton("SAND", HudIconKind.Sand, 16f, "btn-round", "btn-small");
             vcdButton = new HudButton("VCD", HudIconKind.Eye, 18f, "btn-round", "btn-small", "btn-vcd");
-            vcdButton.Pressed += () => { if (InputEnabled) vcdPress = true; };
+            vcdButton.Pressed += () => { Tick(); if (InputEnabled) vcdPress = true; };
             buttons.Add(hornButton);
             buttons.Add(sandButton);
             buttons.Add(vcdButton);
@@ -322,20 +347,41 @@ namespace BharatRailSim.UI
             {
                 var d = segDir[i];
                 var seg = new HudButton(segText[i], HudIconKind.None, 0f, "rev-seg");
-                seg.Pressed += () => RequestDirection(d);
+                seg.Pressed += () => { Tick(); RequestDirection(d); };
                 rev.Add(seg);
                 revSegs[slot[i]] = seg;
             }
             emgButton = new HudLongPressButton(null, HudIconKind.Emergency, 20f, "btn-round", "btn-emg");
-            emgButton.Fired += () => { if (InputEnabled) emergencyPress = true; };
+            emgButton.Fired += FireEmergency;
             dirRow.Add(emgButton);
 
             var levers = El("levers", rightGroup);
             power = new PowerLever();
+            power.Detent += () => Tick();
             levers.Add(power);
             brake = new BrakeHandle();
-            brake.EmergencyRequested += () => { if (InputEnabled) emergencyPress = true; };
+            brake.EmergencyRequested += FireEmergency;
+            brake.DetentChanged += d => { if (d != A9Detent.Emergency) Tick(); };
             levers.Add(brake);
+            combined = new CombinedLever();
+            combined.EmergencyRequested += FireEmergency;
+            combined.Detent += () => Tick();
+            combined.style.display = DisplayStyle.None;
+            levers.Add(combined);
+        }
+
+        /// <summary>A UI click and a haptic tick (lever detents, VCD, reverser, camera, pause).</summary>
+        private static void Tick()
+        {
+            AudioEngine.Instance?.PlayClick("switch");
+            HapticFeedback.Play(HapticPattern.UiTick);
+        }
+
+        private void FireEmergency()
+        {
+            if (!InputEnabled) return;
+            emergencyPress = true;
+            HapticFeedback.Play(HapticPattern.EmergencyBrake);
         }
 
         /// <summary>"BP ▬▬ 5.0": a label, a small bar and the value, in one line.</summary>
@@ -368,35 +414,25 @@ namespace BharatRailSim.UI
             {
                 var mode = CameraModes[i];
                 var b = new HudButton(CameraLabels[i], HudIconKind.None, 0f, "cam-item");
-                b.Pressed += () => { if (Rig != null) Rig.SetMode(mode); ShowCameraSheet(false); };
+                b.Pressed += () => { Tick(); if (Rig != null) Rig.SetMode(mode); ShowCameraSheet(false); };
                 cameraItems[i] = b;
                 grid.Add(b);
             }
             cameraSheet.style.display = DisplayStyle.None;
         }
 
-        private void BuildPauseSheet()
+        private void BuildPauseMenu()
         {
-            pauseSheet = El("sheet-layer", overlay);
-            var scrim = El("scrim", pauseSheet);
-            scrim.AddToClassList("scrim--dark");
-            scrim.AddToClassList(HudButton.HitClass);
-            scrim.pickingMode = PickingMode.Position;
-
-            var area = El("sheet-safe", pauseSheet); area.AddToClassList("sheet-safe--pause");
-            safeAreas.Add(area);
-            var panel = El("sheet", area); panel.AddToClassList("sheet--pause");
-            panel.AddToClassList(HudButton.HitClass);
-            panel.pickingMode = PickingMode.Position;
-            Text("Paused", "pause-title", panel);
-            var resume = new HudButton("Resume", HudIconKind.Play, 20f, "sheet-btn", "sheet-btn--primary");
-            resume.icon.Color = new Color32(0x17, 0x10, 0x03, 0xff);
-            resume.Pressed += Resume;
-            panel.Add(resume);
-            var restart = new HudButton("Restart", HudIconKind.Restart, 20f, "sheet-btn");
-            restart.Pressed += Restart;
-            panel.Add(restart);
-            pauseSheet.style.display = DisplayStyle.None;
+            pauseMenu = new PauseMenu(overlay);
+            pauseMenu.ResumeRequested += Resume;
+            pauseMenu.RestartRequested += Restart;
+            pauseMenu.QuitRequested += QuitToTitle;
+            pauseMenu.CameraRequested += () =>
+            {
+                // the picker over the paused scene: the view changes behind it; closing it brings the menu back
+                pauseMenu.SetPanelHidden(true);
+                ShowCameraSheet(true);
+            };
         }
 
         private void ApplyHandSetting()
@@ -433,17 +469,34 @@ namespace BharatRailSim.UI
                 for (int i = 0; i < cameraItems.Length; i++)
                     cameraItems[i].EnableInClassList("is-current", CameraModes[i] == current);
             }
+            bool was = cameraOpen;
             cameraOpen = show;
             cameraSheet.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (show) cameraSheet.BringToFront();
             camButton.EnableInClassList("is-on", show);
+            if (cameraBack == null) cameraBack = () => ShowCameraSheet(false);
+            if (show && !was) UiBack.Push(cameraBack);
+            if (!show && was)
+            {
+                UiBack.Remove(cameraBack);
+                if (pauseOpen) pauseMenu.SetPanelHidden(false); // opened from the pause menu: back to it
+            }
         }
 
         internal void ShowPauseSheet(bool show)
         {
             if (pauseOpen == show) return;
             pauseOpen = show;
-            pauseSheet.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-            if (show) ShowCameraSheet(false);
+            if (show)
+            {
+                ShowCameraSheet(false);
+                pauseMenu.Open();
+            }
+            else
+            {
+                pauseMenu.Close();
+                ShowCameraSheet(false);
+            }
         }
 
         private void Pause()
@@ -468,7 +521,14 @@ namespace BharatRailSim.UI
             ShowPauseSheet(false);
             if (gm == null) return;
             gm.ResumeGame(); // screen Driving, time scale 1
-            SceneManager.LoadScene(gm.drivingScene);
+            gm.RetryLeg();   // the same leg from the start, through the loading screen
+        }
+
+        private void QuitToTitle()
+        {
+            ShowPauseSheet(false);
+            var gm = GameManager.Instance;
+            if (gm != null) gm.QuitToTitle();
         }
 
         private void ReleaseFingers()
@@ -478,6 +538,7 @@ namespace BharatRailSim.UI
             emgButton.End();
             power.Cancel();
             brake.Cancel();
+            combined.Cancel();
         }
 
         // ═══════════════════════════ queries ═══════════════════════════
@@ -510,7 +571,7 @@ namespace BharatRailSim.UI
             if (gm == null || root == null) return;
             var st = gm.State;
 
-            bool show = st.screen == GameScreen.Driving || st.screen == GameScreen.Paused;
+            bool show = st.screen == GameScreen.Driving || st.screen == GameScreen.Paused || st.screen == GameScreen.JourneyComplete;
             if (show != shown)
             {
                 shown = show;
@@ -519,29 +580,40 @@ namespace BharatRailSim.UI
             }
             if (!show) return;
 
-            ShowPauseSheet(st.screen == GameScreen.Paused || forcePauseSheet);
+            ShowPauseSheet((st.screen == GameScreen.Paused || forcePauseSheet) && runCard == null);
             UpdateSafeArea();
+            UpdateRunEnd(st);
+            UpdateLeverMode(st);
 
             float dt = Time.unscaledDeltaTime;
             emgButton.Tick(dt);
             WriteInput(st);
+            UpdateFps(dt, st);
 
             var train = st.train;
             if (train != null)
             {
                 power.SetActual(train.lever);
+                combined.SetActual(train.lever, train.brakeHandle);
                 bool needsRelease = train.emergency || (train.bp < 4.75f && train.speedMps * 3.6f < 1f); // web needsBrakeRelease
                 pulseTimer += dt;
-                brake.SetPrompt(needsRelease, 0.5f + 0.5f * Mathf.Sin(pulseTimer * 6f));
+                float phase = 0.5f + 0.5f * Mathf.Sin(pulseTimer * 6f);
+                brake.SetPrompt(needsRelease, phase);
+                combined.SetPrompt(needsRelease, phase);
             }
 
             // toasts (SPAD, VCD penalty, station calls…)
             if (pendingToast != null)
             {
-                toastPill.text = HudText.ForTouch(pendingToast);
+                // the emergency brake has its own alert line (red pill, same 3.5 s): don't say it twice
+                bool duplicate = pendingToast.StartsWith("EMERGENCY BRAKE", StringComparison.Ordinal);
+                if (!duplicate)
+                {
+                    toastPill.text = HudText.ForTouch(pendingToast);
+                    toastPill.AddToClassList("is-shown");
+                    toastUntil = Time.unscaledTime + ToastSeconds;
+                }
                 pendingToast = null;
-                toastPill.AddToClassList("is-shown");
-                toastUntil = Time.unscaledTime + ToastSeconds;
             }
             else if (toastUntil > 0f && Time.unscaledTime > toastUntil)
             {
@@ -555,6 +627,85 @@ namespace BharatRailSim.UI
                 refreshTimer = 0f;
                 Refresh(st);
             }
+        }
+
+        /// <summary>The run is over: after a short pause the run card replaces the driving controls.</summary>
+        private void UpdateRunEnd(GameState st)
+        {
+            if (runCard != null && (st.run == null || st.run != cardRun))
+            {
+                // a new run started under the same HUD (should not happen: restarts reload the scene)
+                runCard.Close();
+                runCard = null;
+                safe.style.display = DisplayStyle.Flex;
+            }
+            if (!runEnded || runCard != null) return;
+            if (Time.unscaledTime - runEndedAt < RunCardDelay) return;
+            runEnded = false;
+            var run = st.run;
+            if (run == null) return;
+            var scene = FindAnyObjectByType<DrivingScene>();
+            ShowRunCard(RunCardData.FromRun(st, scene != null ? scene.RouteData : null, endOutcome ?? GameManager.Instance?.LastOutcome), run);
+        }
+
+        internal void ShowRunCard(RunCardData data, RunState run)
+        {
+            ReleaseFingers();
+            ShowCameraSheet(false);
+            ShowPauseSheet(false);
+            if (SettingsScreen.Current != null) SettingsScreen.Current.Close();
+            cardRun = run;
+            safe.style.display = DisplayStyle.None; // the driving controls go; the scene stays behind the card
+            runCard = RunCard.Show(overlay, data);
+            HapticFeedback.Play(HapticPattern.StationStop);
+        }
+
+        internal void HideRunCard()
+        {
+            if (runCard == null) return;
+            runCard.Close();
+            runCard = null;
+            cardRun = null;
+            safe.style.display = DisplayStyle.Flex;
+        }
+
+        /// <summary>Trainee drives with the combined lever (mobile CLAUDE.md §6); the run's own difficulty decides.</summary>
+        private void UpdateLeverMode(GameState st)
+        {
+            string diff = st.run != null && st.run.difficulty != null ? st.run.difficulty.id : st.settings.difficulty;
+            bool want = forceCombined || diff == "trainee";
+            if (want == combinedMode) return;
+            ReleaseFingers();
+            combinedMode = want;
+            power.style.display = want ? DisplayStyle.None : DisplayStyle.Flex;
+            brake.style.display = want ? DisplayStyle.None : DisplayStyle.Flex;
+            combined.style.display = want ? DisplayStyle.Flex : DisplayStyle.None;
+            root.EnableInClassList("combined", want);
+            var train = st.train;
+            // start where the train is: coasting, or braking if the brake is on
+            combined.SetValue(train == null ? 0f : train.brakeHandle > 0.05f ? -(CombinedLever.RegenOnly + (1f - CombinedLever.RegenOnly) * train.brakeHandle) : Mathf.Max(0f, train.lever));
+        }
+
+        /// <summary>settings.showFps: frames per second, measured over half a second, next to the clock.</summary>
+        private void UpdateFps(float dt, GameState st)
+        {
+            bool want = st.settings.showFps;
+            if (want != fpsShown)
+            {
+                fpsShown = want;
+                fpsLabel.style.display = want ? DisplayStyle.Flex : DisplayStyle.None;
+                fpsTime = 0f;
+                fpsFrames = 0;
+            }
+            if (!want) return;
+            fpsTime += dt;
+            fpsFrames++;
+            if (fpsTime < 0.5f) return;
+            int fps = Mathf.RoundToInt(fpsFrames / fpsTime);
+            fpsTime = 0f;
+            fpsFrames = 0;
+            fpsLabel.text = HudText.Int(Mathf.Min(fps, 999)) + " FPS";
+            fpsLabel.EnableInClassList("is-low", fps < 30);
         }
 
         private void UpdateSafeArea()
@@ -590,10 +741,11 @@ namespace BharatRailSim.UI
         private void WriteInput(GameState st)
         {
             var train = st.train;
-            if (!InputEnabled)
+            if (!InputEnabled || runCard != null)
             {
-                // the self-test drives: show the real lever, hold nothing
-                if (train != null) power.SetTarget(train.lever);
+                // the self-test drives (or the run is over): show the real lever, hold nothing
+                if (train != null && !InputEnabled) power.SetTarget(train.lever);
+                if (runCard != null) ClearHeld(st.input);
                 emergencyPress = vcdPress = false;
                 pendingDir = null;
                 lastLeverCmd = 0;
@@ -608,9 +760,14 @@ namespace BharatRailSim.UI
                 // Something else moved the lever back (Kavach takes the throttle, winding it to 0): adopt it, so
                 // the lever does not creep back up by itself once Kavach lets go.
                 bool kavachHolds = st.kavach != null && st.kavach.throttleOff;
-                if ((lastLeverCmd > 0 && actual < lastLeverActual - 1e-4f) || (kavachHolds && power.Target > actual))
+                bool pulledBack = (lastLeverCmd > 0 && actual < lastLeverActual - 1e-4f) || kavachHolds;
+                if (combinedMode)
+                {
+                    if (pulledBack && combined.Value > 0f && combined.Value > actual && !combined.Dragging) combined.SetValue(Mathf.Max(0f, actual));
+                }
+                else if (pulledBack && power.Target > actual)
                     power.SetTarget(actual);
-                float target = power.Target;
+                float target = combinedMode ? combined.LeverTarget : power.Target;
                 // target 0: hold until the lever reaches exactly 0 (it stops there by itself, the "off" detent)
                 float band = target == 0f ? 0f : LeverDeadband;
                 if (actual < target - band) cmd = 1;
@@ -621,9 +778,20 @@ namespace BharatRailSim.UI
             input.leverUp = cmd > 0;
             input.leverDown = cmd < 0;
 
-            var d = brake.Detent;
-            input.brakeRelease = d == A9Detent.Release;
-            input.brakeApply = d == A9Detent.Service || d == A9Detent.Emergency;
+            if (combinedMode)
+            {
+                // the A9 follows the lever's brake target (held like a finger on the handle)
+                float bt = combined.BrakeTarget;
+                float bh = train != null ? train.brakeHandle : 0f;
+                input.brakeApply = combined.Emergency || bh < bt - LeverDeadband;
+                input.brakeRelease = !combined.Emergency && (bh > bt + LeverDeadband || (bt == 0f && bh > 0f));
+            }
+            else
+            {
+                var d = brake.Detent;
+                input.brakeRelease = d == A9Detent.Release;
+                input.brakeApply = d == A9Detent.Service || d == A9Detent.Emergency;
+            }
             input.horn = hornButton.IsDown;
             input.sand = sandButton.IsDown;
 
@@ -631,6 +799,11 @@ namespace BharatRailSim.UI
             if (vcdPress) { input.vcdAck = true; vcdPress = false; }
             if (emergencyPress) { input.emergency = true; emergencyPress = false; }
             StepReverser(st);
+        }
+
+        private static void ClearHeld(GameInput input)
+        {
+            input.leverUp = input.leverDown = input.brakeApply = input.brakeRelease = input.horn = input.sand = false;
         }
 
         private void RequestDirection(Direction d)
@@ -785,8 +958,8 @@ namespace BharatRailSim.UI
                 alertValue = value;
                 switch (kind)
                 {
-                    case 1: alertPill.text = "EMERGENCY BRAKE · stop, then A9 to REL"; break;
-                    case 2: alertPill.text = "TRACTION CUT · A9 to REL until BP 4.8"; break;
+                    case 1: alertPill.text = combinedMode ? "EMERGENCY BRAKE · stop, then push the lever up" : "EMERGENCY BRAKE · stop, then A9 to REL"; break;
+                    case 2: alertPill.text = combinedMode ? "TRACTION CUT · lever to 0 or up until BP 4.8" : "TRACTION CUT · A9 to REL until BP 4.8"; break;
                     case 3: alertPill.text = "OVERSPEED · limit " + HudText.Int(limit) + " km/h"; break;
                     case 4: alertPill.text = "BRAKE NOW · stop needs " + brakeNowText.Get(hud.stoppingDistanceM); break;
                 }
@@ -801,6 +974,15 @@ namespace BharatRailSim.UI
                 : lv < -0.005f ? HudText.Percent(HudText.BePercents, -lv) : "OFF";
             brake.footer.text = train != null && train.emergency ? "EMG" : HudText.Percent(HudText.A9Percents, hud.brakeHandle);
             brake.footer.EnableInClassList("is-red", train != null && train.emergency);
+            if (combinedMode)
+            {
+                bool emg = train != null && train.emergency;
+                combined.footer.text = emg ? "EMG"
+                    : lv > 0.005f ? HudText.Percent(HudText.TePercents, lv)
+                    : hud.brakeHandle > 0.005f ? HudText.Percent(HudText.A9Percents, hud.brakeHandle)
+                    : lv < -0.005f ? HudText.Percent(HudText.BePercents, -lv) : "COAST";
+                combined.footer.EnableInClassList("is-red", emg);
+            }
         }
 
         // ═══════════════════════════ auto-create (until DrivingScene adds the HUD) ═══════════════════════════

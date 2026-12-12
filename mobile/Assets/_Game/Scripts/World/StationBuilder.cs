@@ -445,7 +445,12 @@ namespace BharatRailSim.World
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterials = mats.ToArray();
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            // Shadows: the buildings, canopies, FOBs (body + roof) and facades cast the sun's shadow (web Station.jsx:
+            // roof + building model castShadow); platforms, lamps, signs and the stop plate only receive, so their
+            // materials skip the shadow pass. URP only draws casters inside the tier's shadow distance (none on Low).
+            foreach (var m in mats)
+                if (m != null && m != bodyMat && !facadeMats.ContainsValue(m)) m.SetShaderPassEnabled("ShadowCaster", false);
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             mr.receiveShadows = true;
 
             models.Add(model);

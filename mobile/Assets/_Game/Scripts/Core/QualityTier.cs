@@ -1,5 +1,16 @@
 // QualityTier — auto-detect and apply quality settings based on the GPU.
-// Reads configs/quality-tiers.json at startup.
+//
+// Each tier is one quality level in ProjectSettings/QualitySettings.asset, found BY NAME ("Low", "Medium",
+// "High"), and each level carries its own URP asset (Assets/Settings/URP_Low|Medium|High.asset):
+//   Low     MSAA off, no shadows, render scale 0.7, half-resolution textures (mobile CLAUDE.md §8.1: Shadows Off)
+//   Medium  MSAA 2x, hard main-light shadows to 80 m (1 cascade, 1024 map), render scale 0.85, anisotropic 2x
+//   High    MSAA 4x, soft shadows to 150 m (2 cascades, 2048 map; the web's High shadow box reaches ~140 m
+//           ahead of the camera), render scale 1.0, anisotropic 4-8x
+// The render scale lives in the URP asset (not Screen.SetResolution, which shrank the screen again on every
+// call), so Apply can be called any number of times (boot, settings, ThermalManager) without drifting.
+//
+// Self-tests / dev: "-quality low|medium|high" on the command line forces the tier: Detect returns it and
+// Apply keeps it whatever the saved setting asks for; ThermalManager then leaves the tier alone.
 
 using UnityEngine;
 
@@ -11,8 +22,43 @@ namespace BharatRailSim.Core
     {
         public static Tier Current { get; private set; } = Tier.Medium;
 
+        private static bool argsRead;
+        private static Tier? forced;
+
+        /// <summary>The tier given with "-quality low|medium|high", or null.</summary>
+        public static Tier? Forced
+        {
+            get
+            {
+                if (!argsRead)
+                {
+                    argsRead = true;
+                    var args = System.Environment.GetCommandLineArgs();
+                    for (int i = 0; i < args.Length - 1; i++)
+                    {
+                        if (args[i] != "-quality") continue;
+                        switch (args[i + 1].ToLowerInvariant())
+                        {
+                            case "low": forced = Tier.Low; break;
+                            case "medium": forced = Tier.Medium; break;
+                            case "high": forced = Tier.High; break;
+                        }
+                    }
+                }
+                return forced;
+            }
+        }
+
+        public static bool IsForced => Forced.HasValue;
+
         public static Tier Detect()
         {
+            if (Forced.HasValue)
+            {
+                Current = Forced.Value;
+                return Current;
+            }
+
             string gpu = SystemInfo.graphicsDeviceName.ToLowerInvariant();
             int vram = SystemInfo.graphicsMemorySize;
 
@@ -46,31 +92,57 @@ namespace BharatRailSim.Core
             return Current;
         }
 
+        public static string LevelName(Tier tier) => tier switch
+        {
+            Tier.Low => "Low",
+            Tier.High => "High",
+            _ => "Medium",
+        };
+
         public static void Apply(Tier tier)
         {
+            if (Forced.HasValue && tier != Forced.Value)
+            {
+                Debug.Log($"[Quality] -quality {Forced.Value} kept (asked for {tier})");
+                tier = Forced.Value;
+            }
             Current = tier;
-            int level = tier switch
-            {
-                Tier.Low => 0,
-                Tier.Medium => 1,
-                Tier.High => 2,
-                _ => 1
-            };
-            QualitySettings.SetQualityLevel(level, true);
 
-            // Resolution scaling
-            float dpr = tier switch
+            string name = LevelName(tier);
+            int level = System.Array.IndexOf(QualitySettings.names, name);
+            if (level < 0)
             {
-                Tier.Low => 0.7f,
-                Tier.Medium => 0.85f,
-                Tier.High => 1.0f,
-                _ => 0.85f
-            };
-            // Apply via dynamic resolution if available, or manual render scale
-            Screen.SetResolution(
-                Mathf.RoundToInt(Screen.width * dpr),
-                Mathf.RoundToInt(Screen.height * dpr),
-                Screen.fullScreenMode);
+                // a QualitySettings.asset without the three named levels: fall back to the order
+                level = Mathf.Clamp((int)tier, 0, QualitySettings.names.Length - 1);
+                Debug.LogWarning($"[Quality] no quality level named {name}; using level {level} ({QualitySettings.names[level]})");
+            }
+            if (QualitySettings.GetQualityLevel() != level)
+                QualitySettings.SetQualityLevel(level, true);
+
+            // Anisotropic filtering: forced on for every mipmapped texture (ground, ballast, platforms, coach
+            // sides, scenery atlas) on Medium/High, off on Low. Limits are (forced minimum, global maximum).
+            switch (tier)
+            {
+                case Tier.Low:
+                    QualitySettings.anisotropicFiltering = AnisotropicFiltering.Disable;
+                    break;
+                case Tier.Medium:
+                    QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+                    Texture.SetGlobalAnisotropicFilteringLimits(2, 2);
+                    break;
+                default:
+                    QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
+                    Texture.SetGlobalAnisotropicFilteringLimits(4, 8);
+                    break;
+            }
+
+            var urp = QualitySettings.renderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+            if (urp != null)
+                Debug.Log($"[Quality] tier {tier}: level {QualitySettings.names[level]}, URP {urp.name}, MSAA {urp.msaaSampleCount}x, " +
+                          $"render scale {urp.renderScale:0.##}, shadows {(urp.supportsMainLightShadows ? $"{urp.shadowDistance:0} m, {urp.shadowCascadeCount} cascade(s), {urp.mainLightShadowmapResolution} map, soft {urp.supportsSoftShadows}" : "off")}, " +
+                          $"aniso {QualitySettings.anisotropicFiltering}");
+            else
+                Debug.Log($"[Quality] tier {tier}: level {QualitySettings.names[level]} (no URP asset on the level)");
         }
 
         public static int MaxDrawCalls => Current switch

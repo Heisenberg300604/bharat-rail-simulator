@@ -42,18 +42,35 @@ namespace BharatRailSim.Network
         /// <summary>Route id of the leg being driven (direction of travel), or null.</summary>
         public string CurrentRouteId => currentLeg?.routeId;
 
+        /// <summary>Index of the next leg to drive (web trip.index): the leg being driven, the one after the interlude's
+        /// finished leg, or legs.Count when the trip is complete.</summary>
+        public int NextIndex =>
+            currentTrip == null ? 0
+            : state == TripState.Completed ? currentTrip.legs.Count
+            : state == TripState.Interlude ? currentLegIndex + 1
+            : currentLegIndex;
+
+        /// <summary>The leg to drive next (web trips.currentLeg), or null when the trip is complete.</summary>
+        public PlannedLeg UpcomingLeg =>
+            currentTrip != null && NextIndex < currentTrip.legs.Count ? currentTrip.legs[NextIndex] : null;
+
+        /// <summary>The most recently finished leg (driven or ridden), or null.</summary>
+        public LegResult LastResult => legResults.Count > 0 ? legResults[legResults.Count - 1] : null;
+
         /// <summary>The leg that comes after the one at currentLegIndex, or null at the end of the trip.</summary>
         public PlannedLeg NextPlannedLeg =>
             currentTrip != null && currentLegIndex + 1 < currentTrip.legs.Count ? currentTrip.legs[currentLegIndex + 1] : null;
 
-        /// <summary>Start a new trip and begin its first leg. highlightsOnly = drive only highlight legs (the first leg always is one).</summary>
-        public void StartTrip(PlannedTrip trip, bool highlightsOnly = false)
+        /// <summary>Start a new trip and begin its first leg. highlightsOnly = drive only highlight legs (the first leg
+        /// always is one). departMin = the trip clock at departure (web: always DepartMin, 06:00; the mobile planner
+        /// lets the player leave at another time of day — a game choice, the clock then runs exactly as on the web).</summary>
+        public void StartTrip(PlannedTrip trip, bool highlightsOnly = false, float departMin = DepartMin)
         {
             currentTrip = trip;
             this.highlightsOnly = highlightsOnly;
             currentLegIndex = 0;
             legResults.Clear();
-            clockMin = DepartMin;
+            clockMin = departMin;
             state = TripState.Planning;
             StartLeg(0);
         }
@@ -274,6 +291,35 @@ namespace BharatRailSim.Network
             int day = Mathf.FloorToInt(clockMinutes / 1440f) + 1;
             int m = Mathf.RoundToInt(clockMinutes % 1440f);
             return $"Day {day} · {m / 60:D2}:{m % 60:D2}";
+        }
+
+        /// <summary>Trip clock when leg `index` starts (driving or riding a leg moves the clock by the same amount,
+        /// so this does not depend on how the earlier legs were done).</summary>
+        public static float ClockAtLegStart(PlannedTrip trip, int index, float departMin = DepartMin)
+        {
+            float clock = departMin;
+            for (int i = 0; i < index && i < trip.legs.Count; i++) clock += trip.legs[i].realKm / RealAvgKmh * 60f;
+            return clock;
+        }
+
+        /// <summary>The hub where the first night leg of the trip starts ("Night falls near Itarsi"), or null when
+        /// every leg runs in daylight. Display only.</summary>
+        public static string NightFallsAt(PlannedTrip trip, float departMin = DepartMin)
+        {
+            if (trip == null) return null;
+            for (int i = 1; i < trip.legs.Count; i++)
+                if (TimeOfDayAt(ClockAtLegStart(trip, i, departMin)) == "night" && TimeOfDayAt(ClockAtLegStart(trip, i - 1, departMin)) != "night")
+                    return trip.legs[i].fromHub;
+            return null;
+        }
+
+        /// <summary>Departure clock for a time-of-day choice in the planner: morning = the web's 06:00 departure, the
+        /// others the clock time of the web's lighting preset (environment.js TIME_OF_DAY: 13:00, 17:50, 22:15).</summary>
+        public static float DepartureFor(string timeOfDay)
+        {
+            if (timeOfDay == null || timeOfDay == "morning") return DepartMin;
+            var preset = BharatRailSim.World.EnvironmentModel.TimeOfDay(timeOfDay);
+            return preset != null ? (float)(preset.clock / 60.0) : DepartMin;
         }
 
         // ── Trip stats ──

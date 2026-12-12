@@ -3,7 +3,9 @@
 // 20 m wall shows five windows, not one stretched window; windows and shop boards light up at night.
 // Mesh layout (World/SceneryBuilder.cs): COLOR = paint (sRGB bytes), TEXCOORD0 = (u, v, tile + seed) where
 // tile = floor(z) is the atlas tile and frac(z) a per-object seed that decides which windows are lit.
-// Self-contained like BharatRail/Water (main light, ambient probe, linear fog computed here).
+// Self-contained like BharatRail/Water (main light, trilight ambient, linear fog computed here; helpers in
+// ../BharatRailLighting.hlsl). Receives the sun's shadow (per pixel; the lighting itself stays per vertex) and
+// casts it (ShadowCaster pass; SceneryBuilder turns casting on for the far/classic patches, not the near detail).
 // Loaded with Resources.Load<Shader>("BharatRailScenery"). Global float _BharatKitGlow = night glow (0 = day).
 Shader "BharatRail/Scenery"
 {
@@ -26,7 +28,9 @@ Shader "BharatRail/Scenery"
             #pragma fragment frag
             #pragma target 3.0
             #pragma multi_compile_instancing
-            #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+            #pragma multi_compile _ _MAIN_LIGHT_SHADOWS _MAIN_LIGHT_SHADOWS_CASCADE
+            #pragma multi_compile_fragment _ _SHADOWS_SOFT
+            #include "Assets/_Game/Shaders/BharatRailLighting.hlsl"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
@@ -54,8 +58,12 @@ Shader "BharatRail/Scenery"
             {
                 float4 positionCS : SV_POSITION;
                 float3 uvt : TEXCOORD0;
-                float3 lit : TEXCOORD1;      // paint x (ambient + sun)
+                float3 lit : TEXCOORD1;      // paint x (ambient + sun); with shadows: paint x ambient
                 float viewDepth : TEXCOORD2;
+            #ifdef BHARAT_SHADOWS
+                float3 sun : TEXCOORD3;      // paint x sun (x the shadow per pixel)
+                float3 positionWS : TEXCOORD4;
+            #endif
             };
 
             float3 PaintToWorking(float3 c)
@@ -79,10 +87,16 @@ Shader "BharatRail/Scenery"
                 o.positionCS = TransformWorldToHClip(positionWS);
                 float3 n = normalize(TransformObjectToWorldNormal(v.normalOS));
                 float3 l = normalize(_MainLightPosition.xyz);
-                float4 n4 = float4(n, 1.0);
-                float3 ambient = max(float3(dot(unity_SHAr, n4), dot(unity_SHAg, n4), dot(unity_SHAb, n4)), 0.0);
+                float3 ambient = BharatAmbient(n);
                 // flat shaded: every corner of a face carries the face normal, so lighting per vertex is exact
-                o.lit = PaintToWorking(paint) * (ambient + _MainLightColor.rgb * saturate(dot(n, l)));
+                float3 p = PaintToWorking(paint);
+            #ifdef BHARAT_SHADOWS
+                o.lit = p * ambient;
+                o.sun = p * _MainLightColor.rgb * saturate(dot(n, l));
+                o.positionWS = positionWS;
+            #else
+                o.lit = p * (ambient + _MainLightColor.rgb * saturate(dot(n, l)));
+            #endif
                 o.uvt = v.uvt;
                 o.viewDepth = o.positionCS.w;
                 return o;
@@ -97,7 +111,11 @@ Shader "BharatRail/Scenery"
                 float2 auv = float2((cell.x + inner.x) / 8.0, (3.0 - cell.y + inner.y) / 4.0);
                 float2 gs = float2(0.96 / 8.0, 0.96 / 4.0);
                 float4 texel = SAMPLE_TEXTURE2D_GRAD(_MainTex, sampler_MainTex, auv, ddx(i.uvt.xy) * gs, ddy(i.uvt.xy) * gs);
+            #ifdef BHARAT_SHADOWS
+                float3 col = (i.lit + i.sun * BharatShadow(i.positionWS)) * texel.rgb;
+            #else
                 float3 col = i.lit * texel.rgb;
+            #endif
 
                 if (_BharatKitGlow > 0.0)
                 {
@@ -125,6 +143,41 @@ Shader "BharatRail/Scenery"
 
         Pass
         {
+            Name "ShadowCaster"
+            Tags { "LightMode" = "ShadowCaster" }
+            ZWrite On
+            ZTest LEqual
+            ColorMask 0
+            Cull Back
+
+            HLSLPROGRAM
+            #pragma vertex vert
+            #pragma fragment frag
+            #pragma multi_compile_instancing
+            #include "Assets/_Game/Shaders/BharatRailLighting.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _MainTex_ST;
+            CBUFFER_END
+
+            struct ShadowAttributes
+            {
+                float4 positionOS : POSITION;
+                float3 normalOS : NORMAL;
+                UNITY_VERTEX_INPUT_INSTANCE_ID
+            };
+
+            float4 vert(ShadowAttributes v) : SV_POSITION
+            {
+                UNITY_SETUP_INSTANCE_ID(v);
+                return BharatShadowCasterPosition(TransformObjectToWorld(v.positionOS.xyz), TransformObjectToWorldNormal(v.normalOS));
+            }
+            float4 frag() : SV_Target { return 0; }
+            ENDHLSL
+        }
+
+        Pass
+        {
             Name "DepthOnly"
             Tags { "LightMode" = "DepthOnly" }
             ZWrite On
@@ -136,6 +189,10 @@ Shader "BharatRail/Scenery"
             #pragma fragment frag
             #pragma multi_compile_instancing
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Core.hlsl"
+
+            CBUFFER_START(UnityPerMaterial)
+                float4 _MainTex_ST;
+            CBUFFER_END
 
             struct DepthAttributes
             {

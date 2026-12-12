@@ -460,7 +460,7 @@ namespace BharatRailSim.Train
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
             mr.shadowCastingMode = shadows;
-            mr.receiveShadows = false;
+            mr.receiveShadows = true; // BharatRail/Vehicle + Livery take the sun's shadow (Medium/High)
             mr.lightProbeUsage = LightProbeUsage.Off;
             mr.reflectionProbeUsage = ReflectionProbeUsage.Off;
             mr.motionVectorGenerationMode = MotionVectorGenerationMode.ForceNoMotion;

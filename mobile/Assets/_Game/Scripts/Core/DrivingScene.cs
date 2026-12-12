@@ -51,8 +51,16 @@ namespace BharatRailSim.Core
         /// <summary>Route driven when GameState.routeId is empty or names no exported route.</summary>
         public const string DefaultRouteId = "net-ndls-agc";
 
-        private void Start()
+        /// <summary>World build progress 0…1 while Start builds the scene over several frames (loading card).</summary>
+        public static float BuildProgress { get; private set; }
+        /// <summary>True once the whole world, the train and the run are built and the simulation is wired.</summary>
+        public static bool WorldReady { get; private set; }
+        private bool worldReady;
+
+        private System.Collections.IEnumerator Start()
         {
+            BuildProgress = 0f;
+            WorldReady = false;
             // The touch driving HUD (UI Toolkit) and the camera gestures on the 3D view around it.
             var hud = FindFirstObjectByType<BharatRailSim.UI.DrivingHUD>();
             if (hud == null) hud = gameObject.AddComponent<BharatRailSim.UI.DrivingHUD>();
@@ -65,7 +73,7 @@ namespace BharatRailSim.Core
             if (gm == null)
             {
                 Debug.LogError("DrivingScene: GameManager not found. Was Boot scene loaded first?");
-                return;
+                yield break;
             }
 
             // The web game's exported route (web buildRoute output, see RouteLoader)
@@ -82,7 +90,7 @@ namespace BharatRailSim.Core
 
             if (data != null && data.segments != null && data.segments.Length > 0)
             {
-                BuildFromRoute(data);
+                yield return BuildFromRoute(data);
                 Debug.Log($"[DrivingScene] Built {routeId} ({route.length:0} m) in {sw.ElapsedMilliseconds} ms");
             }
             else
@@ -90,6 +98,16 @@ namespace BharatRailSim.Core
                 Debug.LogWarning($"DrivingScene: route '{routeId}' not found, using default");
                 BuildDefaultTestTrack();
             }
+            BuildProgress = 1f;
+            worldReady = true;
+            WorldReady = true;
+        }
+
+        /// <summary>Hand the next frame to the loading card (it animates while the world builds in steps).</summary>
+        private static object Step(float progress)
+        {
+            BuildProgress = progress;
+            return null;
         }
 
         /// <summary>
@@ -97,7 +115,7 @@ namespace BharatRailSim.Core
         /// the whole run comes from RunSetup.Create (signalling, incidents, run limits, Kavach, VCD, the train at
         /// journey.startDistance, AI trains); this method builds the world around it.
         /// </summary>
-        private void BuildFromRoute(RouteJson r)
+        private System.Collections.IEnumerator BuildFromRoute(RouteJson r)
         {
             RouteData = r;
             route = RouteLoader.BuildRoute(r);
@@ -120,8 +138,12 @@ namespace BharatRailSim.Core
                       $"incidents {gm.State.settings.incidents}, {run.signalling.up.Count} signals, " +
                       $"{run.aiTrains.Count} AI trains, seeds {signalSeed}/{incidentSeed}");
 
-            // Build the world (P3: each part is a port of the web builder, golden-tested in EditMode)
+            yield return Step(0.1f);
+
+            // Build the world (P3: each part is a port of the web builder, golden-tested in EditMode), one part
+            // per frame so the loading card keeps moving (nothing per-frame runs until worldReady).
             terrain.Generate(route, r);
+            yield return Step(0.25f);
             CameraRig.SetGroundSampler((s, lat) => terrain.GroundHeight(s, lat));
             var field = terrain.Field;
             System.Func<float, float, float> groundY = (s, lat) => (float)field.GroundY(s, lat);
@@ -130,19 +152,23 @@ namespace BharatRailSim.Core
             track.Build(route, r, groundY);          // first: sets the shared material template
             signals.Build(route, r);                 // both lines; lamps follow the run's signalling
             playerSignals = run.signalling.up.ToArray();
+            yield return Step(0.4f);
             structures = Part(structures);
             structures.Build(route, r, groundY, naturalY);
             boards = Part(boards);
             boards.Build(route, r);
             boards.SetIncidentBoards(run.incidents?.boards);
+            yield return Step(0.5f);
 
             stations.classicStations = gm.State.settings.scenery == "classic";
             stations.Build(route, r);
             landmarks = Part(landmarks);
             landmarks.Build(route, r, groundY);
+            yield return Step(0.6f);
 
             if (scenery != null)
                 scenery.Build(r.id, -1f, gm.State.settings.scenery != "classic");   // web richScenery / classic, tier density
+            yield return Step(0.75f);
 
             // Sky, sun, fog, weather (web Atmosphere/Weather): replaces the old fixed time-of-day presets.
             string timeKey = gm.TripManager != null && gm.TripManager.currentLeg != null
@@ -159,10 +185,12 @@ namespace BharatRailSim.Core
             weatherFx.Begin(atmosphere, cam, WeatherEffects.DropCountFor(QualityTier.Current));
             atmosphere.WeatherNews += msg => gm.State.ShowToast(msg);
             if (scenery != null) atmosphere.Changed += scenery.OnEnvironment;   // night windows / shop boards
+            yield return Step(0.8f);
 
             // The player's train (web Train.jsx buildVehicleList + updateAll), then the parked and AI trains.
             CoachBodies.SetRoute(r);                 // destination boards on the coach sides (web routeBoards)
             BuildPlayerTrain(gm.State.settings.locomotive, gm.State.settings.coachLivery);
+            yield return Step(0.9f);
             otherTrains = Part(otherTrains);
             ApplyModelLods();
             otherTrains.Build(r, track.Lines, gm.State.settings.coachLivery);
@@ -258,7 +286,7 @@ namespace BharatRailSim.Core
 
         private void Update()
         {
-            if (route == null || gm == null) return;
+            if (!worldReady || route == null || gm == null) return;
 
             var train = gm.State.train;
             if (train == null) return;

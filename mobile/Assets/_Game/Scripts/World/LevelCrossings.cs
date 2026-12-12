@@ -96,7 +96,7 @@ namespace BharatRailSim.World
                     go.AddComponent<MeshFilter>().sharedMesh = boom;
                     var bmr = go.AddComponent<MeshRenderer>();
                     bmr.sharedMaterial = material;
-                    bmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                    bmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; // web Road.jsx gateBoom castShadow
                     if (side == 0) g.up = go.transform; else g.down = go.transform;
                 }
             }
@@ -105,7 +105,7 @@ namespace BharatRailSim.World
             fgo.AddComponent<MeshFilter>().sharedMesh = SceneryBuilder.ToMesh(k, fgo.name, out _);
             var mr = fgo.AddComponent<MeshRenderer>();
             mr.sharedMaterial = material;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On; // web: gate cabin and posts castShadow
             Tick(0, -1e9, 0, 1);
         }
 

@@ -33,7 +33,7 @@ console.log('Exporting shared data from web game...\n');
 // mobile app always gets the game's real figures. Never hand-copy numbers here.
 console.log('1. Game config (train physics, locomotives, consists, coach types)');
 
-const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, FORMATION, DIFFICULTY, locoLength, trainConfigFor } =
+const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, FORMATION, DIFFICULTY, LIVERIES, locoLength, trainConfigFor } =
   await import('../src/game/config/gameConfig.js');
 const { createTrainState, stepTrain } = await import('../src/game/simulation/trainSimulation.js');
 const { HORN_CODE_MEANING } = await import('../src/game/simulation/hornCodes.js');
@@ -57,8 +57,10 @@ const configOut = {
     config: trainConfigFor(id),
   })),
   consists: Object.entries(CONSISTS).map(([id, c]) => ({
-    id, type: c.type, livery: c.livery ?? '', count: c.count, massT: c.massT, passenger: Boolean(c.passenger),
+    id, label: c.label ?? id, type: c.type, livery: c.livery ?? '', count: c.count, massT: c.massT, passenger: Boolean(c.passenger),
     brakeVan: c.brakeVan ?? '', slr: Boolean(c.slr),
+    // the livery's body + band colours (LIVERIES), for the rake picker's swatch ('' for wagons)
+    paint: LIVERIES[c.livery]?.paint ?? '', paint2: LIVERIES[c.livery]?.paint2 ?? '',
   })),
   coachTypes: Object.entries(COACH_TYPES).map(([id, t]) => ({
     id, length: t.length, gap: t.gap, bogieSpacing: t.bogieSpacing, wheelRadius: t.wheelRadius,
@@ -76,7 +78,7 @@ const configOut = {
   })),
   // DIFFICULTY flags (web gameConfig.js); stopZoneHalf null (use the stop's own zone) is exported as 0.
   difficulty: Object.entries(DIFFICULTY).map(([id, d]) => ({
-    id, label: d.label, stopZoneHalf: d.stopZoneHalf ?? 0, spad: d.spad, kavach: d.kavach, vcd: d.vcd,
+    id, label: d.label, blurb: d.blurb ?? '', stopZoneHalf: d.stopZoneHalf ?? 0, spad: d.spad, kavach: d.kavach, vcd: d.vcd,
     adhesion: d.adhesion, stoppingHud: d.stoppingHud, hints: d.hints,
   })),
 };
@@ -218,7 +220,7 @@ const { NETWORK } = await import('../src/game/network/indiaNetwork.js');
 const { allLegs, legLengthM, legMinutes, legHighlight } = await import('../src/game/network/planner.js');
 const { getRouteDef, isRouteId } = await import('../src/game/routes/index.js');
 const { buildRoute } = await import('../src/game/routes/buildRoute.js');
-const { hubXY, MAP_W, MAP_H, INDIA_VIEWBOX, NETWORK_VIEWBOX, INDIA_MAINLAND_PATH, INDIA_ISLANDS_PATHS } =
+const { hubXY, MAP_W, MAP_H, INDIA_VIEWBOX, NETWORK_VIEWBOX, INDIA_MAINLAND_PATH, INDIA_ISLANDS_PATHS, LABEL_LEFT } =
   await import('../src/game/network/mapLayout.js');
 const { legId } = await import('../src/game/network/generateLeg.js');
 
@@ -359,7 +361,7 @@ const networkOut = {
     hubs: hubCodes.map((code) => {
       const xy = hubXY(code);
       if (!xy) throw new Error(`No map position for hub ${code}`);
-      return { code, x: xy[0], y: xy[1] };
+      return { code, x: xy[0], y: xy[1], labelLeft: LABEL_LEFT.has(code) }; // labelLeft: name drawn left of the dot
     }),
     mainlandPath: INDIA_MAINLAND_PATH,
     islandsPaths: [...INDIA_ISLANDS_PATHS],

@@ -25,7 +25,7 @@ namespace BharatRailSim.UI.Hud
         public static Color WithAlpha(Color c, float a) { c.a = a; return c; }
     }
 
-    public enum HudIconKind { None, Horn, Sand, Camera, Pause, Emergency, Eye, Play, Restart, Close }
+    public enum HudIconKind { None, Horn, Sand, Camera, Pause, Emergency, Eye, Play, Restart, Close, Gear, Help, Home, Next, Chevron, Check, Train }
 
     public static class HudDraw
     {
@@ -162,6 +162,68 @@ namespace BharatRailSim.UI.Hud
                 case HudIconKind.Close:
                     Line(p, P(6f, 6f), P(18f, 18f));
                     Line(p, P(18f, 6f), P(6f, 18f));
+                    break;
+
+                case HudIconKind.Gear:
+                {
+                    // eight teeth round a ring with a hole
+                    p.BeginPath();
+                    for (int i = 0; i < 8; i++)
+                    {
+                        float a0 = (i * 45f - 11f) * Mathf.Deg2Rad, a1 = (i * 45f + 11f) * Mathf.Deg2Rad;
+                        float a2 = (i * 45f + 22.5f - 9f) * Mathf.Deg2Rad, a3 = (i * 45f + 22.5f + 9f) * Mathf.Deg2Rad;
+                        Vector2 Pt(float a, float r) => P(12f + Mathf.Cos(a) * r, 12f + Mathf.Sin(a) * r);
+                        if (i == 0) p.MoveTo(Pt(a0, 9.6f)); else p.LineTo(Pt(a0, 9.6f));
+                        p.LineTo(Pt(a1, 9.6f));
+                        p.LineTo(Pt(a2, 7.2f));
+                        p.LineTo(Pt(a3, 7.2f));
+                    }
+                    p.ClosePath();
+                    p.Stroke();
+                    p.BeginPath(); p.Arc(P(12f, 12f), 3f * s, Angle.Degrees(0f), Angle.Degrees(360f)); p.ClosePath(); p.Stroke();
+                    break;
+                }
+
+                case HudIconKind.Help:
+                    p.BeginPath(); p.Arc(P(12f, 12f), 9.5f * s, Angle.Degrees(0f), Angle.Degrees(360f)); p.ClosePath(); p.Stroke();
+                    p.BeginPath(); p.Arc(P(12f, 9.6f), 3f * s, Angle.Degrees(-160f), Angle.Degrees(60f)); p.Stroke();
+                    Line(p, P(13.5f, 12.2f), P(12f, 13.6f));
+                    FillCircle(p, P(12f, 17.2f), 1.3f * s, col);
+                    break;
+
+                case HudIconKind.Home:
+                    p.BeginPath();
+                    p.MoveTo(P(3.5f, 11.5f)); p.LineTo(P(12f, 4f)); p.LineTo(P(20.5f, 11.5f));
+                    p.Stroke();
+                    p.BeginPath();
+                    p.MoveTo(P(6f, 10f)); p.LineTo(P(6f, 20f)); p.LineTo(P(18f, 20f)); p.LineTo(P(18f, 10f));
+                    p.Stroke();
+                    FillRounded(p, new Rect(P(10f, 14f), new Vector2(4f * s, 6f * s)), 0.5f * s, col);
+                    break;
+
+                case HudIconKind.Next:
+                    Line(p, P(4f, 12f), P(19f, 12f));
+                    p.BeginPath(); p.MoveTo(P(13f, 6f)); p.LineTo(P(19.5f, 12f)); p.LineTo(P(13f, 18f)); p.Stroke();
+                    break;
+
+                case HudIconKind.Chevron:
+                    p.lineWidth = 2.4f * s;
+                    p.BeginPath(); p.MoveTo(P(9f, 5f)); p.LineTo(P(16f, 12f)); p.LineTo(P(9f, 19f)); p.Stroke();
+                    break;
+
+                case HudIconKind.Check:
+                    p.lineWidth = 2.6f * s;
+                    p.BeginPath(); p.MoveTo(P(5f, 12.5f)); p.LineTo(P(10f, 17.5f)); p.LineTo(P(19.5f, 6.5f)); p.Stroke();
+                    break;
+
+                case HudIconKind.Train:
+                    // a loco front: body, windscreen, two lamps, rails
+                    StrokeRounded(p, new Rect(P(5f, 3f), new Vector2(14f * s, 15f * s)), 3f * s, col, 2f * s);
+                    FillRounded(p, new Rect(P(7.5f, 5.5f), new Vector2(9f * s, 5f * s)), 1f * s, col);
+                    FillCircle(p, P(8.6f, 14.6f), 1.3f * s, col);
+                    FillCircle(p, P(15.4f, 14.6f), 1.3f * s, col);
+                    Line(p, P(7f, 18f), P(4f, 21.5f));
+                    Line(p, P(17f, 18f), P(20f, 21.5f));
                     break;
             }
         }
