@@ -15,7 +15,7 @@ namespace BharatRailSim.UI.Title
     public enum TIcon
     {
         None, Back, Swap, Star, Sun, Moon, Sunrise, Sunset, School, Records, Gear, Play, Close, Pin, Clock, Bolt,
-        Seat, Save, Check, Plus, Minus, Fit, Route, Flag,
+        Seat, Save, Check, Plus, Minus, Fit, Route, Flag, Info,
     }
 
     public static class TitleColors
@@ -203,6 +203,12 @@ namespace BharatRailSim.UI.Title
                     Circle(5.5f, 18.5f, 2.6f, true);
                     Circle(18.5f, 5.5f, 2.6f, true);
                     p.BeginPath(); p.MoveTo(P(5.5f, 18.5f)); p.BezierCurveTo(P(5.5f, 9f), P(18.5f, 15f), P(18.5f, 5.5f)); p.Stroke();
+                    break;
+                case TIcon.Info:
+                    Circle(12f, 12f, 9.5f, false);
+                    Circle(12f, 7.6f, 1.4f, true);
+                    p.lineWidth = 2.4f * s;
+                    HudDraw.Line(p, P(12f, 11f), P(12f, 17.5f));
                     break;
                 case TIcon.Flag:
                     HudDraw.Line(p, P(5f, 3f), P(5f, 21f));

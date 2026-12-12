@@ -8,7 +8,11 @@
 //   Right corner reverser R N F + EMG (long-press) above the POWER lever (TE/BE target) and A9 BRAKE handle;
 //                on Trainee one combined DRIVE lever instead (up = power, down = brake; CombinedLever)
 //   The middle of the screen stays clear. Left-handed (settings.controls "left") swaps the corners.
-//   Sheets       camera picker, the pause menu (PauseMenu: settings, controls help, restart, quit), and the run
+//   Drone        (camera Drone) a card at the bottom middle: Fly / Hover / Follow, Watch the train, height and distance;
+//                in Fly a stick (left, above the status corner) and up / down / FAST buttons steer it
+//                (Cameras/CameraControls); the levers, horn and VCD keep working (the web never takes safety keys)
+//   Photo mode   PhotoMode (its own layer in this document; the HUD hides), from the pause menu or the camera sheet
+//   Sheets       camera picker (on the train / outside / drone + photo mode), the pause menu (PauseMenu: settings, controls help, restart, quit), and the run
 //                card when the run ends (RunCard, from GameState.OnJourneyComplete). Android Back (Escape) closes
 //                the top sheet first (UiBack), else pauses.
 //   Feedback     a UI click (AudioEngine.PlayClick "switch") and a haptic tick (settings.haptics) on VCD, the
@@ -100,13 +104,29 @@ namespace BharatRailSim.UI
         internal RunCard runCard;
         private RunState cardRun;
         private JourneyOutcome endOutcome;
-        private readonly HudButton[] cameraItems = new HudButton[8];
-        private static readonly CameraMode[] CameraModes =
+        // web CameraPicker groups: on the train, outside, drone (its three states) + photo mode
+        private static readonly (string title, (CameraMode mode, int drone, string label)[] items)[] CameraGroups =
         {
-            CameraMode.Cab, CameraMode.Coach, CameraMode.Door, CameraMode.LastCoach,
-            CameraMode.Orbit, CameraMode.Trackside, CameraMode.Chase, CameraMode.Drone,
+            ("ON THE TRAIN", new[] { (CameraMode.Cab, -1, "Cab"), (CameraMode.Coach, -1, "Coach"), (CameraMode.Door, -1, "Door"), (CameraMode.LastCoach, -1, "Last coach") }),
+            ("OUTSIDE", new[] { (CameraMode.Orbit, -1, "Orbit"), (CameraMode.Trackside, -1, "Trackside"), (CameraMode.Chase, -1, "Chase") }),
+            ("DRONE", new[] { (CameraMode.Drone, (int)DroneMode.Fly, "Fly"), (CameraMode.Drone, (int)DroneMode.Hover, "Hover"), (CameraMode.Drone, (int)DroneMode.Follow, "Follow") }),
         };
-        private static readonly string[] CameraLabels = { "Cab", "Coach", "Door", "Last coach", "Orbit", "Trackside", "Chase", "Drone" };
+        private readonly System.Collections.Generic.List<(HudButton b, CameraMode mode, int drone)> cameraItems = new();
+        internal HudButton photoItem;
+
+        // ── drone controls ──
+        internal VisualElement droneCard, droneLift;
+        internal HudStick droneStick;
+        internal HudButton droneUp, droneDown, droneFast, droneWatch;
+        private readonly HudButton[] droneModeBtns = new HudButton[3];
+        private Label droneInfo;
+        internal int testLift; // self-test: hold up (+1) / down (-1)
+        private bool droneFastOn, droneUiOn, droneFlyUiOn, droneUiInit;
+        private int shownDroneH = -1, shownDroneD = -1, shownDroneMode = -1, shownDroneLook = -1;
+        private readonly DistanceText droneDistText = new DistanceText();
+
+        // ── photo mode ──
+        internal PhotoMode photo;
 
         // ── input state ──
         private bool emergencyPress, vcdPress;
@@ -236,8 +256,10 @@ namespace BharatRailSim.UI
             BuildTopBar();
             BuildBanner();
             BuildBottom();
+            BuildDroneControls();
             BuildCameraSheet();
             BuildPauseMenu();
+            photo = new PhotoMode(docRoot);
             ApplyHandSetting();
             // inline, so no theme selector can swap the font on a label
             root.Query<Label>().ForEach(l => l.style.unityFontDefinition = font);
@@ -409,16 +431,149 @@ namespace BharatRailSim.UI
             panel.AddToClassList(HudButton.HitClass);
             panel.pickingMode = PickingMode.Position;
             Text("CAMERA", "sheet-title", panel);
-            var grid = El("cam-grid", panel);
-            for (int i = 0; i < CameraModes.Length; i++)
+            var cols = El("cam-cols", panel);
+            foreach (var (title, items) in CameraGroups)
             {
-                var mode = CameraModes[i];
-                var b = new HudButton(CameraLabels[i], HudIconKind.None, 0f, "cam-item");
-                b.Pressed += () => { Tick(); if (Rig != null) Rig.SetMode(mode); ShowCameraSheet(false); };
-                cameraItems[i] = b;
-                grid.Add(b);
+                var col = El("cam-col", cols);
+                Text(title, "cam-group", col);
+                foreach (var (mode, drone, label) in items)
+                {
+                    var b = new HudButton(label, HudIconKind.None, 0f, "cam-item");
+                    var m = mode;
+                    int dm = drone;
+                    b.Pressed += () =>
+                    {
+                        if (b.ClassListContains("is-disabled")) return;
+                        Tick();
+                        PickCamera(m, dm);
+                        ShowCameraSheet(false);
+                    };
+                    cameraItems.Add((b, m, dm));
+                    col.Add(b);
+                }
             }
+            photoItem = new HudButton("Photo mode", HudIconKind.Shutter, 18f, "cam-item", "cam-photo");
+            photoItem.Pressed += () => { Tick(); ShowCameraSheet(false); EnterPhoto(); };
+            panel.Add(photoItem);
             cameraSheet.style.display = DisplayStyle.None;
+        }
+
+        /// <summary>A camera from the sheet; a drone item also picks Fly / Hover / Follow (web setCamera + cycleDroneMode).</summary>
+        internal void PickCamera(CameraMode mode, int droneMode = -1)
+        {
+            var rig = Rig;
+            if (rig == null) return;
+            if (droneMode >= 0) rig.SetDroneMode((DroneMode)droneMode, false);
+            if (rig.mode != mode) rig.SetMode(mode);
+            if (mode == CameraMode.Drone && droneMode >= 0)
+                GameManager.Instance?.State.ShowToast(DroneToast((DroneMode)droneMode));
+        }
+
+        private static string DroneToast(DroneMode m) =>
+            m == DroneMode.Fly ? "Drone: Fly · stick to move, arrows up / down · the levers still drive"
+            : m == DroneMode.Hover ? "Drone: Hover · parked here · drag to look"
+            : "Drone: Follow · travels with the train · pinch: nearer / farther";
+
+        /// <summary>Photo mode from the sheet or the pause menu (web enterPhotoMode).</summary>
+        internal void EnterPhoto()
+        {
+            ReleaseFingers();
+            if (PhotoMode.Enter()) Tick();
+        }
+
+        /// <summary>The drone's touch controls: the stick and up / down / FAST (Fly only) and the mode card.</summary>
+        private void BuildDroneControls()
+        {
+            droneStick = new HudStick("drone-stick");
+            safe.Add(droneStick);
+            droneLift = El("drone-lift", safe);
+            droneUp = new HudButton(null, HudIconKind.Up, 18f, "btn-round", "drone-lift__btn");
+            droneDown = new HudButton(null, HudIconKind.Down, 18f, "btn-round", "drone-lift__btn");
+            droneFast = new HudButton("FAST", HudIconKind.Fast, 13f, "btn-round", "drone-lift__btn", "drone-fast");
+            droneFast.Pressed += () => { Tick(); droneFastOn = !droneFastOn; droneFast.EnableInClassList("is-on", droneFastOn); };
+            droneLift.Add(droneUp);
+            droneLift.Add(droneDown);
+            droneLift.Add(droneFast);
+
+            var wrap = El("drone-wrap", safe);
+            droneCard = El("drone-card", wrap);
+            droneCard.AddToClassList(HudButton.HitClass);
+            droneCard.pickingMode = PickingMode.Position;
+            var head = El("drone-head", droneCard);
+            Text("DRONE", "drone-tag", head);
+            droneInfo = Text("", "drone-info", head);
+            var row = El("drone-row", droneCard);
+            for (int i = 0; i < 3; i++)
+            {
+                var m = (DroneMode)i;
+                var b = new HudButton(BharatRailSim.Cameras.Drone.Label(m), HudIconKind.None, 0f, "drone-seg");
+                b.Pressed += () => { Tick(); if (Rig != null) Rig.SetDroneMode(m); };
+                droneModeBtns[i] = b;
+                row.Add(b);
+            }
+            droneWatch = new HudButton("WATCH", HudIconKind.Eye, 16f, "drone-watch");
+            droneWatch.Pressed += () =>
+            {
+                Tick();
+                var r = Rig;
+                if (r != null) r.SetDroneLook(r.Drone.look == DroneLook.Train ? DroneLook.Free : DroneLook.Train);
+            };
+            row.Add(droneWatch);
+            SetDroneUi(false, false);
+        }
+
+        private void SetDroneUi(bool on, bool fly)
+        {
+            if (droneUiInit && on == droneUiOn && fly == droneFlyUiOn) return;
+            droneUiInit = true;
+            droneUiOn = on;
+            droneFlyUiOn = fly;
+            droneCard.parent.style.display = on ? DisplayStyle.Flex : DisplayStyle.None;
+            var flyDisplay = on && fly ? DisplayStyle.Flex : DisplayStyle.None;
+            droneStick.style.display = flyDisplay;
+            droneLift.style.display = flyDisplay;
+            if (!(on && fly)) { droneStick.End(); droneUp.End(); droneDown.End(); }
+        }
+
+        /// <summary>Every frame: the drone card follows the camera; Fly feeds the stick to the camera.</summary>
+        private void UpdateDroneUi()
+        {
+            var rig = Rig;
+            bool on = rig != null && rig.mode == CameraMode.Drone && runCard == null;
+            bool fly = on && rig.Drone.mode == DroneMode.Fly;
+            if (on != droneUiOn || fly != droneFlyUiOn) SetDroneUi(on, fly);
+            if (fly)
+            {
+                CameraControls.Stick = droneStick.Value;
+                CameraControls.Lift = testLift != 0 ? testLift : droneUp.IsDown ? 1 : droneDown.IsDown ? -1 : 0;
+                CameraControls.Boost = droneFastOn;
+            }
+            else CameraControls.Clear();
+        }
+
+        /// <summary>10 Hz: the drone's mode, look and telemetry (web HUD drone pill).</summary>
+        private void RefreshDrone()
+        {
+            if (!droneUiOn) return;
+            var d = Rig.Drone;
+            int m = (int)d.mode, l = (int)d.look;
+            if (m != shownDroneMode)
+            {
+                shownDroneMode = m;
+                for (int i = 0; i < 3; i++) droneModeBtns[i].EnableInClassList("is-current", i == m);
+            }
+            if (l != shownDroneLook)
+            {
+                shownDroneLook = l;
+                droneWatch.EnableInClassList("is-on", d.look == DroneLook.Train);
+            }
+            int hm = Mathf.RoundToInt((float)d.height), dm = Mathf.RoundToInt((float)d.distance);
+            if (hm != shownDroneH || dm != shownDroneD)
+            {
+                shownDroneH = hm;
+                shownDroneD = dm;
+                droneInfo.text = "↑ " + HudText.Int(Mathf.Max(0, hm)) + " m · " + droneDistText.Get(dm) + " away";
+            }
         }
 
         private void BuildPauseMenu()
@@ -427,6 +582,7 @@ namespace BharatRailSim.UI
             pauseMenu.ResumeRequested += Resume;
             pauseMenu.RestartRequested += Restart;
             pauseMenu.QuitRequested += QuitToTitle;
+            pauseMenu.PhotoRequested += EnterPhoto;
             pauseMenu.CameraRequested += () =>
             {
                 // the picker over the paused scene: the view changes behind it; closing it brings the menu back
@@ -448,6 +604,11 @@ namespace BharatRailSim.UI
             leftGroup.style.right = left ? 8f : new StyleLength(StyleKeyword.Auto);
             rightGroup.style.right = left ? new StyleLength(StyleKeyword.Auto) : 8f;
             rightGroup.style.left = left ? 8f : new StyleLength(StyleKeyword.Auto);
+            // the drone stick sits above the status corner, its up / down column beside it (towards the middle)
+            droneStick.style.left = left ? new StyleLength(StyleKeyword.Auto) : 12f;
+            droneStick.style.right = left ? 12f : new StyleLength(StyleKeyword.Auto);
+            droneLift.style.left = left ? new StyleLength(StyleKeyword.Auto) : 128f;
+            droneLift.style.right = left ? 128f : new StyleLength(StyleKeyword.Auto);
         }
 
         // ═══════════════════════════ sheets, pause ═══════════════════════════
@@ -465,9 +626,18 @@ namespace BharatRailSim.UI
         {
             if (show)
             {
-                var current = Rig != null ? Rig.mode : CameraMode.Cab;
-                for (int i = 0; i < cameraItems.Length; i++)
-                    cameraItems[i].EnableInClassList("is-current", CameraModes[i] == current);
+                var rig = Rig;
+                var current = rig != null ? rig.mode : CameraMode.Cab;
+                int droneMode = rig != null ? (int)rig.Drone.mode : -1;
+                // web cameraAvailable: no coach interior or doorway on a freight train
+                var gm = GameManager.Instance;
+                var consist = gm != null ? ConfigLoader.ConsistFor(gm.State.settings.coachLivery) : null;
+                bool passenger = consist == null || consist.passenger;
+                foreach (var (b, mode, dm) in cameraItems)
+                {
+                    b.EnableInClassList("is-current", mode == current && (dm < 0 || dm == droneMode));
+                    b.EnableInClassList("is-disabled", !passenger && (mode == CameraMode.Coach || mode == CameraMode.Door));
+                }
             }
             bool was = cameraOpen;
             cameraOpen = show;
@@ -539,6 +709,9 @@ namespace BharatRailSim.UI
             power.Cancel();
             brake.Cancel();
             combined.Cancel();
+            droneStick.End();
+            droneUp.End();
+            droneDown.End();
         }
 
         // ═══════════════════════════ queries ═══════════════════════════
@@ -547,7 +720,7 @@ namespace BharatRailSim.UI
         /// point is on a HUD control or an open sheet, so the camera drag leaves it alone.</summary>
         public bool IsOverControl(Vector2 screenPos)
         {
-            if (root == null || !shown) return false;
+            if (root == null) return false; // the HUD root or the photo layer (hidden elements are never picked)
             var panel = root.panel;
             if (panel == null) return false;
             var p = RuntimePanelUtils.ScreenToPanel(panel, new Vector2(screenPos.x, Screen.height - screenPos.y));
@@ -557,7 +730,7 @@ namespace BharatRailSim.UI
         /// <summary>Same test in panel coordinates (top-left origin, panel units).</summary>
         internal bool IsOverPanelPoint(Vector2 p)
         {
-            if (root == null || !shown || root.panel == null) return false;
+            if (root == null || root.panel == null) return false;
             for (var e = root.panel.Pick(p); e != null; e = e.parent)
                 if (e.ClassListContains(HudButton.HitClass)) return true;
             return false;
@@ -571,6 +744,7 @@ namespace BharatRailSim.UI
             if (gm == null || root == null) return;
             var st = gm.State;
 
+            photo.Tick(st); // photo mode: its own layer, shown while GameScreen.Photo
             bool show = st.screen == GameScreen.Driving || st.screen == GameScreen.Paused || st.screen == GameScreen.JourneyComplete;
             if (show != shown)
             {
@@ -578,7 +752,12 @@ namespace BharatRailSim.UI
                 root.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
                 if (!show) { ReleaseFingers(); ShowCameraSheet(false); ShowPauseSheet(false); }
             }
-            if (!show) return;
+            if (!show)
+            {
+                if (st.screen != GameScreen.Photo) CameraControls.Clear();
+                return;
+            }
+            UpdateDroneUi();
 
             ShowPauseSheet((st.screen == GameScreen.Paused || forcePauseSheet) && runCard == null);
             UpdateSafeArea();
@@ -626,6 +805,7 @@ namespace BharatRailSim.UI
             {
                 refreshTimer = 0f;
                 Refresh(st);
+                RefreshDrone();
             }
         }
 
@@ -686,7 +866,8 @@ namespace BharatRailSim.UI
             combined.SetValue(train == null ? 0f : train.brakeHandle > 0.05f ? -(CombinedLever.RegenOnly + (1f - CombinedLever.RegenOnly) * train.brakeHandle) : Mathf.Max(0f, train.lever));
         }
 
-        /// <summary>settings.showFps: frames per second, measured over half a second, next to the clock.</summary>
+        /// <summary>settings.showFps: frames per second, measured over half a second, next to the clock, with the quality
+        /// tier's initial and the render scale.</summary>
         private void UpdateFps(float dt, GameState st)
         {
             bool want = st.settings.showFps;
@@ -704,7 +885,9 @@ namespace BharatRailSim.UI
             int fps = Mathf.RoundToInt(fpsFrames / fpsTime);
             fpsTime = 0f;
             fpsFrames = 0;
-            fpsLabel.text = HudText.Int(Mathf.Min(fps, 999)) + " FPS";
+            // the level in use, small: "58 FPS · M 85%" (tier initial + render scale; AdaptiveQuality changes it live)
+            fpsLabel.text = HudText.Int(Mathf.Min(fps, 999)) + " FPS · " + QualityTier.LevelName(QualityTier.Current)[0] + " " +
+                            HudText.Int(Mathf.RoundToInt(QualityTier.RenderScale * 100f)) + "%";
             fpsLabel.EnableInClassList("is-low", fps < 30);
         }
 

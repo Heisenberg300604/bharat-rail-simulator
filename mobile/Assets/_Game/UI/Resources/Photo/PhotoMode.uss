@@ -1,0 +1,106 @@
+/* PhotoMode — the photo mode bar and its move controls (Scripts/UI/PhotoMode.cs); shared pieces in Hud/UiKit.uss and
+   the round buttons in Hud/DrivingHUD.uss. Panel units: 432 tall (about 1 dp). Only the controls block the 3D view. */
+
+.photo-layer { -unity-text-generator: standard; }
+.photo-safe { }
+
+.photo-controls {
+    position: absolute;
+    left: 0; top: 0; right: 0; bottom: 0;
+}
+
+/* top left: what the gestures do */
+.photo-head {
+    position: absolute;
+    left: 10px; top: 10px;
+    padding: 7px 12px;
+    border-radius: 12px;
+    background-color: rgba(10, 14, 20, 0.62);
+}
+.photo-head__hint { font-size: 11px; color: #d5dde8; -unity-font-style: normal; margin-top: 2px; }
+
+/* the stick (left) and the up / down / fast column (right), above the bar */
+.hud-stick { width: 108px; height: 108px; }
+.photo-stick { position: absolute; left: 14px; bottom: 134px; }
+.photo-lift {
+    position: absolute;
+    right: 14px; bottom: 134px;
+    flex-direction: column;
+    align-items: center;
+}
+.photo-lift__btn { width: 48px; height: 48px; border-radius: 24px; margin-top: 6px; }
+.photo-fast .hud-btn__label { font-size: 8px; letter-spacing: 0; }
+.photo-fast.is-on { background-color: rgba(242, 169, 59, 0.55); border-color: #f2a93b; }
+
+/* the bar */
+.photo-bar {
+    position: absolute;
+    left: 10px; right: 10px; bottom: 10px;
+    padding: 8px 12px 10px 12px;
+    align-self: center;
+}
+.photo-row { flex-direction: row; align-items: center; }
+.photo-row--2 { margin-top: 8px; }
+.photo-label { font-size: 10px; color: #8b98ab; letter-spacing: 1.5px; margin-right: 8px; }
+.photo-label--gap { margin-left: 16px; }
+.photo-seg { flex-grow: 1; flex-shrink: 1; }
+.photo-seg .ui-seg__btn { height: 38px; min-width: 0; padding: 0 6px; }
+.photo-seg .ui-seg__btn .ui-btn__label { font-size: 12px; }
+
+.photo-btn { height: 46px; margin-left: 8px; padding: 0 14px; }
+.photo-btn .ui-btn__label { font-size: 14px; }
+.photo-btn .hud-icon { margin-right: 8px; }
+.photo-btn--shot { padding: 0 18px; }
+
+/* the lens slider */
+.hud-slider {
+    width: 190px; height: 44px;
+    justify-content: center;
+    flex-shrink: 1;
+}
+.hud-slider__track {
+    margin: 0 14px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.16);
+    overflow: hidden;
+}
+.hud-slider__fill { height: 100%; background-color: #f2a93b; }
+.hud-slider__thumb {
+    position: absolute;
+    top: 8px;
+    width: 28px; height: 28px;
+    border-radius: 14px;
+    background-color: #e9eef4;
+    border-width: 2px;
+    border-color: rgba(10, 14, 20, 0.5);
+}
+.hud-slider.is-down .hud-slider__thumb { background-color: #f2a93b; }
+.photo-lens__value { font-size: 13px; width: 34px; margin-left: 4px; color: #f4f6f9; }
+
+/* hidden bar: one small button to bring it back */
+.photo-show-wrap {
+    position: absolute;
+    right: 10px; top: 10px;
+}
+.photo-show { height: 44px; background-color: rgba(10, 14, 20, 0.62); }
+.photo-show .ui-btn__label { font-size: 13px; }
+.photo-show .hud-icon { margin-right: 8px; }
+
+/* toast: where the photo went */
+.photo-toast {
+    position: absolute;
+    top: 12px; left: 25%; right: 25%;
+    padding: 7px 16px;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: rgba(242, 169, 59, 0.65);
+    background-color: rgba(10, 14, 20, 0.88);
+    font-size: 13px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    opacity: 0;
+    transition-property: opacity;
+    transition-duration: 0.25s;
+}
+.photo-toast.is-shown { opacity: 1; }

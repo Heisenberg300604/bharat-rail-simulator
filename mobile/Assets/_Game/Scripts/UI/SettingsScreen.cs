@@ -64,7 +64,7 @@ namespace BharatRailSim.UI
 
         private static readonly UiOption[] QualityOpts =
         {
-            new UiOption("auto", "Auto", null),
+            new UiOption("auto", "Auto", null),   // sub set in BuildGraphicsPage (live level)
             new UiOption("low", "Low", "Budget phones: lighter scenery, no shadows, shorter view."),
             new UiOption("medium", "Medium", "Mid-range phones: shadows on the train, 1.2 km view."),
             new UiOption("high", "High", "Flagship phones: full scenery and shadows, 1.5 km view."),
@@ -397,13 +397,15 @@ namespace BharatRailSim.UI
         {
             var p = Page("graphics");
             var q = (UiOption[])QualityOpts.Clone();
-            q[0].sub = $"Picked for this phone: {QualityTier.Current}.";
-            SegRow(p, "Graphics quality", q, settings.quality, v => settings.quality = v, true);
+            q[0].sub = AdaptiveQuality.IsAuto
+                ? $"Keeps 60 FPS by itself: lowers resolution, then detail, when the phone is slow. Now {QualityTier.Describe()}."
+                : $"Keeps 60 FPS by itself. Picked for this phone: {QualityTier.Current}.";
+            SegRow(p, "Graphics quality", q, settings.quality, v => { settings.quality = v; AdaptiveQuality.SetQuality(v); }, true);
             SegRow(p, "Scenery", SceneryOpts, settings.scenery, v => settings.scenery = v, true);
             SegRow(p, "Show FPS", OnOff, settings.showFps ? "on" : "off", v => settings.showFps = v == "on", false,
-                "Frame rate in the corner while driving.");
-            Note(p, inRun ? "Quality applies the next time the game starts; scenery from the next run."
-                          : "Quality applies the next time the game starts.");
+                "Frame rate, quality and resolution in the corner while driving.");
+            Note(p, inRun ? "Quality changes at once; view distance and scenery from the next run."
+                          : "Quality changes at once; view distance and scenery when a run starts.");
         }
 
         private void BuildSoundPage()

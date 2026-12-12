@@ -4,7 +4,9 @@
 //   Resume            back to the drive (also Android Back)
 //   Settings          SettingsScreen in run mode; a new loco/rake offers a restart when it closes
 //   Controls          the touch controls explained (the web's controls table, for fingers)
+//   Credits           About / Credits (UI/CreditsScreen, shared with the title screen's About)
 //   Camera            the HUD's camera picker over the paused scene (the view changes while paused)
+//   Photo             photo mode (web 'Photo mode (P)'): UI/PhotoMode, the run stays frozen
 //   Restart           drive the leg again from the start (asks first)
 //   Quit to title     GameManager.QuitToTitle (asks first: the run is lost)
 //
@@ -21,7 +23,7 @@ namespace BharatRailSim.UI
 {
     public sealed class PauseMenu
     {
-        public event Action ResumeRequested, RestartRequested, CameraRequested, QuitRequested;
+        public event Action ResumeRequested, RestartRequested, CameraRequested, QuitRequested, PhotoRequested;
 
         private readonly VisualElement host, layer, panelSafe;
         private readonly Label eyebrow, title, sub;
@@ -29,11 +31,13 @@ namespace BharatRailSim.UI
         private VisualElement panel; // the menu sheet itself (hidden while the controls help covers it)
         private Action helpClose;
         private readonly Action backResume;
-        internal UiButton resumeBtn, settingsBtn, controlsBtn, cameraBtn, restartBtn, quitBtn;
+        internal UiButton resumeBtn, settingsBtn, controlsBtn, creditsBtn, cameraBtn, photoBtn, restartBtn, quitBtn;
 
         public bool IsOpen { get; private set; }
         public bool HelpOpen => help != null;
         public bool SettingsOpen { get; private set; }
+        public bool CreditsOpen => CreditsScreen.Current != null && creditsOpen;
+        private bool creditsOpen;
 
         /// <summary>Build (hidden) into host, normally the HUD's overlay.</summary>
         public PauseMenu(VisualElement host)
@@ -60,15 +64,21 @@ namespace BharatRailSim.UI
             settingsBtn.Clicked += OpenSettings;
             controlsBtn = Btn(row1, "Controls", HudIconKind.Help, null);
             controlsBtn.Clicked += OpenHelp;
+            creditsBtn = Btn(row1, "Credits", HudIconKind.Info, null);
+            creditsBtn.Clicked += OpenCredits;
 
             var row2 = UiKit.El("pause-row", grid);
             cameraBtn = Btn(row2, "Camera", HudIconKind.Camera, null);
             cameraBtn.Clicked += () => CameraRequested?.Invoke();
+            photoBtn = Btn(row2, "Photo", HudIconKind.Shutter, null);
+            photoBtn.Clicked += () => PhotoRequested?.Invoke();
             restartBtn = Btn(row2, "Restart", HudIconKind.Restart, null);
             restartBtn.Clicked += () => UiDialog.Confirm(layer, "Restart the run?",
                 "You start again from the first station. This run's score is lost.", "Restart", true,
                 () => RestartRequested?.Invoke());
 
+            // three in each row: Settings, Controls, Credits / Camera, Photo, Restart
+            foreach (var b in new[] { settingsBtn, controlsBtn, creditsBtn, cameraBtn, photoBtn, restartBtn }) { b.style.width = 128f; b.style.paddingLeft = 12f; }
             quitBtn = Btn(grid, "Quit to title", HudIconKind.Home, "pause-btn--wide pause-btn--quiet");
             quitBtn.Clicked += () => UiDialog.Confirm(layer, "Leave this run?",
                 "Back to the title screen. The run is not saved.", "Quit", true,
@@ -103,6 +113,7 @@ namespace BharatRailSim.UI
             IsOpen = false;
             CloseHelp();
             if (SettingsOpen) SettingsScreen.Current?.Close();
+            if (creditsOpen) CreditsScreen.Current?.Close();
             // close any confirm dialog left open
             foreach (var d in layer.Query(className: "ui-dialog-layer").ToList()) d.RemoveFromHierarchy();
             UiBack.Remove(backResume);
@@ -161,6 +172,20 @@ namespace BharatRailSim.UI
                         $"{SettingsScreen.LocoLabel(st.locomotive)} with {SettingsScreen.ConsistLabel(st.coachLivery)} is built when the run starts.",
                         "Restart now", false, () => RestartRequested?.Invoke(), "Later");
             }, true);
+        }
+
+        // ───────────────────────── about / credits
+
+        internal void OpenCredits()
+        {
+            if (creditsOpen) return;
+            creditsOpen = true;
+            SetPanelHidden(true);
+            CreditsScreen.Show(host, () =>
+            {
+                creditsOpen = false;
+                if (IsOpen) SetPanelHidden(false);
+            });
         }
 
         // ───────────────────────── controls help

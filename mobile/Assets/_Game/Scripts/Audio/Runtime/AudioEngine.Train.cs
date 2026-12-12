@@ -21,6 +21,11 @@ namespace BharatRailSim.Core
         public int JointsScheduled { get; private set; }
         public int JointsSkipped { get; private set; }
 
+        /// <summary>Haptics (HapticEvents): the leading axle of the loco's front bogie will strike a joint in
+        /// <c>seconds</c> (≤ the lookahead); <c>turnout</c> for a heel/frog. Raised on the main thread from LateUpdate,
+        /// once per joint, whatever the camera; no allocation.</summary>
+        public static event System.Action<float, bool> JointPassed;
+
         // loco / brake
         private float lastBrake;
         private double lastReleaseSound = -10;
@@ -275,6 +280,8 @@ namespace BharatRailSim.Core
             {
                 var im = impacts[n];
                 var j = im.joint;
+                if (im.axleInfo.vehicle == 0 && im.axleInfo.bogie == 0 && im.axleInfo.axle == 0)
+                    JointPassed?.Invoke((float)im.t, j.kind == "heel" || j.kind == "frog");
                 bool loco = im.axleInfo.IsLoco;
                 // listener distance at the moment of impact
                 float along = (float)j.s - L.s;

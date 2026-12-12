@@ -146,6 +146,11 @@ namespace BharatRailSim.Train
         // ---------------------------------------------------------------- GLB models
 
         private static readonly Dictionary<string, GlbModel> models = new Dictionary<string, GlbModel>();
+        /// <summary>BharatRail/Vehicle material -> the glTFast material it was converted from (CoachLiveries reads
+        /// the palette texture and glTF factors from it).</summary>
+        private static readonly Dictionary<Material, Material> sourceOf = new Dictionary<Material, Material>();
+        public static Material SourceOf(Material converted) =>
+            converted != null && sourceOf.TryGetValue(converted, out var s) ? s : null;
 
         /// <summary>KHR_materials_emissive_strength of the shipped models (glTFast ignores the extension;
         /// read from the .glb JSON): the red tail markers of the WAP-7 / WAG-9 and the coaches' saloon lights.</summary>
@@ -309,6 +314,7 @@ namespace BharatRailSim.Train
                 mesh2.SetTriangles(buckets[b].indices, b, false);
                 model.triangles += buckets[b].indices.Count / 3;
                 model.materials[b] = buckets[b].source == null ? FlatDoubleSidedMaterial : Convert(buckets[b].source, stem, coach);
+                if (buckets[b].source != null) sourceOf[model.materials[b]] = buckets[b].source;
             }
             if (missingNormals) mesh2.RecalculateNormals();
             mesh2.bounds = model.bounds;

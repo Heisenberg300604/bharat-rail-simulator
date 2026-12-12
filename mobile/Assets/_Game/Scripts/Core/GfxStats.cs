@@ -7,10 +7,15 @@
 //                            the globals AmbientGlobals pushed.
 //   [GfxStats] tier ...      averages over 90 frames: draw calls, SetPass calls, batches, triangles, vertices,
 //                            shadow casters (Unity's render counters, shadow pass included) and the render time.
+//   [GfxStats] parts ...     where the triangles go, counted once at the end: every enabled renderer inside the
+//                            camera's frustum and far plane (no occlusion), grouped by its scene part (the root
+//                            object, and for the trains the vehicle), with its triangles and sub-mesh draws
+//                            (camera pass only: shadow-pass triangles are in the tier line, not here).
 // The measuring window starts 12 s into the drive (before the -autodrive camera tour, which starts at -drive).
 // In -batchmode the player draws nothing by itself, so the main camera is rendered once per frame here, and
 // the time is cam.Render() + a 1-pixel read-back (= CPU submit + GPU finish, the whole frame's rendering).
 // Windowed, the counters of the normal frames are used and the time is the frame time.
+// "-gfxcam <Mode>" (with -gfxstats): switch to that camera (Cab, Orbit, Chase ...) 2 s before measuring.
 // Cost when the flag is absent: nothing (no object is created).
 
 using System.Diagnostics;
@@ -42,7 +47,7 @@ namespace BharatRailSim.Core
         private ProfilerRecorder draws, setPass, batches, tris, verts, casters;
         private float drivingT;
         private int frame = -1;
-        private bool manual, ambientLogged, done;
+        private bool manual, ambientLogged, done, camSet;
         private double sDraws, sSetPass, sBatches, sTris, sVerts, sCasters, sMs, maxMs;
         private int n;
         private Texture2D pixel;
@@ -69,6 +74,7 @@ namespace BharatRailSim.Core
             if (done || gm == null || gm.State.screen != GameScreen.Driving) return;
             drivingT += Time.unscaledDeltaTime;
             if (!ambientLogged && drivingT > 3f) { ambientLogged = true; LogAmbient(); }
+            if (!camSet && drivingT > StartAfter - 2f) { camSet = true; SetCamera(); }
             if (drivingT < StartAfter) return;
 
             frame++;
@@ -131,6 +137,94 @@ namespace BharatRailSim.Core
                       $"screen={Screen.width}x{Screen.height} target={(cam != null && cam.targetTexture != null ? $"{cam.targetTexture.width}x{cam.targetTexture.height} msaa{cam.targetTexture.antiAliasing}" : "screen")} " +
                       $"gpu={SystemInfo.graphicsDeviceName} {where}");
             if (pixel != null) Destroy(pixel);
+            if (cam != null) LogParts(cam);
+        }
+
+        private static void SetCamera()
+        {
+            var args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (args[i] != "-gfxcam") continue;
+                if (!System.Enum.TryParse(args[i + 1], true, out BharatRailSim.Cameras.CameraMode mode)) return;
+                var rig = FindFirstObjectByType<BharatRailSim.Cameras.CameraRig>();
+                if (rig != null) { rig.SetMode(mode); Debug.Log($"[GfxStats] camera {mode}"); }
+            }
+        }
+
+        // ---- per-part breakdown (once, at the end: allocations here do not matter)
+
+        private static void LogParts(Camera cam)
+        {
+            var planes = GeometryUtility.CalculateFrustumPlanes(cam);
+            float far = cam.farClipPlane;
+            Vector3 cp = cam.transform.position;
+            var tris = new System.Collections.Generic.Dictionary<string, long>();
+            var draws = new System.Collections.Generic.Dictionary<string, int>();
+            long total = 0; int totalDraws = 0;
+            foreach (var r in FindObjectsByType<Renderer>(FindObjectsSortMode.None))
+            {
+                if (!r.enabled || !r.gameObject.activeInHierarchy || r.forceRenderingOff) continue;
+                if (r.shadowCastingMode == ShadowCastingMode.ShadowsOnly) continue;
+                if ((cam.cullingMask & (1 << r.gameObject.layer)) == 0) continue;
+                Bounds b = r.bounds;
+                if (!GeometryUtility.TestPlanesAABB(planes, b)) continue;
+                if (b.SqrDistance(cp) > far * far) continue;
+                long t = 0; int d = 0;
+                Mesh mesh = null;
+                if (r is MeshRenderer) { var mf = r.GetComponent<MeshFilter>(); mesh = mf != null ? mf.sharedMesh : null; }
+                else if (r is SkinnedMeshRenderer smr) mesh = smr.sharedMesh;
+                if (mesh != null)
+                {
+                    int subs = Mathf.Min(mesh.subMeshCount, Mathf.Max(1, r.sharedMaterials.Length));
+                    for (int s = 0; s < subs; s++)
+                    {
+                        var topo = mesh.GetTopology(s);
+                        long n = (long)mesh.GetIndexCount(s);
+                        t += topo == MeshTopology.Triangles ? n / 3 : topo == MeshTopology.Quads ? n / 2 : 0;
+                        d++;
+                    }
+                }
+                else d = 1;
+                string key = PartName(r.transform);
+                tris[key] = (tris.TryGetValue(key, out var a) ? a : 0) + t;
+                draws[key] = (draws.TryGetValue(key, out var c) ? c : 0) + d;
+                total += t; totalDraws += d;
+            }
+            var keys = new System.Collections.Generic.List<string>(tris.Keys);
+            keys.Sort((x, y) => tris[y].CompareTo(tris[x]));
+            var sb = new System.Text.StringBuilder();
+            sb.Append($"[GfxStats] parts tier={QualityTier.Current} visible tris={total} draws={totalDraws}:");
+            foreach (var k in keys) sb.Append($"\n    {k,-48} tris={tris[k],8} draws={draws[k],4}");
+            Debug.Log(sb.ToString());
+        }
+
+        /// <summary>The scene part a renderer belongs to: its root, plus the vehicle / child under the big roots.</summary>
+        private static string PartName(Transform t)
+        {
+            Transform root = t.root;
+            // a vehicle (VehicleModels.Create names them Loco_<id> / Vehicle_<type>): root/vehicle/(Body_*|other)
+            for (var p = t; p != null; p = p.parent)
+            {
+                if (p.name.StartsWith("Loco_") || p.name.StartsWith("Vehicle_"))
+                {
+                    string owner = p.parent != null ? p.parent.name : root.name;
+                    string body = "";
+                    for (var q = t; q != null && q != p; q = q.parent)
+                        if (q.name.StartsWith("Body_")) { body = q.name; break; }
+                    if (body == "") body = "gear/other";
+                    string kind = p.name.StartsWith("Loco_") ? p.name : "Vehicle_*";
+                    return $"{owner}/{kind}/{body}";
+                }
+            }
+            if (t == root) return root.name;
+            Transform child = t;
+            while (child.parent != root) child = child.parent;
+            if (child == t) return $"{root.name}/{child.name}";
+            // one level deeper (e.g. World/Track/Sleepers), numbers stripped so chunks group together
+            Transform grand = t;
+            while (grand.parent != child) grand = grand.parent;
+            return $"{root.name}/{child.name}/{grand.name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9', '_', ' ')}";
         }
 
         private static void LogAmbient()

@@ -69,13 +69,8 @@ namespace BharatRailSim.Editor
         private static void SetAndroidSettings()
         {
 #if UNITY_ANDROID
-            // Target API
-            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel28;
-            PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevelAuto;
-
-            // IL2CPP for performance
-            PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
+            // Package name, version, IL2CPP, ARM64, min/target API, landscape: one place, shared with every build
+            ReleaseBuild.ApplyAndroidPlayerSettings();
 
             // .NET Standard 2.1
             // API compatibility: Unity 6 default (.NET Standard), nothing to set
@@ -88,15 +83,7 @@ namespace BharatRailSim.Editor
             // Texture compression: ASTC (best quality/size on modern phones)
             EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
 
-            // App bundle for Play Store
-            EditorUserBuildSettings.buildAppBundle = true;
-
-            // Orientation: landscape for driving
-            PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
-            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
-            PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            PlayerSettings.allowedAutorotateToPortrait = false;
-            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            // .apk or .aab is chosen per build (BuildTools.BuildTestApk / ReleaseBuild.BuildAab)
 
             // Icon and splash
             PlayerSettings.Android.forceSDCardPermission = false;
@@ -106,9 +93,6 @@ namespace BharatRailSim.Editor
             PlayerSettings.gpuSkinning = true;
             PlayerSettings.graphicsJobs = true;
 
-            // Bundle
-            PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.bharatrailsim.game");
-            PlayerSettings.Android.bundleVersionCode = 1;
 #endif
             Debug.Log("[AndroidBuild] Android player settings configured");
         }

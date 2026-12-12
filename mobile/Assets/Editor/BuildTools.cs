@@ -32,19 +32,15 @@ namespace BharatRailSim.Editor
             // 2. URP must be the active pipeline, or URP materials draw pink
             EnsureUrp();
 
-            // 3. Android player settings for a sideloaded test build
-            PlayerSettings.companyName = "BharatRailSim";
-            PlayerSettings.productName = "Bharat Rail Simulator";
-            PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.bharatrailsim.game");
-            PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
-            PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel28;
-            PlayerSettings.defaultInterfaceOrientation = UIOrientation.LandscapeLeft;
-            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
-            PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            PlayerSettings.allowedAutorotateToPortrait = false;
-            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
-            EditorUserBuildSettings.buildAppBundle = false; // an .apk we can install directly, not a Play Store .aab
+            // 3. Android player settings for a sideloaded test build: the same package name, version and API levels
+            //    as the Play build (Editor/ReleaseBuild.cs), but Unity's debug key and an .apk we can install directly
+            ReleaseBuild.ApplyAndroidPlayerSettings();
+            ReleaseBuild.UseDebugSigning();
+            EditorUserBuildSettings.buildAppBundle = false;
+            UnityEditor.Android.UserBuildSettings.DebugSymbols.level = Unity.Android.Types.DebugSymbolLevel.None; // only the Play build ships symbols
+            Debug.Log($"[BuildTools] Test APK: package {ReleaseBuild.PackageName}, version {ReleaseBuild.VersionName} " +
+                      $"(code {ReleaseBuild.VersionCode}), debug-signed");
+            ApplySizeSettings();
 
             // 4. Build
             Directory.CreateDirectory("Builds");
@@ -59,11 +55,24 @@ namespace BharatRailSim.Editor
             var summary = report.summary;
             Debug.Log($"[BuildTools] Result: {summary.result}, size {summary.totalSize / (1024f * 1024f):0.0} MB, " +
                       $"{summary.totalErrors} errors, {summary.totalTime.TotalSeconds:0} s -> {ApkPath}");
+            if (summary.result == BuildResult.Succeeded)
+                BuildSizeReport.Write(report, Path.ChangeExtension(ApkPath, null) + "-size.txt");
             if (Application.isBatchMode && summary.result != BuildResult.Succeeded)
                 EditorApplication.Exit(1);
         }
 
-        private static void EnsureUrp()
+        /// <summary>P8 size settings for Android (mobile CLAUDE.md §8.3), set through the API so nobody edits
+        /// ProjectSettings.asset by hand: managed stripping Medium (the game's assembly is kept whole by
+        /// Assets/link.xml), engine code stripping on, ASTC as the default texture format.</summary>
+        public static void ApplySizeSettings()
+        {
+            var android = UnityEditor.Build.NamedBuildTarget.Android;
+            PlayerSettings.SetManagedStrippingLevel(android, ManagedStrippingLevel.Medium);
+            PlayerSettings.stripEngineCode = true;
+            EditorUserBuildSettings.androidBuildSubtarget = MobileTextureSubtarget.ASTC;
+        }
+
+        internal static void EnsureUrp()
         {
             var asset = AssetDatabase.LoadAssetAtPath<UniversalRenderPipelineAsset>(PipelinePath);
             if (asset == null)

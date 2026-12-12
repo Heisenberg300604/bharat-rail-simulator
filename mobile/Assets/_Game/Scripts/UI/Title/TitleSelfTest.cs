@@ -3,17 +3,21 @@
 // capture the loading card while the Driving scene loads (logging the longest frame, so a freeze shows) and the
 // first frame of the drive after the fade, then quits. Saved trips stay in memory only (NetworkPersistence.Volatile).
 //
-//   -titleshot <dir>         the shots: title, map-picked, chooser, stations, records, school, settings, planner,
+//   -titleshot <dir>         the shots: title, map-picked, chooser, stations, records, school, settings, credits,
+//                            credits-mid, credits-end, credits-open (the "open this page?" question), planner,
 //                            planner-setup, quickplay, quickplay-setup, title-resume, interlude, interlude-ride,
 //                            interlude-done, loading-1..3, drive
 //   -hudsafe l t r b         pretend the screen has these safe-area insets in pixels (a punch-hole / notch)
 //   -titlenodrive            skip the real load at the end
+//   -creditsshot <dir>       only title + the credits shots (About from the title, scrolled, the link question,
+//                            Back closes it), then quit
 
 using System;
 using System.Collections;
 using System.IO;
 using BharatRailSim.Core;
 using BharatRailSim.Network;
+using BharatRailSim.UI.Hud;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -39,7 +43,8 @@ namespace BharatRailSim.UI.Title
             float.TryParse(Arg(name, offset), System.Globalization.NumberStyles.Float,
                 System.Globalization.CultureInfo.InvariantCulture, out float v) ? v : fallback;
 
-        public static bool Active => HasArg("-titleshot");
+        public static bool Active => HasArg("-titleshot") || HasArg("-creditsshot");
+        private static bool CreditsOnly => HasArg("-creditsshot") && !HasArg("-titleshot");
 
         /// <summary>Called by ScreenHost while it builds its panel.</summary>
         public static void Attach(ScreenHost host, PanelSettings ps)
@@ -60,7 +65,7 @@ namespace BharatRailSim.UI.Title
             }
             var test = host.gameObject.AddComponent<TitleSelfTest>();
             test.host = host;
-            test.dir = Arg("-titleshot") ?? ".";
+            test.dir = Arg("-titleshot") ?? Arg("-creditsshot") ?? ".";
         }
 
         /// <summary>The shot's screen size and safe area, when the panel renders into the shot texture.</summary>
@@ -84,6 +89,7 @@ namespace BharatRailSim.UI.Title
             if (host.home == null) { Debug.LogError("[TitleShot] the title never showed"); Quit(); yield break; }
             yield return Settle(0.6f);
             yield return Shot("title");
+            if (CreditsOnly) { yield return CreditsShots(); Quit(); yield break; }
 
             // From / To on the map: From = Mumbai CSMT, To = Howrah (as taps on the dots)
             var home = host.home;
@@ -129,6 +135,8 @@ namespace BharatRailSim.UI.Title
             yield return Settle(0.5f);
             yield return Shot("settings");
             host.CloseSettings();
+
+            yield return CreditsShots();
 
             // the planner on the web's default trip (New Delhi -> Chennai Central)
             var def = IndiaNetwork.DefaultTrip;
@@ -216,6 +224,39 @@ namespace BharatRailSim.UI.Title
             yield return Settle(LoadingView.FadeSeconds + 0.3f);
             yield return Shot("drive");
             Quit();
+        }
+
+        /// <summary>About / Credits from the title: top, middle, end, the link question; Back closes both.</summary>
+        private IEnumerator CreditsShots()
+        {
+            var aboutBtn = host.home.Root.Query<UiButton>(className: "tt-nav__btn").ToList();
+            var about = aboutBtn.Count > 0 ? aboutBtn[aboutBtn.Count - 1] : null;
+            if (about != null) about.SimulateClick(); else host.OpenCredits();
+            yield return Settle(0.5f);
+            var cs = BharatRailSim.UI.CreditsScreen.Current;
+            if (cs == null) { Debug.LogError("[TitleShot] credits did not open"); yield break; }
+            var d = BharatRailSim.UI.CreditsScreen.Data;
+            Debug.Log($"[TitleShot] credits: {d.attribution.Length} CC BY, {d.cc0?.creators?.Length ?? 0} CC0 recordists, version {Application.version}");
+            yield return Shot("credits");
+            float max = Mathf.Max(0f, cs.scroll.contentContainer.layout.height - cs.scroll.contentViewport.layout.height);
+            Debug.Log($"[TitleShot] credits page {cs.scroll.contentContainer.layout.height:0} units tall, viewport {cs.scroll.contentViewport.layout.height:0}");
+            cs.scroll.scrollOffset = new Vector2(0f, max * 0.5f);
+            yield return Settle(0.3f);
+            yield return Shot("credits-mid");
+            cs.scroll.scrollOffset = new Vector2(0f, max);
+            yield return Settle(0.3f);
+            yield return Shot("credits-end");
+            cs.scroll.scrollOffset = Vector2.zero;
+            var card = host.document.rootVisualElement.Q<UiButton>(className: "cr-card");
+            card?.SimulateClick();
+            yield return Settle(0.3f);
+            yield return Shot("credits-open");
+            BharatRailSim.UI.Hud.UiBack.Handle(); // Back = Cancel (nothing is opened)
+            yield return null;
+            bool dialogGone = host.document.rootVisualElement.Q(className: "ui-dialog-layer") == null;
+            BharatRailSim.UI.Hud.UiBack.Handle();
+            yield return null;
+            Debug.Log($"[TitleShot] Back: link question closed {dialogGone}, credits closed {BharatRailSim.UI.CreditsScreen.Current == null && !host.CreditsOpen} (expect True True)");
         }
 
         private static IEnumerator Settle(float seconds)

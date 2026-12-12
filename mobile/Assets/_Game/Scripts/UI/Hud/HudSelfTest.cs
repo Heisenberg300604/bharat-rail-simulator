@@ -12,10 +12,16 @@
 //                       (must trip the emergency brake), saving hud-toast.png and hud-emergency.png
 //   -huddifficulty <id> / -hudkavach <auto|on|off> / -hudhand <right|left>   settings for this run only
 //   -uishot <dir>       the touch screens, composited the same way: ui-trainee.png (combined lever), ui-pause.png,
-//                       ui-controls.png (controls help), ui-settings-<tab>.png (every tab, in-run), ui-settings-picker.png
+//                       ui-controls.png (controls help), ui-credits.png (about/credits), ui-settings-<tab>.png (every tab, in-run), ui-settings-picker.png
 //                       (horn list), ui-confirm.png (restart question), ui-runcard.png (sample trip run) and
 //                       ui-runcard-failed.png; then checks the trainee lever's input flags and the Back stack
 //                       ([UiTest] lines in the log)
+//   -camtest <dir>      cameras (P7): drives off with the HUD's own levers, then cam-chase.png, the drone taking off
+//                       from the chase view, Fly along a scripted stick (forward, strafe right + climb, FAST) with
+//                       drone-fly.png, Watch the train, Hover (drone-hover.png), Follow (drone-follow.png), the camera
+//                       sheet (cam-sheet.png), photo mode (photo-bar.png, orbit + zoom + stick, evening, lens 35°:
+//                       photo-evening.png, Take photo (the PNG is checked), photo-hidden.png), back to driving and the
+//                       pause menu (cam-pause.png); [CamTest] lines log every drone position. Quits at the end.
 //   -hudquit            quit after the shots / test (when no -autodrive does it)
 
 using System;
@@ -65,7 +71,7 @@ namespace BharatRailSim.UI.Hud
         /// <summary>Called by DrivingHUD while it builds: sets up the shot texture and the test runner when asked.</summary>
         public static void Attach(DrivingHUD hud, PanelSettings ps)
         {
-            bool shot = HasArg("-hudshot") || HasArg("-uishot"), test = HasArg("-hudtest");
+            bool shot = HasArg("-hudshot") || HasArg("-uishot") || HasArg("-camtest"), test = HasArg("-hudtest");
             if (!shot && !test) return;
             if (shot)
             {
@@ -137,6 +143,15 @@ namespace BharatRailSim.UI.Hud
                 while (Time.time - t0 < at) yield return null;
                 while (testRunning) yield return null; // after the drive test (it uses the levers)
                 yield return UiShots(gm, ui);
+            }
+            string cam = Arg("-camtest");
+            if (cam != null)
+            {
+                Directory.CreateDirectory(cam);
+                while (testRunning) yield return null;
+                yield return CamTest(gm, cam);
+                Application.Quit();
+                yield break;
             }
             while (testRunning) yield return null;
             if (HasArg("-hudquit")) Application.Quit();
@@ -287,6 +302,14 @@ namespace BharatRailSim.UI.Hud
             yield return Frames(2);
             Debug.Log($"[UiTest] restart confirm closed by Back: {hud.document.rootVisualElement.Q(className: "ui-dialog-layer") == null} (expect True)");
 
+            // about / credits from the pause menu; Back closes it and the menu comes back
+            pm.creditsBtn.SimulateClick();
+            yield return Frames(5);
+            yield return Shot(Path.Combine(dir, "ui-credits.png"));
+            UiBack.Handle();
+            yield return Frames(2);
+            Debug.Log($"[UiTest] credits closed by Back {CreditsScreen.Current == null}, pause still open {pm.IsOpen} (expect True True)");
+
             // settings, every tab, then the horn picker
             pm.OpenSettings();
             yield return Frames(5);
@@ -337,6 +360,157 @@ namespace BharatRailSim.UI.Hud
             UiBack.Handle();
             yield return Frames(3);
             Debug.Log($"[UiTest] Back pauses {paused}, Back again resumes {st.screen == GameScreen.Driving && !pm.IsOpen} (expect True True)");
+        }
+
+        // ─────────────────────────── -camtest (P7 cameras) ───────────────────────────
+
+        private IEnumerator Wait(float seconds)
+        {
+            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime) yield return null;
+        }
+
+        private static void LogDrone(string what, Cameras.CameraRig rig, GameState st)
+        {
+            var d = rig.Drone;
+            var c = rig.cameraTransform;
+            Debug.Log($"[CamTest] {what}: mode={d.mode} look={d.look} web=({d.x:0.0}, {d.y:0.0}, {d.z:0.0}) s={d.s:0.0} lat={d.lat:0.0} " +
+                      $"h={d.height:0.0} v={d.speed:0.0} roll={d.roll * Mathf.Rad2Deg:0.0}° yaw={d.yaw * Mathf.Rad2Deg:0.0}° pitch={d.pitch * Mathf.Rad2Deg:0.0}° " +
+                      $"dist={d.distance:0.0} train s={st.train.routeDistanceD:0.0} {st.train.speedMps * 3.6f:0.0} km/h cam={c.position} fov={rig.mainCamera.fieldOfView:0.0}");
+        }
+
+        private IEnumerator Fly(Cameras.CameraRig rig, GameState st, string what, Vector2 stick, int lift, bool fast, float seconds)
+        {
+            hud.droneStick.Simulate(stick);
+            hud.testLift = lift;
+            if (fast != hud.droneFast.ClassListContains("is-on")) SimulateTap(hud.droneFast);
+            float next = 0f;
+            for (float t = 0f; t < seconds; t += Time.unscaledDeltaTime)
+            {
+                if (t >= next) { next += 0.5f; LogDrone($"{what} t={t:0.0}", rig, st); }
+                yield return null;
+            }
+            hud.droneStick.Simulate(Vector2.zero);
+            hud.testLift = 0;
+            LogDrone(what + " end", rig, st);
+        }
+
+        private IEnumerator CamTest(GameManager gm, string dir)
+        {
+            var st = gm.State;
+            var rig = hud.cameraRig != null ? hud.cameraRig : FindAnyObjectByType<Cameras.CameraRig>();
+            if (rig == null) { Debug.LogError("[CamTest] no CameraRig"); yield break; }
+            if (Application.isBatchMode && panelTexture != null && rig.mainCamera != null && rig.mainCamera.targetTexture == null)
+            {
+                // batch mode has a 640 x 480 "screen": draw into a texture of the shot's size, so the camera's aspect
+                // (and so its FOV, CameraRig.FovForAspect) is the real one
+                var urp = UnityEngine.Rendering.GraphicsSettings.currentRenderPipeline as UnityEngine.Rendering.Universal.UniversalRenderPipelineAsset;
+                var view = new RenderTexture(panelTexture.width, panelTexture.height, 24, RenderTextureFormat.ARGB32)
+                { name = "CamTestView", antiAliasing = urp != null ? Mathf.Max(1, urp.msaaSampleCount) : 1 };
+                view.Create();
+                rig.mainCamera.targetTexture = view;
+            }
+            Debug.Log($"[CamTest] screen {Screen.width}x{Screen.height}, shots {panelTexture?.width}x{panelTexture?.height}");
+            // drive off with the HUD's own controls (as a finger would)
+            DrivingHUD.InputEnabled = true;
+            hud.brake.SetDetent(A9Detent.Release);
+            yield return Wait(6f);
+            hud.brake.SetDetent(A9Detent.Lap);
+            hud.power.SetTarget(0.7f);
+            yield return Wait(10f);
+            Debug.Log($"[CamTest] moving at {st.train.speedMps * 3.6f:0.0} km/h, s={st.train.routeDistanceD:0.0}");
+
+            // chase (web numbers) on the open line
+            rig.SetMode(Cameras.CameraMode.Chase);
+            yield return Wait(1.5f);
+            Debug.Log($"[CamTest] chase cam={rig.cameraTransform.position} fwd={rig.cameraTransform.forward} fov={rig.mainCamera.fieldOfView:0.0}");
+            yield return Shot(Path.Combine(dir, "cam-chase.png"));
+
+            // drone: takes off from the chase view, Fly with the stick
+            hud.PickCamera(Cameras.CameraMode.Drone, (int)Cameras.DroneMode.Fly);
+            yield return Frames(3);
+            LogDrone("take-off", rig, st);
+            yield return Shot(Path.Combine(dir, "drone-takeoff.png"));
+            yield return Fly(rig, st, "fly forward", new Vector2(0f, 1f), 0, false, 3f);
+            yield return Fly(rig, st, "fly right + up", new Vector2(1f, 0f), 1, false, 1.2f);
+            hud.droneStick.Simulate(new Vector2(0.7f, 0.5f)); // hold for the shot: the knob and the bank show
+            yield return Frames(20);
+            LogDrone("fly shot", rig, st);
+            yield return Shot(Path.Combine(dir, "drone-fly.png"));
+            yield return Fly(rig, st, "fly FAST back + down", new Vector2(0f, -1f), -1, true, 2f);
+            if (hud.droneFast.ClassListContains("is-on")) SimulateTap(hud.droneFast);
+            // free look by dragging (as TouchInput sends it), then watch the train
+            for (int i = 0; i < 20; i++) { rig.HandleOrbitDrag(6f, -1.5f); yield return null; }
+            LogDrone("after drag look", rig, st);
+            rig.SetDroneLook(Cameras.DroneLook.Train);
+            yield return Wait(1.5f);
+            LogDrone("watch train", rig, st);
+            yield return Shot(Path.Combine(dir, "drone-watch.png"));
+
+            // hover: holds still while the train runs away
+            hud.PickCamera(Cameras.CameraMode.Drone, (int)Cameras.DroneMode.Hover);
+            for (int i = 0; i < 6; i++) { yield return Wait(0.5f); LogDrone($"hover {i}", rig, st); }
+            yield return Shot(Path.Combine(dir, "drone-hover.png"));
+
+            // follow: keeps the offset to the train front
+            hud.PickCamera(Cameras.CameraMode.Drone, (int)Cameras.DroneMode.Follow);
+            for (int i = 0; i < 8; i++)
+            {
+                yield return Wait(0.5f);
+                LogDrone($"follow {i} (s - train = {rig.Drone.s - st.train.routeDistanceD:0.0})", rig, st);
+            }
+            yield return Shot(Path.Combine(dir, "drone-follow.png"));
+
+            // the camera sheet
+            hud.ShowCameraSheet(true);
+            yield return Frames(5);
+            yield return Shot(Path.Combine(dir, "cam-sheet.png"));
+            hud.ShowCameraSheet(false);
+
+            // photo mode from the chase view
+            hud.PickCamera(Cameras.CameraMode.Chase);
+            yield return Wait(1f);
+            hud.EnterPhoto();
+            yield return Frames(6);
+            double frozenAt = st.train.routeDistanceD;
+            Debug.Log($"[CamTest] photo screen={st.screen} hud shown={hud.root.resolvedStyle.display} {rig.PhotoInfo()}");
+            yield return Shot(Path.Combine(dir, "photo-bar.png"));
+            for (int i = 0; i < 30; i++) { rig.HandleOrbitDrag(-8f, 2f); yield return null; }   // orbit round to the front
+            for (int i = 0; i < 10; i++) { rig.HandlePinch(-12f); yield return null; }          // zoom out a little
+            hud.photo.stick.Simulate(new Vector2(0f, 1f));
+            yield return Wait(0.8f);
+            hud.photo.stick.Simulate(Vector2.zero);
+            hud.photo.time.SimulatePick("evening");
+            hud.photo.lens.SetValue(35f, true);
+            yield return Wait(4f); // the sky moves to evening
+            Debug.Log($"[CamTest] photo after orbit/zoom/move: {rig.PhotoInfo()} fov={rig.mainCamera.fieldOfView:0.0} train moved {st.train.routeDistanceD - frozenAt:0.000} m (expect 0)");
+            yield return Shot(Path.Combine(dir, "photo-evening.png"));
+            string saved = hud.photo.TakePhoto();
+            yield return Frames(3);
+            bool exists = saved != null && File.Exists(saved);
+            Debug.Log($"[CamTest] take photo -> {saved} exists={exists} size={(exists ? new FileInfo(saved).Length / 1024 : 0)} KB");
+            if (exists) File.Copy(saved, Path.Combine(dir, "photo-taken.png"), true);
+            yield return Frames(3);
+            yield return Shot(Path.Combine(dir, "photo-toast.png"));
+            hud.photo.SetHidden(true);
+            yield return Frames(4);
+            yield return Shot(Path.Combine(dir, "photo-hidden.png"));
+            hud.photo.SetHidden(false);
+            hud.photo.time.SimulatePick("noon");
+            hud.photo.lens.SetValue(65f, true);
+            UiBack.Handle(); // Android Back = back to driving
+            yield return Frames(4);
+            Debug.Log($"[CamTest] Back -> screen={st.screen} (expect Driving)");
+
+            // the pause menu with its Photo button
+            hud.forcePauseSheet = true;
+            yield return Frames(5);
+            yield return Shot(Path.Combine(dir, "cam-pause.png"));
+            hud.forcePauseSheet = false;
+            yield return Frames(3);
+            hud.PickCamera(Cameras.CameraMode.Chase);
+            yield return Wait(4f);
+            yield return Shot(Path.Combine(dir, "cam-chase-2.png"));
+            Debug.Log("[CamTest] done");
         }
 
         /// <summary>The trainee lever writes the same held flags as the two levers.</summary>

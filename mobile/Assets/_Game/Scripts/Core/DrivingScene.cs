@@ -194,7 +194,9 @@ namespace BharatRailSim.Core
             otherTrains = Part(otherTrains);
             ApplyModelLods();
             otherTrains.Build(r, track.Lines, gm.State.settings.coachLivery);
-            otherTrains.BuildNear(cam.transform.position, QualityTier.ViewDistance, run);
+            viewDistance = QualityTier.ViewDistance;   // kept for this leg (fog is built with it), whatever AdaptiveQuality does
+            otherTrains.BuildNear(cam.transform.position, viewDistance, run);
+            QualityTier.Changed += OnQualityChanged;
 
             // Wire SimulationDriver
             simDriver.state = gm.State;
@@ -307,7 +309,7 @@ namespace BharatRailSim.Core
             trainController.forceProceduralIndex = camMode == CameraMode.Coach ? 1 : -1; // web: the saloon's own shell
             trainController.Tick(drawD, camPos, night);
             if (otherTrains != null && RouteData != null)
-                otherTrains.Tick(gm.State.run, camPos, night, QualityTier.ViewDistance);
+                otherTrains.Tick(gm.State.run, camPos, night, viewDistance);
             if (cab != null)
             {
                 cab.SetActive(camMode == CameraMode.Cab);
@@ -391,17 +393,36 @@ namespace BharatRailSim.Core
             }
         }
 
-        /// <summary>Web quality switches coachModelLod / wagonModelLod / locoModelLod: Low draws the procedural
-        /// bodies only for other trains' coaches and wagons (web ultraLow coachModelLod 0); -1 = web default.</summary>
+        /// <summary>Web quality switches coachModelLod / wagonModelLod / locoModelLod (-1 = web default), per tier
+        /// (mobile CLAUDE.md §8.1). Per-tier detail (mobile CLAUDE.md §8.1). Low = the web's ultraLow preset (gameConfig.js
+        /// QUALITY_PRESETS.ultraLow, "phones"): other trains' coaches, wagons AND locos always procedural
+        /// (locoModelLod 0: a GLB loco is 130-150k triangles, half the Low budget), sleepers only within
+        /// detailDistance 280 m; the player's own coaches GLB only within 40 m of the camera (mobile choice,
+        /// the web ultraLow draws them all procedural). Medium/High unchanged (every GLB at any distance, sleepers 450 m).
+        /// The player's loco always keeps its GLB body.</summary>
+        /// <summary>The view distance this leg's fog and terrain were built with (QualityTier.ViewDistance at build).</summary>
+        private float viewDistance = 1200f;
+
+        /// <summary>AdaptiveQuality (or Settings) changed the tier mid-leg: the model LODs and sleeper distance follow
+        /// at once; fog/view distance, scenery density and rain drops stay until the next leg.</summary>
+        private void OnQualityChanged()
+        {
+            if (trainController != null) ApplyModelLods();
+        }
+
+        private void OnDestroy() => QualityTier.Changed -= OnQualityChanged;
+
         private void ApplyModelLods()
         {
             bool low = QualityTier.Current == Tier.Low;
-            trainController.coachModelLod = -1f;
+            // the player's coaches: the GLB body only within 40 m of the camera on Low (the coach beside it), else lodM
+            trainController.coachModelLod = low ? 40f : -1f;
             trainController.wagonModelLod = -1f;
+            if (track != null) track.sleeperDrawDistance = low ? 280f : 450f;
             if (otherTrains == null) return;
             otherTrains.coachModelLod = low ? 0f : -1f;
             otherTrains.wagonModelLod = low ? 0f : -1f;
-            otherTrains.locoModelLod = -1f;
+            otherTrains.locoModelLod = low ? 0f : -1f;
         }
 
         private float camS = float.NaN;

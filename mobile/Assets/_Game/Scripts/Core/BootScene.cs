@@ -63,25 +63,13 @@ namespace BharatRailSim.Core
                     CreateDefaultGameManager();
             }
 
-            // Detect and apply quality tier
-            var tier = QualityTier.Detect();
-            QualityTier.Apply(tier);
-            Debug.Log($"[Boot] Quality tier: {tier} (GPU: {SystemInfo.graphicsDeviceName}, VRAM: {SystemInfo.graphicsMemorySize} MB)");
+            // Quality: AdaptiveQuality owns the tier and the render scale (Auto adapts while driving; a manual
+            // Low/Medium/High or -quality pins it). Target 60 FPS: the frame-rate budget Auto keeps.
+            AdaptiveQuality.Boot(GameManager.Instance.State.settings.quality);
+            Debug.Log($"[Boot] Quality: {QualityTier.Describe()} (setting {GameManager.Instance.State.settings.quality}, " +
+                      $"GPU {SystemInfo.graphicsDeviceName}, RAM {SystemInfo.systemMemorySize} MB, target {Application.targetFrameRate} FPS)");
 
-            // Apply user's quality override if set
-            var settings = GameManager.Instance.State.settings;
-            if (settings.quality != "auto")
-            {
-                var overrideTier = settings.quality switch
-                {
-                    "low" => Tier.Low,
-                    "high" => Tier.High,
-                    _ => Tier.Medium
-                };
-                QualityTier.Apply(overrideTier);
-            }
-
-            // Spawn thermal manager
+            // Legacy thermal monitor (read-only; never set in the Boot scene)
             if (thermalManagerPrefab != null)
                 Instantiate(thermalManagerPrefab);
 
@@ -116,6 +104,8 @@ namespace BharatRailSim.Core
                 // the self-tests always drive the WAP-7 + red LHB rake they were written for (settings not saved)
                 GameManager.Instance.State.settings.locomotive = "wap7";
                 GameManager.Instance.State.settings.coachLivery = "red";
+                for (int i = 0; i < args.Length - 1; i++)   // "-rake duronto": test another coach set
+                    if (args[i] == "-rake") GameManager.Instance.State.settings.coachLivery = args[i + 1];
                 GameManager.Instance.StartQuickPlay(routeId, null, null);
             }
         }

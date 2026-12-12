@@ -53,7 +53,10 @@ namespace BharatRailSim.Core
 
     public enum GameScreen
     {
-        Loading, Title, TripPlanner, Driving, Paused, LegInterlude, JourneyComplete
+        Loading, Title, TripPlanner, Driving, Paused, LegInterlude, JourneyComplete,
+        /// <summary>Photo mode (web screen 'photo', UI/PhotoMode.cs): the run is frozen (SimulationDriver steps only
+        /// while Driving), the HUD hides, a free camera orbits a pivot (Cameras/CameraRig).</summary>
+        Photo
     }
 
     /// <summary>
