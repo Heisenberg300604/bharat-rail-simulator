@@ -23,9 +23,9 @@ namespace BharatRailSim.UI.Hud
     /// <summary>Shared frame: header label, a drawn track with tick labels down its left side, footer label.</summary>
     public abstract class HudLeverBase : VisualElement
     {
-        protected const float Pad = 18f;        // track inset top/bottom (half the thumb + a margin)
-        protected const float LabelCol = 24f;   // tick label column on the left of the track
-        protected const float ThumbW = 50f, ThumbH = 28f;
+        protected const float Pad = 13f;        // track inset top/bottom (half the thumb + a margin)
+        protected const float LabelCol = 23f;   // tick label column on the left of the track
+        protected const float ThumbW = 34f, ThumbH = 22f; // drawn size; the touch area is the whole lever (>= 48 units)
 
         public readonly Label header, footer;
         protected readonly VisualElement track;
@@ -74,7 +74,7 @@ namespace BharatRailSim.UI.Hud
 
         protected static void PlaceLabel(Label l, float y)
         {
-            l.style.top = y - 8f;
+            l.style.top = y - 7f;
         }
 
         protected abstract void PlaceTickLabels();
@@ -135,22 +135,22 @@ namespace BharatRailSim.UI.Hud
             float grow = Dragging ? 2f : 0f;
             var r = new Rect(gx - ThumbW * 0.5f - grow, y - ThumbH * 0.5f - grow, ThumbW + 2f * grow, ThumbH + 2f * grow);
             // soft shadow
-            HudDraw.FillRounded(p, new Rect(r.x, r.y + 2f, r.width, r.height), 9f, new Color(0f, 0f, 0f, 0.35f));
-            HudDraw.FillRounded(p, r, 9f, fill);
-            HudDraw.StrokeRounded(p, r, 9f, border, 2.5f);
+            HudDraw.FillRounded(p, new Rect(r.x, r.y + 2f, r.width, r.height), 7f, new Color(0f, 0f, 0f, 0.35f));
+            HudDraw.FillRounded(p, r, 7f, fill);
+            HudDraw.StrokeRounded(p, r, 7f, border, 2f);
             p.strokeColor = HudColors.ThumbGrip;
             p.lineWidth = 2f;
             p.lineCap = LineCap.Round;
             for (int i = -1; i <= 1; i++)
-                HudDraw.Line(p, new Vector2(gx - 12f, y + i * 5f), new Vector2(gx + 12f, y + i * 5f));
+                HudDraw.Line(p, new Vector2(gx - 8f, y + i * 4.5f), new Vector2(gx + 8f, y + i * 4.5f));
         }
 
         protected void DrawGroove(Painter2D p, float yTop, float yBottom)
         {
             float gx = GrooveX;
-            var r = new Rect(gx - 11f, yTop, 22f, yBottom - yTop);
-            HudDraw.FillRounded(p, r, 11f, HudColors.Groove);
-            HudDraw.StrokeRounded(p, r, 11f, HudColors.GrooveLine, 1f);
+            var r = new Rect(gx - 8f, yTop, 16f, yBottom - yTop);
+            HudDraw.FillRounded(p, r, 8f, HudColors.Groove);
+            HudDraw.StrokeRounded(p, r, 8f, HudColors.GrooveLine, 1f);
         }
     }
 
@@ -219,8 +219,8 @@ namespace BharatRailSim.UI.Hud
             DrawGroove(p, Y(1f) - 8f, Y(-1f) + 8f);
 
             // faint zone tints: traction above 0, regen below
-            HudDraw.FillRounded(p, new Rect(gx - 10f, Y(1f) - 7f, 20f, y0 - Y(1f) + 7f), 10f, HudColors.WithAlpha(HudColors.Green, 0.08f));
-            HudDraw.FillRounded(p, new Rect(gx - 10f, y0, 20f, Y(-1f) - y0 + 7f), 10f, HudColors.WithAlpha(HudColors.Sky, 0.08f));
+            HudDraw.FillRounded(p, new Rect(gx - 7f, Y(1f) - 5f, 14f, y0 - Y(1f) + 5f), 7f, HudColors.WithAlpha(HudColors.Green, 0.08f));
+            HudDraw.FillRounded(p, new Rect(gx - 7f, y0, 14f, Y(-1f) - y0 + 5f), 7f, HudColors.WithAlpha(HudColors.Sky, 0.08f));
 
             // ticks every 25 %
             p.lineWidth = 1.5f;
@@ -230,21 +230,21 @@ namespace BharatRailSim.UI.Hud
             {
                 if (i == 0) continue;
                 float y = Y(i * 0.25f);
-                HudDraw.Line(p, new Vector2(gx + 14f, y), new Vector2(gx + (i % 2 == 0 ? 22f : 18f), y));
+                HudDraw.Line(p, new Vector2(gx + 11f, y), new Vector2(gx + (i % 2 == 0 ? 17f : 14f), y));
             }
 
             // the real lever: a fill from the 0 line
             if (Mathf.Abs(Actual) > 0.004f)
             {
                 float ya = Y(Actual);
-                var fill = new Rect(gx - 6f, Mathf.Min(y0, ya), 12f, Mathf.Abs(ya - y0));
-                HudDraw.FillRounded(p, fill, 6f, Actual > 0f ? HudColors.Green : HudColors.Sky);
+                var fill = new Rect(gx - 4.5f, Mathf.Min(y0, ya), 9f, Mathf.Abs(ya - y0));
+                HudDraw.FillRounded(p, fill, 4.5f, Actual > 0f ? HudColors.Green : HudColors.Sky);
             }
 
             // the 0 ("off") detent
             p.strokeColor = new Color(1f, 1f, 1f, 0.7f);
             p.lineWidth = 2f;
-            HudDraw.Line(p, new Vector2(gx - 18f, y0), new Vector2(gx + 18f, y0));
+            HudDraw.Line(p, new Vector2(gx - 14f, y0), new Vector2(gx + 14f, y0));
 
             Color border = Target > 0.004f ? HudColors.Green : Target < -0.004f ? HudColors.Sky : HudColors.Muted;
             DrawThumb(p, Y(Target), border, HudColors.Thumb);
@@ -387,9 +387,9 @@ namespace BharatRailSim.UI.Hud
 
             // groove from Release to just past Service, then the Emergency gate below it
             DrawGroove(p, Y(PosRelease) - 8f, Y(PosService + 0.1f));
-            var emg = new Rect(gx - 13f, Y(0.86f), 26f, Y(PosEmergency) - Y(0.86f) + 10f);
-            HudDraw.FillRounded(p, emg, 12f, HudColors.WithAlpha(HudColors.Red, Detent == A9Detent.Emergency ? 0.55f : 0.22f));
-            HudDraw.StrokeRounded(p, emg, 12f, HudColors.WithAlpha(HudColors.Red, 0.7f), 1.5f);
+            var emg = new Rect(gx - 10f, Y(0.86f), 20f, Y(PosEmergency) - Y(0.86f) + 8f);
+            HudDraw.FillRounded(p, emg, 9f, HudColors.WithAlpha(HudColors.Red, Detent == A9Detent.Emergency ? 0.55f : 0.22f));
+            HudDraw.StrokeRounded(p, emg, 9f, HudColors.WithAlpha(HudColors.Red, 0.7f), 1.5f);
             // dotted gate between Service and Emergency
             p.fillColor = new Color(1f, 1f, 1f, 0.22f);
             for (float f = PosService + 0.14f; f < 0.84f; f += 0.035f)
@@ -399,18 +399,18 @@ namespace BharatRailSim.UI.Hud
             if (prompt)
             {
                 float a = 0.25f + 0.45f * pulse;
-                var glow = new Rect(gx - 30f, Y(PosRelease) - 18f, 60f, 36f);
-                HudDraw.FillRounded(p, glow, 14f, HudColors.WithAlpha(HudColors.Accent, a * 0.45f));
-                HudDraw.StrokeRounded(p, glow, 14f, HudColors.WithAlpha(HudColors.Accent, a + 0.2f), 2f);
+                var glow = new Rect(gx - 17f, Y(PosRelease) - 13f, 34f, 26f);
+                HudDraw.FillRounded(p, glow, 10f, HudColors.WithAlpha(HudColors.Accent, a * 0.45f));
+                HudDraw.StrokeRounded(p, glow, 10f, HudColors.WithAlpha(HudColors.Accent, a + 0.2f), 2f);
             }
 
             // detent notches
             p.lineWidth = 2f;
             p.lineCap = LineCap.Round;
             p.strokeColor = new Color(1f, 1f, 1f, 0.45f);
-            HudDraw.Line(p, new Vector2(gx - 16f, Y(PosRelease)), new Vector2(gx + 16f, Y(PosRelease)));
-            HudDraw.Line(p, new Vector2(gx - 16f, Y(PosLap)), new Vector2(gx + 16f, Y(PosLap)));
-            HudDraw.Line(p, new Vector2(gx - 16f, Y(PosService)), new Vector2(gx + 16f, Y(PosService)));
+            HudDraw.Line(p, new Vector2(gx - 12f, Y(PosRelease)), new Vector2(gx + 12f, Y(PosRelease)));
+            HudDraw.Line(p, new Vector2(gx - 12f, Y(PosLap)), new Vector2(gx + 12f, Y(PosLap)));
+            HudDraw.Line(p, new Vector2(gx - 12f, Y(PosService)), new Vector2(gx + 12f, Y(PosService)));
 
             Color border = Detent switch
             {

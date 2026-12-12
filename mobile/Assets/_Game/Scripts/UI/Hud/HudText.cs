@@ -2,6 +2,7 @@
 // percentages come from tables built once; distances and clocks are formatted only when the shown value
 // changes (a few times a second at most).
 
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BharatRailSim.UI.Hud
@@ -44,8 +45,42 @@ namespace BharatRailSim.UI.Hud
             for (int i = 0; i < TouchWords.GetLength(0); i++)
                 if (s.IndexOf(TouchWords[i, 0], System.StringComparison.Ordinal) >= 0)
                     s = s.Replace(TouchWords[i, 0], TouchWords[i, 1]);
-            return s;
+            return Safe(s);
         }
+
+        /// <summary>Every character the HUD font has in its atlas from the start (DrivingHUD.HudFont). Glyphs
+        /// added on the fly while the panel draws can come out missing, so the HUD shows only these.</summary>
+        public const string Extra = "—–·→←↑↓°…’";
+
+        private static readonly (char from, string to)[] Swaps =
+        {
+            ('\u2212', "-"), ('\u00b2', "2"), ('\u21c4', "<>"), ('\u2018', "'"), ('\u201c', "\""), ('\u201d', "\""),
+            ('\u00a0', " "),
+        };
+
+        private static readonly HashSet<char> warned = new HashSet<char>();
+
+        /// <summary>Returns s unchanged when the font has all its characters (no allocation), else a copy with
+        /// look-alikes swapped in (− → -, ² → 2) and anything else dropped.</summary>
+        public static string Safe(string s)
+        {
+            if (string.IsNullOrEmpty(s)) return s;
+            int i = 0;
+            for (; i < s.Length; i++) if (!Known(s[i])) break;
+            if (i == s.Length) return s;
+            var sb = new System.Text.StringBuilder(s.Length + 4);
+            foreach (char c in s)
+            {
+                if (Known(c)) { sb.Append(c); continue; }
+                string to = null;
+                foreach (var (f, t) in Swaps) if (f == c) { to = t; break; }
+                if (to != null) sb.Append(to);
+                if (warned.Add(c)) Debug.Log($"[HUD] character U+{(int)c:X4} is not in the HUD font; shown as '{to ?? ""}'");
+            }
+            return sb.ToString();
+        }
+
+        private static bool Known(char c) => (c >= ' ' && c <= '~') || (c > '~' && Extra.IndexOf(c) >= 0);
 
         public static string Int(int v) => v >= 0 && v < Ints.Length ? Ints[v] : v.ToString();
 

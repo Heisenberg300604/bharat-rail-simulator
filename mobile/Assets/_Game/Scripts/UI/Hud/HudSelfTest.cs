@@ -169,11 +169,7 @@ namespace BharatRailSim.UI.Hud
             string dir = Arg("-hudshot");
             if (dir != null) yield return Shot(Path.Combine(dir, "hud-toast.png"));
 
-            // IsOverControl's picking: on the controls true, on the open 3D view false
-            var size = hud.document.rootVisualElement.layout.size;
-            Debug.Log($"[HudTest] over control: power={hud.IsOverPanelPoint(Centre(hud.power))} horn={hud.IsOverPanelPoint(Centre(hud.hornButton))} " +
-                      $"brake={hud.IsOverPanelPoint(Centre(hud.brake))} view={hud.IsOverPanelPoint(new Vector2(size.x * 0.5f, size.y * 0.45f))} " +
-                      $"statusCard={hud.IsOverPanelPoint(new Vector2(60f, size.y - 40f))} (expect True True True False False)");
+            LogLayoutChecks(hud);
 
             // pointer path: a synthetic mouse drag on the power lever must move its target
             float before = hud.power.Target;
@@ -196,6 +192,49 @@ namespace BharatRailSim.UI.Hud
             for (float w = 0f; w < 1.2f; w += Time.deltaTime) yield return null;
             if (dir != null) yield return Shot(Path.Combine(dir, "hud-emergency.png"));
             testRunning = false;
+        }
+
+        /// <summary>Sizes of the two control corners and IsOverControl's picking: true on every control, false
+        /// on the strip and everywhere in the clear middle (28-80 % wide, 25-85 % tall, mirrored left-handed).</summary>
+        private static void LogLayoutChecks(DrivingHUD hud)
+        {
+            var size = hud.document.rootVisualElement.layout.size;
+            string Pct(Rect r) => $"x {r.xMin / size.x * 100f:0.0}-{r.xMax / size.x * 100f:0.0}% (w {r.width / size.x * 100f:0.0}%), " +
+                                  $"y {r.yMin / size.y * 100f:0.0}-{r.yMax / size.y * 100f:0.0}% (h {r.height / size.y * 100f:0.0}%)";
+            var levers = Rect.MinMaxRect(Mathf.Min(hud.power.worldBound.xMin, hud.brake.worldBound.xMin), hud.power.worldBound.yMin,
+                                         Mathf.Max(hud.power.worldBound.xMax, hud.brake.worldBound.xMax), hud.power.worldBound.yMax);
+            Debug.Log($"[HudTest] panel {size.x:0}x{size.y:0} units; right group {Pct(hud.rightGroup.worldBound)}; levers {Pct(levers)}; " +
+                      $"left group {Pct(hud.leftGroup.worldBound)}");
+
+            var controls = new (string, VisualElement)[]
+            {
+                ("power", hud.power), ("brake", hud.brake), ("horn", hud.hornButton), ("sand", hud.sandButton), ("vcd", hud.vcdButton),
+                ("emg", hud.emgButton), ("F", hud.ReverserSegments[0]), ("N", hud.ReverserSegments[1]), ("R", hud.ReverserSegments[2]),
+            };
+            var sb = new System.Text.StringBuilder();
+            bool allOn = true;
+            foreach (var (name, e) in controls)
+            {
+                bool on = hud.IsOverPanelPoint(Centre(e));
+                allOn &= on;
+                sb.Append(name).Append('=').Append(on).Append(' ');
+            }
+            bool stripOff = !hud.IsOverPanelPoint(Centre(hud.strip));
+            bool left = GameManager.Instance != null && GameManager.Instance.State.settings.controls == "left";
+            int hits = 0, n = 0;
+            string firstHit = "";
+            for (float fx = 0.28f; fx <= 0.8001f; fx += 0.02f)
+                for (float fy = 0.25f; fy <= 0.8501f; fy += 0.02f)
+                {
+                    float x = left ? 1f - fx : fx;
+                    n++;
+                    if (hud.IsOverPanelPoint(new Vector2(x * size.x, fy * size.y)))
+                    {
+                        if (hits == 0) firstHit = $" first at {x * 100f:0}%,{fy * 100f:0}%";
+                        hits++;
+                    }
+                }
+            Debug.Log($"[HudTest] over control: {sb}-> all {allOn}; strip {(stripOff ? "off" : "ON")}; clear middle: {hits}/{n} points on a control{firstHit}");
         }
 
         private static void Press(DrivingHUD h, string seg)
@@ -289,7 +328,7 @@ namespace BharatRailSim.UI.Hud
             File.WriteAllBytes(path, world.EncodeToPNG());
             Destroy(world);
             Destroy(ui);
-            Debug.Log($"[HudShot] saved {path} ({w}x{h})");
+            Debug.Log($"[HudShot] saved {path} ({w}x{h}) font {DrivingHUD.FontInfo()}");
         }
 
         private static Texture2D Read(RenderTexture rt, int w, int h)

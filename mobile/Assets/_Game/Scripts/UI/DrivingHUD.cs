@@ -3,9 +3,10 @@
 // the element tree in code, styles from Resources/Hud/DrivingHUD.uss, vector icons drawn with Painter2D.
 //
 //   Top bar     signal (aspect lamp + distance), speed + limit, next stop + progress, Kavach, clock, camera, pause
-//   Bottom left status card: BP / BC, reverser direction, VCD, the web's one-line hint (hud.hint)
-//   Bottom mid  SAND (hold), HORN (hold), VCD (tap; pulses while the vigilance device asks)
-//   Bottom right reverser F/N/R + EMG (long-press), POWER lever (TE/BE target), A9 BRAKE handle (detents)
+//   Left corner  the web's hint line (hud.hint), a thin BP / BC / direction strip, and a row of
+//                HORN (hold), SAND (hold), VCD (tap; blinks while the vigilance device asks, shows the seconds)
+//   Right corner reverser R N F + EMG (long-press) above the POWER lever (TE/BE target) and A9 BRAKE handle
+//   The middle of the screen stays clear. Left-handed (settings.controls "left") swaps the corners.
 //
 // Input: every frame Update writes the held flags of GameState.input (leverUp/leverDown from the power lever's
 // target vs the real lever, brakeRelease/brakeApply from the A9 detent, horn, sand) and the one-shot presses
@@ -61,8 +62,10 @@ namespace BharatRailSim.UI
         private float toastUntil;
 
         // ── status card ──
-        private Label bpValue, bcValue, dirChip, vcdChip, hint;
-        private VisualElement bpFill, bcFill;
+        private Label bpValue, bcValue, dirChip, hint;
+        private VisualElement bpFill, bcFill, hintCard;
+        internal VisualElement leftGroup, rightGroup, strip;
+        internal HudButton[] ReverserSegments => revSegs;
 
         // ── controls ──
         internal HudButton hornButton, sandButton, vcdButton;
@@ -188,6 +191,16 @@ namespace BharatRailSim.UI
 
         private static UnityEngine.TextCore.Text.FontAsset hudFontAsset;
 
+        /// <summary>Self-test log line: the HUD font's size and atlas.</summary>
+        internal static string FontInfo()
+        {
+            var f = hudFontAsset;
+            if (f == null) return "none";
+            var fi = f.faceInfo;
+            return $"pt={fi.pointSize} line={fi.lineHeight} atlases={f.atlasTextureCount} " +
+                   $"tex={(f.atlasTexture != null ? f.atlasTexture.width + "x" + f.atlasTexture.height : "null")}";
+        }
+
         /// <summary>The built-in LegacyRuntime font as an SDF font asset with every character the HUD can show
         /// already in its atlas (glyphs added on the fly while the panel draws can come out missing).</summary>
         private static FontDefinition HudFont()
@@ -202,7 +215,7 @@ namespace BharatRailSim.UI
                 {
                     var chars = new System.Text.StringBuilder();
                     for (char c = ' '; c <= '~'; c++) chars.Append(c);
-                    chars.Append("—–·→←↑↓°…’");
+                    chars.Append(HudText.Extra);
                     hudFontAsset.TryAddCharacters(chars.ToString(), out _);
                 }
             }
@@ -280,60 +293,60 @@ namespace BharatRailSim.UI
 
         private void BuildBottom()
         {
-            var bottom = El("bottom", safe);
-
-            // status card
-            var status = El("card", bottom); status.AddToClassList("card--status");
-            bpValue = GaugeRow(status, "BP", "gauge--bp", out bpFill);
-            bcValue = GaugeRow(status, "BC", "gauge--bc", out bcFill);
-            var chips = El("row", status); chips.AddToClassList("chips");
-            dirChip = Text("FWD", "chip", chips);
-            vcdChip = Text("VCD OK", "chip", chips);
-            hint = Text("", "hint", status);
-
-            // centre: sand, horn, VCD
-            var centre = El("centre", bottom);
-            sandButton = new HudButton("SAND", HudIconKind.Sand, 20f, "btn-round", "btn-sand");
-            hornButton = new HudButton("HORN", HudIconKind.Horn, 34f, "btn-round", "btn-horn");
-            vcdButton = new HudButton("VCD", HudIconKind.Eye, 24f, "btn-round", "btn-vcd");
+            // ── left corner (right-handed): hint, status strip, HORN / SAND / VCD ──
+            leftGroup = El("left-group", safe);
+            hintCard = El("hint-card", leftGroup);
+            hint = Text("", "hint", hintCard);
+            strip = El("strip", leftGroup);
+            bpValue = MiniGauge(strip, "BP", "gauge--bp", out bpFill);
+            bcValue = MiniGauge(strip, "BC", "gauge--bc", out bcFill);
+            dirChip = Text("FWD", "dir-text", strip);
+            var buttons = El("btn-row", leftGroup);
+            hornButton = new HudButton("HORN", HudIconKind.Horn, 24f, "btn-round", "btn-horn");
+            sandButton = new HudButton("SAND", HudIconKind.Sand, 16f, "btn-round", "btn-small");
+            vcdButton = new HudButton("VCD", HudIconKind.Eye, 18f, "btn-round", "btn-small", "btn-vcd");
             vcdButton.Pressed += () => { if (InputEnabled) vcdPress = true; };
-            centre.Add(sandButton);
-            centre.Add(hornButton);
-            centre.Add(vcdButton);
+            buttons.Add(hornButton);
+            buttons.Add(sandButton);
+            buttons.Add(vcdButton);
 
-            // right: reverser + EMG, power lever, A9 brake handle
-            var controls = El("controls", bottom);
-            var revCol = El("rev-col", controls);
-            var rev = El("reverser", revCol);
-            Text("DIR", "rev-title", rev);
-            string[] segText = { "F", "N", "R" };
-            Direction[] segDir = { Direction.Forward, Direction.Neutral, Direction.Reverse };
+            // ── right corner: reverser R N F + EMG above the POWER and A9 BRAKE levers ──
+            rightGroup = El("right-group", safe);
+            var dirRow = El("dir-row", rightGroup);
+            var rev = El("reverser", dirRow);
+            // shown R N F (left to right, like a lever thrown back / centre / forward); revSegs stays F, N, R
+            string[] segText = { "R", "N", "F" };
+            Direction[] segDir = { Direction.Reverse, Direction.Neutral, Direction.Forward };
+            int[] slot = { 2, 1, 0 };
             for (int i = 0; i < 3; i++)
             {
                 var d = segDir[i];
-                revSegs[i] = new HudButton(segText[i], HudIconKind.None, 0f, "rev-seg");
-                revSegs[i].Pressed += () => RequestDirection(d);
-                rev.Add(revSegs[i]);
+                var seg = new HudButton(segText[i], HudIconKind.None, 0f, "rev-seg");
+                seg.Pressed += () => RequestDirection(d);
+                rev.Add(seg);
+                revSegs[slot[i]] = seg;
             }
-            emgButton = new HudLongPressButton("EMG", HudIconKind.Emergency, 22f, "btn-round", "btn-emg");
+            emgButton = new HudLongPressButton(null, HudIconKind.Emergency, 20f, "btn-round", "btn-emg");
             emgButton.Fired += () => { if (InputEnabled) emergencyPress = true; };
-            revCol.Add(emgButton);
+            dirRow.Add(emgButton);
 
+            var levers = El("levers", rightGroup);
             power = new PowerLever();
-            controls.Add(power);
+            levers.Add(power);
             brake = new BrakeHandle();
             brake.EmergencyRequested += () => { if (InputEnabled) emergencyPress = true; };
-            controls.Add(brake);
+            levers.Add(brake);
         }
 
-        private static Label GaugeRow(VisualElement parent, string name, string cls, out VisualElement fill)
+        /// <summary>"BP ▬▬ 5.0": a label, a small bar and the value, in one line.</summary>
+        private static Label MiniGauge(VisualElement parent, string name, string cls, out VisualElement fill)
         {
-            var row = El("gauge", parent);
-            row.AddToClassList(cls);
-            Text(name, "gauge__name", row);
-            var track = El("gauge__track", row);
-            fill = El("gauge__fill", track);
-            return Text("0.0", "gauge__value", row);
+            var g = El("mini-gauge", parent);
+            g.AddToClassList(cls);
+            Text(name, "mini-gauge__name", g);
+            var track = El("mini-gauge__track", g);
+            fill = El("mini-gauge__fill", track);
+            return Text("0.0", "mini-gauge__value", g);
         }
 
         private void BuildCameraSheet()
@@ -392,7 +405,13 @@ namespace BharatRailSim.UI
             string hand = gm != null ? gm.State.settings.controls : "right";
             if (hand == leftHandSetting) return;
             leftHandSetting = hand;
-            root.EnableInClassList("left-hand", hand == "left");
+            bool left = hand == "left";
+            root.EnableInClassList("left-hand", left);
+            // the control groups swap corners (USS mirrors the rows inside them)
+            leftGroup.style.left = left ? new StyleLength(StyleKeyword.Auto) : 8f;
+            leftGroup.style.right = left ? 8f : new StyleLength(StyleKeyword.Auto);
+            rightGroup.style.right = left ? new StyleLength(StyleKeyword.Auto) : 8f;
+            rightGroup.style.left = left ? 8f : new StyleLength(StyleKeyword.Auto);
         }
 
         // ═══════════════════════════ sheets, pause ═══════════════════════════
@@ -558,7 +577,13 @@ namespace BharatRailSim.UI
                 e.style.bottom = sa.yMin * k;
                 e.style.top = (h - sa.yMax) * k;
             }
+            // usable width in panel units: 20:9 phones have room for EMG at the end of the direction row inside
+            // ~19 % of the width; on 16:9 it moves up above the row's outer end so the middle stays clear
+            float usable = sa.width * k;
+            root.EnableInClassList("narrow", usable < NarrowBelow);
         }
+
+        private const float NarrowBelow = 900f;
 
         // ─────────────────────────── input ───────────────────────────
 
@@ -668,7 +693,7 @@ namespace BharatRailSim.UI
             // next stop
             bool dwell = hud.journeyState == "Dwell";
             stopTag.text = dwell ? "STANDING AT" : "NEXT STOP";
-            stopName.text = hud.nextStopName ?? "";
+            stopName.text = HudText.Safe(hud.nextStopName ?? "");
             stopDist.text = dwell ? "" : stopDistText.Get(hud.remainingM);
             progressFill.style.scale = new Scale(new Vector2(Mathf.Clamp01(hud.journeyProgress), 1f));
 
@@ -706,8 +731,8 @@ namespace BharatRailSim.UI
             if (dir != shownDirection)
             {
                 shownDirection = dir;
-                dirChip.text = dir == "Reverse" ? "REVERSE" : dir == "Neutral" ? "NEUTRAL" : "FORWARD";
-                dirChip.EnableInClassList("chip--warn", dir != "Forward");
+                dirChip.text = dir == "Reverse" ? "REV" : dir == "Neutral" ? "NEU" : "FWD";
+                dirChip.EnableInClassList("is-warn", dir != "Forward");
                 revSegs[0].EnableInClassList("is-current", dir == "Forward");
                 revSegs[1].EnableInClassList("is-current", dir == "Neutral");
                 revSegs[2].EnableInClassList("is-current", dir == "Reverse");
@@ -718,7 +743,6 @@ namespace BharatRailSim.UI
             if (vOn != vcdOn)
             {
                 vcdOn = vOn;
-                vcdChip.style.display = vOn ? DisplayStyle.Flex : DisplayStyle.None;
                 vcdButton.EnableInClassList("is-off", !vOn);
             }
             string phase = hud.vcdPhase;
@@ -727,10 +751,9 @@ namespace BharatRailSim.UI
             {
                 shownVcdPhase = phase;
                 shownVcdSecs = secs;
-                vcdChip.text = phase == "Warning" ? "PRESS VCD " + HudText.Int(secs)
-                    : phase == "Penalty" ? "VCD WAIT " + HudText.Int(secs) + "s" : "VCD OK";
-                vcdChip.EnableInClassList("chip--amber", phase == "Warning");
-                vcdChip.EnableInClassList("chip--red", phase == "Penalty");
+                // the button itself carries the state: VCD / seconds left to press / penalty wait
+                vcdButton.label.text = phase == "Warning" ? "VCD " + HudText.Int(secs)
+                    : phase == "Penalty" ? HudText.Int(secs) + "s" : "VCD";
                 vcdButton.EnableInClassList("is-penalty", phase == "Penalty");
             }
             bool asking = vOn && phase == "Warning";
@@ -744,7 +767,7 @@ namespace BharatRailSim.UI
             {
                 shownHint = h;
                 hint.text = HudText.ForTouch(h);
-                hint.style.display = h.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+                hintCard.style.display = h.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
             // alert line (web hud-alerts): emergency, traction cut, overspeed, brake now

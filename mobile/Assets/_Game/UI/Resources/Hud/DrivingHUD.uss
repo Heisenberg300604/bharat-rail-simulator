@@ -7,7 +7,12 @@
     position: absolute;
     left: 0; top: 0; right: 0; bottom: 0;
     color: #f4f6f9;
+    /* the advanced (ICU) text generator scrambled every label in about half the test runs with the
+       runtime-built HUD font; the standard generator does not, and the HUD shows only Latin text */
+    -unity-text-generator: standard;
 }
+
+Label { -unity-text-generator: standard; }
 
 .hud-safe, .sheet-safe {
     position: absolute;
@@ -163,10 +168,9 @@ Label {
 }
 
 .btn-round {
-    background-color: rgba(10, 14, 20, 0.68);
+    background-color: rgba(10, 14, 20, 0.7);
     border-width: 2px;
     border-color: rgba(226, 232, 240, 0.28);
-    margin: 0 7px;
     transition-property: scale, background-color;
     transition-duration: 0.08s;
 }
@@ -175,36 +179,35 @@ Label {
     border-color: #f2a93b;
     scale: 0.94 0.94;
 }
-.btn-sand { width: 56px; height: 56px; border-radius: 28px; }
-.btn-horn { width: 90px; height: 90px; border-radius: 45px; border-color: rgba(242, 169, 59, 0.55); }
-.btn-horn .hud-btn__label { font-size: 12px; color: #f4f6f9; margin-top: 2px; }
-.btn-vcd { width: 68px; height: 68px; border-radius: 34px; }
+.btn-horn { width: 56px; height: 56px; border-radius: 28px; border-color: rgba(242, 169, 59, 0.6); margin-right: 8px; }
+.btn-horn .hud-btn__label { font-size: 9px; color: #f4f6f9; letter-spacing: 0; }
+.btn-small { width: 44px; height: 44px; border-radius: 22px; margin-right: 8px; }
+.btn-small .hud-btn__label { font-size: 8px; letter-spacing: 0; }
+.btn-vcd { margin-right: 0; }
 .btn-vcd.is-asking { background-color: rgba(242, 169, 59, 0.5); border-color: #fde68a; }
 .btn-vcd.is-pulse { background-color: #f2a93b; border-color: #ffffff; }
 .btn-vcd.is-asking .hud-btn__label { color: #171003; }
 .btn-vcd.is-penalty { background-color: rgba(185, 28, 28, 0.7); border-color: #f87171; }
+.btn-vcd.is-penalty .hud-btn__label { color: #ffffff; }
 .btn-vcd.is-off { opacity: 0.35; }
 
 .btn-emg {
-    width: 60px; height: 60px;
-    border-radius: 30px;
-    margin: 0;
-    background-color: rgba(185, 28, 28, 0.88);
+    width: 40px; height: 40px;
+    border-radius: 20px;
+    background-color: rgba(185, 28, 28, 0.9);
     border-color: #fca5a5;
 }
-.btn-emg .hud-btn__label { color: #ffffff; }
 .btn-emg.is-down { background-color: #ef4444; border-color: #ffffff; }
 
-/* ───────────── banner (alerts + toasts) ───────────── */
+/* ───────────── banner (alerts, toasts) ───────────── */
 
 .banner {
-    /* over the left and centre zones only: never on top of the levers */
     position: absolute;
-    top: 72px; left: 8px; right: 276px;
+    top: 72px; left: 8px; right: 8px;
     align-items: center;
 }
 .alert, .toast {
-    max-width: 92%;
+    max-width: 62%;
     font-size: 13px;
     padding: 6px 16px;
     border-radius: 16px;
@@ -221,115 +224,117 @@ Label {
 .toast { background-color: rgba(10, 14, 20, 0.86); border-color: rgba(242, 169, 59, 0.65); color: #f4f6f9; }
 .alert.is-shown, .toast.is-shown { opacity: 1; }
 
-/* ───────────── bottom row ───────────── */
+/* ───────────── left corner: hint, BP / BC strip, HORN SAND VCD ───────────── */
 
-.bottom {
+.left-group {
     position: absolute;
-    left: 8px; right: 8px; bottom: 8px;
+    left: 8px; bottom: 8px;
+    width: 204px;
+    align-items: flex-start;
+}
+.hint-card {
+    max-width: 204px;
+    padding: 5px 9px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background-color: rgba(10, 14, 20, 0.62);
+}
+.hint {
+    font-size: 11px;
+    color: #d5dde8;
+    white-space: normal;
+    -unity-font-style: normal;
+}
+.strip {
     flex-direction: row;
-    align-items: flex-end;
+    align-items: center;
+    height: 28px;
+    padding: 0 8px;
+    margin-bottom: 6px;
+    border-radius: 10px;
+    background-color: rgba(10, 14, 20, 0.68);
+    border-width: 1px;
+    border-color: rgba(226, 232, 240, 0.12);
 }
-
-.card--status {
-    width: 212px;
-    flex-direction: column;
-    align-items: stretch;
-    padding: 10px 12px;
-    margin-right: 0;
-    flex-shrink: 0;
-}
-.gauge { flex-direction: row; align-items: center; height: 20px; }
-.gauge__name { width: 24px; font-size: 12px; color: #b6c2d2; }
-.gauge__track {
-    flex-grow: 1;
-    height: 8px;
-    margin: 0 8px;
-    border-radius: 4px;
-    background-color: rgba(255, 255, 255, 0.12);
+.mini-gauge { flex-direction: row; align-items: center; margin-right: 7px; }
+.mini-gauge__name { font-size: 10px; color: #b6c2d2; width: 16px; }
+.mini-gauge__track {
+    width: 24px; height: 6px;
+    margin: 0 4px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.14);
     overflow: hidden;
 }
-.gauge__fill {
+.mini-gauge__fill {
     position: absolute;
     left: 0; top: 0; right: 0; bottom: 0;
     transform-origin: left;
     scale: 0 1;
 }
-.gauge--bp .gauge__fill { background-color: #38bdf8; }
-.gauge--bc .gauge__fill { background-color: #ef4444; }
-.gauge__value { width: 30px; font-size: 14px; -unity-text-align: middle-right; }
-
-.chips { flex-wrap: wrap; margin-top: 6px; }
-.chip {
-    font-size: 11px;
-    padding: 3px 8px;
-    margin-right: 6px;
-    border-radius: 8px;
+.gauge--bp .mini-gauge__fill { background-color: #38bdf8; }
+.gauge--bc .mini-gauge__fill { background-color: #ef4444; }
+.mini-gauge__value { font-size: 12px; width: 22px; -unity-text-align: middle-right; }
+.dir-text {
+    font-size: 10px;
+    padding: 2px 5px;
+    border-radius: 6px;
     background-color: rgba(255, 255, 255, 0.1);
 }
-.chip--warn { background-color: rgba(242, 169, 59, 0.25); color: #fde68a; }
-.chip--amber { background-color: #f2a93b; color: #171003; }
-.chip--red { background-color: #dc2626; color: #ffffff; }
+.dir-text.is-warn { background-color: rgba(242, 169, 59, 0.3); color: #fde68a; }
+.btn-row { flex-direction: row; align-items: flex-end; }
 
-.hint {
-    font-size: 12px;
-    color: #d5dde8;
-    white-space: normal;
-    margin-top: 7px;
-    -unity-font-style: normal;
-}
+/* ───────────── right corner: R N F + EMG over the levers ───────────── */
 
-.centre {
-    flex-grow: 1;
-    flex-direction: row;
-    justify-content: center;
+.right-group {
+    position: absolute;
+    right: 8px; bottom: 8px;
     align-items: flex-end;
-    padding-bottom: 6px;
 }
-
-.controls { flex-direction: row; align-items: flex-end; flex-shrink: 0; }
-
-.rev-col { align-items: center; margin-right: 8px; }
+/* code order: reverser, EMG; row-reverse puts the reverser over the levers and EMG at its inner end */
+.dir-row { flex-direction: row-reverse; align-items: center; margin-bottom: 6px; }
+.dir-row .btn-emg { margin-right: 4px; }
 .reverser {
-    width: 60px;
-    padding: 4px;
-    margin-bottom: 10px;
-    border-radius: 14px;
-    background-color: rgba(10, 14, 20, 0.68);
+    flex-direction: row;
+    width: 136px;
+    padding: 2px;
+    border-radius: 12px;
+    background-color: rgba(10, 14, 20, 0.7);
     border-width: 1px;
     border-color: rgba(226, 232, 240, 0.14);
+    justify-content: space-between;
 }
-.rev-title { font-size: 10px; color: #8b98ab; letter-spacing: 1px; -unity-text-align: middle-center; margin: 2px 0 4px 0; }
-.rev-seg { height: 44px; border-radius: 10px; margin-bottom: 4px; }
-.rev-seg .hud-btn__label { font-size: 18px; letter-spacing: 0; }
+/* 16:9 (DrivingHUD adds .narrow): EMG sits above the reverser at the screen edge */
+.narrow .dir-row { flex-direction: column-reverse; align-items: flex-end; }
+.narrow .dir-row .btn-emg { margin-right: 0; margin-bottom: 6px; }
+.rev-seg { width: 44px; height: 36px; border-radius: 9px; }
+.rev-seg .hud-btn__label { font-size: 15px; letter-spacing: 0; }
 .rev-seg.is-down { background-color: rgba(255, 255, 255, 0.14); }
 .rev-seg.is-current { background-color: #f2a93b; }
 .rev-seg.is-current .hud-btn__label { color: #171003; }
 
-/* ───────────── levers ───────────── */
-
+.levers { flex-direction: row; align-items: flex-end; }
 .lever {
-    height: 300px;
-    margin-left: 8px;
-    padding: 6px 4px;
-    border-radius: 16px;
-    background-color: rgba(10, 14, 20, 0.68);
+    width: 65px;
+    height: 200px;
+    padding: 4px 2px 3px 2px;
+    border-radius: 12px;
+    background-color: rgba(10, 14, 20, 0.66);
     border-width: 1px;
     border-color: rgba(226, 232, 240, 0.14);
     flex-shrink: 0;
 }
+.lever--brake { margin-left: 6px; }
 .lever.is-dragging { border-color: rgba(242, 169, 59, 0.7); }
-.lever--power { width: 84px; }
-.lever--brake { width: 92px; }
-.lever__header { font-size: 11px; color: #b6c2d2; letter-spacing: 1px; -unity-text-align: middle-center; }
+.lever__header { display: none; }
 .lever__track { flex-grow: 1; }
-.lever__footer { font-size: 13px; -unity-text-align: middle-center; }
+.lever__footer { font-size: 11px; -unity-text-align: middle-center; }
 .lever__footer.is-red { color: #f87171; }
 .lever__tick {
     position: absolute;
-    left: 0;
-    width: 28px;
-    height: 16px;
-    font-size: 10px;
+    left: 1px;
+    width: 22px;
+    height: 14px;
+    font-size: 8px;
     color: #8b98ab;
     -unity-text-align: middle-left;
 }
@@ -392,11 +397,17 @@ Label {
 .sheet-btn--primary { background-color: #f2a93b; border-color: #fde68a; }
 .sheet-btn--primary .hud-btn__label { color: #171003; }
 
-/* ───────────── left-handed (GameSettings.controls == "left") ───────────── */
+/* ───────────── left-handed (GameSettings.controls == "left"): DrivingHUD swaps the corners ───────────── */
 
-.left-hand .bottom { flex-direction: row-reverse; }
-.left-hand .banner { left: 276px; right: 8px; }
-.left-hand .controls { flex-direction: row-reverse; }
-.left-hand .centre { flex-direction: row-reverse; }
-.left-hand .rev-col { margin-right: 0; margin-left: 8px; }
-.left-hand .lever { margin-left: 0; margin-right: 8px; }
+.left-hand .left-group { align-items: flex-end; }
+.left-hand .btn-row { flex-direction: row-reverse; }
+.left-hand .btn-horn { margin-right: 0; margin-left: 8px; }
+.left-hand .btn-small { margin-right: 0; margin-left: 8px; }
+.left-hand .btn-vcd { margin-left: 0; }
+.left-hand .right-group { align-items: flex-start; }
+.left-hand .dir-row { flex-direction: row; }
+.left-hand .dir-row .btn-emg { margin-right: 0; margin-left: 4px; }
+.left-hand.narrow .dir-row { flex-direction: column-reverse; align-items: flex-start; }
+.left-hand.narrow .dir-row .btn-emg { margin-left: 0; }
+.left-hand .levers { flex-direction: row-reverse; }
+.left-hand .lever--brake { margin-left: 0; margin-right: 6px; }
