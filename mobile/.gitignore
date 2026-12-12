@@ -15,3 +15,7 @@
 .vs/
 .idea/
 /.utmp/
+
+# signing keys never belong in the repo
+*.jks
+*.keystore
