@@ -1,6 +1,6 @@
 // The 3D view. Everything inside <Canvas> is Three.js, written as React
 // components via React Three Fiber.
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -10,11 +10,12 @@ import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import ErrorBoundary from '../app/ErrorBoundary.jsx';
 import PerfOverlay, { PerfProbe } from './PerfOverlay.jsx';
-import { STATIONS } from './config/gameConfig.js';
+import { ROUTE, STATIONS } from './config/gameConfig.js';
 import { game, publish, useGameValue, useQuality, lowerQualityAuto, togglePause, exitPhotoMode, returnToTitle } from './state/gameStore.js';
 import { sceneRefs } from './state/sceneRefs.js';
 import { setTerrainGridOptions } from './world/terrain.js';
 import { terrainGridOptionsFor } from './world/terrainGen.js';
+import { createWorldGenClient } from './world/workers/worldGenClient.js';
 import { reversedDepth } from './state/renderCaps.js';
 import SimulationDriver from './SimulationDriver.jsx';
 import TrackRoute from './components/Track/TrackRoute.jsx';
@@ -37,13 +38,115 @@ import Crowds from './components/People/Crowds.jsx';
 import CameraRig from './components/Cameras/CameraRig.jsx';
 
 /**
+ * Shared off-thread world generation coordinator for one `<RouteWorld>`.
+ * Manages one `worldGenClient` lifecycle and fans out ready/tick/reset calls
+ * to all registered streaming layers (`terrain`, `track`, `scenery`).
+ */
+function createWorldGenCoordinator() {
+  let client = null;
+  let active = false;
+  let genId = 0;
+  let readyInfo = null;
+  const layers = new Map();
+
+  return {
+    start(routeDef, quality, settings) {
+      const myGen = ++genId;
+      active = true;
+      readyInfo = null;
+      if (!client || client.isDisposed) client = createWorldGenClient();
+      client
+        .init(routeDef, quality, settings)
+        .then((info) => {
+          if (!active || myGen !== genId) return;
+          readyInfo = info;
+          for (const l of layers.values()) l.onReady?.(info, client, myGen);
+        })
+        .catch((err) => {
+          if (!err?.cancelled && err?.name !== 'AbortError') {
+            console.error('[worldGen] init failed:', err);
+          }
+        });
+    },
+    stop() {
+      genId++;
+      active = false;
+      readyInfo = null;
+      for (const l of layers.values()) l.onReset?.();
+      client?.dispose();
+      client = null;
+    },
+    registerLayer(name, hooks) {
+      layers.set(name, hooks);
+      if (active && readyInfo) hooks.onReady?.(readyInfo, client, genId);
+      return () => {
+        if (layers.get(name) === hooks) layers.delete(name);
+        hooks.onReset?.();
+      };
+    },
+    tick(cameraS) {
+      if (!active || !readyInfo || layers.size === 0) {
+        return { jumped: false, initialReady: false, generation: genId };
+      }
+      let jumped = false;
+      let initialReady = true;
+      for (const l of layers.values()) {
+        const res = l.tick?.(cameraS);
+        if (res?.jumped) jumped = true;
+        if (!res?.initialReady) initialReady = false;
+      }
+      return { jumped, initialReady, generation: genId };
+    },
+    initialWindowsReady() {
+      if (!active || !readyInfo || layers.size === 0) return false;
+      for (const l of layers.values()) {
+        if (!l.isInitialReady?.()) return false;
+      }
+      return true;
+    },
+    get generation() {
+      return genId;
+    },
+    get isReady() {
+      return !!(active && readyInfo);
+    },
+    get client() {
+      return client;
+    },
+  };
+}
+
+/**
  * Everything built from the route. Keyed by route id: switching routes
  * unmounts the old world (each builder disposes its GPU buffers) and builds
  * the new one, so there is no partial hot-swap to get wrong.
  */
 function RouteWorld() {
+  const quality = useQuality();
+  const gridOpts = terrainGridOptionsFor(quality);
   // Grid options first, so every child reads groundY from the grid the mesh is built on (no-op if unchanged).
-  setTerrainGridOptions(terrainGridOptionsFor(useQuality()));
+  setTerrainGridOptions(gridOpts);
+  const routeId = useGameValue((s) => s.routeId);
+  const genKey = `${routeId}|${gridOpts.rowStep}|${gridOpts.latLimit ?? ''}|${quality.trackStepM ?? 3}|${quality.sceneryDensity}`;
+  const mgr = useMemo(() => createWorldGenCoordinator(), []);
+  if (sceneRefs.worldGen !== mgr) sceneRefs.worldGen = mgr;
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
+
+  useLayoutEffect(() => {
+    sceneRefs.worldGen = mgr;
+    return () => {
+      if (sceneRefs.worldGen === mgr) sceneRefs.worldGen = null;
+    };
+  }, [mgr]);
+
+  useEffect(() => {
+    mgr.start(ROUTE, qualityRef.current, game.settings);
+    return () => {
+      mgr.stop();
+    };
+  }, [mgr, genKey]);
+
   return (
     <>
       <SimulationDriver />
@@ -202,10 +305,41 @@ export default memo(function GameCanvas() {
           Graphics context lost. Restoring the 3D view…
         </div>
       )}
+      <JumpVeil />
       <PerfOverlay />
     </>
   );
 });
+
+const jumpVeilBaseStyle = {
+  position: 'fixed',
+  inset: 0,
+  zIndex: 140,
+  background: '#080c12',
+  pointerEvents: 'none',
+};
+const jumpVeilOnStyle = {
+  ...jumpVeilBaseStyle,
+  opacity: 1,
+  transition: 'none',
+};
+const jumpVeilOffStyle = {
+  ...jumpVeilBaseStyle,
+  opacity: 0,
+  transition: 'opacity 140ms ease-out',
+};
+
+/** Brief opaque cover while a > 150 m camera jump / teleport streams its new window. */
+function JumpVeil() {
+  const [active, setActive] = useState(false);
+  useEffect(() => {
+    sceneRefs.setJumpVeil = setActive;
+    return () => {
+      if (sceneRefs.setJumpVeil === setActive) sceneRefs.setJumpVeil = null;
+    };
+  }, []);
+  return <div role="status" aria-hidden={!active} style={active ? jumpVeilOnStyle : jumpVeilOffStyle} />;
+}
 
 const lostStyle = {
   position: 'fixed',
@@ -229,47 +363,103 @@ function detachContextListeners(ref) {
   ref.current = null;
 }
 
+function makeComposerTarget(gl, w, h) {
+  const width = Math.max(1, Math.round(w));
+  const height = Math.max(1, Math.round(h));
+  const useFloatDepth = !!gl.capabilities.reversedDepthBuffer;
+  const depthTexture = useFloatDepth ? new THREE.DepthTexture(width, height, THREE.FloatType) : null;
+  if (depthTexture) depthTexture.format = THREE.DepthFormat;
+  const rt = new THREE.WebGLRenderTarget(width, height, {
+    type: THREE.HalfFloatType,
+    depthBuffer: true,
+    stencilBuffer: false,
+    ...(depthTexture ? { depthTexture } : {}),
+  });
+  rt.texture.name = 'EffectComposer.rt';
+  return rt;
+}
+
+function syncComposerSize(gl, f, width, height) {
+  const pr = gl.getPixelRatio();
+  if (pr === f.pr && width === f.w && height === f.h) return;
+  f.pr = pr;
+  f.w = width;
+  f.h = height;
+  if (f.useFloatDepth) {
+    const ew = Math.max(1, Math.round(width * pr));
+    const eh = Math.max(1, Math.round(height * pr));
+    f.comp.reset(makeComposerTarget(gl, ew, eh));
+    f.comp._pixelRatio = pr;
+    f.comp._width = width;
+    f.comp._height = height;
+    for (let i = 0; i < f.comp.passes.length; i++) f.comp.passes[i].setSize(ew, eh);
+  } else {
+    f.comp.setPixelRatio(pr);
+    f.comp.setSize(width, height);
+  }
+}
+
 /**
  * Post-processing (presets with postFx): the scene renders into a float target, then
  * thresholded bloom, SMAA (instead of MSAA: the composer's target has no samples), and
  * OutputPass for ACES tone mapping and sRGB, which the composer skips. Mounted only when
  * on: a priority > 0 useFrame makes R3F stop its own render, so this must not stay
  * mounted when off. Costs ~4 extra full-screen passes per frame, plus the target's memory.
+ * When reversedDepthBuffer is active, uses a 32-bit Float DepthTexture so distant terrain
+ * and track keep full reversed-depth precision inside the composer.
  */
 function PostFX() {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
   const fx = useRef(null);
   useEffect(() => {
-    const comp = new EffectComposer(gl);
+    const pr = gl.getPixelRatio();
+    const { width, height } = sizeRef.current;
+    const useFloatDepth = !!gl.capabilities.reversedDepthBuffer;
+    const rt = makeComposerTarget(gl, width * pr, height * pr);
+    const comp = new EffectComposer(gl, rt);
+    const renderPass = new RenderPass(scene, camera);
     const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.92);
     const smaa = new SMAAPass();
-    comp.addPass(new RenderPass(scene, camera));
+    const output = new OutputPass();
+    comp.addPass(renderPass);
     comp.addPass(bloom);
     comp.addPass(smaa);
-    comp.addPass(new OutputPass());
-    fx.current = { comp, bloom, smaa, pr: 0, w: 0, h: 0 };
+    comp.addPass(output);
+    comp._pixelRatio = pr;
+    comp._width = width;
+    comp._height = height;
+    const ew = Math.max(1, Math.round(width * pr));
+    const eh = Math.max(1, Math.round(height * pr));
+    for (let i = 0; i < comp.passes.length; i++) comp.passes[i].setSize(ew, eh);
+    const state = { comp, renderPass, bloom, smaa, output, useFloatDepth, pr, w: width, h: height, warmed: false };
+    fx.current = state;
+    sceneRefs.postFxWarmup = () => {
+      const f = fx.current;
+      if (!f || f.warmed) return;
+      f.warmed = true;
+      syncComposerSize(gl, f, sizeRef.current.width, sizeRef.current.height);
+      f.comp.render();
+    };
     return () => {
+      if (sceneRefs.postFxWarmup) sceneRefs.postFxWarmup = null;
       fx.current = null;
       comp.dispose();
+      renderPass.dispose?.();
       bloom.dispose();
       smaa.dispose();
+      output.dispose();
     };
   }, [gl, scene, camera]);
   // priority 1: runs after the scene's own updates (priority 0) and draws the frame instead of R3F
   useFrame((state) => {
     const f = fx.current;
     if (!f) return;
-    const pr = state.gl.getPixelRatio();
-    const { width, height } = state.size; // CSS pixels; the composer multiplies by the pixel ratio
-    if (pr !== f.pr || width !== f.w || height !== f.h) {
-      f.pr = pr;
-      f.w = width;
-      f.h = height;
-      f.comp.setPixelRatio(pr);
-      f.comp.setSize(width, height);
-    }
+    syncComposerSize(state.gl, f, state.size.width, state.size.height);
     f.comp.render();
   }, 1);
   return null;

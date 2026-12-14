@@ -14,6 +14,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
+import { CSM } from 'three/addons/csm/CSM.js';
 import { game, useGameValue, useQuality } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { computeEnvironment, envState, blendEnvironment, snapEnvironment, notifyEnvironment, onEnvironmentChange } from '../../world/environment.js';
@@ -338,24 +339,73 @@ export function EnvironmentLighting({ enabled }) {
   return null;
 }
 
+function isCsmLitMaterial(mat) {
+  return !!(mat && (mat.isMeshStandardMaterial || mat.isMeshLambertMaterial || mat.isMeshPhongMaterial || mat.isMeshToonMaterial));
+}
+
+function wrapCsmMaterial(state, mat) {
+  if (!isCsmLitMaterial(mat) || state.orig.has(mat)) return;
+  const hadOnBeforeCompile = Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile');
+  const origOnBeforeCompile = mat.onBeforeCompile;
+  const hadCacheKey = Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey');
+  const origCacheKey = mat.customProgramCacheKey;
+  const onDispose = () => {
+    state.orig.delete(mat);
+    state.csm.shaders.delete(mat);
+    mat.removeEventListener('dispose', onDispose);
+  };
+  state.orig.set(mat, { hadOnBeforeCompile, origOnBeforeCompile, hadCacheKey, origCacheKey, onDispose });
+  mat.addEventListener('dispose', onDispose);
+
+  state.csm.setupMaterial(mat);
+  const csmOnBeforeCompile = mat.onBeforeCompile;
+  const csmKey = `csm:${state.csm.cascades}:${state.csm.fade ? 1 : 0}`;
+  mat.customProgramCacheKey = function () {
+    if (hadCacheKey) return `${origCacheKey.call(this)}|${csmKey}`;
+    if (hadOnBeforeCompile) return `${origOnBeforeCompile.toString()}|${csmKey}`;
+    return csmKey;
+  };
+  mat.onBeforeCompile = function (shader, renderer) {
+    if (hadOnBeforeCompile) origOnBeforeCompile.call(this, shader, renderer);
+    csmOnBeforeCompile.call(this, shader, renderer);
+  };
+  mat.needsUpdate = true;
+}
+
+function syncCsmMaterials(state, root) {
+  root.traverse((obj) => {
+    const m = obj.material;
+    if (!m) return;
+    if (Array.isArray(m)) {
+      for (let i = 0; i < m.length; i++) wrapCsmMaterial(state, m[i]);
+    } else {
+      wrapCsmMaterial(state, m);
+    }
+  });
+}
+
 /**
  * The sun and its shadows. `shadowMode` (preset key): 'off' | 'train' | 'full' | 'csm'.
  * Missing = the old `shadows` boolean ('full' when true, 'off' when false).
- *  - 'train': a ±55 m shadow box, so the map covers only the stock around the camera.
- *    Its casters are limited to the train once Train meshes sit on the shadow layer
- *    (requested in Train.jsx; until then the smaller box alone already cuts the cost).
- *  - 'full': the old ±90 m box.
- *  - 'csm': cascaded shadows (three/addons/csm) are not wired yet, so it draws like 'full'.
+ *  - 'train': a tight ±55 m train-following shadow box on layer 1 (Train meshes only),
+ *    so scenery never burns GT 710 shadow passes.
+ *  - 'full': the ±90 m box over all scene casters.
+ *  - 'csm': 3-cascade CSM (three/addons/csm) with chained onBeforeCompile/customProgramCacheKey
+ *    so kit, wet, terrain, water, people, and coach livery shaders keep working intact.
  */
 export function Lighting({ shadows, shadowMapSize, shadowMode }) {
   const sun = useRef();
   const hemi = useRef();
   const camera = useThree((s) => s.camera);
+  const scene = useThree((s) => s.scene);
   const target = useMemo(() => new THREE.Object3D(), []);
   const fwd = useMemo(() => new THREE.Vector3(), []);
   const mode = shadowMode ?? (shadows ? 'full' : 'off');
+  const isCsm = mode === 'csm';
   const castShadow = mode !== 'off';
   const half = mode === 'train' ? 55 : 90; // half the shadow box's width, metres
+  const csmRef = useRef(null);
+
   useLayoutEffect(() => {
     sun.current.target = target;
   }, [target]);
@@ -372,10 +422,12 @@ export function Lighting({ shadows, shadowMapSize, shadowMode }) {
     c.right = half;
     c.top = half;
     c.bottom = -half;
+    if (mode === 'train') c.layers.set(1);
+    else c.layers.set(0);
     c.updateProjectionMatrix();
     sun.current.shadow.map?.dispose(); // the old map's texel size no longer matches
     sun.current.shadow.map = null;
-  }, [half]);
+  }, [half, mode]);
   useEffect(
     () =>
       onEnvironmentChange((env) => {
@@ -386,29 +438,151 @@ export function Lighting({ shadows, shadowMapSize, shadowMode }) {
         hemi.current.color.copy(env.hemiSky);
         hemi.current.groundColor.copy(env.hemiGround);
         hemi.current.intensity = (env.hemiIntensity + env.lightning * 2.5) * (1 - 0.85 * (1 - t));
+        if (csmRef.current) {
+          const sunI = (env.sunIntensity + env.lightning * 3) * (1 - 0.92 * (1 - t));
+          for (const l of csmRef.current.csm.lights) {
+            l.color.copy(env.sunColor);
+            l.intensity = sunI;
+          }
+        }
       }),
     [],
   );
 
-  const dark = useRef(0);
-  const scene = useThree((s) => s.scene);
+  // CSM lifecycle (Ultra): preserve/chain existing material hooks and cleanly restore on switch/unmount
+  useLayoutEffect(() => {
+    if (!isCsm) return undefined;
+    const savedChunks = {
+      lights_fragment_begin: THREE.ShaderChunk.lights_fragment_begin,
+      lights_pars_begin: THREE.ShaderChunk.lights_pars_begin,
+    };
+    const d = envState.sunDir;
+    const csm = new CSM({
+      camera,
+      parent: scene,
+      cascades: 3,
+      maxFar: 400,
+      mode: 'practical',
+      shadowMapSize,
+      shadowBias: 0.00003,
+      lightNear: 1,
+      lightFar: 600,
+      lightMargin: 150,
+      lightDirection: new THREE.Vector3(-d.x, -Math.max(d.y, 0.08), -d.z).normalize(),
+      lightIntensity: envState.sunIntensity,
+    });
+    for (const l of csm.lights) {
+      l.shadow.normalBias = 0.05;
+      l.color.copy(envState.sunColor);
+    }
+    const state = {
+      csm,
+      orig: new Map(),
+      savedChunks,
+      fov: camera.fov,
+      aspect: camera.aspect,
+      near: camera.near,
+      far: camera.far,
+    };
+    csmRef.current = state;
+    sceneRefs.setupCsmMaterial = (mat) => wrapCsmMaterial(state, mat);
+    syncCsmMaterials(state, scene);
+    csm.update();
+    return () => {
+      csmRef.current = null;
+      if (sceneRefs.setupCsmMaterial) sceneRefs.setupCsmMaterial = null;
+      csm.remove();
+      for (const l of csm.lights) l.shadow.map?.dispose();
+      csm.dispose();
+      for (const [mat, orig] of state.orig) {
+        mat.removeEventListener('dispose', orig.onDispose);
+        if (orig.hadOnBeforeCompile) mat.onBeforeCompile = orig.origOnBeforeCompile;
+        else delete mat.onBeforeCompile;
+        if (orig.hadCacheKey) mat.customProgramCacheKey = orig.origCacheKey;
+        else delete mat.customProgramCacheKey;
+        if (mat.defines) {
+          delete mat.defines.USE_CSM;
+          delete mat.defines.CSM_CASCADES;
+          delete mat.defines.CSM_FADE;
+        }
+        mat.needsUpdate = true;
+      }
+      state.orig.clear();
+      THREE.ShaderChunk.lights_fragment_begin = savedChunks.lights_fragment_begin;
+      THREE.ShaderChunk.lights_pars_begin = savedChunks.lights_pars_begin;
+    };
+  }, [isCsm, shadowMapSize, camera, scene]);
+
+  // Pre-compile hook (before SimulationDriver at -3): ensure any newly mounted/remounted route materials
+  // are wrapped with CSM before SimulationDriver's frame-0 gl.compile() and uploadScene().
   useFrame(() => {
-    // Centre the shadow box ~50 m in front of the camera, near the ground
-    // under it (routes climb hundreds of metres), and snap it to whole
-    // shadow-map texels so shadows don't shimmer when moving.
+    if (csmRef.current) syncCsmMaterials(csmRef.current, scene);
+  }, -4);
+
+  const dark = useRef(0);
+  useFrame(() => {
+    const t = sceneRefs.tunnelDark ?? 0;
+    if (csmRef.current) {
+      const st = csmRef.current;
+      const csm = st.csm;
+      syncCsmMaterials(st, scene);
+      if (camera.fov !== st.fov || camera.aspect !== st.aspect || camera.near !== st.near || camera.far !== st.far) {
+        st.fov = camera.fov;
+        st.aspect = camera.aspect;
+        st.near = camera.near;
+        st.far = camera.far;
+        csm.updateFrustums();
+      }
+      const d = envState.sunDir;
+      csm.lightDirection.set(-d.x, -Math.max(d.y, 0.08), -d.z).normalize();
+      const sunI = (envState.sunIntensity + envState.lightning * 3) * (1 - 0.92 * t);
+      for (let i = 0; i < csm.lights.length; i++) {
+        const l = csm.lights[i];
+        l.color.copy(envState.sunColor);
+        l.intensity = sunI;
+      }
+      csm.update();
+      if (t > 0.002 || Math.abs(t - dark.current) > 0.002) {
+        dark.current = t;
+        hemi.current.intensity = (envState.hemiIntensity + envState.lightning * 2.5) * (1 - 0.85 * t);
+        scene.environmentIntensity = envState.envIntensity * (1 - 0.9 * t);
+      }
+      return;
+    }
+
+    // Centre the shadow box in front of the camera (or tightly along the train in 'train' mode),
+    // snapped to whole shadow-map texels so shadows don't shimmer when moving.
     camera.getWorldDirection(fwd);
     fwd.y = 0;
     fwd.normalize();
     const texel = (half * 2) / shadowMapSize;
-    const x = Math.round((camera.position.x + fwd.x * 50) / texel) * texel;
-    const z = Math.round((camera.position.z + fwd.z * 50) / texel) * texel;
-    const y = Math.round((camera.position.y - 4) / 2) * 2;
+    let ax = camera.position.x + fwd.x * 50;
+    let ay = camera.position.y - 4;
+    let az = camera.position.z + fwd.z * 50;
+    if (mode === 'train') {
+      const camMode = game.cameraMode;
+      const loco = sceneRefs.locomotive;
+      const dLoco = loco ? loco.position.distanceTo(camera.position) : Infinity;
+      if (camMode === 'interior' || camMode === 'door') {
+        ax = camera.position.x + fwd.x * 15;
+        az = camera.position.z + fwd.z * 15;
+      } else if (camMode !== 'cab' && dLoco < 90) {
+        ax = (camera.position.x + fwd.x * 25 + loco.position.x) * 0.5;
+        az = (camera.position.z + fwd.z * 25 + loco.position.z) * 0.5;
+        ay = (camera.position.y + loco.position.y) * 0.5;
+      } else {
+        ax = camera.position.x + fwd.x * 25;
+        az = camera.position.z + fwd.z * 25;
+      }
+    }
+    const x = Math.round(ax / texel) * texel;
+    const z = Math.round(az / texel) * texel;
+    const y = Math.round(ay / 2) * 2;
     const d = envState.sunDir;
     target.position.set(x, y, z);
     sun.current.position.set(x + d.x * 200, y + Math.max(d.y, 0.08) * 200, z + d.z * 200);
     target.updateMatrixWorld();
     // inside a tunnel (on-train views) daylight is shut out: only the headlight and lamps remain
-    const t = sceneRefs.tunnelDark ?? 0;
     if (t > 0.002 || Math.abs(t - dark.current) > 0.002) {
       dark.current = t;
       sun.current.intensity = (envState.sunIntensity + envState.lightning * 3) * (1 - 0.92 * t);
@@ -422,9 +596,10 @@ export function Lighting({ shadows, shadowMapSize, shadowMode }) {
       <hemisphereLight ref={hemi} args={['#e3ebf2', '#7a7250', 0.75]} />
       <directionalLight
         ref={sun}
+        visible={!isCsm}
         intensity={2.8}
         color="#fff0d4"
-        castShadow={castShadow}
+        castShadow={castShadow && !isCsm}
         shadow-camera-near={30}
         shadow-camera-far={440}
         shadow-bias={0.00003}

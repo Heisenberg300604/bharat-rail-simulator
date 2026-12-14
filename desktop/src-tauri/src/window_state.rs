@@ -59,7 +59,7 @@ fn capture(win: &WebviewWindow, previous: Option<WinState>) -> Option<WinState> 
         return Some(WinState { maximized: true, ..geo });
     }
     let pos = win.outer_position().ok()?;
-    let size = win.outer_size().ok()?;
+    let size = win.inner_size().ok()?;
     Some(WinState {
         x: pos.x,
         y: pos.y,
@@ -87,8 +87,9 @@ fn save(win: &WebviewWindow, path: &Path, lock: &Mutex<()>) {
 }
 
 fn apply(win: &WebviewWindow, state: WinState) {
-    let _ = win.set_size(PhysicalSize::new(state.w, state.h));
+    // Position first so moving onto another DPI monitor does not rescale size afterwards.
     let _ = win.set_position(PhysicalPosition::new(state.x, state.y));
+    let _ = win.set_size(PhysicalSize::new(state.w, state.h));
     if state.maximized {
         let _ = win.maximize();
     }

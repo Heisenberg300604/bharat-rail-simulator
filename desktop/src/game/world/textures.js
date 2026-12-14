@@ -580,3 +580,170 @@ export function makeIcfSideTexture({ primary = '#24448f', band = '#a9d3e0', code
   tex.userData.glow = glowTexture(glow.c);
   return tex;
 }
+
+// ---------------------------------------------------------------------------
+// Cached procedural bumpMap / roughnessMap generators (quality.pbr presets).
+// All data maps use linear colour space (srgb: false), RepeatWrapping, and
+// anisotropy = 16 (capped per preset by GameCanvas AnisotropyCap).
+// ---------------------------------------------------------------------------
+const pbrCache = new Map();
+
+function cachedPbr(key, buildFn) {
+  let entry = pbrCache.get(key);
+  if (!entry) {
+    entry = buildFn();
+    pbrCache.set(key, entry);
+  }
+  return entry;
+}
+
+function makeDataMap(size, baseGray, drawFn, repeat = 1) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  g.fillStyle = baseGray;
+  g.fillRect(0, 0, size, size);
+  drawFn(g, size);
+  return canvasTexture(c, { repeat, srgb: false });
+}
+
+function drawSpecklesWrapped(g, size, rand, count, colors, minR, maxR, ellipseRatio = 0.7) {
+  for (let i = 0; i < count; i++) {
+    g.fillStyle = colors[Math.floor(rand() * colors.length)];
+    const x = rand() * size;
+    const y = rand() * size;
+    const rx = minR + rand() * (maxR - minR);
+    const ry = rx * (ellipseRatio + rand() * (1 - ellipseRatio));
+    const a = rand() * Math.PI;
+    for (const dx of x < rx + 2 ? [0, size] : x > size - rx - 2 ? [-size, 0] : [0]) {
+      for (const dy of y < ry + 2 ? [0, size] : y > size - ry - 2 ? [-size, 0] : [0]) {
+        g.beginPath();
+        g.ellipse(x + dx, y + dy, rx, ry, a, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+}
+
+/** Cached procedural bumpMap + roughnessMap for terrain soil & rock grain. */
+export function makeTerrainPbrMaps() {
+  return cachedPbr('terrain', () => {
+    const bumpMap = makeDataMap(256, '#808080', (g, size) => {
+      const rand = seededRandom(101);
+      drawSpecklesWrapped(g, size, rand, 180, ['#686868', '#989898', '#747474', '#8e8e8e'], 5, 16, 0.55);
+      drawSpecklesWrapped(g, size, rand, 2800, ['#4d4d4d', '#b4b4b4', '#626262', '#9f9f9f', '#c2c2c2'], 1, 3.2, 0.65);
+    });
+    const roughnessMap = makeDataMap(256, '#dedede', (g, size) => {
+      const rand = seededRandom(102);
+      drawSpecklesWrapped(g, size, rand, 240, ['#c6c6c6', '#efefef', '#d2d2d2', '#f7f7f7'], 6, 18, 0.6);
+      drawSpecklesWrapped(g, size, rand, 1400, ['#bdbdbd', '#f5f5f5', '#d5d5d5'], 1.2, 3.5, 0.7);
+    });
+    return { bumpMap, roughnessMap };
+  });
+}
+
+/** Cached procedural bumpMap + roughnessMap for station paving & concrete platforms. */
+export function makePavingPbrMaps() {
+  return cachedPbr('paving', () => {
+    const bumpMap = makeDataMap(256, '#888888', (g, size) => {
+      const rand = seededRandom(201);
+      const step = 64;
+      for (let ty = 0; ty < size; ty += step) {
+        const off = ((ty / step) % 2) * (step / 2);
+        for (let tx = -step; tx < size + step; tx += step) {
+          const v = Math.round(124 + rand() * 24);
+          g.fillStyle = `rgb(${v},${v},${v})`;
+          g.fillRect(tx + off + 2, ty + 2, step - 4, step - 4);
+        }
+      }
+      g.fillStyle = '#4c4c4c';
+      for (let y = 0; y < size; y += step) g.fillRect(0, y, size, 2);
+      for (let ty = 0; ty < size; ty += step) {
+        const off = ((ty / step) % 2) * (step / 2);
+        for (let tx = 0; tx < size; tx += step) g.fillRect((tx + off) % size, ty, 2, step);
+      }
+      drawSpecklesWrapped(g, size, rand, 2400, ['#666666', '#aaaaaa', '#787878', '#9c9c9c'], 0.8, 2.2, 0.7);
+    });
+    const roughnessMap = makeDataMap(256, '#d6d6d6', (g, size) => {
+      const rand = seededRandom(202);
+      drawSpecklesWrapped(g, size, rand, 180, ['#bebebe', '#eaeaea', '#cbcbcb', '#f2f2f2'], 6, 16, 0.6);
+      drawSpecklesWrapped(g, size, rand, 1200, ['#b6b6b6', '#ededed'], 1, 2.5, 0.7);
+    });
+    return { bumpMap, roughnessMap };
+  });
+}
+
+/** Cached procedural bumpMap + roughnessMap for concrete sleepers. */
+export function makeSleeperPbrMaps() {
+  return cachedPbr('sleepers', () => {
+    const bumpMap = makeDataMap(256, '#828282', (g, size) => {
+      const rand = seededRandom(301);
+      for (let i = 0; i < 120; i++) {
+        g.fillStyle = rand() < 0.5 ? 'rgba(60,60,60,0.16)' : 'rgba(200,200,200,0.16)';
+        g.fillRect(0, rand() * size, size, 1 + rand() * 2.5);
+      }
+      drawSpecklesWrapped(g, size, rand, 2200, ['#585858', '#adadad', '#6e6e6e', '#9c9c9c'], 0.8, 2.4, 0.6);
+    });
+    const roughnessMap = makeDataMap(256, '#dedede', (g, size) => {
+      const rand = seededRandom(302);
+      drawSpecklesWrapped(g, size, rand, 200, ['#c4c4c4', '#efefef', '#d2d2d2'], 4, 12, 0.6);
+      drawSpecklesWrapped(g, size, rand, 1000, ['#bdbdbd', '#f0f0f0'], 1, 2.6, 0.7);
+    });
+    return { bumpMap, roughnessMap };
+  });
+}
+
+/** Cached procedural bumpMap + roughnessMap for asphalt & chip-seal roads. */
+export function makeRoadPbrMaps() {
+  return cachedPbr('roads', () => {
+    const bumpMap = makeDataMap(256, '#7f7f7f', (g, size) => {
+      const rand = seededRandom(401);
+      drawSpecklesWrapped(g, size, rand, 4200, ['#4a4a4a', '#b8b8b8', '#606060', '#9e9e9e', '#c8c8c8'], 0.9, 2.5, 0.65);
+    });
+    const roughnessMap = makeDataMap(256, '#d4d4d4', (g, size) => {
+      const rand = seededRandom(402);
+      // subtle longitudinal tyre-track polish along U (road length)
+      for (const vPos of [0.28, 0.72]) {
+        const grad = g.createLinearGradient(0, (vPos - 0.14) * size, 0, (vPos + 0.14) * size);
+        grad.addColorStop(0, 'rgba(170,170,170,0)');
+        grad.addColorStop(0.5, 'rgba(155,155,155,0.45)');
+        grad.addColorStop(1, 'rgba(170,170,170,0)');
+        g.fillStyle = grad;
+        g.fillRect(0, (vPos - 0.14) * size, size, size * 0.28);
+      }
+      drawSpecklesWrapped(g, size, rand, 1800, ['#b8b8b8', '#eeeeee', '#cccccc'], 1, 2.8, 0.7);
+    });
+    return { bumpMap, roughnessMap };
+  });
+}
+
+/** Cached generic micro-detail bumpMap for scenery kit surfaces (quality.pbr). */
+export function makeMicroBumpTexture() {
+  return cachedPbr('kit-micro-bump', () =>
+    makeDataMap(256, '#808080', (g, size) => {
+      const rand = seededRandom(501);
+      drawSpecklesWrapped(g, size, rand, 160, ['#6c6c6c', '#969696'], 4, 11, 0.6);
+      drawSpecklesWrapped(g, size, rand, 2600, ['#525252', '#aeaeae', '#686868', '#989898'], 0.9, 2.5, 0.65);
+    }),
+  );
+}
+
+/** Look up a cached { bumpMap, roughnessMap } pair by surface kind. */
+export function makePbrMaps(kind) {
+  switch (kind) {
+    case 'terrain':
+      return makeTerrainPbrMaps();
+    case 'paving':
+    case 'platform':
+    case 'platforms':
+      return makePavingPbrMaps();
+    case 'sleepers':
+    case 'sleeper':
+      return makeSleeperPbrMaps();
+    case 'roads':
+    case 'road':
+      return makeRoadPbrMaps();
+    default:
+      throw new Error(`unknown PBR texture kind: ${kind}`);
+  }
+}

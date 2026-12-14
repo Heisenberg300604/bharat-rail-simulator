@@ -1,7 +1,7 @@
 # Bharat Rail Simulator — Desktop Overhaul Plan
 
 > **Scope:** `f:\Code Projects\Rail_Sim\desktop` (Tauri 2.9 + React 19 + Vite 8 + Three.js 0.187 + React Three Fiber 9)
-> **Test baseline:** the source has **177 top-level `test()` calls in 20 files**. Run `npm test` once and record the real number here before Phase 0. Phase 0 deletes `loadGate.test.js` (4) and `glbBytes.test.js` (4), so the expected count drops by 8.
+> **Test suite:** post-Phase-0 cleanup removed `loadGate.test.js` (4) and `glbBytes.test.js` (4); with Phases 1–4 unit tests added, `npm test` now passes **223 tests across 24 JS files** (plus **12 Rust unit tests** in `src-tauri/`).
 > **Goal:** overhaul world generation, graphics, performance, stability and code cleanliness for desktop PCs:
 > - **Medium runs at a smooth 40–50 FPS on a GeForce GT 710 (2 GB)** (owner's decision D1);
 > - 60+ FPS on modern iGPUs and dGPUs on their detected preset;
@@ -10,54 +10,56 @@
 
 ---
 
-## Progress (2026-12-12): waves 1–2 written, owner steps 1–3 done; not yet compiled, tested or run
+## Progress (2026-12-14): Phases 0–4 code complete, built, and unit-tested; runtime GT 710 & installer verification pending
 
-All edits were written by agents and checked only by reading. Nothing has been compiled, run in `npm test` or measured. Wave 3 and beyond are on hold (owner).
+All Phase 0–4 implementation items (including Wave 3: `0.7`, `1C` Worker, `1D` Streaming, `3.2` CSM/PBR/wind sway/two-scale ground/PostFX warm-up, `4.4` WebView2 `data_directory` move & NSIS hooks) are implemented, unit-tested (`npm test`), built (`npm run build`), and Rust-verified (`cargo check`, `cargo clippy --all-targets`, `cargo test`). Real-hardware GT 710 F3 measurement, release DevTools CSP check, and full `npm run tauri:build` NSIS install/reinstall/uninstall verification remain pending.
 
 | Item | Status | Notes |
 | --- | --- | --- |
-| 0.1 Perf overlay | Done | `PerfOverlay.jsx` (F3, 0 draw calls). GT 710 baseline **not measured** |
-| 0.2 Discord | Done | Removed from JS + Rust; `discord.rs` still on disk (owner deletes) |
-| 0.3 Web/SEO/CDN strip, assets beside exe | Done (code) | `index.html` trimmed, Vite scan/gzip removed, `assetUrl` → `http://brs.localhost/` (Tauri) or `/assets/` (dev, served from `desktop/assets/`), `loadGlbModel` plain `loadAsync`, package renamed. **Asset move + file deletions are owner steps** |
-| 0.4 CSP | Done | CSP object + `devCsp: null` in `tauri.conf.json` |
-| 0.5 Preset skeleton | Done | `ultra` added, full 3.1 matrix in `gameConfig.js` |
-| 0.6 WebView2 flags | Done | `additionalBrowserArgs` per plan (incl. `msSmartScreenProtection` off, owner-approved) |
-| 0.7 Docs / CLAUDE.md rewrite | **Not done** | Wave 3. CLAUDE.md §1, §4, §5 are stale: seed 9001, groundY, loadGate, glbBytes, public/assets, localStorage |
-| 1A Quick wins | Done | Packed instances, 32-byte kit vertices, 1 km track pieces with visible-span `setDrawRange` (6 Hz), shared station textures, Landmarks/DerailmentSite distance hide, flasher/dust upload only on change, anisotropy 16 (capped per preset). **Not done:** Road night vehicle-lamp data still uploads every frame |
-| 1B Preset geometry | Done | `sleeperBoxDistance`, `trackStepM`, `terrainRowStep`, low-tier `latLimit` 870, `sceneryAtlasMax`, `coachCanvas`. **Not done:** two-scale ground / slope texture |
-| 1C Per-cell seeds (steps 1–3) | Partial | `cellSeed.js`, `sceneryGen.js`, `terrainGen.js`, `trackGen.js` are pure, typed-array generators with tests; terrain grid is shared by mesh and `groundY`. **Not done:** the Worker itself. Rich scenery is still one stream per route (not per cell). Components still take object lists, not SoA buffers |
-| 1D Streaming / budgeted upload | **Not done** | Wave 3 |
-| 2.1 HUD & snapshot | Done | Structural sharing in `buildSnapshot`, memo'd HUD parts, speedometer split (static face/scale, live needle/arc), NetworkMap rAF, RoutePicker memo. `InGameHud` (App.jsx) untouched |
-| 2.2 Sim allocations | Done | signalling, incidents, kavach, roadTraffic allocation-free; pooled contexts in SimulationDriver |
-| 2.3 Audio | Done | `MAX_VOICES` on all one-shots, horn eviction, `.catch` on plays, voiceschanged wait |
-| 3.1 Detection & matrix | Done | `parseGpu` + 5-tier `qualityFor` (+tests). GT 710 → Medium (antialias off, DPR 1.0/0.75, fps 36/46) |
-| 3.2 Visual upgrades | Partial | Done: PostFX bloom + SMAA (Ultra, or High with `postFx` on; ~17 full-screen draws), train-centred ±55 m shadow box, smoothstep horizon, env rebake throttle (one per 4 s), wet sheen, water wave octaves (`pbr`), ballast bump (`pbr`). **Not done:** CSM, PBR texture maps, wind sway (would sway every kit mesh; needs a per-tile mask), composer shader warm-up |
-| 4.1 React/WebGL resilience | Done | `ErrorBoundary.jsx` (app + world scopes), context-loss notice |
-| 4.2 Safe async UI & PNG | Done | PhotoMode/JourneyComplete try/catch + toasts; `save_png` (bytes) |
-| 4.3 WebView2 speech | Done | voiceschanged wait + safety timer |
-| 4.4 Install-folder storage | Done (code) | `<install>/data/` with `app_local_data_dir` fallback; `window.json` replaces the window-state plugin. **Not done:** WebView2 `data_directory` move, NSIS uninstall prompt |
-| 4.5 Local storage (no deps) | Done | `state/storage.js` sync adapter over Rust JSON files (`store_load_all`, `store_put`, `runs_append`, `write_log`, `data_info`); one-time `brs-*` localStorage migration in `main.jsx` |
+| 0.1 Perf overlay | Done (code) | `PerfOverlay.jsx` (F3, `PerfProbe`, 0 draw calls). GT 710 baseline **not yet measured** |
+| 0.2 Discord | Done | Removed from JS + Rust (`discord.rs` deleted) |
+| 0.3 Web/SEO/CDN strip, assets beside exe | Done | `index.html` trimmed, Vite `serveDesktopAssets()` middleware serves `desktop/assets/` at `/assets/`, `assetUrl` → `http://brs.localhost/` in Tauri (`brs://` scheme in `src-tauri/src/assets.rs` with path sanitizer + Range + 6 Rust tests), `loadGlbModel` plain `loadAsync`, `loadGate`/`glbBytes` deleted, `package.json` updated |
+| 0.4 CSP | Done (code) | Per-directive CSP object + `devCsp: null` in `tauri.conf.json`. Release DevTools CSP check pending |
+| 0.5 Preset skeleton | Done | `ultra` added to `QUALITY_PRESETS` & `QUALITY_ORDER`, full 3.1 matrix in `gameConfig.js` |
+| 0.6 WebView2 flags | Done (code) | `additionalBrowserArgs` per plan (incl. `msSmartScreenProtection` off, owner-approved). Real dGPU/iGPU laptop check pending |
+| 0.7 Docs / CLAUDE.md rewrite | Done | `desktop/CLAUDE.md` rewritten for standalone Tauri desktop build (stack, commands, D1–D5 decisions, worker/streamer/storage architecture, verified file map); this progress table updated |
+| 1A Quick wins | Done | Packed instances, 32-byte indexed kit vertices, 1 km track pieces with visible-span `setDrawRange` (6 Hz), shared station textures, `Landmarks`/`DerailmentSite` distance hide, flasher/dust/Road vehicle & night-lamp dirty-range uploads only on change (`dirtyTracker`/`flushDirty`), anisotropy 16 (capped per preset) |
+| 1B Preset geometry | Done | `sleeperBoxDistance`, `trackStepM`, `terrainRowStep`, low-tier `latLimit` 870, `sceneryAtlasMax`, `coachCanvas`, two-scale ground texture + slope rock/cut blend (`patchTerrainMaterial` on Medium+) |
+| 1C Per-cell seeds & Worker | Done | Pure typed-array generators (`cellSeed.js`, `terrainGen.js`, `trackGen.js`, `sceneryGen.js`, `richScenery.js` `prepareRichScenery` + `generateRichSceneryCell` Transferable Kit buffers) + `worldGen.worker.js` & `worldGenClient.js` (sync fallback for Node tests/errors); `Terrain`, `TrackRoute`, `Scenery` consume typed-array/SoA/stride-4 buffers directly (zero `sceneryObjects()` allocation) |
+| 1D Streaming / budgeted upload | Done | Pure `worldStreamer.js` (+6 tests): active-window streaming around camera `s`, out-of-window/jump cancellation, LRU eviction (`lruCells`) with GPU disposal & deterministic regeneration, 1–2 cell/frame GPU upload budget, > 150 m `JumpVeil` + `warmupResidentWindow` (`gl.compile`, windowed `uploadScene`, `postFxWarmup`) + `loadSettle` reveal |
+| 2.1 HUD & snapshot | Done | Structural sharing in `buildSnapshot`, memo'd HUD parts, `SpeedometerDial` split (static face/scale, live needle/arc), `NetworkMap` rAF, `RoutePicker` memo. `InGameHud` (`App.jsx`) kept isolated |
+| 2.2 Sim allocations | Done | `signalling.js`, `incidents.js`, `kavach.js`, `roadTraffic.js` allocation-free; pooled contexts in `SimulationDriver.jsx`; `Crowds.jsx` near-crowd re-pick left low-priority |
+| 2.3 Audio | Done | `MAX_VOICES` (48) on all one-shots, horn/route buffer eviction, `.catch` guards on Web Audio calls, `voiceschanged` wait + safety un-duck timer |
+| 3.1 Detection & matrix | Done | `parseGpu` + 5-tier `qualityFor` (+tests). GT 710 → `medium` (antialias off, DPR 1.0/0.75, `fpsDown`/`fpsUp` 36/46) |
+| 3.2 Visual upgrades | Done (code) | `PostFX` bloom + SMAA (`EffectComposer` with 32-bit float `DepthTexture` for reversed depth) + `postFxWarmup`, 3-cascade `CSM` (`ultra`), train-only ±55 m shadow box (`medium`), smoothstep horizon, `envRebake` throttle (4 s), `wetSheen`, water wave octaves (`pbr`), `makeTerrainPbrMaps`/`makeSleeperPbrMaps`/`makeRoadPbrMaps` + per-tile Kit PBR (`sceneryAtlas.js`), player-stock clearcoat (`Train.jsx`), two-scale ground + slope blend, `windSway` masked strictly to `TILE.LEAVES` (`medium`+), `nearTrees` + grass (`high`/`ultra`). Pending visual & F3 FPS check on real GPUs |
+| 4.1 React/WebGL resilience | Done | `ErrorBoundary.jsx` (`app` + `world` scopes), global `error`/`unhandledrejection` logger (`write_log` → `data/logs/brs.log`), context-loss overlay & listener cleanup |
+| 4.2 Safe async UI & PNG | Done | `PhotoMode`/`JourneyComplete` try/catch + toasts; `save_png` (validated PNG bytes) + dialog save/export/import |
+| 4.3 WebView2 speech | Done | `voiceschanged` wait + safety un-duck timer |
+| 4.4 Install-folder storage | Done (code) | `<install_dir>/data/` with `app_local_data_dir()` fallback, `window.json` replacing window-state plugin (`window_state.rs`), WebView2 `data_directory` switched to `data/webview/` once `migrated.json` exists or no legacy `EBWebView` exists (`lib.rs`), `src-tauri/nsis/hooks.nsh` preinstall/postuninstall hooks preserving `data/` on updates and prompting on interactive uninstall. Pending full `npm run tauri:build` NSIS installer verification |
+| 4.5 Local storage (no deps) | Done | `state/storage.js` sync adapter over Rust JSON files (`store_load_all`, `store_put`, `runs_append`, `write_log`, `save_png`, `data_info`), reserved `"window"` key guard (`valid_key`), one-time `brs-*` `localStorage` migration in `main.jsx` |
 
-### Risks and look changes to check first
+### Risks and runtime/look checks remaining
 
-- Rust: unverified Tauri 2.9 signatures (`UriSchemeContext::app_handle`, the async-protocol closure, `WebviewWindow::on_window_event`, `tauri::http::response::Builder`). `Cargo.lock` is stale. The window may flash at its default size before `window.json` restores it. Store key `window` would collide with `window.json`.
-- Look changes (D2): classic scenery placement differs (per-cell seeds), fewer classic buildings at low density, ground heights shift slightly (grid-based `groundY`), ballast stones ~30% smaller, sleepers shifted 0.4 m.
+- **Runtime verification pending (`tauri:build` & GT 710):**
+  - First-launch window geometry may briefly show at default size before `window.json` restores it in `window_state::init`.
+  - Verify legacy `EBWebView` → `data/webview/` profile handoff on Windows WebView2 and test `StartScreen` external links (`target="_blank"`) in a release build.
+  - Verify zero CSP violations in release DevTools console across boot, route switch, GLB load, audio, PNG save, and Worker generation.
+  - Test full `npm run tauri:build` NSIS cycle (install → play → save → reinstall/update → uninstall prompt).
+  - Measure GT 710 (Medium) and a high-end GPU with the F3 `PerfOverlay` (load time, FPS, 1% lows, draw calls, triangles, VRAM).
+- **Look changes (D2):** classic & rich scenery placement differs (per-cell seeds, border ownership), fewer classic buildings at low density, ground heights shift slightly (grid-based `groundY`), ballast stones ~30% smaller, sleepers shifted 0.4 m.
 - Distant parked trains beyond the far plane no longer cast shadows. With 48 voices live, the whistle, clicks and thunder are dropped.
-- The terrain grid options are set at the top of `RouteWorld` (GameCanvas.jsx), so scenery reads `groundY` from the same grid the mesh uses. Keep that call first.
+- `setTerrainGridOptions` runs at the top of `RouteWorld` (`GameCanvas.jsx`), so scenery reads `groundY` from the same grid the mesh uses — keep that call before children mount.
 - The Kavach target object is reused, so snapshot sharing copies it (`kavachTarget` in `gameStore.js`).
 
 ### Owner steps (in order)
 
 1. ✅ Move `desktop/public/assets/` → `desktop/assets/` (done 2026-12-12).
-2. ✅ Delete the old web/Discord/loadGate/glbBytes files (done 2026-12-12; stale copies remain only in `dist/`, which the next build replaces).
+2. ✅ Delete the old web/Discord/loadGate/glbBytes files (done 2026-12-12).
 3. ✅ `npm install` (done 2026-12-12: 1 package removed, 0 vulnerabilities).
-   - First `npm run tauri dev` failed with "resource path `..\assets` doesn't exist" because it ran before step 1. Re-run it now that the assets are in place. Rust compile errors, if any, are still unknown.
-4. `npm test`, then `npm run build`.
-5. In `src-tauri/`: `cargo check`, `cargo clippy`, `cargo test`.
-6. `npm run tauri:build` and run the installer.
-7. Measure on the GT 710 (Medium) with the F3 overlay; record draw calls and FPS here.
-
-**Next (on hold): wave 3.** The 1C Worker, 1D streaming, and the 0.7 CLAUDE.md rewrite.
+4. ✅ `npm test` (223/223 JS tests pass) & `npm run build` (clean production bundle).
+5. ✅ In `src-tauri/`: `cargo check`, `cargo clippy --all-targets`, `cargo test` (12/12 Rust tests pass, zero warnings).
+6. ⬜ Run `npm run tauri:build` and test the NSIS installer cycle (install → play → save → reinstall → uninstall), DevTools CSP check, and external links.
+7. ⬜ Measure on the real GT 710 (Medium) and High/Ultra with the F3 overlay; record draw calls, triangles, and FPS here.
 
 ---
 

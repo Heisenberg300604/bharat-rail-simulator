@@ -8,8 +8,9 @@
 // 20 m wall shows five windows, not one stretched window.
 import * as THREE from 'three';
 import { seededRandom } from './geometry.js';
-import { DEVANAGARI, REGIONAL_FONTS } from './textures.js';
+import { DEVANAGARI, REGIONAL_FONTS, makeMicroBumpTexture } from './textures.js';
 import { litMaterial } from './litMaterial.js';
+import { applyWindSway } from './models/plants.js';
 
 export const TILE = {
   PLAIN: 0, // white: colour comes from the vertex colour (trees, props, paint)
@@ -438,12 +439,26 @@ export const kitGlow = { value: 0 };
  * tile, flat lighting, fog, and lit windows / signboards at night.
  * `cheap` (preset cheapMaterials): MeshLambertMaterial; the patch below only
  * hooks chunks Lambert also has (common, uv_vertex, map_fragment, emissivemap_fragment).
- * `pbr` (High/Ultra): roughness and metalness per tile, read from aTile in the shader
- * (no extra draw calls). Ignored when `cheap`, because Lambert has no roughness.
+ * `pbr` (High/Ultra): per-tile roughness/metalness + micro bump/roughness detail when `!cheap`.
+ * `windSway`: optional vertex sway masked strictly to `TILE.LEAVES` (28) so buildings/walls/signs never sway.
+ * Accepts `(atlas, cheap, pbr)` or `(atlas, cheap, { pbr, windSway, swayAmp, swayHeight })`.
  */
-export function makeKitMaterial(atlas, cheap = false, pbr = false) {
-  const mat = litMaterial({ map: atlas, vertexColors: true, roughness: 0.92, metalness: 0 }, cheap);
+export function makeKitMaterial(atlas, cheap = false, pbrOrOpts = false, windSway = false) {
+  const opts = pbrOrOpts && typeof pbrOrOpts === 'object' ? pbrOrOpts : null;
+  const pbr = opts ? !!opts.pbr : !!pbrOrOpts;
+  const sway = opts ? !!opts.windSway : !!windSway;
   const tilePbr = pbr && !cheap;
+  const mat = litMaterial(
+    {
+      map: atlas,
+      ...(tilePbr ? { bumpMap: makeMicroBumpTexture(), bumpScale: 0.025 } : {}),
+      vertexColors: true,
+      roughness: 0.92,
+      metalness: 0,
+    },
+    cheap,
+  );
+  mat.customProgramCacheKey = () => `brs-kit-${cheap ? 'lambert' : 'std'}-pbr${tilePbr ? 1 : 0}-sway${sway ? 1 : 0}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uKitGlow = kitGlow;
     shader.vertexShader = shader.vertexShader
@@ -483,7 +498,16 @@ export function makeKitMaterial(atlas, cheap = false, pbr = false) {
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        tilePbr ? '#include <roughnessmap_fragment>\n        roughnessFactor = kitRoughness(floor(vKitTile));' : '#include <roughnessmap_fragment>',
+        tilePbr
+          ? `#include <roughnessmap_fragment>
+        float kitTile = floor(vKitTile);
+        float kitLuma = dot(kitTexel.rgb, vec3(0.299, 0.587, 0.114));
+        float kitMicro = 0.5;
+        #ifdef USE_BUMPMAP
+          kitMicro = texture2D(bumpMap, vBumpMapUv * 2.0).x;
+        #endif
+        roughnessFactor = clamp(kitRoughness(kitTile) + (0.55 - kitLuma) * 0.18 + (kitMicro - 0.5) * 0.16, 0.15, 0.98);`
+          : '#include <roughnessmap_fragment>',
       )
       .replace(
         '#include <metalnessmap_fragment>',
@@ -517,5 +541,6 @@ export function makeKitMaterial(atlas, cheap = false, pbr = false) {
         }`,
       );
   };
+  if (sway) applyWindSway(mat, { amp: opts?.swayAmp ?? 0.1, height: opts?.swayHeight ?? 7, tileMask: TILE.LEAVES });
   return mat;
 }

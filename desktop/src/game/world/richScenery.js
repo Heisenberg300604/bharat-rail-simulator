@@ -6,17 +6,21 @@
 // stacks, shrines and temples, region-specific trees, grazing animals and
 // villagers.
 //
-// It builds on the classic scenery (Scenery.jsx → generate()): classic houses
-// and trees are converted into richer models where they stand, and everything
-// new avoids them. All parts of a 600 m patch merge into ONE mesh (kit.js), in
-// two layers: "far" (houses, trees, towers — drawn to the scenery distance) and
-// "near" (animals, small props, bushes, wires — drawn to the detail distance).
-// Placement is seeded: the same world every run.
+// Per-cell generation (plan 1C): prepareRichScenery(opts) builds the reusable
+// route context, and generateRichSceneryCell(ctx, cellIndex) generates a single
+// 600 m route cell independently using hashSeed(routeId, 'rich', cellIndex), a
+// per-cell Occupancy(2) grid, and strict border ownership so adjacent cells
+// never overlap. Returns raw Transferable Kit buffers (far, near), cell people,
+// and per-cell removed classic item indices.
+//
+// buildRichScenery(...) wraps all cells so existing callers (Scenery.jsx) keep
+// working until Wave 1D wires streaming.
 import { createPlacement, CROSS_HALF_WIDTH } from './placement.js';
 import { biomeFor } from './biomes.js';
 import { hashSeed, seededRandom } from './cellSeed.js';
-import { Kit } from './kit.js';
+import { Kit, kitGeometryFromRaw } from './kit.js';
 import { Occupancy } from './occupancy.js';
+import { generateSceneryCell, paletteFor, sceneryObjects } from './sceneryGen.js';
 import { HOUSES } from './models/houses.js';
 import * as P from './models/props.js';
 import { PLANTS } from './models/plants.js';
@@ -24,6 +28,7 @@ import * as A from './models/animals.js';
 import { randomPerson, ANIM } from './models/people.js';
 
 export const RICH_CELL = 600;
+const BORDER_MARGIN = 1; // clearance inside [cs, ce) so adjacent cells leave a >= 2 m border gap
 
 // Which houses each region builds (relative weights).
 const MIX = {
@@ -56,6 +61,17 @@ const HERD = {
   bengal: { cow: 0.5, buffalo: 0.3, goat: 0.2 },
 };
 
+const CLASSIC_KEYS = ['fields', 'ponds', 'buildings', 'tanks', 'roundTrees', 'tallTrees', 'palms'];
+const EMPTY_CLASSIC = Object.freeze({
+  fields: [],
+  ponds: [],
+  buildings: [],
+  tanks: [],
+  roundTrees: [],
+  tallTrees: [],
+  palms: [],
+});
+
 function pickWeighted(rand, weights) {
   const entries = Object.entries(weights);
   const total = entries.reduce((n, [, w]) => n + w, 0);
@@ -65,49 +81,204 @@ function pickWeighted(rand, weights) {
 }
 const pick = (rand, a) => a[Math.floor(rand() * a.length)];
 
+function emptyCellBucket() {
+  return { fields: [], ponds: [], buildings: [], tanks: [], roundTrees: [], tallTrees: [], palms: [] };
+}
+
+function bucketClassicByCell(classic) {
+  const map = new Map();
+  const bucket = (c) => {
+    let entry = map.get(c);
+    if (!entry) map.set(c, (entry = emptyCellBucket()));
+    return entry;
+  };
+  for (const key of CLASSIC_KEYS) {
+    if (key === 'tanks') continue;
+    for (const item of classic[key] ?? []) {
+      const c = Math.floor(item.s / RICH_CELL);
+      bucket(c)[key].push(item);
+    }
+  }
+  for (const t of classic.tanks ?? []) {
+    const s = t.building?.s ?? t.s;
+    bucket(Math.floor(s / RICH_CELL)).tanks.push(t);
+  }
+  return map;
+}
+
+/** Sagging wire over parametric sub-interval [t0, t1], so spans crossing a cell border split seamlessly. */
+function wireSegment(kb, a, b, sag, t0 = 0, t1 = 1, color = '#262626') {
+  if (t1 <= t0 + 1e-6) return;
+  const pt = (t) => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t),
+    a[2] + (b[2] - a[2]) * t,
+  ];
+  const steps = Math.max(1, Math.round((t1 - t0) * 4));
+  let prev = pt(t0);
+  for (let i = 1; i <= steps; i++) {
+    const p = pt(t0 + ((t1 - t0) * i) / steps);
+    kb.rod(prev[0], prev[1], prev[2], p[0], p[1], p[2], 0.035, color);
+    prev = p;
+  }
+}
+
 /**
- * Build the rich scenery for a route. Pure apart from the Kit/Map objects it returns.
- * params: { routeDef (built route), route (its geometry), terrain (world/terrain.js object),
- *           branchLines ([] if none), classic (object lists from sceneryObjects()), density (0.45 Low … 1 High) }
- * Returns { far: Map<cell, Kit>, near: Map<cell, Kit>, removed: Set<classic item>, people: [] };
- * every Kit is already finished (kit.build() returns its geometry, or null).
+ * Precompute the reusable route context for per-cell rich scenery generation.
+ * classic is optional: when omitted (e.g. inside a worker), each cell generates
+ * its own classic items on demand via sceneryGen.js.
  */
-export function buildRichScenery({ routeDef, route, terrain, branchLines = [], classic, density = 1 }) {
-  const ROUTE = routeDef;
-  const STATIONS = routeDef.stations ?? [];
-  const ROAD = routeDef.road ?? null;
-  const LEVEL_CROSSINGS = routeDef.levelCrossings ?? [];
-  const { inStationYard, townAt, onBridgeOrPortal, overTunnelOrBridge, place, footprint, highwayOffset, crossRoadSpan, onRoad } = createPlacement({
+export function prepareRichScenery({ routeDef, route, terrain, branchLines = [], classic = null, density, quality = null }) {
+  const routeId = routeDef.id ?? 'route';
+  const dens = density ?? quality?.sceneryDensity ?? 1;
+  const placement = createPlacement({ routeDef, route, terrain, branchLines });
+  const biome = biomeFor(routeDef);
+  const biomeKey = biome.kit ?? routeDef.scenery?.biome ?? 'plains'; // network biomes borrow an existing kit
+  const mix = MIX[biomeKey] ?? MIX.plains;
+  const urban = biomeKey === 'plains' || biomeKey === 'bengal';
+  const L = route.length;
+  const minCell = Math.floor(-400 / RICH_CELL);
+  const maxCell = Math.floor((L + 400) / RICH_CELL);
+
+  // Deterministic macro layout for each village so cells straddling a village agree on side/lanes
+  const villages = (routeDef.scenery?.villages ?? []).map((vs) => {
+    const vr = seededRandom(hashSeed(routeId, 'village', vs));
+    const side = vr() < 0.5 ? 1 : -1;
+    const lat0 = side * (55 + vr() * 110);
+    const lanes = 4 + Math.floor(vr() * 3);
+    const edge = lat0 + side * (lanes * 22 + 18);
+    return {
+      vs,
+      side,
+      lat0,
+      lanes,
+      edge,
+      worshipS: vs + 140 + vr() * 30,
+      worshipLat: lat0 + side * 30,
+      worshipKind: pickWeighted(vr, WORSHIP[biomeKey]),
+      hasWaterTower: vr() < 0.6,
+      towerS: vs - 150,
+      towerLat: lat0 + side * 40,
+      hasMobileTower: vr() < 0.6,
+      mobileS: vs + (vr() - 0.5) * 200,
+      mobileLat: edge + side * 20,
+      mobileH: 28 + vr() * 12,
+      ps: vs - 135 - vr() * 20,
+      pl: lat0 + side * (10 + vr() * 30),
+      transS: vs - 100,
+      transLat: lat0 - side * 6,
+    };
+  });
+
+  // Deterministic rural electric lines so cells along a span share the same alignment
+  const lr = seededRandom(hashSeed(routeId, 'rich-lines', 0));
+  const ruralLines = [];
+  for (let k = 0; k < 2; k++) {
+    const side = lr() < 0.5 ? 1 : -1;
+    const lat = side * (70 + lr() * 150);
+    const s0 = 600 + lr() * Math.max(1, L - 2400);
+    const s1 = Math.min(L - 300, s0 + 800 + lr() * 700);
+    ruralLines.push({ side, lat, s0, s1 });
+  }
+
+  return {
+    routeId,
     routeDef,
     route,
     terrain,
     branchLines,
-  });
-  // one stream for the whole rich layer: its placement depends on what is already built (occupancy)
-  const rand = seededRandom(hashSeed(routeDef.id ?? 'route', 'rich', 0));
-  const biomeKey = biomeFor(ROUTE).kit ?? ROUTE.scenery?.biome ?? 'plains'; // network biomes borrow an existing kit
-  const biome = biomeFor(ROUTE);
-  const mix = MIX[biomeKey] ?? MIX.plains;
-  const L = route.length;
+    density: dens,
+    placement,
+    biome,
+    biomeKey,
+    mix,
+    urban,
+    L,
+    minCell,
+    maxCell,
+    villages,
+    ruralLines,
+    classicByCell: classic ? bucketClassicByCell(classic) : null,
+    sceneryPalette: classic ? null : paletteFor(routeDef),
+    sceneryParams: classic ? null : { routeDef, route, terrain, quality: { sceneryDensity: dens }, settings: {}, branchLines },
+  };
+}
+
+/**
+ * Generate one 600 m rich scenery cell independently.
+ * Returns { cell, s0, s1, far, near, people, removed } where far/near are raw
+ * Kit buffers (or null if empty) and removed holds per-type Uint32Array indices
+ * into the cell's classic items.
+ */
+export function generateRichSceneryCell(ctx, cellIndex) {
+  const {
+    routeId,
+    routeDef: ROUTE,
+    route,
+    terrain: T,
+    density,
+    placement,
+    biome,
+    biomeKey,
+    mix,
+    urban,
+    L,
+    villages,
+    ruralLines,
+  } = ctx;
+  const { inStationYard, townAt, onBridgeOrPortal, overTunnelOrBridge, place, footprint, highwayOffset, crossRoadSpan, onRoad } = placement;
+  const STATIONS = ROUTE.stations ?? [];
+  const ROAD = ROUTE.road ?? null;
+  const LEVEL_CROSSINGS = ROUTE.levelCrossings ?? [];
+  const cs = cellIndex * RICH_CELL;
+  const ce = cs + RICH_CELL;
+
+  const rand = seededRandom(hashSeed(routeId, 'rich', cellIndex));
   const occ = new Occupancy(2);
-  const far = new Map();
-  const near = new Map();
-  const removed = new Set();
+  const farKit = new Kit(2048);
+  const nearKit = new Kit(1024);
   const people = [];
   const villageHouses = [];
   const shops = [];
-  const T = terrain;
-  const urban = biomeKey === 'plains' || biomeKey === 'bengal';
 
-  const kitAt = (layer, x, z) => {
-    const map = layer === 'near' ? near : far;
-    const k = `${Math.floor(x / RICH_CELL)},${Math.floor(z / RICH_CELL)}`;
-    let kit = map.get(k);
-    if (!kit) map.set(k, (kit = new Kit(2048)));
-    return kit;
+  const cellClassic = ctx.classicByCell
+    ? ctx.classicByCell.get(cellIndex) ?? EMPTY_CLASSIC
+    : sceneryObjects({ ...generateSceneryCell(ctx.sceneryParams, cellIndex), palette: ctx.sceneryPalette });
+
+  const removedIdx = { buildings: [], tanks: [], roundTrees: [], tallTrees: [], palms: [] };
+  const removedTreeSets = {
+    roundTrees: new Set(),
+    tallTrees: new Set(),
+    palms: new Set(),
   };
+  const markRemovedTree = (type, index) => {
+    if (removedTreeSets[type].has(index)) return;
+    removedTreeSets[type].add(index);
+    removedIdx[type].push(index);
+  };
+
+  /** Border ownership: centre inside [cs, ce) and footprint (+ margin) inside [cs, ce). */
+  const within = (s, halfS = 0, margin = BORDER_MARGIN) =>
+    s >= cs && s < ce && s - halfS - margin >= cs && s + halfS + margin < ce;
+
   const _p = {};
-  const heading = (s) => route.sample(s, _p).heading;
+  const heading = (s) => route.sample(Math.max(0, Math.min(L, s)), _p).heading;
+  /** World placement using terrain's extrapolated route alignment outside [0, L] so terminal outskirts don't stack at s=0/L. */
+  const placeExt = (s, lat) => {
+    if (s >= 0 && s <= L) return place(s, lat);
+    if (T.extSample) {
+      T.extSample(s, _p);
+      return { x: _p.x + _p.lx * lat, z: _p.z + _p.lz * lat, yaw: -_p.heading };
+    }
+    const csClamp = s < 0 ? 0 : L;
+    route.sample(csClamp, _p);
+    const over = s - csClamp;
+    return {
+      x: _p.x + Math.cos(_p.heading) * over + _p.lx * lat,
+      z: _p.z + Math.sin(_p.heading) * over + _p.lz * lat,
+      yaw: -_p.heading,
+    };
+  };
   /** yaw for a front (local −z) facing 'track' | 'lat+' | 'lat-' | 's+' | 's-'. */
   const faceYaw = (s, lat, face) => {
     const h = heading(s);
@@ -132,8 +303,10 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
     }
     return true;
   };
-  /** Ground under the rectangle if something may be built there, else null. */
-  const fits = (s, lat, ws, dl, { pad = 0.8, slope = 2.5, level = 1, trackClear = 14 } = {}) => {
+
+  /** Ground under the rectangle if something may be built there inside this cell, else null. */
+  const fits = (s, lat, ws, dl, { pad = 0.8, slope = 2.5, level = 1, trackClear = 14, margin = BORDER_MARGIN } = {}) => {
+    if (!within(s, ws / 2, margin)) return null;
     if (s < -250 || s > L + 250) return null;
     if (Math.abs(lat) - dl / 2 < trackClear) return null;
     const nearEdge = lat - Math.sign(lat) * (dl / 2);
@@ -156,19 +329,34 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
     const ws = alongS ? d : w;
     const dl = alongS ? w : d;
     const extra = kind === 'tiled' ? 2.4 : 0; // verandah in front
-    const fp = opts.fp ?? fits(s, lat, ws + (alongS ? extra : 0), dl + (alongS ? 0 : extra), { pad: opts.pad ?? 0.8, slope: opts.slope ?? 2.5, trackClear: opts.trackClear ?? 14 });
+    const boxWs = ws + (alongS ? extra : 0);
+    const boxDl = dl + (alongS ? 0 : extra);
+    const roofMargin = opts.shop && alongS ? 1.8 : BORDER_MARGIN;
+    if (!within(s, boxWs / 2, roofMargin)) return null;
+    const fp = opts.fp ?? fits(s, lat, boxWs, boxDl, { pad: opts.pad ?? 0.8, slope: opts.slope ?? 2.5, trackClear: opts.trackClear ?? 14, margin: roofMargin });
     if (!fp) return null;
     const base = fp.min - 0.3;
     const plinth = fp.max - base;
-    const pos = place(s, lat);
-    const kit = kitAt('far', pos.x, pos.z);
-    kit.seed = rand();
-    kit.place(pos.x, base, pos.z, faceYaw(s, lat, face));
+    const pos = placeExt(s, lat);
+    farKit.seed = rand();
+    farKit.place(pos.x, base, pos.z, faceYaw(s, lat, face));
     const color = opts.color ?? pick(rand, biome.plaster);
-    HOUSES[kind](kit, { w, d, floors, color, plinth, rand, shop: opts.shop, grille: rand() < 0.4, laterite: biomeKey === 'konkan' && rand() < 0.3, roof: biomeKey === 'bengal' || biomeKey === 'coastal' ? (rand() < 0.55 ? 'thatch' : 'tin') : rand() < 0.4 ? 'tin' : 'thatch' });
-    occ.mark(s, lat, ws + (alongS ? extra : 0), dl + (alongS ? 0 : extra), 2);
+    HOUSES[kind](farKit, {
+      w,
+      d,
+      floors,
+      color,
+      plinth,
+      rand,
+      shop: opts.shop,
+      grille: rand() < 0.4,
+      laterite: biomeKey === 'konkan' && rand() < 0.3,
+      roof: biomeKey === 'bengal' || biomeKey === 'coastal' ? (rand() < 0.55 ? 'thatch' : 'tin') : rand() < 0.4 ? 'tin' : 'thatch',
+    });
+    occ.mark(s, lat, boxWs, boxDl, 2);
     return { s, lat, w, d, face, kind, x: pos.x, z: pos.z, y: fp.max, yaw: faceYaw(s, lat, face) };
   };
+
   const floorsFor = (kind, town = false) => {
     if (kind === 'apartment') return 5 + Math.floor(rand() * 5);
     if (kind === 'flat') return town ? 2 + Math.floor(rand() * 3) : 1 + Math.floor(rand() * 2);
@@ -176,40 +364,46 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
     if (kind === 'tiled') return rand() < 0.15 ? 2 : 1;
     return 1;
   };
+
   /** A prop at (s, lat) built by fn(kit); level-2 occupancy of w × d. */
   const prop = (layer, s, lat, w, d, fn, { face = null, yaw = null, mark = true, check = true, slope = 3, trackClear = 12 } = {}) => {
+    if (!within(s, w / 2, BORDER_MARGIN)) return null;
     let fp;
     if (check) {
       fp = fits(s, lat, w, d, { pad: 0.3, slope, trackClear });
       if (!fp) return null;
     } else fp = { min: T.groundY(s, lat), max: T.groundY(s, lat) };
-    const pos = place(s, lat);
-    const kit = kitAt(layer, pos.x, pos.z);
+    const pos = placeExt(s, lat);
+    const kit = layer === 'near' ? nearKit : farKit;
     kit.seed = rand();
     kit.place(pos.x, fp.min, pos.z, yaw ?? (face ? faceYaw(s, lat, face) : rand() * Math.PI * 2));
     fn(kit);
     if (mark) occ.mark(s, lat, w, d, 2);
     return { s, lat, x: pos.x, z: pos.z, y: fp.min };
   };
+
   const addPerson = (s, lat, kind, anim = ANIM.stand, faceDir = null, extra = {}) => {
+    if (!within(s, 1, 0.5)) return;
     if (inStationYard(s, lat) || T.underwater(s, lat) || onRoad(s, lat, 0, 0.3)) return;
-    const pos = place(s, lat);
+    const pos = placeExt(s, lat);
     let yaw;
     if (faceDir) yaw = personYaw(faceDir[0], faceDir[1]);
     else {
-      route.sample(s, _p);
+      route.sample(Math.max(0, Math.min(L, s)), _p);
       yaw = personYaw(-_p.lx * Math.sign(lat || 1), -_p.lz * Math.sign(lat || 1)) + (rand() - 0.5) * 1.2; // roughly towards the track
     }
     people.push({ x: pos.x, y: T.groundY(s, lat), z: pos.z, yaw, person: randomPerson(rand, kind), anim, phase: rand(), ...extra });
   };
+
   const animal = (s, lat, build, pose) => {
+    if (!within(s, 1.5, 0.5)) return;
     if (T.underwater(s, lat) || onRoad(s, lat, 1, 0.5) || inStationYard(s, lat)) return;
-    const pos = place(s, lat);
-    const kit = kitAt('near', pos.x, pos.z);
-    kit.seed = rand();
-    kit.place(pos.x, T.groundY(s, lat), pos.z, rand() * Math.PI * 2);
-    build(kit, pose);
+    const pos = placeExt(s, lat);
+    nearKit.seed = rand();
+    nearKit.place(pos.x, T.groundY(s, lat), pos.z, rand() * Math.PI * 2);
+    build(nearKit, pose);
   };
+
   const herdAnimal = (kind, s, lat) => {
     const pose = rand() < 0.7 ? 'graze' : rand() < 0.5 ? 'stand' : 'lie';
     if (kind === 'cow') animal(s, lat, (k) => A.cow(k, pick(rand, A.COW_COLOURS), pose));
@@ -218,26 +412,27 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
   };
 
   // ---- 0. what's already there: classic fields and ponds (soft), houses (solid)
-  for (const f of classic.fields) occ.mark(f.s, f.lat, f.sx, f.sz, 1);
-  for (const pd of classic.ponds) occ.mark(pd.s, pd.lat, pd.rad * 2.2, pd.rad * 2.2, 2);
+  for (const f of cellClassic.fields) occ.mark(f.s, f.lat, f.sx, f.sz, 1);
+  for (const pd of cellClassic.ponds) occ.mark(pd.s, pd.lat, pd.rad * 2.2, pd.rad * 2.2, 2);
 
   // ---- 1. classic houses become Indian houses where they stand
-  const tankOf = new Map(classic.tanks.map((t) => [t.building, t]));
-  for (const b of classic.buildings) {
+  const tankOf = new Map(cellClassic.tanks.map((t, i) => [t.building, i]));
+  for (let i = 0; i < cellClassic.buildings.length; i++) {
+    const b = cellClassic.buildings[i];
     const town = townAt(b.s);
     const keepBox = b.big ? rand() < 0.3 : rand() < 0.2;
     const kind = b.big && b.floors >= 3 ? (rand() < 0.5 ? 'apartment' : 'flat') : pickWeighted(rand, town ? mix.town : mix.village);
-    if (keepBox || b.r >= density) {
+    const w = kind === 'hut' || kind === 'shack' ? Math.min(b.sx, 6) : b.sx;
+    const d = kind === 'hut' || kind === 'shack' ? Math.min(b.sz, 5) : b.sz;
+    if (keepBox || b.r >= density || !within(b.s, w / 2, 0.5)) {
       occ.mark(b.s, b.lat, b.sx, b.sz, 2);
       continue;
     }
-    removed.add(b);
-    const t = tankOf.get(b);
-    if (t) removed.add(t);
+    removedIdx.buildings.push(i);
+    const ti = tankOf.get(b);
+    if (ti !== undefined) removedIdx.tanks.push(ti);
     const fp = { min: b.base + 0.3, max: b.base + 0.3 + (b.sy - b.floors * 3 - 0.6) };
     const floors = kind === 'apartment' ? Math.max(b.floors, 4) : kind === 'tiled' || kind === 'hut' || kind === 'shack' ? 1 : b.floors;
-    const w = kind === 'hut' || kind === 'shack' ? Math.min(b.sx, 6) : b.sx;
-    const d = kind === 'hut' || kind === 'shack' ? Math.min(b.sz, 5) : b.sz;
     house(kind, b.s, b.lat, w, d, floors, { color: b.color, fp, shop: kind === 'flat' && town >= 1 && rand() < 0.3 });
   }
 
@@ -248,22 +443,25 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
       [st.platformEnd + 455, st.platformEnd + 1500],
       [st.platformStart - 1500, st.platformStart - 455],
     ]) {
+      const a = Math.max(-200, from, cs);
+      const b = Math.min(L + 200, to, ce);
+      if (b <= a) continue;
       for (const side of [1, -1]) {
         const lat = side * 19;
-        let k = 0;
-        for (let s = Math.max(-200, from); s < Math.min(L + 200, to); ) {
+        let k = Math.max(0, Math.floor((a - from) / 3));
+        for (let s = Math.max(a, cs + 0.5); s < b; ) {
           const ad = k % 9 === 4 ? Math.floor(rand() * 4) : -1;
           const len = ad >= 0 ? 6 : 3;
           const sc = s + len / 2;
           k++;
           s += len;
+          if (!within(sc, len / 2, 0.5)) continue;
           if (overTunnelOrBridge(sc) || onBridgeOrPortal(sc, lat) || onRoad(sc, lat, len / 2, 1) || T.underwater(sc, lat)) continue;
           if (Math.abs(T.groundY(sc, lat) - T.groundY(sc, side * 8)) > 2.5) continue; // cutting / embankment
-          const pos = place(sc, lat);
-          const kit = kitAt('far', pos.x, pos.z);
-          kit.seed = rand();
-          kit.place(pos.x, T.groundY(sc, lat), pos.z, faceYaw(sc, lat, 'track'));
-          P.boundaryWall(kit, len, 2.1, ad);
+          const pos = placeExt(sc, lat);
+          farKit.seed = rand();
+          farKit.place(pos.x, T.groundY(sc, lat), pos.z, faceYaw(sc, lat, 'track'));
+          P.boundaryWall(farKit, len, 2.1, ad);
           occ.mark(sc, lat, len, 1.2, 2);
         }
       }
@@ -274,41 +472,59 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
   for (const st of STATIONS) {
     if (st.size !== 'major') continue;
     const dens = 0.42 * density * Math.min(1.3, biome.buildingDensity);
-    for (const side of [1, -1]) {
-      for (let row = 0; row < 7; row++) {
-        const lat = side * (34 + row * 24);
-        const face = row % 2 ? (side > 0 ? 'lat+' : 'lat-') : 'track';
-        for (let s = st.centerS - 1150; s < st.centerS + 1150; ) {
-          const w = 7 + rand() * 7;
-          const d = 9 + rand() * 4;
-          if (rand() < dens) {
-            const kind = pickWeighted(rand, mix.town);
-            const shop = kind !== 'apartment' && kind !== 'tiled' && rand() < 0.3;
-            const h = house(kind === 'brick' && shop ? 'flat' : kind, s + w / 2, lat, w, d, floorsFor(kind, true), { face, shop, pad: 0.4 });
-            if (h && shop) shops.push(h);
+    const townStart = Math.max(st.centerS - 1150, cs);
+    const townEnd = Math.min(st.centerS + 1150, ce);
+    if (townEnd > townStart) {
+      for (const side of [1, -1]) {
+        for (let row = 0; row < 7; row++) {
+          const lat = side * (34 + row * 24);
+          const face = row % 2 ? (side > 0 ? 'lat+' : 'lat-') : 'track';
+          for (let s = townStart; s < townEnd; ) {
+            const w = 7 + rand() * 7;
+            const d = 9 + rand() * 4;
+            if (rand() < dens) {
+              const kind = pickWeighted(rand, mix.town);
+              const shop = kind !== 'apartment' && kind !== 'tiled' && rand() < 0.3;
+              const h = house(kind === 'brick' && shop ? 'flat' : kind, s + w / 2, lat, w, d, floorsFor(kind, true), { face, shop, pad: 0.4 });
+              if (h && shop) shops.push(h);
+            }
+            s += w + 0.6 + rand() * 2;
           }
-          s += w + 0.6 + rand() * 2;
         }
       }
     }
     if (urban) {
-      for (let k = 0; k < 26 * density; k++) {
-        const side = rand() < 0.5 ? 1 : -1;
-        house('apartment', st.centerS + (rand() - 0.5) * 2600, side * (230 + rand() * 420), 16 + rand() * 10, 13 + rand() * 5, 7 + Math.floor(rand() * 8), { slope: 3 });
+      const aptA = Math.max(st.centerS - 1300, cs);
+      const aptB = Math.min(st.centerS + 1300, ce);
+      if (aptB > aptA) {
+        const expected = (26 * density * (aptB - aptA)) / 2600;
+        const count = Math.floor(expected) + (rand() < expected - Math.floor(expected) ? 1 : 0);
+        for (let k = 0; k < count; k++) {
+          const side = rand() < 0.5 ? 1 : -1;
+          const s = aptA + rand() * (aptB - aptA);
+          house('apartment', s, side * (230 + rand() * 420), 16 + rand() * 10, 13 + rand() * 5, 7 + Math.floor(rand() * 8), { slope: 3 });
+        }
       }
       // slums on railway land just outside the yard
       for (const [from, to] of [
         [st.platformEnd + 470, st.platformEnd + 1050],
         [st.platformStart - 1050, st.platformStart - 470],
       ]) {
+        const ovA = Math.max(from, cs);
+        const ovB = Math.min(to, ce);
+        if (ovB <= ovA) continue;
         for (const side of [1, -1]) {
           if (rand() < 0.35) continue;
-          const a = from + rand() * 120;
-          const b = Math.min(to, a + 250 + rand() * 300);
+          const a = ovA + rand() * Math.min(60, (ovB - ovA) * 0.25);
+          const b = Math.min(ovB, a + 250 + rand() * 300);
           for (let row = 0; row < 3; row++) {
             for (let s = a; s < b; s += 3.4 + rand() * 0.8) {
               if (rand() > 0.85 * density + 0.1) continue;
-              const h = house('shack', s, side * (22.5 + row * 4.2), 2.8 + rand() * 0.8, 3 + rand() * 0.5, 1, { pad: 0.15, trackClear: 18, face: row % 2 ? (side > 0 ? 'lat+' : 'lat-') : 'track' });
+              const h = house('shack', s, side * (22.5 + row * 4.2), 2.8 + rand() * 0.8, 3 + rand() * 0.5, 1, {
+                pad: 0.15,
+                trackClear: 18,
+                face: row % 2 ? (side > 0 ? 'lat+' : 'lat-') : 'track',
+              });
               if (h && rand() < 0.12) addPerson(s, side * (20.4 + row * 4.2), rand() < 0.5 ? 'child' : 'woman', rand() < 0.4 ? ANIM.wave : ANIM.stand);
             }
           }
@@ -316,17 +532,24 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
       }
     }
     // a temple / mosque / chapel and a couple of mobile towers in each town
-    for (let k = 0; k < 2; k++) {
-      const side = rand() < 0.5 ? 1 : -1;
-      prop('far', st.centerS + (rand() - 0.5) * 2000, side * (60 + rand() * 180), 13, 13, (kit) => P.worship(kit, pickWeighted(rand, WORSHIP[biomeKey]), rand), { face: 'track' });
-      prop('far', st.centerS + (rand() - 0.5) * 2200, side * (80 + rand() * 300), 9, 6, (kit) => P.mobileTower(kit, 30 + rand() * 12, rand), { face: 'track' });
+    const poiA = Math.max(st.centerS - 1100, cs);
+    const poiB = Math.min(st.centerS + 1100, ce);
+    if (poiB > poiA) {
+      const share = (2 * (poiB - poiA)) / 2200;
+      const nPoi = Math.floor(share) + (rand() < share - Math.floor(share) ? 1 : 0);
+      for (let k = 0; k < nPoi; k++) {
+        const side = rand() < 0.5 ? 1 : -1;
+        prop('far', poiA + rand() * (poiB - poiA), side * (60 + rand() * 180), 13, 13, (kit) => P.worship(kit, pickWeighted(rand, WORSHIP[biomeKey]), rand), { face: 'track' });
+        prop('far', poiA + rand() * (poiB - poiA), side * (80 + rand() * 300), 17, 10, (kit) => P.mobileTower(kit, 30 + rand() * 12, rand), { face: 'track' });
+      }
     }
   }
 
   // ---- 4. the highway: a ribbon of shops, dhabas and houses, with an electric line
   if (ROAD) {
-    let lastPole = null;
-    for (let s = ROAD.from + 20; s < ROAD.to - 20; ) {
+    const roadA = Math.max(ROAD.from + 20, cs);
+    const roadB = Math.min(ROAD.to - 20, ce);
+    for (let s = roadA; s < roadB; ) {
       const off = highwayOffset(s);
       const sg = Math.sign(off) || 1;
       const town = townAt(s);
@@ -351,33 +574,55 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
       }
       s += w + 1 + rand() * 6;
     }
-    // poles on the far verge, 40 m apart, three wires
-    for (let s = ROAD.from; s < ROAD.to; s += 40) {
+
+    // poles on the far verge, 40 m apart, three wires (split cleanly at cell borders)
+    const poleEnds = (s) => {
+      if (s < ROAD.from || s >= ROAD.to) return null;
       const off = highwayOffset(s);
       const lat = off + (Math.sign(off) || 1) * (ROAD.width / 2 + 1.6);
-      if (inStationYard(s, lat) || onRoad(s, lat, 0, 0.5) || T.underwater(s, lat)) {
-        lastPole = null;
-        continue;
-      }
+      if (inStationYard(s, lat) || onRoad(s, lat, 0, 0.5) || T.underwater(s, lat)) return null;
       const pos = place(s, lat);
       const y = T.groundY(s, lat);
-      const kit = kitAt('far', pos.x, pos.z);
-      kit.place(pos.x, y, pos.z, faceYaw(s, lat, 's+'));
-      const top = P.psc(kit);
       const h = heading(s);
-      const ends = [-0.8, 0, 0.8].map((o) => [pos.x + Math.cos(h + Math.PI / 2) * o * 0 + Math.sin(h) * o, y + top, pos.z - Math.cos(h) * o]);
-      if (lastPole) {
-        const wk = kitAt('near', pos.x, pos.z);
-        wk.place(0, 0, 0, 0);
-        for (let i = 0; i < 3; i++) P.wire(wk, lastPole[i], ends[i], 0.6);
+      const top = 9 - 0.32; // P.psc(kit) default h = 9 returns h - 0.32
+      const ends = [-0.8, 0, 0.8].map((o) => [pos.x + Math.sin(h) * o, y + top, pos.z - Math.cos(h) * o]);
+      return { s, lat, pos, y, ends };
+    };
+    const kStart = Math.max(0, Math.ceil((cs - ROAD.from) / 40));
+    for (let k = kStart; ; k++) {
+      const s = ROAD.from + k * 40;
+      if (s >= Math.min(ROAD.to, ce)) break;
+      const cur = poleEnds(s);
+      if (!cur) continue;
+      if (within(s, 0.25, 0)) {
+        farKit.place(cur.pos.x, cur.y, cur.pos.z, faceYaw(s, cur.lat, 's+'));
+        P.psc(farKit);
+        occ.mark(s, cur.lat, 1, 1, 2);
       }
-      lastPole = ends;
-      occ.mark(s, lat, 1, 1, 2);
+      // Wire coming into this cell across cs (when prev pole is strictly in cellIndex - 1 and s > cs)
+      if (s > cs && s - 40 < cs) {
+        const prev = poleEnds(s - 40);
+        if (prev) {
+          const tSplit = (cs - (s - 40)) / 40;
+          nearKit.place(0, 0, 0, 0);
+          for (let i = 0; i < 3; i++) wireSegment(nearKit, prev.ends[i], cur.ends[i], 0.6, tSplit, 1);
+        }
+      }
+      // Wire going forward from s to s + 40 (clipped at ce if s + 40 crosses ce)
+      if (s + 40 < ROAD.to) {
+        const next = poleEnds(s + 40);
+        if (next) {
+          const tEnd = s + 40 < ce ? 1 : (ce - s) / 40;
+          nearKit.place(0, 0, 0, 0);
+          for (let i = 0; i < 3; i++) wireSegment(nearKit, cur.ends[i], next.ends[i], 0.6, 0, tEnd);
+        }
+      }
     }
   }
 
   // ---- 5. level-crossing bazaars along the cross road
   for (const lc of LEVEL_CROSSINGS) {
+    if (lc.s + 25 < cs || lc.s - 25 >= ce) continue;
     if (inStationYard(lc.s, 30) && inStationYard(lc.s, -30)) continue;
     const [lo, hi] = crossRoadSpan(lc);
     for (const latSide of [1, -1]) {
@@ -391,7 +636,12 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
           if (rand() < (a < 60 ? 0.85 : 0.5) * density) {
             const shop = rand() < (a < 60 ? 0.7 : 0.35);
             const kind = shop ? 'flat' : pickWeighted(rand, mix.village);
-            const h = house(kind === 'apartment' ? 'flat' : kind, s, lat, w, d, kind === 'flat' ? 1 + Math.floor(rand() * 2) : floorsFor(kind), { face: sSide > 0 ? 's-' : 's+', shop, pad: 0.4, trackClear: 15 });
+            const h = house(kind === 'apartment' ? 'flat' : kind, s, lat, w, d, kind === 'flat' ? 1 + Math.floor(rand() * 2) : floorsFor(kind), {
+              face: sSide > 0 ? 's-' : 's+',
+              shop,
+              pad: 0.4,
+              trackClear: 15,
+            });
             if (h && shop) shops.push(h);
           }
           a += w + 0.5 + rand() * 1.5;
@@ -404,7 +654,10 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
         const lat = latSide * (20 + rand() * 15);
         route.sample(lc.s, _p);
         const away = [_p.lx * latSide, _p.lz * latSide];
-        addPerson(lc.s + (k ? 1 : -1) * (CROSS_HALF_WIDTH + 0.8), lat, undefined, ANIM.walk, away, { speed: 1.1 + rand() * 0.3, range: Math.min(room, 25 + rand() * 40) });
+        addPerson(lc.s + (k ? 1 : -1) * (CROSS_HALF_WIDTH + 0.8), lat, undefined, ANIM.walk, away, {
+          speed: 1.1 + rand() * 0.3,
+          range: Math.min(room, 25 + rand() * 40),
+        });
       }
     }
   }
@@ -413,52 +666,69 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
   //         a peepal with its shrine, hay, dung cakes, hand pumps, cots, animals
   const villageMix = mix.village;
   const outskirts = [];
-  for (const vs of ROUTE.scenery.villages ?? []) {
-    const side = rand() < 0.5 ? 1 : -1;
-    const lat0 = side * (55 + rand() * 110);
-    const lanes = 4 + Math.floor(rand() * 3);
-    for (let row = 0; row < lanes; row++) {
-      const lat = lat0 + side * row * 22;
-      const face = row % 2 ? (side > 0 ? 'lat-' : 'lat+') : side > 0 ? 'lat+' : 'lat-';
-      for (let s = vs - 120 - rand() * 30; s < vs + 120; ) {
-        const kind = pickWeighted(rand, villageMix);
-        const small = kind === 'hut' || kind === 'shack';
-        const w = small ? 4 + rand() * 2 : 6 + rand() * 6;
-        const d = small ? 4 + rand() : 7 + rand() * 4;
-        if (rand() < 0.85 * Math.min(1.2, density + 0.15)) {
-          const h = house(kind, s + w / 2, lat, w, d, floorsFor(kind), { face, pad: 0.6 });
-          if (h) villageHouses.push(h);
+  for (const v of villages) {
+    const { vs, side, lat0, lanes, edge } = v;
+    if (vs + 200 < cs || vs - 200 >= ce) continue;
+    const laneA = Math.max(vs - 150, cs);
+    const laneB = Math.min(vs + 120, ce);
+    if (laneB > laneA) {
+      for (let row = 0; row < lanes; row++) {
+        const lat = lat0 + side * row * 22;
+        const face = row % 2 ? (side > 0 ? 'lat-' : 'lat+') : side > 0 ? 'lat+' : 'lat-';
+        for (let s = laneA; s < laneB; ) {
+          const kind = pickWeighted(rand, villageMix);
+          const small = kind === 'hut' || kind === 'shack';
+          const w = small ? 4 + rand() * 2 : 6 + rand() * 6;
+          const d = small ? 4 + rand() : 7 + rand() * 4;
+          if (rand() < 0.85 * Math.min(1.2, density + 0.15)) {
+            const h = house(kind, s + w / 2, lat, w, d, floorsFor(kind), { face, pad: 0.6 });
+            if (h) villageHouses.push(h);
+          }
+          s += w + 1.5 + rand() * 4;
         }
-        s += w + 1.5 + rand() * 4;
       }
     }
-    const edge = lat0 + side * (lanes * 22 + 18);
-    prop('far', vs + 140 + rand() * 30, lat0 + side * 30, 13, 13, (kit) => P.worship(kit, pickWeighted(rand, WORSHIP[biomeKey]), rand), { face: 'track' });
-    if (rand() < 0.6) prop('far', vs - 150, lat0 + side * 40, 10, 10, (kit) => P.waterTower(kit, rand));
-    if (rand() < 0.6) prop('far', vs + (rand() - 0.5) * 200, edge + side * 20, 9, 6, (kit) => P.mobileTower(kit, 28 + rand() * 12, rand), { face: 'track' });
-    // the village peepal and its shrine
-    const ps = vs - 135 - rand() * 20;
-    const pl = lat0 + side * (10 + rand() * 30);
-    if (prop('far', ps, pl, 10, 10, (kit) => PLANTS.peepal(kit, rand, 1.1))) prop('far', ps + 3.5, pl - side * 4, 2.2, 2.2, (kit) => P.shrine(kit, biomeKey === 'coastal' ? 'south' : 'north', rand), { face: 'track', check: false, mark: false });
+    if (within(v.worshipS, 6.5)) prop('far', v.worshipS, v.worshipLat, 13, 13, (kit) => P.worship(kit, v.worshipKind, rand), { face: 'track' });
+    if (v.hasWaterTower && within(v.towerS, 5)) prop('far', v.towerS, v.towerLat, 10, 10, (kit) => P.waterTower(kit, rand));
+    if (v.hasMobileTower && within(v.mobileS, 8.5)) prop('far', v.mobileS, v.mobileLat, 17, 10, (kit) => P.mobileTower(kit, v.mobileH, rand), { face: 'track' });
+    if (within(v.ps, 12)) {
+      if (prop('far', v.ps, v.pl, 24, 24, (kit) => PLANTS.peepal(kit, rand, 1.1)) && within(v.ps + 3.5, 2.0)) {
+        prop('far', v.ps + 3.5, v.pl - side * 4, 2.2, 2.2, (kit) => P.shrine(kit, biomeKey === 'coastal' ? 'south' : 'north', rand), {
+          face: 'track',
+          check: false,
+          mark: false,
+        });
+      }
+    }
+    if (within(v.transS, 1.5)) prop('far', v.transS, v.transLat, 3, 2, (kit) => P.transformer(kit), { face: 'track' });
     outskirts.push({ s: vs, lat: edge, side, lat0 });
-    // a transformer and a feeder line from the village towards the line
-    prop('far', vs - 100, lat0 - side * 6, 3, 2, (kit) => P.transformer(kit), { face: 'track' });
   }
 
-  // ---- 7. hamlets: a few houses, a haystack, a tethered cow, every so often
-  for (let s = 500; s < L - 400; s += 600 + rand() * 300) {
-    if (townAt(s) > 0 || (ROUTE.scenery.villages ?? []).some((v) => Math.abs(v - s) < 450) || overTunnelOrBridge(s)) continue;
-    if (rand() > 0.5 * Math.min(1.2, biome.buildingDensity + 0.3)) continue;
-    const side = rand() < 0.5 ? 1 : -1;
-    const lat0 = side * (40 + rand() * 220);
-    const n = 3 + Math.floor(rand() * 5 * density + 1);
-    for (let k = 0; k < n; k++) {
-      const kind = pickWeighted(rand, villageMix);
-      const small = kind === 'hut' || kind === 'shack';
-      const h = house(kind, s + (rand() - 0.5) * 70, lat0 + (rand() - 0.5) * 40, small ? 4 + rand() * 2 : 6 + rand() * 5, small ? 4 + rand() : 7 + rand() * 3, floorsFor(kind), { face: rand() < 0.6 ? 'track' : side > 0 ? 'lat+' : 'lat-' });
-      if (h) villageHouses.push(h);
+  // ---- 7. hamlets: a few houses, a haystack, a tethered cow, every so often (one candidate per 600 m cell)
+  if (cs < L - 400 && ce > 500) {
+    const hs = cs + 90 + rand() * (RICH_CELL - 180);
+    if (hs >= 500 && hs < L - 400 && townAt(hs) === 0 && !(ROUTE.scenery.villages ?? []).some((v) => Math.abs(v - hs) < 450) && !overTunnelOrBridge(hs)) {
+      if (rand() <= 0.45 * Math.min(1.2, biome.buildingDensity + 0.3)) {
+        const side = rand() < 0.5 ? 1 : -1;
+        const lat0 = side * (40 + rand() * 220);
+        const n = 3 + Math.floor(rand() * 5 * density + 1);
+        for (let k = 0; k < n; k++) {
+          const kind = pickWeighted(rand, villageMix);
+          const small = kind === 'hut' || kind === 'shack';
+          const h = house(
+            kind,
+            hs + (rand() - 0.5) * 70,
+            lat0 + (rand() - 0.5) * 40,
+            small ? 4 + rand() * 2 : 6 + rand() * 5,
+            small ? 4 + rand() : 7 + rand() * 3,
+            floorsFor(kind),
+            { face: rand() < 0.6 ? 'track' : side > 0 ? 'lat+' : 'lat-' },
+          );
+          if (h) villageHouses.push(h);
+        }
+        outskirts.push({ s: hs, lat: lat0 + side * 30, side, lat0 });
+      }
     }
-    outskirts.push({ s, lat: lat0 + side * 30, side, lat0 });
   }
 
   // haystacks, dung stacks, bananas and bamboo on village outskirts; pumps and cots by houses
@@ -489,71 +759,89 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
   }
 
   // ---- 8. rural electric lines across the fields, mobile towers, brick kilns
-  for (let k = 0; k < 2; k++) {
-    const side = rand() < 0.5 ? 1 : -1;
-    const lat = side * (70 + rand() * 150);
-    const s0 = 600 + rand() * Math.max(1, L - 2400);
+  for (const line of ruralLines) {
+    if (line.s1 < cs || line.s0 >= ce) continue;
+    const k0 = Math.max(0, Math.ceil((cs - line.s0) / 50));
     let last = null;
-    for (let s = s0; s < Math.min(L - 300, s0 + 800 + rand() * 700); s += 50) {
-      if (!fits(s, lat, 1.2, 1.2, { pad: 0, level: 2, trackClear: 8, slope: 4 })) {
+    for (let k = k0; ; k++) {
+      const s = line.s0 + k * 50;
+      if (s >= Math.min(line.s1, ce)) break;
+      if (!fits(s, line.lat, 1.2, 1.2, { pad: 0, level: 2, trackClear: 8, slope: 4 })) {
         last = null;
         continue;
       }
-      const pos = place(s, lat);
-      const y = T.groundY(s, lat);
-      const kit = kitAt('far', pos.x, pos.z);
-      kit.place(pos.x, y, pos.z, faceYaw(s, lat, 's+'));
-      const top = P.psc(kit, 8.5);
+      const pos = place(s, line.lat);
+      const y = T.groundY(s, line.lat);
+      farKit.place(pos.x, y, pos.z, faceYaw(s, line.lat, 's+'));
+      const top = P.psc(farKit, 8.5);
       const h = heading(s);
       const ends = [-0.8, 0, 0.8].map((o) => [pos.x + Math.sin(h) * o, y + top, pos.z - Math.cos(h) * o]);
       if (last) {
-        const wk = kitAt('near', pos.x, pos.z);
-        wk.place(0, 0, 0, 0);
-        for (let i = 0; i < 3; i++) P.wire(wk, last[i], ends[i], 0.8);
+        nearKit.place(0, 0, 0, 0);
+        for (let i = 0; i < 3; i++) P.wire(nearKit, last[i], ends[i], 0.8);
       }
       last = ends;
-      occ.mark(s, lat, 1.2, 1.2, 2);
+      occ.mark(s, line.lat, 1.2, 1.2, 2);
     }
   }
-  if (urban) {
-    for (let s = 1500 + rand() * 800; s < L - 900; s += 3000 + rand() * 1600) {
-      if (townAt(s) >= 1) continue;
-      const side = rand() < 0.5 ? 1 : -1;
-      for (let t = 0; t < 4; t++) {
-        const lat = side * (240 + rand() * 300);
-        if (prop('far', s + (rand() - 0.5) * 200, lat, 92, 58, (kit) => P.brickKiln(kit, rand), { face: 'track', slope: 2 })) break;
+  if (urban && cs >= 1500 && ce <= L - 900) {
+    if (rand() < 0.16) {
+      const ks = cs + 80 + rand() * (RICH_CELL - 160);
+      if (townAt(ks) < 1) {
+        const side = rand() < 0.5 ? 1 : -1;
+        for (let t = 0; t < 4; t++) {
+          const lat = side * (240 + rand() * 300);
+          if (prop('far', ks + (rand() - 0.5) * 140, lat, 92, 58, (kit) => P.brickKiln(kit, rand), { face: 'track', slope: 2 })) break;
+        }
       }
     }
   }
-  for (let s = 900 + rand() * 600; s < L - 500; s += 2200 + rand() * 1500) {
+  const mtA = Math.max(900, cs + 10);
+  const mtB = Math.min(L - 500, ce - 10);
+  if (mtB > mtA && rand() < 0.2) {
     const side = rand() < 0.5 ? 1 : -1;
-    prop('far', s, side * (90 + rand() * 300), 9, 6, (kit) => P.mobileTower(kit, 30 + rand() * 10, rand), { face: 'track', slope: 2 });
+    prop('far', mtA + rand() * (mtB - mtA), side * (90 + rand() * 300), 17, 10, (kit) => P.mobileTower(kit, 30 + rand() * 10, rand), { face: 'track', slope: 2 });
   }
 
   // ---- 9. regional trees: convert classic ones, then fill in
   const tm = TREE_MIX[biomeKey] ?? TREE_MIX.plains;
-  const convert = (t, kind) => {
-    removed.add(t);
+  const convert = (type, idx, t, kind) => {
+    markRemovedTree(type, idx);
     if (t.r >= density) return;
-    const kit = kitAt('far', t.x, t.z);
-    kit.seed = rand();
-    kit.place(t.x, t.y, t.z, t.yaw ?? rand() * 6.28);
-    PLANTS[kind](kit, rand, kind === 'banyan' ? 0.8 + rand() * 0.4 : t.sx);
+    const edgeClear = Math.min(t.s - cs, ce - t.s) - 0.5;
+    let safeKind = kind;
+    let scale = safeKind === 'banyan' ? 0.8 + rand() * 0.4 : t.sx;
+    if (safeKind === 'banyan' && edgeClear < 14 * scale) safeKind = 'peepal';
+    if (safeKind === 'peepal' && edgeClear < 9 * scale) safeKind = 'mango';
+    if (safeKind === 'mango' && edgeClear < 6.5 * scale) safeKind = 'neem';
+    if ((safeKind === 'neem' || safeKind === 'bamboo' || safeKind === 'scrub') && edgeClear < 5.5 * scale) {
+      safeKind = 'scrub';
+      scale = Math.min(scale, Math.max(0.45, edgeClear / 4.5));
+    }
+    if ((safeKind === 'areca' || safeKind === 'palmyra' || safeKind === 'banana') && edgeClear < 4.5 * scale) {
+      scale = Math.min(scale, Math.max(0.45, edgeClear / 4.5));
+    }
+    const pos = t.s < 0 || t.s > L ? placeExt(t.s, t.lat) : t;
+    farKit.seed = rand();
+    farKit.place(pos.x, t.y, pos.z, t.yaw ?? rand() * 6.28);
+    PLANTS[safeKind](farKit, rand, scale);
   };
-  for (const t of classic.roundTrees) {
+  for (let i = 0; i < cellClassic.roundTrees.length; i++) {
+    const t = cellClassic.roundTrees[i];
     const r = rand();
     let acc = 0;
     for (const [kind, share] of Object.entries(tm.round)) {
       acc += share;
       if (r < acc) {
-        convert(t, kind);
+        convert('roundTrees', i, t, kind);
         break;
       }
     }
   }
-  for (const t of classic.palms) {
+  for (let i = 0; i < cellClassic.palms.length; i++) {
+    const t = cellClassic.palms[i];
     if (t.short) {
-      if (biomeKey === 'bengal') convert(t, 'banana'); // the squashed "banana-like" palms become real bananas
+      if (biomeKey === 'bengal') convert('palms', i, t, 'banana'); // the squashed "banana-like" palms become real bananas
       continue;
     }
     const r = rand();
@@ -561,40 +849,54 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
     for (const [kind, share] of Object.entries(tm.palm)) {
       acc += share;
       if (r < acc) {
-        convert(t, kind);
+        convert('palms', i, t, kind);
         break;
       }
     }
   }
   // clumps of areca / palmyra / bamboo / scrub along the line
   const extra = { ghats: ['bamboo', 'mango'], konkan: ['areca', 'areca', 'bamboo'], coastal: ['palmyra', 'scrub', 'scrub'], bengal: ['bamboo', 'banana', 'mango'], plains: ['scrub', 'neem', 'peepal'] }[biomeKey] ?? ['neem'];
-  for (let s = -200; s < L + 200; s += 70) {
+  const clumpStart = Math.max(-200, Math.ceil(cs / 70) * 70);
+  const clumpEnd = Math.min(L + 200, ce);
+  for (let s = clumpStart; s < clumpEnd; s += 70) {
     if (rand() > 0.45 * density) continue;
     const side = rand() < 0.5 ? 1 : -1;
     const lat = side * (18 + rand() * rand() * 320);
     const kind = pick(rand, extra);
     const n = kind === 'areca' || kind === 'palmyra' ? 2 + Math.floor(rand() * 5) : 1;
-    for (let k = 0; k < n; k++) prop('far', s + (rand() - 0.5) * 12 * n, lat + (rand() - 0.5) * 10 * n, kind === 'bamboo' ? 8 : 4, kind === 'bamboo' ? 8 : 4, (kit) => PLANTS[kind](kit, rand, 0.85 + rand() * 0.35), { slope: 2.5, trackClear: 15 });
+    const footprintSize =
+      kind === 'peepal' ? 24
+      : kind === 'mango' ? 18
+      : kind === 'neem' || kind === 'bamboo' || kind === 'scrub' ? 12
+      : 8;
+    for (let k = 0; k < n; k++) {
+      prop('far', s + (rand() - 0.5) * 12 * n, lat + (rand() - 0.5) * 10 * n, footprintSize, footprintSize, (kit) => PLANTS[kind](kit, rand, 0.85 + rand() * 0.35), {
+        slope: 2.5,
+        trackClear: 15,
+      });
+    }
   }
 
   // ---- 10. bushes and grass by the line (near layer)
   const grassCol = { bengal: '#7d9a45', konkan: '#7f9b48', ghats: '#6f8f40', coastal: '#a8a067', plains: '#9a9a5a' }[biomeKey] ?? '#8a9a52';
-  for (let s = -100; s < L + 100; s += 5) {
+  const bushStart = Math.max(-100, Math.ceil(cs / 5) * 5);
+  const bushEnd = Math.min(L + 100, ce);
+  for (let s = bushStart; s < bushEnd; s += 5) {
     if (rand() > 0.55 * density || overTunnelOrBridge(s)) continue;
+    if (!within(s, 2.5, 0.5)) continue;
     const side = rand() < 0.5 ? 1 : -1;
     const lat = side * (8.5 + rand() * rand() * 40);
     if (inStationYard(s, lat) || onRoad(s, lat, 1, 0.5) || T.underwater(s, lat) || occ.at(s, lat) >= 2) continue;
-    const pos = place(s, lat);
-    const kit = kitAt('near', pos.x, pos.z);
-    kit.seed = rand();
-    kit.place(pos.x, T.groundY(s, lat), pos.z, rand() * 6.28);
-    if (rand() < 0.3) PLANTS.bush(kit, rand, 0.7 + rand() * 0.6);
-    else PLANTS.grass(kit, rand, 0.8 + rand() * 0.6, grassCol);
+    const pos = placeExt(s, lat);
+    nearKit.seed = rand();
+    nearKit.place(pos.x, T.groundY(s, lat), pos.z, rand() * 6.28);
+    if (rand() < 0.3) PLANTS.bush(nearKit, rand, 0.7 + rand() * 0.6);
+    else PLANTS.grass(nearKit, rand, 0.8 + rand() * 0.6, grassCol);
   }
 
   // ---- 11. herds in the fields (with egrets and a herder), farmers at work, cows on the verge
   const herdMix = HERD[biomeKey] ?? HERD.plains;
-  for (const f of classic.fields) {
+  for (const f of cellClassic.fields) {
     if (f.r >= density) continue;
     const r = rand();
     if (r < (biomeKey === 'coastal' ? 0.05 : 0.12)) {
@@ -608,7 +910,9 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
     }
   }
   if (ROAD) {
-    for (let s = ROAD.from + 100; s < ROAD.to - 100; s += 180) {
+    const cowStart = Math.max(ROAD.from + 100, Math.ceil(cs / 180) * 180);
+    const cowEnd = Math.min(ROAD.to - 100, ce);
+    for (let s = cowStart; s < cowEnd; s += 180) {
       if (rand() > 0.3) continue;
       const off = highwayOffset(s);
       const lat = off + (Math.sign(off) || 1) * (rand() < 0.5 ? 1 : -1) * (ROAD.width / 2 + 1.9);
@@ -621,12 +925,59 @@ export function buildRichScenery({ routeDef, route, terrain, branchLines = [], c
   }
 
   // ---- 12. classic trees now standing inside a building are removed
-  for (const list of [classic.roundTrees, classic.tallTrees, classic.palms]) {
-    for (const t of list) if (!removed.has(t) && occ.at(t.s, t.lat) >= 2) removed.add(t);
+  for (const type of ['roundTrees', 'tallTrees', 'palms']) {
+    const list = cellClassic[type];
+    for (let i = 0; i < list.length; i++) {
+      const t = list[i];
+      if (!removedTreeSets[type].has(i) && occ.at(t.s, t.lat) >= 2) markRemovedTree(type, i);
+    }
   }
-  // Turn every patch into its finished geometry now and drop the kits' working
-  // arrays (kit.build() then returns the same geometry; see Kit.finish).
-  for (const map of [far, near]) for (const kit of map.values()) kit.finish();
+
+  return {
+    cell: cellIndex,
+    s0: cs,
+    s1: ce,
+    far: farKit.finishRaw(),
+    near: nearKit.finishRaw(),
+    people,
+    removed: {
+      buildings: Uint32Array.from(removedIdx.buildings),
+      tanks: Uint32Array.from(removedIdx.tanks),
+      roundTrees: Uint32Array.from(removedIdx.roundTrees),
+      tallTrees: Uint32Array.from(removedIdx.tallTrees),
+      palms: Uint32Array.from(removedIdx.palms),
+    },
+  };
+}
+
+function rawKitHandle(raw) {
+  const geometry = kitGeometryFromRaw(raw);
+  return { geometry, build: () => geometry };
+}
+
+/**
+ * Build the rich scenery for a whole route (compatibility wrapper over all cells
+ * for Scenery.jsx until Wave 1D wires streaming).
+ * Returns { far: Map<cell, { build }>, near: Map<cell, { build }>, removed: Set<classic item>, people: [] }.
+ */
+export function buildRichScenery({ routeDef, route, terrain, branchLines = [], classic = null, density = 1 }) {
+  const ctx = prepareRichScenery({ routeDef, route, terrain, branchLines, classic, density });
+  const far = new Map();
+  const near = new Map();
+  const removed = new Set();
+  const people = [];
+  for (let c = ctx.minCell; c <= ctx.maxCell; c++) {
+    const cell = generateRichSceneryCell(ctx, c);
+    if (cell.far) far.set(c, rawKitHandle(cell.far));
+    if (cell.near) near.set(c, rawKitHandle(cell.near));
+    if (cell.people.length) people.push(...cell.people);
+    const bucket = ctx.classicByCell?.get(c);
+    if (bucket) {
+      for (const type of ['buildings', 'tanks', 'roundTrees', 'tallTrees', 'palms']) {
+        for (const idx of cell.removed[type]) removed.add(bucket[type][idx]);
+      }
+    }
+  }
   return { far, near, removed, people };
 }
 

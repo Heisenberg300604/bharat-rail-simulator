@@ -31,6 +31,7 @@ import { createTraffic, stepTraffic, placeAlongLane } from '../../simulation/roa
 import { createGlowMaterial, createPoolMaterial, makeGlowMesh, setGlow, disposeGlowMaterial } from '../../world/glow.js';
 import { envState, onEnvironmentChange } from '../../world/environment.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
+import { makeRoadPbrMaps } from '../../world/textures.js';
 
 const _mat = new THREE.Matrix4();
 const _pos = new THREE.Vector3();
@@ -118,10 +119,28 @@ function flushDirty(attr, t) {
   attr.needsUpdate = true;
 }
 
+/** Write one vehicle lamp glow slot only if its transform or kind (colour) changed. */
+function writeVehLamp(mesh, cache, gi, x, y, z, size, kind, color) {
+  const j = gi * 4;
+  const kindChanged = cache.kind[gi] !== kind;
+  if (kindChanged || cache.last[j] !== x || cache.last[j + 1] !== y || cache.last[j + 2] !== z || cache.last[j + 3] !== size) {
+    cache.last[j] = x;
+    cache.last[j + 1] = y;
+    cache.last[j + 2] = z;
+    cache.last[j + 3] = size;
+    if (kindChanged) {
+      cache.kind[gi] = kind;
+      markDirty(cache.dColor, gi, gi);
+    }
+    setGlow(mesh, gi, x, y, z, size, kindChanged ? color : undefined);
+    markDirty(cache.dMatrix, gi, gi);
+  }
+}
+
 /** Head and tail lamp of one side of a vehicle (dynamic glow layer). */
-function vehicleLamps(mesh, gi, x, y, z, c, sn, reach, offX, offZ, head, tail) {
-  setGlow(mesh, gi, x + c * reach + offX, y + 0.8, z + sn * reach + offZ, 1.6, head);
-  setGlow(mesh, gi + 1, x - c * reach + offX, y + 0.85, z - sn * reach + offZ, 0.7, tail);
+function vehicleLamps(mesh, cache, gi, x, y, z, c, sn, reach, offX, offZ) {
+  writeVehLamp(mesh, cache, gi, x + c * reach + offX, y + 0.8, z + sn * reach + offZ, 1.6, 0, cache.head);
+  writeVehLamp(mesh, cache, gi + 1, x - c * reach + offX, y + 0.85, z - sn * reach + offZ, 0.7, 1, cache.tail);
   return gi + 2;
 }
 
@@ -172,10 +191,15 @@ function ribbon(points, halfWidth, yFn) {
   const left = offsetPath(points, halfWidth);
   const right = offsetPath(points, -halfWidth);
   const pos = [];
+  const uvs = [];
   const idx = [];
+  let dist = 0;
   points.forEach((p, i) => {
+    if (i) dist += Math.hypot(p[0] - points[i - 1][0], p[1] - points[i - 1][1]);
     const y = yFn ? yFn(i) : 0.05;
+    const u = dist / 6;
     pos.push(left[i][0], y, left[i][1], right[i][0], y, right[i][1]);
+    uvs.push(u, 0, u, 1);
     if (i) {
       const a = (i - 1) * 2;
       idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
@@ -183,6 +207,7 @@ function ribbon(points, halfWidth, yFn) {
   });
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   // make sure faces point up whatever the winding
@@ -432,15 +457,29 @@ export default function Road() {
     };
   }, []);
 
-  // road surface + markings: Lambert on presets with cheapMaterials (litMaterial.js)
+  // road surface + markings: Lambert on presets with cheapMaterials (litMaterial.js);
+  // pbr adds cached asphalt bump/roughness maps, wet adds rain sheen
   const cheap = cheapFor(quality);
-  const surface = useMemo(
-    () => ({
-      road: litMaterial({ color: '#2f3134', roughness: 0.92, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }, cheap),
-      marking: litMaterial({ color: '#ece8dc', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, cheap),
-    }),
-    [cheap],
-  );
+  const pbr = !!quality.pbr;
+  const wet = !!quality.wetSheen;
+  const surface = useMemo(() => {
+    const roadMaps = pbr && !cheap ? makeRoadPbrMaps() : null;
+    return {
+      road: litMaterial(
+        {
+          color: '#2f3134',
+          roughness: roadMaps ? 0.96 : 0.92,
+          ...(roadMaps ? { ...roadMaps, bumpScale: 0.03 } : {}),
+          polygonOffset: true,
+          polygonOffsetFactor: -1,
+          polygonOffsetUnits: -1,
+        },
+        cheap,
+        { pbr, wet },
+      ),
+      marking: litMaterial({ color: '#ece8dc', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, cheap, { pbr, wet }),
+    };
+  }, [cheap, pbr, wet]);
   useEffect(
     () => () => {
       surface.road.dispose();
@@ -527,16 +566,18 @@ export default function Road() {
       flash: makeGlowMesh(flashItems, flashMat),
     };
   }, [net, traffic, furniture]);
-  // vehicle lamp colours (the same values setGlow made from the strings) and upload tracking
-  const vehLamps = useMemo(
-    () => ({
+  // vehicle lamp colours and per-slot cache (only upload ranges whose transforms/kinds changed)
+  const vehLamps = useMemo(() => {
+    const maxSlots = night.veh.instanceMatrix.count;
+    return {
       head: new THREE.Color('#fff1cf'),
       tail: new THREE.Color('#ff2a14'),
+      last: new Float64Array(maxSlots * 4),
+      kind: new Int8Array(maxSlots).fill(-1),
       dMatrix: dirtyTracker(night.veh.instanceMatrix),
       dColor: dirtyTracker(night.veh.instanceColor),
-    }),
-    [night],
-  );
+    };
+  }, [night]);
 
   useEffect(
     () =>
@@ -750,10 +791,10 @@ export default function Road() {
           const sideZ = c;
           const wide = veh.type === 'bike' || veh.type === 'auto' ? 0 : 0.7;
           if (wide) {
-            gi = vehicleLamps(night.veh, gi, o.x, y, o.z, c, sn, reachL, -sideX * wide, -sideZ * wide, vehLamps.head, vehLamps.tail);
-            gi = vehicleLamps(night.veh, gi, o.x, y, o.z, c, sn, reachL, sideX * wide, sideZ * wide, vehLamps.head, vehLamps.tail);
+            gi = vehicleLamps(night.veh, vehLamps, gi, o.x, y, o.z, c, sn, reachL, -sideX * wide, -sideZ * wide);
+            gi = vehicleLamps(night.veh, vehLamps, gi, o.x, y, o.z, c, sn, reachL, sideX * wide, sideZ * wide);
           } else {
-            gi = vehicleLamps(night.veh, gi, o.x, y, o.z, c, sn, reachL, 0, 0, vehLamps.head, vehLamps.tail);
+            gi = vehicleLamps(night.veh, vehLamps, gi, o.x, y, o.z, c, sn, reachL, 0, 0);
           }
         }
         const dx = o.x - cam.x;
@@ -799,8 +840,6 @@ export default function Road() {
     night.veh.count = gi;
     night.veh.visible = gi > 0;
     if (gi) {
-      markDirty(vehLamps.dMatrix, 0, gi - 1);
-      markDirty(vehLamps.dColor, 0, gi - 1);
       flushDirty(night.veh.instanceMatrix, vehLamps.dMatrix);
       flushDirty(night.veh.instanceColor, vehLamps.dColor);
     }

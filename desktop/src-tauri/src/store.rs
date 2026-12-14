@@ -78,8 +78,10 @@ pub fn resolve_root(app: &AppHandle) -> (PathBuf, bool) {
 }
 
 /// Store keys are file stems: lower-case letters, digits and '-' only.
+/// `"window"` is reserved for `window_state` (`data/store/window.json`).
 pub fn valid_key(key: &str) -> bool {
     !key.is_empty()
+        && key != "window"
         && key.len() <= 64
         && key
             .bytes()
@@ -263,7 +265,7 @@ mod tests {
     #[test]
     fn keys_are_lowercase_slugs() {
         assert!(valid_key("brs-settings"));
-        assert!(valid_key("window"));
+        assert!(!valid_key("window"));
         assert!(!valid_key(""));
         assert!(!valid_key("../x"));
         assert!(!valid_key("Brs"));

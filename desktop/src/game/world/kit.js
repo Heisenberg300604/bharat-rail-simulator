@@ -116,6 +116,7 @@ export class Kit {
     this.frame = this.frames[0];
     this.seed = 0.5;
     this.geometry = undefined; // set by finish()
+    this.raw = undefined; // set by finishRaw()
     this._hex = null; // last colour string and its linear value
     this._rgb = null;
   }
@@ -130,8 +131,8 @@ export class Kit {
     this.til = new Float32Array(cap);
   }
   _next() {
-    if (this.geometry !== undefined) throw new Error('Kit: parts added after finish()');
-    this.chunks.push([this.pos, this.nor, this.col, this.uvs, this.til]);
+    if (this.geometry !== undefined || this.raw !== undefined) throw new Error('Kit: parts added after finish()');
+    this.chunks.push([this.pos, this.nor, this.col, this.uvs, this.til, this.k]);
     this._alloc(Math.min(this.cap * 2, CHUNK_MAX));
   }
 
@@ -411,6 +412,52 @@ export class Kit {
   }
 
   /**
+   * Pack the parts into plain Transferable typed arrays (null if nothing was added),
+   * without creating a THREE.BufferGeometry. Working chunk arrays are dropped, so
+   * the returned exact-size buffers are ready for worker transfer and kitGeometryFromRaw().
+   * No parts can be added afterwards.
+   */
+  finishRaw() {
+    if (this.raw !== undefined) return this.raw;
+    let raw = null;
+    const n = this.n;
+    if (n) {
+      const all = [...this.chunks, [this.pos, this.nor, this.col, this.uvs, this.til]];
+      const size = [3, 4, 4, 2, 1]; // components per vertex, in the order of the arrays above
+      const position = new Float32Array(n * 3);
+      const normal = new Int8Array(n * 4);
+      const color = new Uint8Array(n * 4);
+      const uv = new Float32Array(n * 2);
+      const aTile = new Float32Array(n);
+      const out = [position, normal, color, uv, aTile];
+      let v = 0;
+      for (let c = 0; c < all.length; c++) {
+        const cnt = c < all.length - 1 ? all[c][5] : this.k; // full chunks store their actual used vertex count `k`
+        for (let a = 0; a < 5; a++) out[a].set(all[c][a].subarray(0, cnt * size[a]), v * size[a]);
+        v += cnt;
+      }
+      const index = n <= 65535 ? new Uint16Array(this.idx) : new Uint32Array(this.idx);
+      raw = {
+        position,
+        normal,
+        color,
+        uv,
+        aTile,
+        index,
+        vertexCount: n,
+        boundingSphere: computeBoundingSphere(position),
+      };
+    }
+    this.raw = raw;
+    this.chunks = null;
+    this.pos = this.nor = this.col = this.uvs = this.til = null;
+    this.idx = null;
+    this.k = 0;
+    this.cap = 0; // the next part would call _next(), which throws
+    return raw;
+  }
+
+  /**
    * Turn the parts into the finished BufferGeometry (null if nothing was added),
    * kept on the kit: later calls (and build()) return the same geometry, so a
    * memo that runs twice (React StrictMode) never builds it twice. The working
@@ -420,32 +467,8 @@ export class Kit {
    */
   finish() {
     if (this.geometry !== undefined) return this.geometry;
-    let g = null;
-    const n = this.n;
-    if (n) {
-      const all = [...this.chunks, [this.pos, this.nor, this.col, this.uvs, this.til]];
-      const size = [3, 4, 4, 2, 1]; // components per vertex, in the order of the arrays above
-      const out = [new Float32Array(n * 3), new Int8Array(n * 4), new Uint8Array(n * 4), new Float32Array(n * 2), new Float32Array(n)];
-      let v = 0;
-      for (let c = 0; c < all.length; c++) {
-        const cnt = c < all.length - 1 ? all[c][4].length : this.k; // full chunks hold `cap` vertices
-        for (let a = 0; a < 5; a++) out[a].set(all[c][a].subarray(0, cnt * size[a]), v * size[a]);
-        v += cnt;
-      }
-      g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.BufferAttribute(out[0], 3));
-      g.setAttribute('normal', new THREE.BufferAttribute(out[1], 4, true)); // Int8, normalised
-      g.setAttribute('color', new THREE.BufferAttribute(out[2], 4, true)); // Uint8, normalised
-      g.setAttribute('uv', new THREE.BufferAttribute(out[3], 2));
-      g.setAttribute('aTile', new THREE.BufferAttribute(out[4], 1));
-      g.setIndex(new THREE.BufferAttribute(n <= 65535 ? new Uint16Array(this.idx) : new Uint32Array(this.idx), 1));
-      g.computeBoundingSphere();
-    }
+    const g = kitGeometryFromRaw(this.finishRaw());
     this.geometry = g;
-    this.chunks = null;
-    this.pos = this.nor = this.col = this.uvs = this.til = null;
-    this.idx = null;
-    this.cap = 0; // the next part would call _next(), which throws
     return g;
   }
 
@@ -455,6 +478,52 @@ export class Kit {
   }
 }
 const ROD_FACES = { faces: 'xXzZ' };
+
+function computeBoundingSphere(pos) {
+  let minX = Infinity, minY = Infinity, minZ = Infinity;
+  let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
+  for (let i = 0; i < pos.length; i += 3) {
+    const x = pos[i], y = pos[i + 1], z = pos[i + 2];
+    if (x < minX) minX = x;
+    if (x > maxX) maxX = x;
+    if (y < minY) minY = y;
+    if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z;
+    if (z > maxZ) maxZ = z;
+  }
+  const cx = (minX + maxX) * 0.5;
+  const cy = (minY + maxY) * 0.5;
+  const cz = (minZ + maxZ) * 0.5;
+  let maxR2 = 0;
+  for (let i = 0; i < pos.length; i += 3) {
+    const dx = pos[i] - cx, dy = pos[i + 1] - cy, dz = pos[i + 2] - cz;
+    const r2 = dx * dx + dy * dy + dz * dz;
+    if (r2 > maxR2) maxR2 = r2;
+  }
+  return { center: [cx, cy, cz], radius: Math.sqrt(maxR2) };
+}
+
+/**
+ * Wrap transferred buffers from Kit.finishRaw() into a THREE.BufferGeometry with zero copy.
+ * Returns null if raw is null or empty.
+ */
+export function kitGeometryFromRaw(raw) {
+  if (!raw || !raw.vertexCount) return null;
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(raw.position, 3));
+  g.setAttribute('normal', new THREE.BufferAttribute(raw.normal, 4, true)); // Int8, normalised
+  g.setAttribute('color', new THREE.BufferAttribute(raw.color, 4, true)); // Uint8, normalised
+  g.setAttribute('uv', new THREE.BufferAttribute(raw.uv, 2));
+  g.setAttribute('aTile', new THREE.BufferAttribute(raw.aTile, 1));
+  g.setIndex(new THREE.BufferAttribute(raw.index, 1));
+  if (raw.boundingSphere) {
+    const [cx, cy, cz] = raw.boundingSphere.center;
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), raw.boundingSphere.radius);
+  } else {
+    g.computeBoundingSphere();
+  }
+  return g;
+}
 
 /** yaw that makes an object's local −z (its front) face the world direction (dx, dz). */
 export function yawFacing(dx, dz) {

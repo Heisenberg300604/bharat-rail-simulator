@@ -18,7 +18,8 @@ let writer = null; // (key, value | null) => void; value null = removed
 
 function localStore() {
   try {
-    return globalThis.localStorage ?? null;
+    const ls = globalThis.localStorage;
+    return ls && typeof ls.getItem === 'function' && typeof ls.setItem === 'function' && typeof ls.removeItem === 'function' ? ls : null;
   } catch {
     return null; // some browsers throw on access (sandboxed frames)
   }

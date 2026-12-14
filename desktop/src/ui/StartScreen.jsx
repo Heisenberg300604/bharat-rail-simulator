@@ -282,7 +282,7 @@ export default memo(function StartScreen() {
       pickableLocos(locoModels, settings.showStandIns).map(([id, l]) => {
         const [name, role] = l.label.split(' · ');
         const maxSpeed = l.physics?.locoMaxKmh ?? 140;
-        return { value: id, label: name, sub: role, meta: `${maxSpeed} km/h` };
+        return { value: id, label: name, sub: l.standIn && !locoModels[id] ? `${role} · stand-in` : role, meta: `${maxSpeed} km/h` };
       }),
     [locoModels, settings.showStandIns],
   );

@@ -163,7 +163,9 @@ function loadSettings() {
     if (!QUALITY_PRESETS[merged.quality]) merged.quality = 'high';
     if (!TIME_OF_DAY[merged.timeOfDay]) merged.timeOfDay = defaults.timeOfDay;
     if (!WEATHER[merged.weather]) merged.weather = defaults.weather;
-    if (!LOCOMOTIVES[merged.locomotive]) merged.locomotive = defaults.locomotive;
+    if (!LOCOMOTIVES[merged.locomotive] || (LOCOMOTIVES[merged.locomotive].standIn && !merged.showStandIns)) {
+      merged.locomotive = defaults.locomotive;
+    }
     if (!CONSISTS[merged.coachLivery]) merged.coachLivery = defaults.coachLivery; // e.g. the retired blue LHB option
     if (!isRouteId(merged.route)) merged.route = defaults.route;
     if (!DIFFICULTY[merged.difficulty]) merged.difficulty = defaults.difficulty;
@@ -897,7 +899,11 @@ export function cycleDirection() {
 
 export function updateSettings(patch) {
   const prev = game.settings;
-  game.settings = { ...game.settings, ...patch };
+  const next = { ...game.settings, ...patch };
+  if (patch.showStandIns === false && !patch.locomotive && LOCOMOTIVES[next.locomotive]?.standIn && !game.locoModels[next.locomotive]) {
+    next.locomotive = 'wap7';
+  }
+  game.settings = next;
   // driving physics follow the chosen loco and what it hauls
   game.trainCfg = trainCfgWithBanker(game.settings.locomotive, game.settings.coachLivery);
   game.banker = bankerFor(game.trainCfg, game.settings.coachLivery);

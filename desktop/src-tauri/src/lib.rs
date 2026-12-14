@@ -9,7 +9,7 @@ use store::{AssetRoot, DataRoot};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
-    AppHandle, Manager, WebviewWindow,
+    AppHandle, Manager, WebviewWindow, WebviewWindowBuilder,
 };
 
 #[tauri::command]
@@ -108,6 +108,8 @@ pub fn run() {
         .setup(|app| {
             let handle = app.handle().clone();
             let (root, fallback) = store::resolve_root(&handle);
+            let store_dir = root.join("store");
+            let webview_dir = root.join("webview");
             app.manage(DataRoot {
                 root,
                 fallback,
@@ -121,7 +123,32 @@ pub fn run() {
             app.manage(AssetRoot(assets_dir));
 
             setup_tray(&handle)?;
+
+            let win_cfg = app
+                .config()
+                .app
+                .windows
+                .first()
+                .ok_or("missing main window config")?;
+
+            // Keep using the legacy WebView2 profile for one launch if it exists and localStorage
+            // has not been migrated into data/store/migrated.json yet.
+            let migrated = store_dir.join("migrated.json").exists();
+            let legacy_profile = handle
+                .path()
+                .app_local_data_dir()
+                .ok()
+                .is_some_and(|dir| dir.join("EBWebView").exists());
+
+            let mut builder = WebviewWindowBuilder::from_config(&handle, win_cfg)?.visible(false);
+            if migrated || !legacy_profile {
+                let _ = std::fs::create_dir_all(&webview_dir);
+                builder = builder.data_directory(webview_dir);
+            }
+
+            let win = builder.build()?;
             window_state::init(&handle);
+            win.show()?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

@@ -6,4 +6,10 @@ export const sceneRefs = {
   gl: null, // WebGLRenderer (for debug stats)
   contextLost: false, // true while the browser has taken the WebGL context away (GameCanvas)
   nextSignal: null, // next signal ahead, set only while a driver-school lesson runs (SimulationDriver)
+  setupCsmMaterial: null, // wrap material for CSM cascades when shadowMode === 'csm' (Atmosphere)
+  worldGen: null, // active RouteWorld worldGenClient + streamer coordinator (GameCanvas / SimulationDriver)
+  cameraS: null, // active camera's route distance s, updated every frame (SimulationDriver)
+  projectToRoute: null, // fast incremental route projection helper (SimulationDriver)
+  postFxWarmup: null, // one-shot EffectComposer warmup behind loading cover (GameCanvas)
+  setJumpVeil: null, // toggle jump-veil overlay on camera jumps > 150 m (GameCanvas)
 };
