@@ -3,7 +3,7 @@
 // stacks, shrines and village temples, overhead water tanks, hand pumps, rope
 // cots, chai stalls. Original procedural models built into a Kit (world/kit.js),
 // local origin on the ground, front = −z.
-import { TILE, AD_COUNT } from '../sceneryAtlas.js';
+import { TILE, AD_COUNT } from '../sceneryTiles.js';
 
 const CONC = '#b9b3a8';
 

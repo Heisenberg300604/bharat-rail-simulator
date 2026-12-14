@@ -21,7 +21,7 @@ import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, beatEnds, ran
 import { buildPersonGeometryFar, buildPersonGeometryNear } from '../../world/models/peopleGeometry.js';
 import { getFloorPlan } from '../../world/floorPlans.js';
 import { amenitiesFor } from '../../routes/stationRules.js';
-import { getRichPeople, subscribeRichPeople } from '../../world/richScenery.js';
+import { getRichPeopleCells, getRichPeopleVersion, subscribeRichPeople } from '../../world/richScenery.js';
 import { PLATFORM_TOP } from '../Stations/Station.jsx';
 import { platformSpan } from '../../routes/stationLayouts.js';
 
@@ -328,21 +328,30 @@ function makeNearCrowd(nearGeometry, farGeometry, material) {
   mesh.customDepthMaterial = material.userData.depth;
   mesh.onBeforeShadow = () => geometry.setDrawRange(nNear, nFar);
   mesh.onAfterShadow = () => geometry.setDrawRange(0, nNear);
-  mesh.userData.slots = []; // [{ mesh, i }]
+  mesh.userData.slots = []; // [{ mesh, i, key }]
+  mesh.userData.nextSlots = [];
   return mesh;
 }
 
+const KEY_STRIDE = 1048576;
 const _v = new THREE.Vector3();
 const _m4 = new THREE.Matrix4();
 const _m4b = new THREE.Matrix4();
 const _box = new THREE.Box3();
 const _ends = []; // scratch beat-end pairs for updateNearCrowd, one per chosen person
+const _prevKeys = new Set();
+const _touchedMeshes = new Set();
+const _cand = [];
+const _candPool = [];
+const _cmpCand = (a, b) => a.d - b.d;
 
 /** Pick the nearest people, hide them in their far crowd and draw them in the near one. */
 function updateNearCrowd(near, groups, cam, t) {
   const slots = near.userData.slots;
-  const prev = new Set(slots.map((sl) => sl.mesh.uuid + ':' + sl.i));
-  const cand = [];
+  _prevKeys.clear();
+  for (let s = 0; s < slots.length; s++) _prevKeys.add(slots[s].key);
+  _cand.length = 0;
+  let candCount = 0;
   const in2 = NEAR_IN * NEAR_IN;
   const out2 = NEAR_OUT * NEAR_OUT;
   for (const g of groups) {
@@ -352,24 +361,48 @@ function updateNearCrowd(near, groups, cam, t) {
     if (!people) continue;
     if (g.userData.center && cam.distanceTo(g.userData.center) > (g.userData.extent ?? Infinity) + NEAR_OUT) continue;
     g.updateWorldMatrix(true, false);
+    const baseKey = (mesh.userData.crowdId ?? 0) * KEY_STRIDE;
     for (let i = 0; i < people.length; i++) {
       localNow(people[i], t, _v).applyMatrix4(g.matrixWorld);
       const d = _v.distanceToSquared(cam);
-      if (d < in2 || (d < out2 && prev.has(mesh.uuid + ':' + i))) cand.push({ mesh, i, d });
+      const key = baseKey + i;
+      if (d < in2 || (d < out2 && _prevKeys.has(key))) {
+        let entry = _candPool[candCount];
+        if (!entry) entry = _candPool[candCount] = { mesh: null, i: 0, d: 0, key: 0 };
+        entry.mesh = mesh;
+        entry.i = i;
+        entry.d = d;
+        entry.key = key;
+        _cand.push(entry);
+        candCount++;
+      }
     }
   }
-  cand.sort((a, b) => a.d - b.d);
-  const chosen = cand.slice(0, NEAR_MAX);
+  if (_cand.length > 1) _cand.sort(_cmpCand);
+  const chosenCount = Math.min(NEAR_MAX, _cand.length);
   // same people in the same slots (the usual case between picks): nothing to upload
-  if (chosen.length === slots.length && chosen.every((c, k) => c.mesh === slots[k].mesh && c.i === slots[k].i)) return;
+  if (chosenCount === slots.length) {
+    let same = true;
+    for (let k = 0; k < chosenCount; k++) {
+      if (_cand[k].key !== slots[k].key) {
+        same = false;
+        break;
+      }
+    }
+    if (same) return;
+  }
   // un-hide the previous ones, hide the new ones
-  const touched = new Set();
-  for (const sl of slots) {
+  _touchedMeshes.clear();
+  for (let s = 0; s < slots.length; s++) {
+    const sl = slots[s];
     sl.mesh.geometry.attributes.aHide.array[sl.i] = 0;
-    touched.add(sl.mesh);
+    _touchedMeshes.add(sl.mesh);
   }
   const ga = near.geometry.attributes;
-  chosen.forEach((c, k) => {
+  const nextSlots = near.userData.nextSlots;
+  nextSlots.length = chosenCount;
+  for (let k = 0; k < chosenCount; k++) {
+    const c = _cand[k];
     const src = c.mesh.geometry.attributes;
     for (const name of ['aTop', 'aBottom', 'aSkin', 'aAnim', 'aFlags', 'aStyle']) {
       const n = src[name].itemSize;
@@ -378,17 +411,22 @@ function updateNearCrowd(near, groups, cam, t) {
     c.mesh.getMatrixAt(c.i, _m4);
     near.setMatrixAt(k, _m4b.multiplyMatrices(c.mesh.parent.matrixWorld, _m4));
     src.aHide.array[c.i] = 1;
-    touched.add(c.mesh);
-  });
-  for (const m of touched) m.geometry.attributes.aHide.needsUpdate = true;
+    _touchedMeshes.add(c.mesh);
+    let rec = nextSlots[k];
+    if (!rec) rec = nextSlots[k] = { mesh: null, i: 0, key: 0 };
+    rec.mesh = c.mesh;
+    rec.i = c.i;
+    rec.key = c.key;
+  }
+  for (const m of _touchedMeshes) m.geometry.attributes.aHide.needsUpdate = true;
   for (const name of ['aTop', 'aBottom', 'aSkin', 'aAnim', 'aFlags', 'aStyle']) ga[name].needsUpdate = true;
   near.instanceMatrix.needsUpdate = true;
-  near.count = chosen.length;
+  near.count = chosenCount;
   // bounds (world space) over every animated position of the chosen people, for frustum culling
   // in both the main and the shadow pass; they stay valid until the next change of people
   _box.makeEmpty();
-  for (let k = 0; k < chosen.length; k++) {
-    const c = chosen[k];
+  for (let k = 0; k < chosenCount; k++) {
+    const c = _cand[k];
     if (!_ends[k]) _ends[k] = [new THREE.Vector3(), new THREE.Vector3()]; // scratch pair, grown once
     const [a, b] = _ends[k];
     const w = c.mesh.parent.matrixWorld;
@@ -402,10 +440,11 @@ function updateNearCrowd(near, groups, cam, t) {
   else {
     _box.getCenter(bs.center);
     let reach = 0;
-    for (let k = 0; k < chosen.length; k++) reach = Math.max(reach, bs.center.distanceTo(_ends[k][0]), bs.center.distanceTo(_ends[k][1]));
+    for (let k = 0; k < chosenCount; k++) reach = Math.max(reach, bs.center.distanceTo(_ends[k][0]), bs.center.distanceTo(_ends[k][1]));
     bs.radius = PERSON_REACH + reach;
   }
-  near.userData.slots = chosen.map(({ mesh, i }) => ({ mesh, i }));
+  near.userData.slots = nextSlots;
+  near.userData.nextSlots = slots;
 }
 
 /** Route positions of waving children (the audio plays their shouts as the train passes). */
@@ -460,11 +499,14 @@ const TRACKSIDE_SEEN = 2000; // m: a person is under a pixel beyond this (1080p)
 /** Furthest reach of a crowd from c (horizontal), walker beats included. */
 const extentOf = (people, c) => people.reduce((m, pp) => Math.max(m, Math.hypot(pp.x - c.x, pp.z - c.z) + (pp.range ?? 0)), 0);
 
+let _nextCrowdMeshId = 1;
+
 function crowdMaker(geometry, material, v2) {
   const script = STATIONS[0]?.regionalScript;
   return (people, sc = script) => {
     const m = makeCrowdMesh(people, geometry, material, { v2, script: sc });
     m.receiveShadow = v2; // shaded under the canopy like the platform (no sunlit "glow")
+    m.userData.crowdId = _nextCrowdMeshId++;
     return m;
   };
 }
@@ -503,9 +545,18 @@ export default function Crowds() {
   const stationsMode = useGameValue((s) => s.settings.stations) !== 'classic' ? 'real' : 'classic';
   const geometry = useMemo(() => (v2 ? buildPersonGeometryFar() : buildPersonGeometry()), [v2]);
   const nearGeometry = useMemo(() => (v2 ? buildPersonGeometryNear() : null), [v2]);
-  const material = useMemo(() => createPeopleMaterial({ v2 }), [v2]);
+  const material = useMemo(() => {
+    const m = createPeopleMaterial({ v2 });
+    sceneRefs.setupCsmMaterial?.(m);
+    return m;
+  }, [v2]);
   // near people: own program (no contact disc) + a shadow-map material, same uniforms
-  const nearMaterial = useMemo(() => (v2 ? createPeopleMaterial({ v2, near: true, uniforms: material.userData.uniforms }) : null), [v2, material]);
+  const nearMaterial = useMemo(() => {
+    if (!v2) return null;
+    const m = createPeopleMaterial({ v2, near: true, uniforms: material.userData.uniforms });
+    sceneRefs.setupCsmMaterial?.(m);
+    return m;
+  }, [v2, material]);
   useEffect(
     () =>
       onEnvironmentChange((env) => {
@@ -528,7 +579,7 @@ export default function Crowds() {
     [geometry, nearGeometry, material, nearMaterial],
   );
 
-  const villagers = useSyncExternalStore(subscribeRichPeople, getRichPeople);
+  const villagerVer = useSyncExternalStore(subscribeRichPeople, getRichPeopleVersion);
   // Station and trackside crowds, and the villagers' crowds, are built separately: Scenery
   // publishes the villagers after mount, and that must not rebuild every station crowd.
   const stationGroups = useMemo(() => {
@@ -556,29 +607,73 @@ export default function Crowds() {
     }
     return list;
   }, [quality.crowdDensity, geometry, material, v2, stationsMode]);
-  // rich scenery: villagers, shopkeepers, farmers and walkers, one crowd per 600 m patch
+  // rich scenery: build and dispose ONLY the InstancedMesh group for each streamed cell that uploaded or evicted
+  const villagerCellsRef = useRef({ geometry: null, material: null, v2: null, cells: new Map(), pendingDispose: [] });
   const villagerGroups = useMemo(() => {
-    const crowd = crowdMaker(geometry, material, v2);
-    const list = [];
-    const people = [];
-    for (const pp of villagers) {
-      if (pp.anim === undefined) continue;
-      people.push(v2 ? { ...pp, light: pp.light ?? 0.1 } : pp); // villages are dark at night: a little light from doorways
+    const state = villagerCellsRef.current;
+    const styleChanged = state.geometry !== geometry || state.material !== material || state.v2 !== v2;
+    if (styleChanged) {
+      for (const rec of state.cells.values()) state.pendingDispose.push(rec.group);
+      state.cells.clear();
+      state.geometry = geometry;
+      state.material = material;
+      state.v2 = v2;
     }
-    for (const cell of cellsOf(people, 600)) {
-      const g = cellGroup(cell, crowd(cell));
-      g.userData.radius = Math.min(quality.detailDistance, 650) + 450;
-      list.push(g);
+    const richCells = getRichPeopleCells();
+    const radius = Math.min(quality.detailDistance, 650) + 450;
+    for (const [cellIdx, rec] of state.cells) {
+      if (!richCells.has(cellIdx)) {
+        state.pendingDispose.push(rec.group);
+        state.cells.delete(cellIdx);
+      }
     }
-    return list;
-  }, [quality.detailDistance, geometry, material, villagers, v2]);
+    let crowd = null;
+    for (const [cellIdx, src] of richCells) {
+      const existing = state.cells.get(cellIdx);
+      if (existing && existing.src === src) {
+        existing.group.userData.radius = radius;
+        continue;
+      }
+      if (existing) {
+        state.pendingDispose.push(existing.group);
+        state.cells.delete(cellIdx);
+      }
+      const filtered = [];
+      for (let i = 0; i < src.length; i++) {
+        const pp = src[i];
+        if (pp.anim === undefined) continue;
+        filtered.push(v2 ? { ...pp, light: pp.light ?? 0.1 } : pp);
+      }
+      if (!filtered.length) continue;
+      crowd ??= crowdMaker(geometry, material, v2);
+      const g = cellGroup(filtered, crowd(filtered));
+      g.userData.radius = radius;
+      state.cells.set(cellIdx, { src, group: g });
+    }
+    return Array.from(state.cells.values(), (rec) => rec.group);
+  }, [quality.detailDistance, geometry, material, villagerVer, v2]);
   const groups = useMemo(() => [...stationGroups, ...villagerGroups], [stationGroups, villagerGroups]);
   const near = useMemo(() => (nearGeometry ? makeNearCrowd(nearGeometry, geometry, nearMaterial) : null), [nearGeometry, geometry, nearMaterial]);
   // per-crowd geometries (their own instance attributes; the person mesh's buffers are shared and
   // freed with `geometry`). The near crowd may still list people of a disposed crowd: harmless,
   // the next pick (≤ 0.2 s) drops them.
   useEffect(() => () => disposeCrowds(stationGroups), [stationGroups]);
-  useEffect(() => () => disposeCrowds(villagerGroups), [villagerGroups]);
+  useEffect(() => {
+    const stale = villagerCellsRef.current.pendingDispose;
+    if (stale.length) {
+      villagerCellsRef.current.pendingDispose = [];
+      disposeCrowds(stale);
+    }
+  }, [villagerGroups]);
+  useEffect(() => {
+    const ref = villagerCellsRef.current;
+    return () => {
+      disposeCrowds(ref.pendingDispose);
+      ref.pendingDispose = [];
+      for (const rec of ref.cells.values()) disposeCrowds([rec.group]);
+      ref.cells.clear();
+    };
+  }, []);
   useEffect(() => () => near?.geometry.dispose(), [near]);
 
   const pick = useRef({ at: 0, cam: new THREE.Vector3(1e9, 0, 0) });

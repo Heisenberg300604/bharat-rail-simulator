@@ -23,7 +23,7 @@ import { swayTime } from '../../world/models/plants.js';
 
 // Minimum seconds between two reflection re-bakes while the weather is 'changing'
 // (preset key envRebake). Each bake renders a PMREM cube (6 faces) plus a blur.
-const REBAKE_MIN_S = 4;
+const REBAKE_MIN_S = 15;
 
 export const HORIZON_COLOR = '#d9dccf';
 
@@ -513,19 +513,12 @@ export function Lighting({ shadows, shadowMapSize, shadowMode }) {
     };
   }, [isCsm, shadowMapSize, camera, scene]);
 
-  // Pre-compile hook (before SimulationDriver at -3): ensure any newly mounted/remounted route materials
-  // are wrapped with CSM before SimulationDriver's frame-0 gl.compile() and uploadScene().
-  useFrame(() => {
-    if (csmRef.current) syncCsmMaterials(csmRef.current, scene);
-  }, -4);
-
   const dark = useRef(0);
   useFrame(() => {
     const t = sceneRefs.tunnelDark ?? 0;
     if (csmRef.current) {
       const st = csmRef.current;
       const csm = st.csm;
-      syncCsmMaterials(st, scene);
       if (camera.fov !== st.fov || camera.aspect !== st.aspect || camera.near !== st.near || camera.far !== st.far) {
         st.fov = camera.fov;
         st.aspect = camera.aspect;

@@ -11,6 +11,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROUTE } from '../../config/gameConfig.js';
 import { game, useQuality } from '../../state/gameStore.js';
+import { sceneRefs } from '../../state/sceneRefs.js';
 import { mainLine } from '../../world/trackLayout.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
 import { makePlateTexture } from '../../world/textures.js';
@@ -75,7 +76,11 @@ export default function Signals() {
     const plateMat = new THREE.MeshStandardMaterial({ map: plateTex });
     const pTex = makePlateTexture('P', { bg: '#f2f2ee', fg: '#111', width: 128, height: 128, font: 'bold 96px Helvetica, Arial, sans-serif' });
     const pMat = new THREE.MeshStandardMaterial({ map: pTex });
-    return { faces, faceMat, glows, plateTex, plateMat, pTex, pMat, post: buildSignalPost(), postMat: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), plateGeo: new THREE.BoxGeometry(0.03, 0.34, 0.34) };
+    const postMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 });
+    sceneRefs.setupCsmMaterial?.(plateMat);
+    sceneRefs.setupCsmMaterial?.(pMat);
+    sceneRefs.setupCsmMaterial?.(postMat);
+    return { faces, faceMat, glows, plateTex, plateMat, pTex, pMat, post: buildSignalPost(), postMat, plateGeo: new THREE.BoxGeometry(0.03, 0.34, 0.34) };
   }, [posts]);
   useEffect(
     () => () => {
@@ -110,14 +115,20 @@ export default function Signals() {
     return out;
   }, [posts]);
 
-  const seen = useRef({ obj: null, version: -1 });
+  const seen = useRef({ obj: null, version: -1, byId: null });
   useFrame(() => {
     const st = game.signalling;
     if (!st) return;
     if (seen.current.obj === st && seen.current.version === st.version) return;
-    seen.current.obj = st;
+    if (seen.current.obj !== st) {
+      seen.current.obj = st;
+      const byId = new Map();
+      for (let i = 0; i < st.up.length; i++) byId.set(st.up[i].id, st.up[i]);
+      for (let i = 0; i < st.down.length; i++) byId.set(st.down[i].id, st.down[i]);
+      seen.current.byId = byId;
+    }
     seen.current.version = st.version;
-    const byId = new Map([...st.up, ...st.down].map((x) => [x.id, x]));
+    const byId = seen.current.byId;
     let k = 0;
     for (const p of posts) {
       const sig = byId.get(p.id);
@@ -125,18 +136,12 @@ export default function Signals() {
       _q.setFromAxisAngle(_up, p.yaw);
       const c = Math.cos(p.yaw);
       const s = -Math.sin(p.yaw); // local +x in world = (cos yaw, 0, −sin yaw)
-      for (let slot = 0; slot < 2; slot++) {
-        const lamp = lamps[slot];
-        if (lamp) {
-          const [y, col] = lamp;
-          _p.set(p.x + c * FACE_X, p.y + y, p.z + s * FACE_X);
-          res.faces.setMatrixAt(k, _m.compose(_p, _q, _s.set(1, 1, 1)));
-          res.faces.setColorAt(k, _c.set(col));
-          setGlow(res.glows, k, _p.x + c * 0.05, _p.y, _p.z + s * 0.05, 1.3, col);
-        } else {
-          res.faces.setMatrixAt(k, _m.makeScale(0, 0, 0));
-          setGlow(res.glows, k, p.x, -1000, p.z, 0.0001, '#000000');
-        }
+      for (let slot = 0; slot < lamps.length; slot++) {
+        const [y, col] = lamps[slot];
+        _p.set(p.x + c * FACE_X, p.y + y, p.z + s * FACE_X);
+        res.faces.setMatrixAt(k, _m.compose(_p, _q, _s.set(1, 1, 1)));
+        res.faces.setColorAt(k, _c.set(col));
+        setGlow(res.glows, k, _p.x + c * 0.05, _p.y, _p.z + s * 0.05, 1.3, col);
         k++;
       }
     }

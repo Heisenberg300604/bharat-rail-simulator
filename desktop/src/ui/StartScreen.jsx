@@ -3,7 +3,7 @@
 // - Play / Dispatch (3.png-inspired): Top filter dropdown, scrollable route cards,
 //   detail & consist configurator + 4.png station spine tab, bottom Back / Drive bar.
 // - All native <select> replaced with CustomSelect and modals wrapped in native <dialog>.
-import { memo, useCallback, useMemo, useState } from 'react';
+import { Suspense, lazy, memo, useCallback, useMemo, useState } from 'react';
 import { consumeDispatchOnTitle, game, startJourney, updateSettings, records, startLesson, trips, useGameValue } from '../game/state/gameStore.js';
 import { LESSONS } from '../game/simulation/driverSchool.js';
 import { LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE, DIFFICULTY, difficultyFor } from '../game/config/gameConfig.js';
@@ -11,7 +11,7 @@ import { routeSummaries } from '../game/routes/activeRoute.js';
 import ControlsTable from './ControlsTable.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
 import { filterRoutes, RouteList, RouteDetail } from './RoutePicker.jsx';
-import NetworkMap from './NetworkMap.jsx';
+const NetworkMap = lazy(() => import('./NetworkMap.jsx'));
 import CustomSelect from './CustomSelect.jsx';
 import Modal from './Modal.jsx';
 import SettingsPanel from './SettingsPanel.jsx';
@@ -578,7 +578,9 @@ export default memo(function StartScreen() {
       )}
       {modal === 'network' && (
         <Modal title="Bharat Network" subtitle="Multi-leg & custom connecting route planner" onClose={closeModal} className="tdialog--network" accent="#38c96b">
-          <NetworkMap onClose={closeModal} />
+          <Suspense fallback={<div className="modal__note">Loading rail atlas...</div>}>
+            <NetworkMap onClose={closeModal} />
+          </Suspense>
         </Modal>
       )}
     </div>

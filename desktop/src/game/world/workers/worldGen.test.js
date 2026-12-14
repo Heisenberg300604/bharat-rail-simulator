@@ -3,14 +3,16 @@
 // Worker + sync fallback lifecycle.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import * as THREE from 'three';
 
 import { Kit, kitGeometryFromRaw } from '../kit.js';
 import {
   RICH_CELL,
   prepareRichScenery,
   generateRichSceneryCell,
-  buildRichScenery,
 } from '../richScenery.js';
+import { buildRichScenery } from '../richScenerySync.js';
+import { hexToLinearRgb } from '../sceneryTiles.js';
 import { generateScenery, sceneryObjects } from '../sceneryGen.js';
 import { ROUTE_DEFS } from '../../routes/index.js';
 import { buildRoute } from '../../routes/buildRoute.js';
@@ -310,5 +312,74 @@ test('worldGenClient: Worker mode routes messages and falls back seamlessly on w
   assert.equal(fallbackCell.cell, 1);
   assert.ok(fallbackCell.far.vertexCount > 0);
 
+  client.dispose();
+});
+
+test('worldGen.worker: hexToLinearRgb matches THREE.Color and worker generates transferable nearGrass', () => {
+  for (const hex of ['#9aa865', '#c2b48a', '#5f8f3e', '#ffffff', '#000000', '#f80']) {
+    const c = new THREE.Color(hex);
+    const got = hexToLinearRgb(hex);
+    assert.ok(Math.abs(got[0] - c.r) < 1e-12, `${hex}.r`);
+    assert.ok(Math.abs(got[1] - c.g) < 1e-12, `${hex}.g`);
+    assert.ok(Math.abs(got[2] - c.b) < 1e-12, `${hex}.b`);
+  }
+
+  const state = createWorkerState();
+  handleWorkerRequest(
+    { id: 1, type: 'init', routeDef: ROUTE_DEFS[0], quality: { terrainRowStep: 24, trackStepM: 8, sceneryDensity: 1, nearTrees: true } },
+    state,
+  );
+  const res = handleWorkerRequest({ id: 2, type: 'cell', kind: 'scenery', cellIndex: 1 }, state);
+  assert.ok(res.data.nearGrass && res.data.nearGrass.n > 0);
+  assert.ok(res.data.nearGrass.x instanceof Float32Array);
+  const xfers = collectTransferables(res.data);
+  assert.ok(xfers.includes(res.data.nearGrass.x.buffer));
+});
+
+test('worldGenClient: priority queue dispatches track > near terrain > scenery > rich > far terrain', async () => {
+  const dispatched = [];
+  const pendingReplies = [];
+  let mockWorker = null;
+  const client = createWorldGenClient({
+    maxInFlight: 1,
+    workerFactory() {
+      mockWorker = {
+        onmessage: null,
+        onerror: null,
+        postMessage(msg) {
+          if (msg.type === 'init') {
+            queueMicrotask(() => mockWorker.onmessage?.({ data: { id: msg.id, type: 'ready' } }));
+            return;
+          }
+          if (msg.type === 'cell') {
+            dispatched.push({ kind: msg.kind, cellIndex: msg.cellIndex });
+            pendingReplies.push(() => mockWorker.onmessage?.({ data: { id: msg.id, type: 'cell', kind: msg.kind, cellIndex: msg.cellIndex, data: { ok: true } } }));
+          }
+        },
+        terminate() {},
+      };
+      return mockWorker;
+    },
+  });
+
+  await client.init(ROUTE_DEFS[0]);
+  // Occupy single in-flight slot so remaining 5 sit in queue
+  const pBlocker = client.requestCell('terrainFar', 0, { distance: 5000 });
+  const pFarT = client.requestCell('terrain', 9, { distance: 2500 });
+  const pRich = client.requestCell('rich', 2, { distance: 100 });
+  const pScen = client.requestCell('scenery', 1, { distance: 100 });
+  const pNearT = client.requestCell('terrain', 1, { distance: 200 });
+  const pTrack = client.requestCell('track', 5, { distance: 400 });
+
+  while (pendingReplies.length > 0) {
+    pendingReplies.shift()();
+    await Promise.resolve();
+  }
+  await Promise.all([pBlocker, pFarT, pRich, pScen, pNearT, pTrack]);
+
+  assert.deepEqual(
+    dispatched.map((d) => `${d.kind}:${d.cellIndex}`),
+    ['terrainFar:0', 'track:5', 'terrain:1', 'scenery:1', 'rich:2', 'terrain:9'],
+  );
   client.dispose();
 });

@@ -20,7 +20,6 @@ import {
   DRONE_MODE_LABELS,
 } from '../game/state/gameStore.js';
 import { JOURNEY, LOCOMOTIVES, ROUTE, TRAIN } from '../game/config/gameConfig.js';
-import { NETWORK } from '../game/network/indiaNetwork.js';
 import CameraPicker from './CameraPicker.jsx';
 import SpeedometerDial from './SpeedometerDial.jsx';
 import RouteSpine from './RouteSpine.jsx';
@@ -511,16 +510,32 @@ function incidentHint(inc) {
   return '';
 }
 
-function holdProps(flag, active) {
-  return {
-    onPointerDown: (e) => {
-      e.currentTarget.setPointerCapture?.(e.pointerId);
-      setInputFlag(flag, true);
-    },
-    onPointerUp: () => setInputFlag(flag, false),
-    onPointerCancel: () => setInputFlag(flag, false),
-    onLostPointerCapture: () => active && setInputFlag(flag, false),
-  };
+const heldByPointer = new Set();
+const holdHandlersCache = Object.create(null);
+
+function getHoldProps(flag) {
+  if (!holdHandlersCache[flag]) {
+    holdHandlersCache[flag] = {
+      onPointerDown: (e) => {
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        heldByPointer.add(flag);
+        setInputFlag(flag, true);
+      },
+      onPointerUp: () => {
+        heldByPointer.delete(flag);
+        setInputFlag(flag, false);
+      },
+      onPointerCancel: () => {
+        heldByPointer.delete(flag);
+        setInputFlag(flag, false);
+      },
+      onLostPointerCapture: () => {
+        if (!heldByPointer.delete(flag)) return;
+        setInputFlag(flag, false);
+      },
+    };
+  }
+  return holdHandlersCache[flag];
 }
 
 const DIRS = [
@@ -576,7 +591,7 @@ const HudToolbar = memo(function HudToolbar({
         className={`hud-tool ${horn ? 'is-active' : ''}`}
         title="Sound horn (Hold H)"
         aria-label="Hold to sound horn (H)"
-        {...holdProps('horn', horn)}
+        {...getHoldProps('horn')}
       >
         <IconHorn size={17} />
         <kbd className="hud-tool__key" aria-hidden="true">
@@ -588,7 +603,7 @@ const HudToolbar = memo(function HudToolbar({
         className={`hud-tool ${sanding ? 'is-active' : ''}`}
         title="Sander (Hold B)"
         aria-label="Hold to apply sand (B)"
-        {...holdProps('sand', sanding)}
+        {...getHoldProps('sand')}
       >
         <IconSand size={17} />
         <kbd className="hud-tool__key" aria-hidden="true">
@@ -733,8 +748,8 @@ export default function HUD({ s }) {
   const brakeTone = s.emergency ? 'is-emergency' : s.brakeHandle > 0.04 ? 'is-applied' : 'is-released';
   const held = s.held ?? {};
   const needsBrakeRelease = s.emergency || (s.bp < 4.75 && s.speedKmh < 1);
-  const hubShort = (code) => NETWORK.hubs[code]?.short ?? NETWORK.hubs[code]?.name ?? code;
   const netTrip = ROUTE.meta?.network && trips.trip?.legs?.[trips.trip.index]?.id === ROUTE.id ? trips.trip : null;
+  const hubShort = (code) => netTrip?.hubNames?.[code] ?? ROUTE.stations?.find((st) => st.code === code)?.name ?? code;
   const nextDriveIdx = netTrip
     ? netTrip.legs.findIndex((l, i) => i > netTrip.index && (!netTrip.highlights || l.highlight))
     : -1;
@@ -963,7 +978,7 @@ export default function HUD({ s }) {
                   className={`vbar__key ${held.up ? 'is-active-green' : ''}`}
                   title="Hold to increase traction / notch up (W or Up Arrow)"
                   aria-label="Hold to notch up power (W)"
-                  {...holdProps('leverUp', held.up)}
+                  {...getHoldProps('leverUp')}
                 >
                   W
                 </button>
@@ -984,7 +999,7 @@ export default function HUD({ s }) {
                   className={`vbar__key ${held.down ? 'is-active-sky' : ''}`}
                   title="Hold to notch down / regenerative brake (S or Down Arrow)"
                   aria-label="Hold to notch down or regen brake (S)"
-                  {...holdProps('leverDown', held.down)}
+                  {...getHoldProps('leverDown')}
                 >
                   S
                 </button>
@@ -1011,7 +1026,7 @@ export default function HUD({ s }) {
                   className={`vbar__key ${held.release ? 'is-active-sky' : needsBrakeRelease ? 'is-prompt' : ''}`}
                   title="Hold to release A9 brakes & recharge Brake Pipe (X)"
                   aria-label="Hold to release brakes (X)"
-                  {...holdProps('brakeRelease', held.release)}
+                  {...getHoldProps('brakeRelease')}
                 >
                   X
                 </button>
@@ -1038,7 +1053,7 @@ export default function HUD({ s }) {
                   className={`vbar__key ${held.apply ? 'is-active-red' : ''}`}
                   title="Hold to apply A9 air brake (Space)"
                   aria-label="Hold to apply air brake (Space)"
-                  {...holdProps('brakeApply', held.apply)}
+                  {...getHoldProps('brakeApply')}
                 >
                   SPC
                 </button>

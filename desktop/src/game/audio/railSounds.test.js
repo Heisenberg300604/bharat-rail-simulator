@@ -40,7 +40,11 @@ test('real sounds.json: unused files are never fetched', () => {
   assert.ok(got.includes('roll-ext-fast'));
   assert.ok(got.includes('squeal-1') && !got.includes('squeal-2'));
   assert.ok(got.includes('brake-squeal-1') && !got.includes('brake-squeal-2'));
-  assert.deepEqual(plan.find((p) => p.name === 'squeal-1').alternates.map((p) => p.name), ['squeal-2']);
+  const withAlt = planRailSounds([
+    ...INDEX,
+    { file: 'squeal-2.mp3', dir: 'rail', role: 'flange squeal', loopable: true },
+  ]);
+  assert.deepEqual(withAlt.find((p) => p.name === 'squeal-1').alternates.map((p) => p.name), ['squeal-2']);
   for (const n of ['loco-traction-idle', 'loco-aux-hum', 'loco-compressor', 'horn-alt-onboard']) assert.ok(got.includes(n), n);
   // every kept file is classified, and every single slot has exactly one file
   const slots = plan.map((p) => p.slot);

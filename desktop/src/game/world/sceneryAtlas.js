@@ -11,33 +11,9 @@ import { seededRandom } from './geometry.js';
 import { DEVANAGARI, REGIONAL_FONTS, makeMicroBumpTexture } from './textures.js';
 import { litMaterial } from './litMaterial.js';
 import { applyWindSway } from './models/plants.js';
+import { TILE, SIGN_COUNT, AD_COUNT } from './sceneryTiles.js';
 
-export const TILE = {
-  PLAIN: 0, // white: colour comes from the vertex colour (trees, props, paint)
-  WIN: 1, // plaster + window with a chajja (sunshade); 4 m × 3 m per repeat
-  WIN_GRILLE: 2, // plaster + window with a grille
-  BRICK: 3, // exposed red brick
-  BRICK_WIN: 4, // exposed brick + window opening
-  SHUTTER: 5, // rolling shutter, half open
-  SHOP: 6, // open shop front with shelves and hanging sachet strips
-  MUD: 7, // mud-plastered hut wall
-  ROOF_TILES: 8, // Mangalore-style clay tiles
-  THATCH: 9,
-  TIN: 10, // corrugated sheet
-  TARP: 11, // blue tarpaulin
-  CONCRETE: 12,
-  WALL: 13, // whitewashed boundary wall with grime
-  HAY: 14,
-  DUNG: 15, // dung cakes (upla / gobar) stacked to dry
-  SIGN: 16, // 16…23 shop signboards
-  AD: 24, // 24…27 painted wall ads
-  LEAVES: 28,
-  STONE: 29, // dressed stone blocks (laterite / basalt by vertex colour)
-  BARK: 30,
-  STRIPES: 31, // red-and-white temple-wall stripes (south India)
-};
-export const SIGN_COUNT = 8;
-export const AD_COUNT = 4;
+export { TILE, SIGN_COUNT, AD_COUNT };
 /** Tiles whose window rectangle may light up at night. */
 const WINDOW_TILES = [TILE.WIN, TILE.WIN_GRILLE, TILE.BRICK_WIN];
 

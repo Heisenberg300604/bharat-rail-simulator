@@ -31,6 +31,7 @@ fn is_fullscreen(window: WebviewWindow) -> Result<bool, String> {
 
 #[tauri::command]
 fn quit_app(app: AppHandle) {
+    window_state::save_now(&app);
     app.exit(0);
 }
 
@@ -63,7 +64,10 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
                     }
                 }
             }
-            "quit" => app.exit(0),
+            "quit" => {
+                window_state::save_now(app);
+                app.exit(0);
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -85,7 +89,6 @@ fn setup_tray(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -99,8 +102,8 @@ pub fn run() {
                 .app_handle()
                 .try_state::<AssetRoot>()
                 .and_then(|state| state.0.clone());
-            // File IO happens off the UI thread.
-            std::thread::spawn(move || {
+            // File IO happens off the UI thread on the bounded blocking pool.
+            tauri::async_runtime::spawn_blocking(move || {
                 let response = assets::serve(root.as_deref(), &request);
                 responder.respond(response);
             });
@@ -119,7 +122,7 @@ pub fn run() {
                 .path()
                 .resource_dir()
                 .ok()
-                .map(|dir| dir.join("assets"));
+                .and_then(|dir| std::fs::canonicalize(dir.join("assets")).ok());
             app.manage(AssetRoot(assets_dir));
 
             setup_tray(&handle)?;

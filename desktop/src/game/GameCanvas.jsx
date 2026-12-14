@@ -123,15 +123,45 @@ function createWorldGenCoordinator() {
  */
 function RouteWorld() {
   const quality = useQuality();
-  const gridOpts = terrainGridOptionsFor(quality);
-  // Grid options first, so every child reads groundY from the grid the mesh is built on (no-op if unchanged).
-  setTerrainGridOptions(gridOpts);
+  const screen = useGameValue((s) => s.screen);
   const routeId = useGameValue((s) => s.routeId);
-  const genKey = `${routeId}|${gridOpts.rowStep}|${gridOpts.latLimit ?? ''}|${quality.trackStepM ?? 3}|${quality.sceneryDensity}`;
+  const wantGridOpts = terrainGridOptionsFor(quality);
+  const wantGenKey = `${routeId}|${wantGridOpts.rowStep}|${wantGridOpts.latLimit ?? ''}|${quality.trackStepM ?? 3}|${quality.sceneryDensity}`;
+  // Hold structural world regeneration on autoQuality fallbacks while driving/photo mode,
+  // matching the antialias hold pattern, until returning to title, loading or completed.
+  const genHold = useRef(null);
+  genHold.current ??= {
+    key: wantGenKey,
+    want: wantGenKey,
+    gridOpts: wantGridOpts,
+    trackStepM: quality.trackStepM,
+    sceneryDensity: quality.sceneryDensity,
+    routeId,
+    held: false,
+  };
+  const gh = genHold.current;
+  if (routeId !== gh.routeId) {
+    gh.routeId = routeId;
+    gh.want = wantGenKey;
+    gh.held = false;
+  } else if (wantGenKey !== gh.want) {
+    gh.want = wantGenKey;
+    gh.held = screen === 'playing' || screen === 'photo';
+  }
+  if (gh.held && (screen === 'title' || screen === 'loading' || screen === 'completed')) gh.held = false;
+  if (!gh.held) {
+    gh.key = gh.want;
+    gh.gridOpts = wantGridOpts;
+    gh.trackStepM = quality.trackStepM;
+    gh.sceneryDensity = quality.sceneryDensity;
+  }
+  // Grid options first, so every child reads groundY from the grid the mesh is built on (no-op if unchanged).
+  setTerrainGridOptions(gh.gridOpts);
+  const genKey = gh.key;
   const mgr = useMemo(() => createWorldGenCoordinator(), []);
   if (sceneRefs.worldGen !== mgr) sceneRefs.worldGen = mgr;
   const qualityRef = useRef(quality);
-  qualityRef.current = quality;
+  qualityRef.current = gh.held ? { ...quality, trackStepM: gh.trackStepM, sceneryDensity: gh.sceneryDensity } : quality;
 
   useLayoutEffect(() => {
     sceneRefs.worldGen = mgr;
@@ -283,7 +313,7 @@ export default memo(function GameCanvas() {
           }}
         >
           <CameraFar far={quality.cameraFar} />
-          <AdaptiveResolution min={Math.min(quality.minDpr, maxDpr)} max={maxDpr} down={quality.fpsDown ?? 48} up={quality.fpsUp ?? 57} preset={quality} routeId={routeId} />
+          <AdaptiveResolution min={Math.min(quality.minDpr, maxDpr)} max={maxDpr} down={quality.fpsDown ?? 48} up={quality.fpsUp ?? 57} preset={quality} routeId={routeId} postOn={postOn} />
           <AnisotropyCap max={quality.maxAnisotropy} />
           <PerfProbe />
           <color attach="background" args={[HORIZON_COLOR]} />
@@ -436,13 +466,15 @@ function PostFX() {
     const ew = Math.max(1, Math.round(width * pr));
     const eh = Math.max(1, Math.round(height * pr));
     for (let i = 0; i < comp.passes.length; i++) comp.passes[i].setSize(ew, eh);
-    const state = { comp, renderPass, bloom, smaa, output, useFloatDepth, pr, w: width, h: height, warmed: false };
+    const state = { comp, renderPass, bloom, smaa, output, useFloatDepth, pr, w: width, h: height, warmed: false, pendingKey: `${pr}|${width}|${height}`, pendingAt: 0, lastSyncAt: performance.now() };
     fx.current = state;
     sceneRefs.postFxWarmup = () => {
       const f = fx.current;
       if (!f || f.warmed) return;
       f.warmed = true;
       syncComposerSize(gl, f, sizeRef.current.width, sizeRef.current.height);
+      f.lastSyncAt = performance.now();
+      f.pendingKey = `${f.pr}|${f.w}|${f.h}`;
       f.comp.render();
     };
     return () => {
@@ -459,7 +491,25 @@ function PostFX() {
   useFrame((state) => {
     const f = fx.current;
     if (!f) return;
-    syncComposerSize(state.gl, f, state.size.width, state.size.height);
+    const { width, height } = state.size;
+    if (width > 0 && height > 0) {
+      const pr = state.gl.getPixelRatio();
+      if (pr !== f.pr || width !== f.w || height !== f.h) {
+        const key = `${pr}|${width}|${height}`;
+        const now = performance.now();
+        if (f.pendingKey !== key) {
+          f.pendingKey = key;
+          f.pendingAt = now;
+        }
+        // Debounce composer render-target reallocations (>= 250 ms) so DPR stepping does not thrash.
+        if (now - f.pendingAt >= 250 && now - f.lastSyncAt >= 250) {
+          f.lastSyncAt = now;
+          syncComposerSize(state.gl, f, width, height);
+        }
+      } else {
+        f.pendingKey = `${pr}|${width}|${height}`;
+      }
+    }
     f.comp.render();
   }, 1);
   return null;
@@ -531,7 +581,7 @@ const FALLBACK = {
  * preset steps one notch down (lowerQualityAuto: High → Medium → Low → Ultra
  * Low, with a toast). The measurement starts again after every change.
  */
-function AdaptiveResolution({ min, max, down = 48, up = 57, preset, routeId }) {
+function AdaptiveResolution({ min, max, down = 48, up = 57, preset, routeId, postOn = false }) {
   const setDpr = useThree((s) => s.setDpr);
   const st = useRef({ dpr: max, time: 0, frames: 0, good: 0, longFrame: false, slow: 0, warm: 0, since: Infinity, preset });
   useEffect(() => {
@@ -565,7 +615,17 @@ function AdaptiveResolution({ min, max, down = 48, up = 57, preset, routeId }) {
     s.frames = 0;
     s.longFrame = false;
     let next = s.dpr;
-    if (fps < down && s.dpr > min) {
+    if (postOn) {
+      if (fps < down && s.dpr > min) {
+        next = Math.max(min, Math.round((s.dpr - 0.25) * 4) / 4);
+        s.good = 0;
+      } else if (fps > up) {
+        if (++s.good >= 10 && s.dpr < max) {
+          next = Math.min(max, Math.round((s.dpr + 0.25) * 4) / 4);
+          s.good = 0;
+        }
+      } else s.good = 0;
+    } else if (fps < down && s.dpr > min) {
       next = Math.max(min, s.dpr - (fps < 30 ? 0.3 : fps < 40 ? 0.2 : 0.1));
       s.good = 0;
     } else if (fps > up) {

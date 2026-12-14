@@ -8,6 +8,7 @@
 //   index: Uint32Array } (vertices are not shared between edges, so corners stay crisp).
 
 export const PIECE_M = 1000;
+export const BALLAST_TILE_M = 2.1;
 const CONTACT_CLEARANCE = 5.5; // contact wire above rail top (m)
 const MESSENGER_DROP = 1.2; // messenger wire above the contact wire (m)
 const LC_HALF_SPAN = 6.5; // check rails run this far either side of a level crossing (m)

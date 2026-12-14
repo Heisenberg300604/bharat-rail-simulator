@@ -390,11 +390,13 @@ function uploadScene(gl, scene, camera) {
 const JUMP_VEIL_MAX_MS = 4000;
 const _projP = {};
 
-function warmupResidentWindow(gl, scene, camera) {
-  try {
-    gl.compile(scene, camera);
-  } catch {
-    /* older three.js: shaders compile lazily instead */
+function warmupResidentWindow(gl, scene, camera, compile = true) {
+  if (compile) {
+    try {
+      gl.compile(scene, camera);
+    } catch {
+      /* older three.js: shaders compile lazily instead */
+    }
   }
   try {
     uploadScene(gl, scene, camera);
@@ -414,6 +416,7 @@ export default function SimulationDriver() {
   const timers = useRef({ hud: 0, fpsTime: 0, fpsFrames: 0, frames: 0, settle: createSettle(), resetVersion: game.resetVersion, water: 0, waterT: 0, tunnelCam: 0, tunnelTrain: 0 });
   const streamRef = useRef({
     warmedGen: -1,
+    compiledGen: -1,
     lastS: null,
     camX: 0,
     camZ: 0,
@@ -462,9 +465,20 @@ export default function SimulationDriver() {
         } else if (st.camS !== null && Math.hypot(cx - st.camX, cz - st.camZ) < 150) {
           guess = st.camS;
         } else {
+          // Coarse 250 m scan followed by local 50 m refinement around the winner.
           let best = 0;
           let bestD = Infinity;
-          for (let s = 0; s <= route.length; s += 50) {
+          for (let s = 0; s <= route.length; s += 250) {
+            route.sample(s, _projP);
+            const d = (_projP.x - cx) * (_projP.x - cx) + (_projP.z - cz) * (_projP.z - cz);
+            if (d < bestD) {
+              bestD = d;
+              best = s;
+            }
+          }
+          const lo = Math.max(0, best - 250);
+          const hi = Math.min(route.length, best + 250);
+          for (let s = lo; s <= hi; s += 50) {
             route.sample(s, _projP);
             const d = (_projP.x - cx) * (_projP.x - cx) + (_projP.z - cz) * (_projP.z - cz);
             if (d < bestD) {
@@ -755,17 +769,21 @@ export default function SimulationDriver() {
     const jumped = tickRes.jumped || (st.lastS !== null && Math.abs(camS - st.lastS) > 150);
     st.lastS = camS;
 
-    // Compile shaders, run windowed uploadScene on ONLY resident initial cells, and warm up PostFX once per generation.
+    // Compile shaders once per route generation and run windowed uploadScene on resident initial cells.
     if (tickRes.initialReady && st.warmedGen !== tickRes.generation) {
+      const shouldCompile = st.compiledGen !== tickRes.generation;
+      st.compiledGen = tickRes.generation;
       st.warmedGen = tickRes.generation;
-      warmupResidentWindow(state.gl, state.scene, state.camera);
+      warmupResidentWindow(state.gl, state.scene, state.camera, shouldCompile);
     }
 
     // Jump veil for > 150 m teleports / camera switches / restarts outside the loading screen.
     if (game.screen !== 'loading') {
       if (jumped && !tickRes.initialReady) openJumpVeil();
       else if (st.veilResolve && tickRes.initialReady) {
-        warmupResidentWindow(state.gl, state.scene, state.camera);
+        const shouldCompile = st.compiledGen !== tickRes.generation;
+        st.compiledGen = tickRes.generation;
+        warmupResidentWindow(state.gl, state.scene, state.camera, shouldCompile);
         closeJumpVeil();
       }
     } else if (st.veilResolve) {

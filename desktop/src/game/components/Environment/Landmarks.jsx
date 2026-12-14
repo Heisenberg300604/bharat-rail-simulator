@@ -8,6 +8,7 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROUTE, QUALITY_PRESETS } from '../../config/gameConfig.js';
 import { game, route } from '../../state/gameStore.js';
+import { sceneRefs } from '../../state/sceneRefs.js';
 import { terrain } from '../../world/terrain.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
 import { seededRandom } from '../../world/geometry.js';
@@ -259,19 +260,29 @@ export default function Landmarks() {
       boats.computeBoundingSphere();
     }
     const glow = built.glows.length ? makeGlowMesh(built.glows, createGlowMaterial({ day: 0, night: 1.3 })) : null;
+    sceneRefs.setupCsmMaterial?.(mat);
+    if (boats) sceneRefs.setupCsmMaterial?.(boats.material);
     return { mat, fallTex, fallMat, falls, boats, glow };
   }, [built]);
 
   const lmMeshes = useRef([]);
-  useFrame((state) => {
+  const cullElapsed = useRef(1e9);
+  useFrame((state, delta) => {
     if (res.fallTex) res.fallTex.offset.y = (state.clock.elapsedTime * 0.9) % 1;
-    // a landmark out of fog (preset fogFar, +150 m for its size) is not drawn; no React state involved
+    // Distance culling runs at ~6 Hz instead of every frame; waterfall UV scroll stays smooth above.
+    cullElapsed.current += delta;
+    if (cullElapsed.current < 1 / 6) return;
+    cullElapsed.current = 0;
     const cam = state.camera.position;
     const reach = (QUALITY_PRESETS[game.settings.quality]?.fogFar ?? Infinity) + 150;
+    const reach2 = reach * reach;
     const at = built.at;
     for (let i = 0; i < at.length; i++) {
       const m = lmMeshes.current[i];
-      if (m) m.visible = Math.hypot(at[i].x - cam.x, at[i].z - cam.z) < reach;
+      if (!m) continue;
+      const dx = at[i].x - cam.x;
+      const dz = at[i].z - cam.z;
+      m.visible = dx * dx + dz * dz < reach2;
     }
   });
   useEffect(

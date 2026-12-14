@@ -7,10 +7,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useQuality, useGameValue } from '../../state/gameStore.js';
-import { STATIONS, QUALITY_PRESETS, DOUBLE_LINE } from '../../config/gameConfig.js';
-import { ROUTE, route } from '../../routes/activeRoute.js';
-import { terrain } from '../../world/terrain.js';
-import { branchLines } from '../../world/trackLayout.js';
+import { STATIONS, QUALITY_PRESETS } from '../../config/gameConfig.js';
+import { ROUTE } from '../../routes/activeRoute.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
 import { stationFacadeTexture } from '../../world/stationSigns.js';
 import { onEnvironmentChange } from '../../world/environment.js';
@@ -18,19 +16,27 @@ import { biomeFor } from '../../world/biomes.js';
 import { createInstanceCells, StreamedInstances } from '../../world/ChunkedInstances.jsx';
 import ChunkedMeshes, { createMeshCells } from '../../world/ChunkedMeshes.jsx';
 import { SCENERY_CELL_M, paletteFor } from '../../world/sceneryGen.js';
-import { RICH_CELL, setRichPeople } from '../../world/richScenery.js';
+import { RICH_CELL, setRichPeopleCell, deleteRichPeopleCell, clearRichPeople } from '../../world/richScenery.js';
 import { kitGeometryFromRaw } from '../../world/kit.js';
-import { hashSeed, seededRandom } from '../../world/cellSeed.js';
-import { createPlacement } from '../../world/placement.js';
 import { makeSceneryAtlas, makeKitMaterial, kitGlow } from '../../world/sceneryAtlas.js';
-import { applyWindSway, buildNearTreeGeometries, buildNearGrassGeometry } from '../../world/models/plants.js';
+import { applyWindSway } from '../../world/models/plants.js';
+import { buildNearTreeGeometries, buildNearGrassGeometry } from '../../world/models/nearPlants.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { createWorldStreamer } from '../../world/worldStreamer.js';
 
 const NEAR_TREE_LAT = 120;
-const NEAR_GRASS_STEP = 3.5;
 const NEAR_GRASS_MAX_DIST = 250;
+const INIT_REMOVED = {};
+
+function sameMask(a, b) {
+  const al = a?.length ?? 0;
+  const bl = b?.length ?? 0;
+  if (al === 0 && bl === 0) return true;
+  if (al !== bl || !a || !b) return false;
+  for (let i = 0; i < al; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
 
 function buildTreeGeometries() {
   const round = new ModelBuilder();
@@ -124,54 +130,6 @@ function makeBuildingMaterial(cheap = false) {
       );
   };
   return mat;
-}
-
-/** Deterministic SoA trackside grass tufts for one 600 m cell (`quality.nearTrees`). */
-function generateNearGrassCell(cellIndex, placement, density) {
-  const cs = Math.max(0, cellIndex * SCENERY_CELL_M);
-  const ce = Math.min(route.length, (cellIndex + 1) * SCENERY_CELL_M);
-  if (ce <= cs) return null;
-  const rand = seededRandom(hashSeed(ROUTE.id ?? 'route', 'near-grass', cellIndex));
-  const maxTufts = Math.ceil((ce - cs) / NEAR_GRASS_STEP) + 2;
-  const x = new Float32Array(maxTufts);
-  const y = new Float32Array(maxTufts);
-  const z = new Float32Array(maxTufts);
-  const yaw = new Float32Array(maxTufts);
-  const sx = new Float32Array(maxTufts);
-  const sy = new Float32Array(maxTufts);
-  const sz = new Float32Array(maxTufts);
-  let n = 0;
-
-  for (let s = Math.ceil(cs / NEAR_GRASS_STEP) * NEAR_GRASS_STEP; s < ce; s += NEAR_GRASS_STEP) {
-    if (rand() > 0.68 * density || placement.overTunnelOrBridge(s)) continue;
-    const side = rand() < 0.5 ? 1 : -1;
-    const lat = side > 0 ? 4.1 + rand() * 8.5 : -(DOUBLE_LINE ? 9.4 : 4.1) - rand() * 8.5;
-    if (placement.inStationYard(s, lat) || placement.onRoad(s, lat, 1.0, 0.5) || placement.onBridgeOrPortal(s, lat)) continue;
-    if (terrain.underwater(s, lat)) continue;
-    const gy = terrain.groundY(s, lat);
-    if (Math.abs(gy - route.heightAt(s)) > 3.5) continue;
-    const pos = placement.place(s, lat);
-    const sc = 0.75 + rand() * 0.6;
-    x[n] = pos.x;
-    y[n] = gy;
-    z[n] = pos.z;
-    yaw[n] = rand() * Math.PI * 2;
-    sx[n] = sc;
-    sy[n] = sc * (0.8 + rand() * 0.45);
-    sz[n] = sc;
-    n++;
-  }
-  if (n === 0) return null;
-  return {
-    n,
-    x: x.subarray(0, n),
-    y: y.subarray(0, n),
-    z: z.subarray(0, n),
-    yaw: yaw.subarray(0, n),
-    sx: sx.subarray(0, n),
-    sy: sy.subarray(0, n),
-    sz: sz.subarray(0, n),
-  };
 }
 
 function streamingConfig(quality) {
@@ -335,15 +293,15 @@ export default function Scenery() {
     let sceneryStreamer = null;
     let richStreamer = null;
     let palette = paletteFor(ROUTE);
-    let placement = null;
     const residentScenery = new Map();
     const residentRich = new Map();
-    let peopleDirty = false;
 
-    const applyTreeSplit = (cellIndex, cellData, removed) => {
+    const applyTreeSplit = (cellIndex, cellData, prevRemoved, nextRemoved) => {
       const leafPal = palette.leaf;
+      const force = prevRemoved === INIT_REMOVED;
       const pushTree = (type, nearPool, farPool) => {
-        const rem = removed?.[type];
+        if (!force && sameMask(prevRemoved?.[type], nextRemoved?.[type])) return;
+        const rem = nextRemoved?.[type];
         if (nearTrees) {
           nearPool.setCell(cellIndex, cellData[type], { palette: leafPal, removed: rem, filter: isNearTree });
           farPool.setCell(cellIndex, cellData[type], { palette: leafPal, removed: rem, filter: isFarTree });
@@ -357,10 +315,15 @@ export default function Scenery() {
       pushTree('palms', pools.nearPalms, pools.palms);
     };
 
-    const applyRemovedSensitive = (cellIndex, cellData, removed) => {
-      pools.buildings.setCell(cellIndex, cellData.buildings, { palette: palette.plaster, removed: removed?.buildings });
-      pools.tanks.setCell(cellIndex, cellData.tanks, { removed: removed?.tanks });
-      applyTreeSplit(cellIndex, cellData, removed);
+    const applyRemovedSensitive = (cellIndex, cellData, prevRemoved, nextRemoved) => {
+      const force = prevRemoved === INIT_REMOVED;
+      if (force || !sameMask(prevRemoved?.buildings, nextRemoved?.buildings)) {
+        pools.buildings.setCell(cellIndex, cellData.buildings, { palette: palette.plaster, removed: nextRemoved?.buildings });
+      }
+      if (force || !sameMask(prevRemoved?.tanks, nextRemoved?.tanks)) {
+        pools.tanks.setCell(cellIndex, cellData.tanks, { removed: nextRemoved?.tanks });
+      }
+      applyTreeSplit(cellIndex, cellData, prevRemoved, nextRemoved);
     };
 
     const resetLayer = () => {
@@ -377,11 +340,10 @@ export default function Scenery() {
       streamersRef.current.rich = null;
       residentScenery.clear();
       residentRich.clear();
-      peopleDirty = false;
       for (const p of Object.values(pools)) p.clear();
       richStreams.far.clear();
       richStreams.near.clear();
-      setRichPeople([]);
+      clearRichPeople();
     };
 
     const unreg = wg.registerLayer('scenery', {
@@ -389,7 +351,6 @@ export default function Scenery() {
         resetLayer();
         activeGen = gen;
         palette = info.sceneryPalette ?? paletteFor(ROUTE);
-        placement = nearTrees ? createPlacement({ routeDef: ROUTE, route, terrain, branchLines }) : null;
         const cfg = streamingConfig(qualityRef.current);
 
         sceneryStreamer = createWorldStreamer({
@@ -398,9 +359,9 @@ export default function Scenery() {
           cellLengthM: SCENERY_CELL_M,
           ...cfg,
           jumpThresholdM: 150,
-          onRequest(cellIndex, reqToken) {
+          onRequest(cellIndex, reqToken, distance) {
             client
-              .requestCell('scenery', cellIndex)
+              .requestCell('scenery', cellIndex, { distance })
               .then((data) => {
                 if (activeGen !== gen || !sceneryStreamer) return;
                 sceneryStreamer.markReady(cellIndex, data, reqToken);
@@ -414,17 +375,18 @@ export default function Scenery() {
             client.cancelCell('scenery', cellIndex);
           },
           onUpload(cellIndex, cellData) {
-            residentScenery.set(cellIndex, cellData);
             const removed = rich ? residentRich.get(cellIndex)?.removed ?? null : null;
+            residentScenery.set(cellIndex, { data: cellData, removed });
             pools.fields.setCell(cellIndex, cellData.fields, { palette: palette.field });
             pools.ponds.setCell(cellIndex, cellData.ponds);
             pools.rocks.setCell(cellIndex, cellData.rocks, { palette: palette.rock });
             pools.kmPosts.setCell(cellIndex, cellData.kmPosts);
-            applyRemovedSensitive(cellIndex, cellData, removed);
-            if (nearTrees && placement) {
-              const grassBuf = generateNearGrassCell(cellIndex, placement, qualityRef.current.sceneryDensity ?? 1);
-              if (grassBuf) pools.nearGrass.setCell(cellIndex, grassBuf);
+            applyRemovedSensitive(cellIndex, cellData, INIT_REMOVED, removed);
+            if (nearTrees) {
+              if (cellData.nearGrass) pools.nearGrass.setCell(cellIndex, cellData.nearGrass);
               else pools.nearGrass.deleteCell(cellIndex);
+            } else {
+              pools.nearGrass.deleteCell(cellIndex);
             }
             return cellIndex;
           },
@@ -442,9 +404,9 @@ export default function Scenery() {
             cellLengthM: RICH_CELL,
             ...cfg,
             jumpThresholdM: 150,
-            onRequest(cellIndex, reqToken) {
+            onRequest(cellIndex, reqToken, distance) {
               client
-                .requestCell('rich', cellIndex)
+                .requestCell('rich', cellIndex, { distance })
                 .then((data) => {
                   if (activeGen !== gen || !richStreamer) return;
                   richStreamer.markReady(cellIndex, data, reqToken);
@@ -465,20 +427,25 @@ export default function Scenery() {
               if (nearGeo) richStreams.near.setCell(cellIndex, nearGeo);
               else richStreams.near.deleteCell(cellIndex);
 
-              residentRich.set(cellIndex, { removed: data.removed, people: data.people ?? [] });
+              residentRich.set(cellIndex, { removed: data.removed });
               const sc = residentScenery.get(cellIndex);
-              if (sc) applyRemovedSensitive(cellIndex, sc, data.removed);
-              if (data.people?.length) peopleDirty = true;
+              if (sc) {
+                applyRemovedSensitive(cellIndex, sc.data, sc.removed, data.removed);
+                sc.removed = data.removed;
+              }
+              setRichPeopleCell(cellIndex, data.people);
               return cellIndex;
             },
             onEvict(cellIndex) {
               richStreams.far.deleteCell(cellIndex);
               richStreams.near.deleteCell(cellIndex);
-              const prev = residentRich.get(cellIndex);
               residentRich.delete(cellIndex);
-              if (prev?.people?.length) peopleDirty = true;
+              deleteRichPeopleCell(cellIndex);
               const sc = residentScenery.get(cellIndex);
-              if (sc) applyRemovedSensitive(cellIndex, sc, null);
+              if (sc) {
+                applyRemovedSensitive(cellIndex, sc.data, sc.removed, null);
+                sc.removed = null;
+              }
             },
           });
           streamersRef.current.rich = richStreamer;
@@ -488,14 +455,6 @@ export default function Scenery() {
         if (!sceneryStreamer) return { jumped: false, initialReady: false };
         const sRes = sceneryStreamer.update(cameraS);
         const rRes = richStreamer ? richStreamer.update(cameraS) : null;
-        if (peopleDirty) {
-          peopleDirty = false;
-          const merged = [];
-          for (const r of residentRich.values()) {
-            if (r.people?.length) merged.push(...r.people);
-          }
-          setRichPeople(merged);
-        }
         return {
           jumped: sRes.jumped || !!rRes?.jumped,
           initialReady: sRes.initialWindowReady && (!richStreamer || !!rRes?.initialWindowReady),

@@ -128,11 +128,30 @@ export function createWorldStreamer(options = {}) {
 
   const residentMap = new Map(); // cellIndex -> cell
   let activeSet = new Set();
+  let standbySet = new Set();
+  let cachedActiveCells = [];
   let lastCameraS = null;
   let tickClock = 0;
   let nextReqToken = 1;
+  let readyCount = 0;
+  let configDirty = false;
   let pendingSettle = true;
   let disposed = false;
+
+  const EMPTY_ARR = Object.freeze([]);
+  const _evictCand = [];
+  const cmpActive = (a, b) => {
+    const ca = cells.get(a);
+    const cb = cells.get(b);
+    const da = distToSpan(cmpCameraS, ca.s0, ca.s1);
+    const db = distToSpan(cmpCameraS, cb.s0, cb.s1);
+    if (da !== db) return da - db;
+    const aheadA = ca.s1 > cmpCameraS ? 0 : 1;
+    const aheadB = cb.s1 > cmpCameraS ? 0 : 1;
+    if (aheadA !== aheadB) return aheadA - aheadB;
+    return a - b;
+  };
+  let cmpCameraS = 0;
 
   const stats = {
     jumps: 0,
@@ -162,6 +181,7 @@ export function createWorldStreamer(options = {}) {
     cell.payload = null;
     cell.reqToken = 0;
     cell.state = idleStateFor(cell);
+    readyCount = Math.max(0, readyCount - 1);
     onDropReady?.(cell.cellIndex, payload);
     return true;
   }
@@ -188,17 +208,8 @@ export function createWorldStreamer(options = {}) {
       if (overlaps(cell.s0, cell.s1, winLo, winHi)) list.push(idx);
     }
     // Nearest to cameraS first; tie-break ahead of camera before behind, then index.
-    list.sort((a, b) => {
-      const ca = cells.get(a);
-      const cb = cells.get(b);
-      const da = distToSpan(cameraS, ca.s0, ca.s1);
-      const db = distToSpan(cameraS, cb.s0, cb.s1);
-      if (da !== db) return da - db;
-      const aheadA = ca.s1 > cameraS ? 0 : 1;
-      const aheadB = cb.s1 > cameraS ? 0 : 1;
-      if (aheadA !== aheadB) return aheadA - aheadB;
-      return a - b;
-    });
+    cmpCameraS = cameraS;
+    list.sort(cmpActive);
     return list;
   }
 
@@ -207,17 +218,41 @@ export function createWorldStreamer(options = {}) {
       return {
         cameraS,
         jumped: false,
-        activeCells: [],
-        requested: [],
-        cancelled: [],
-        uploaded: [],
-        evicted: [],
+        activeCells: EMPTY_ARR,
+        requested: EMPTY_ARR,
+        cancelled: EMPTY_ARR,
+        uploaded: EMPTY_ARR,
+        evicted: EMPTY_ARR,
         windowReady: false,
         initialWindowReady: false,
       };
     }
 
     const forceJump = !!stepOpts?.jump;
+    if (
+      !forceJump &&
+      !configDirty &&
+      lastCameraS !== null &&
+      Math.abs(cameraS - lastCameraS) < 8 &&
+      readyCount === 0 &&
+      residentMap.size <= lruCells
+    ) {
+      const windowReady = isWindowReady();
+      if (windowReady) pendingSettle = false;
+      return {
+        cameraS,
+        jumped: false,
+        activeCells: cachedActiveCells,
+        requested: EMPTY_ARR,
+        cancelled: EMPTY_ARR,
+        uploaded: EMPTY_ARR,
+        evicted: EMPTY_ARR,
+        windowReady,
+        initialWindowReady: !pendingSettle,
+      };
+    }
+    configDirty = false;
+
     const jumped = forceJump || (lastCameraS !== null && Math.abs(cameraS - lastCameraS) > jumpThresholdM);
     if (jumped) {
       stats.jumps++;
@@ -225,13 +260,17 @@ export function createWorldStreamer(options = {}) {
     }
 
     const activeCells = computeActiveCells(cameraS);
-    const nextActive = new Set(activeCells);
+    cachedActiveCells = activeCells;
+    const nextActive = standbySet;
+    nextActive.clear();
+    for (let i = 0; i < activeCells.length; i++) nextActive.add(activeCells[i]);
+    standbySet = activeSet;
     activeSet = nextActive;
 
-    const cancelled = [];
-    const requested = [];
-    const evicted = [];
-    const uploaded = [];
+    let cancelled = null;
+    let requested = null;
+    let evicted = null;
+    let uploaded = null;
 
     // 1. Cancel any requested / drop any ready cells no longer in active window.
     for (let i = 0; i < order.length; i++) {
@@ -239,7 +278,7 @@ export function createWorldStreamer(options = {}) {
       if (nextActive.has(idx)) continue;
       const cell = cells.get(idx);
       if (cell.state === CELL_STATE.REQUESTED) {
-        if (cancelRequestedCell(cell)) cancelled.push(idx);
+        if (cancelRequestedCell(cell)) (cancelled ??= []).push(idx);
       } else if (cell.state === CELL_STATE.READY) {
         dropReadyCell(cell);
       }
@@ -261,24 +300,24 @@ export function createWorldStreamer(options = {}) {
         cell.reqToken = tok;
         cell.payload = null;
         stats.totalRequests++;
-        requested.push(idx);
-        onRequest?.(idx, tok);
+        (requested ??= []).push(idx);
+        onRequest?.(idx, tok, distToSpan(cameraS, cell.s0, cell.s1));
       }
     }
 
     // 4. Evict out-of-window resident cells beyond `lruCells` (LRU first).
     if (residentMap.size > lruCells) {
-      const candidates = [];
+      _evictCand.length = 0;
       for (const cell of residentMap.values()) {
-        if (!nextActive.has(cell.cellIndex)) candidates.push(cell);
+        if (!nextActive.has(cell.cellIndex)) _evictCand.push(cell);
       }
-      candidates.sort((a, b) => {
+      _evictCand.sort((a, b) => {
         if (a.lastUsed !== b.lastUsed) return a.lastUsed - b.lastUsed;
         return distToSpan(cameraS, b.s0, b.s1) - distToSpan(cameraS, a.s0, a.s1);
       });
-      for (let i = 0; i < candidates.length && residentMap.size > lruCells; i++) {
-        const cell = candidates[i];
-        if (evictResidentCell(cell)) evicted.push(cell.cellIndex);
+      for (let i = 0; i < _evictCand.length && residentMap.size > lruCells; i++) {
+        const cell = _evictCand[i];
+        if (evictResidentCell(cell)) (evicted ??= []).push(cell.cellIndex);
       }
     }
 
@@ -295,24 +334,25 @@ export function createWorldStreamer(options = {}) {
       cell.state = CELL_STATE.RESIDENT;
       cell.wasResident = true;
       cell.lastUsed = ++tickClock;
+      readyCount = Math.max(0, readyCount - 1);
       cell.resource = onUpload ? onUpload(idx, payload) : payload;
       residentMap.set(idx, cell);
       stats.totalUploads++;
-      uploaded.push(idx);
+      (uploaded ??= []).push(idx);
       uploadsLeft--;
     }
 
     // 6. Re-check LRU cap in case uploads pushed resident count above cap
     //    (out-of-window cells only; active window cells remain pinned).
     if (residentMap.size > lruCells) {
-      const candidates = [];
+      _evictCand.length = 0;
       for (const cell of residentMap.values()) {
-        if (!nextActive.has(cell.cellIndex)) candidates.push(cell);
+        if (!nextActive.has(cell.cellIndex)) _evictCand.push(cell);
       }
-      candidates.sort((a, b) => a.lastUsed - b.lastUsed);
-      for (let i = 0; i < candidates.length && residentMap.size > lruCells; i++) {
-        const cell = candidates[i];
-        if (evictResidentCell(cell)) evicted.push(cell.cellIndex);
+      _evictCand.sort((a, b) => a.lastUsed - b.lastUsed);
+      for (let i = 0; i < _evictCand.length && residentMap.size > lruCells; i++) {
+        const cell = _evictCand[i];
+        if (evictResidentCell(cell)) (evicted ??= []).push(cell.cellIndex);
       }
     }
 
@@ -324,10 +364,10 @@ export function createWorldStreamer(options = {}) {
       cameraS,
       jumped,
       activeCells,
-      requested,
-      cancelled,
-      uploaded,
-      evicted,
+      requested: requested ?? EMPTY_ARR,
+      cancelled: cancelled ?? EMPTY_ARR,
+      uploaded: uploaded ?? EMPTY_ARR,
+      evicted: evicted ?? EMPTY_ARR,
       windowReady,
       initialWindowReady: !pendingSettle,
     };
@@ -346,6 +386,7 @@ export function createWorldStreamer(options = {}) {
     }
     cell.state = CELL_STATE.READY;
     cell.payload = payload;
+    readyCount++;
     return true;
   }
 
@@ -357,6 +398,7 @@ export function createWorldStreamer(options = {}) {
     cell.reqToken = 0;
     cell.payload = null;
     cell.state = idleStateFor(cell);
+    configDirty = true;
     return true;
   }
 
@@ -404,6 +446,7 @@ export function createWorldStreamer(options = {}) {
     if (next.aheadMargin != null) aheadMargin = Math.max(0, next.aheadMargin);
     if (next.uploadBudget != null) uploadBudget = Math.max(0, next.uploadBudget);
     if (next.jumpThresholdM != null) jumpThresholdM = Math.max(0, next.jumpThresholdM);
+    configDirty = true;
   }
 
   function reset(newCameraS = null, resetOpts = {}) {
@@ -416,9 +459,12 @@ export function createWorldStreamer(options = {}) {
     if (resetOpts.clearResident) {
       for (const cell of [...residentMap.values()]) evictResidentCell(cell);
     }
-    activeSet = new Set();
+    activeSet.clear();
+    cachedActiveCells = EMPTY_ARR;
+    readyCount = 0;
     lastCameraS = null;
     pendingSettle = true;
+    configDirty = false;
     if (typeof newCameraS === 'number') update(newCameraS, { jump: true });
   }
 
@@ -432,6 +478,8 @@ export function createWorldStreamer(options = {}) {
     }
     for (const cell of [...residentMap.values()]) evictResidentCell(cell);
     activeSet.clear();
+    cachedActiveCells = EMPTY_ARR;
+    readyCount = 0;
     pendingSettle = true;
   }
 

@@ -27,6 +27,11 @@ import { AUDIO_FILES, LOOPED, MIX, HORN, RAIL_INDEX_URL, HORN_INDEX_URL, ON_DEMA
 import { trainAxles, nextJoint, specialJoints, timeToJoint, inverterTone, bandWeights, RAIL_JOINTS, dopplerFactor, nearestOnSpan, nearestLineS } from './railAcoustics.js';
 import { planRailSounds } from './railSounds.js';
 import { onRouteChange } from '../routes/activeRoute.js';
+import { isTauri } from '../../desktop/tauriBridge.js';
+
+const JOINT_PAN_BINS = 9;
+const MAX_JOINTS_PER_FRAME = 10;
+const TAURI_AMBIENT_BATCHES = [['day', 'night'], ['wind', 'road'], ['rain', 'aiPass']];
 
 let SPECIALS = [];
 let TURNOUT_JOINTS = []; // the heels and frogs of SPECIALS (sorted), for the flange squeal
@@ -267,7 +272,7 @@ class AudioEngine {
     // Transformer hum: 100 Hz and its harmonics. One oscillator with the same
     // partials as a PeriodicWave (unnormalized, so the levels are exactly these);
     // the prefixed webkitAudioContext may ignore disableNormalization, so it
-    // keeps one sine oscillator per partial.
+    // keeps one sine oscillator per partial. Oscillators start/sleep on demand.
     this.hum = ctx.createGain();
     this.hum.gain.value = 0;
     this.hum.connect(this.locoBus.in);
@@ -281,21 +286,20 @@ class AudioEngine {
       const real = new Float32Array(HUM.length + 1);
       const imag = new Float32Array(HUM.length + 1);
       HUM.forEach(([, g], i) => (imag[i + 1] = g)); // sine partials (k × 100 Hz)
-      const o = ctx.createOscillator();
-      o.setPeriodicWave(ctx.createPeriodicWave(real, imag, { disableNormalization: true }));
-      o.frequency.value = HUM[0][0];
-      o.connect(this.hum);
-      o.start();
+      this.humWave = ctx.createPeriodicWave(real, imag, { disableNormalization: true });
+      this.humBaseFreq = HUM[0][0];
+      this.humPartials = null;
     } else {
-      for (const [f, g] of HUM) {
-        const o = ctx.createOscillator();
-        o.frequency.value = f;
+      this.humWave = null;
+      this.humPartials = HUM.map(([f, g]) => {
         const og = ctx.createGain();
         og.gain.value = g;
-        o.connect(og).connect(this.hum);
-        o.start();
-      }
+        og.connect(this.hum);
+        return [f, og];
+      });
     }
+    this.humOscs = [];
+    this.humQuietSince = null;
     this.blower = this.loopVoice(this.brown, this.locoBus.in, { filter: 'bandpass', freq: 420, q: 0.7 });
     this.compressor = this.loopVoice(this.brown, this.locoBus.in, { filter: 'lowpass', freq: 220 });
     this.compressorLfo = ctx.createOscillator();
@@ -306,7 +310,7 @@ class AudioEngine {
     this.compressorLfo.connect(this.compressorLfoGain).connect(this.compressor.gain.gain);
     this.compressorLfo.start();
 
-    // three-phase converter tone: carrier + two sidebands
+    // three-phase converter tone: carrier + two sidebands (started when TE rises, slept when quiet)
     this.inverter = ctx.createGain();
     this.inverter.gain.value = 0;
     const invFilter = ctx.createBiquadFilter();
@@ -314,16 +318,22 @@ class AudioEngine {
     invFilter.frequency.value = 900;
     invFilter.Q.value = 0.4;
     this.inverter.connect(invFilter).connect(this.locoBus.in);
-    this.invOsc = [0.55, 0.22, 0.22].map((g) => {
-      const o = ctx.createOscillator();
-      o.type = 'triangle';
-      o.frequency.value = 200;
+    this.invChannelGains = [0.55, 0.22, 0.22].map((g) => {
       const og = ctx.createGain();
       og.gain.value = g;
-      o.connect(og).connect(this.inverter);
-      o.start();
-      return o;
+      og.connect(this.inverter);
+      return og;
     });
+    this.invOsc = [];
+    this.invQuietSince = null;
+    this.jointPanBins = ctx.createStereoPanner
+      ? Array.from({ length: JOINT_PAN_BINS }, (_, i) => {
+          const p = ctx.createStereoPanner();
+          p.pan.value = -1 + (2 * i) / (JOINT_PAN_BINS - 1);
+          p.connect(this.trainBus.in);
+          return p;
+        })
+      : null;
 
     // Brake air hiss (A9 exhaust) — high-passed noise
     this.hiss = this.loopVoice(this.white, this.locoBus.in, { filter: 'highpass', freq: 2600 });
@@ -371,6 +381,7 @@ class AudioEngine {
 
   /** (Re)start a loop voice's source, at a random point of the loop (or its start), at playback rate `rate`. */
   wakeVoice(voice, rate = voice.rate) {
+    voice.onWake?.();
     const src = this.ctx.createBufferSource();
     src.buffer = voice.buffer;
     src.loop = true;
@@ -391,6 +402,69 @@ class AudioEngine {
     voice.src.disconnect();
     voice.src = null;
     voice.quietSince = null;
+    voice.onSleep?.();
+  }
+
+  wakeHum() {
+    if (this.humOscs.length || !this.ctx) return;
+    const ctx = this.ctx;
+    if (this.humWave) {
+      const o = ctx.createOscillator();
+      o.setPeriodicWave(this.humWave);
+      o.frequency.value = this.humBaseFreq;
+      o.connect(this.hum);
+      o.start();
+      this.humOscs = [o];
+    } else if (this.humPartials) {
+      this.humOscs = this.humPartials.map(([f, og]) => {
+        const o = ctx.createOscillator();
+        o.frequency.value = f;
+        o.connect(og);
+        o.start();
+        return o;
+      });
+    }
+    this.humQuietSince = null;
+  }
+
+  sleepHum() {
+    for (const o of this.humOscs) {
+      try {
+        o.stop();
+      } catch {
+        /* already stopped */
+      }
+      o.disconnect();
+    }
+    this.humOscs = [];
+    this.humQuietSince = null;
+  }
+
+  wakeInv(f0, f1, f2) {
+    if (this.invOsc.length || !this.ctx) return;
+    const freqs = [f0, f1, f2];
+    this.invOsc = this.invChannelGains.map((og, i) => {
+      const o = this.ctx.createOscillator();
+      o.type = 'triangle';
+      o.frequency.value = freqs[i];
+      o.connect(og);
+      o.start();
+      return o;
+    });
+    this.invQuietSince = null;
+  }
+
+  sleepInv() {
+    for (const o of this.invOsc) {
+      try {
+        o.stop();
+      } catch {
+        /* already stopped */
+      }
+      o.disconnect();
+    }
+    this.invOsc = [];
+    this.invQuietSince = null;
   }
 
   /**
@@ -470,16 +544,41 @@ class AudioEngine {
     f.frequency.value = 900;
     const wave = ctx.createGain();
     wave.gain.value = 0.55;
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.09;
     const lfoAmt = ctx.createGain();
     lfoAmt.gain.value = 0.45;
-    lfo.connect(lfoAmt).connect(wave.gain);
+    lfoAmt.connect(wave.gain);
     const level = ctx.createGain();
     level.gain.value = 0;
     f.connect(wave).connect(level).connect(this.ambBus.in);
-    lfo.start();
-    const voice = { src: null, gain: level, filter: f, head: f, buffer: this.brown, rate: 1, fromStart: false, quietSince: null };
+    const voice = {
+      src: null,
+      gain: level,
+      filter: f,
+      head: f,
+      buffer: this.brown,
+      rate: 1,
+      fromStart: false,
+      quietSince: null,
+      lfo: null,
+      onWake: () => {
+        if (voice.lfo) return;
+        const o = ctx.createOscillator();
+        o.frequency.value = 0.09;
+        o.connect(lfoAmt);
+        o.start();
+        voice.lfo = o;
+      },
+      onSleep: () => {
+        if (!voice.lfo) return;
+        try {
+          voice.lfo.stop();
+        } catch {
+          /* already stopped */
+        }
+        voice.lfo.disconnect();
+        voice.lfo = null;
+      },
+    };
     this.wakeVoice(voice);
     return voice;
   }
@@ -541,6 +640,23 @@ class AudioEngine {
     await Promise.all(entries.map(([key, url]) => this.loadBuffer(key, url)));
     this.amb = {};
     this.addLoopVoices([...LOOPED]); // includes any ON_DEMAND loop that arrived first
+    if (isTauri()) this.preloadAmbientGroups();
+  }
+
+  /** Preload core ambient ON_DEMAND groups in staggered batches on desktop so mid-drive triggers never hitch. */
+  preloadAmbientGroups() {
+    const yieldBatch = () =>
+      new Promise((resolve) => {
+        if (typeof requestIdleCallback === 'function') requestIdleCallback(() => resolve(), { timeout: 250 });
+        else setTimeout(resolve, 80);
+      });
+    (async () => {
+      for (const batch of TAURI_AMBIENT_BATCHES) {
+        if (!this.ctx || !this.ready) return;
+        await Promise.all(batch.map((group) => this.loadOnDemand(group)));
+        await yieldBatch();
+      }
+    })().catch((err) => console.warn('Ambient preload failed:', err?.message));
   }
 
   /** Start a (silent) loop voice for each looped recording that has loaded and has none yet. */
@@ -572,18 +688,21 @@ class AudioEngine {
    * Voices start at gain 0; updateAmbience fades them in as before.
    */
   loadOnDemand(group) {
-    if (!this.ctx || !this.ready) return;
-    if (this.demandLoaded.has(group)) return;
+    if (!this.ctx || !this.ready) return null;
+    this.demandPromises ??= new Map();
+    if (this.demandLoaded.has(group)) return this.demandPromises.get(group) ?? null;
     const keys = ON_DEMAND[group];
-    if (!keys) return;
-    if (group === 'kids' && this.ambienceMode === 'off') return; // playKids is silent then; asked again each frame
+    if (!keys) return null;
+    if (group === 'kids' && this.ambienceMode === 'off') return null; // playKids is silent then; asked again each frame
     this.demandLoaded.add(group);
-    (async () => {
+    const p = (async () => {
       await this.firstWave; // asked in the first seconds: the rail recordings and the horn still go first
       if (group === 'aiPass') await this.loadAiPass();
       else await Promise.all(keys.map((key) => (this.buffers[key] ? null : this.loadBuffer(key, AUDIO_FILES[key]))));
       this.addLoopVoices(keys); // one-shots (thunder, honks, kids) need no voice
     })().catch((err) => console.warn(`Audio group "${group}" failed:`, err.message));
+    this.demandPromises.set(group, p);
+    return p;
   }
 
   /**
@@ -1146,6 +1265,12 @@ class AudioEngine {
     this.firstCoachCenter = this.axles.find((a) => a.vehicle === 1)?.vehicleCenter ?? 33;
   }
 
+  jointPanDest(pan) {
+    if (!pan || !this.jointPanBins) return this.trainBus.in;
+    const idx = Math.round(((clamp(pan, -1, 1) + 1) * 0.5) * (JOINT_PAN_BINS - 1));
+    return this.jointPanBins[idx];
+  }
+
   /**
    * Schedule every axle's impacts that fall inside the lookahead window.
    * L = listener { s, lat, h, ext } in route coordinates. route/camera: for
@@ -1163,6 +1288,7 @@ class AudioEngine {
     const joints = interior && r.jointInt.length ? r.jointInt : r.jointExt.length ? r.jointExt : this.synthJoints;
     const frogs = r.turnout.length ? r.turnout : this.synthFrog;
     const hard = 0.25 + 0.75 * smoothstep(0, 24, v);
+    let scheduled = 0;
     for (let i = 0; i < this.axles.length; i++) {
       const ax = this.axles[i];
       const st = this.axleState[i];
@@ -1180,13 +1306,15 @@ class AudioEngine {
         const kindGain = j.kind === 'frog' ? MIX.frog : j.kind === 'heel' ? MIX.heel : j.kind === 'lc' ? MIX.lc : 1;
         const heavy = ax.kind === 'loco' ? 1.12 : 1;
         const g = (MIX.joint * kindGain * hard * heavy) / (1 + Math.pow(d / 4.5, 1.6));
-        if (g < 0.012 || !this.canVoice()) continue;
+        if (g < 0.012 || scheduled >= MAX_JOINTS_PER_FRAME || !this.canVoice()) continue;
+        scheduled++;
         const delay = L.ext ? d / SPEED_OF_SOUND : 0;
         const buf = j.kind === 'frog' ? rand(frogs) : rand(joints);
         // loco axles are heavier (20.5 t vs ~13 t); the turnout recording is a tram, so lower it
         const rate = (ax.kind === 'loco' ? 0.9 : 1) * (j.kind === 'frog' && r.turnout.length ? 0.85 : 1) * (0.94 + Math.random() * 0.1);
         const pan = L.ext && route && camera ? this.panFor(route, camera, j.s) : 0;
-        this.playOneShot(buf, g, this.trainBus.in, { when: now + t + delay, rate, pan }); // counted in playOneShot
+        const dest = this.jointPanDest(pan);
+        this.playOneShot(buf, g, dest, { when: now + t + delay, rate }); // pooled panner, zero StereoPannerNode churn
       }
     }
   }
@@ -1310,6 +1438,13 @@ class AudioEngine {
     // ---- 4. loco machinery
     const te = Math.abs(train.teActual ?? 0) / 322;
     const humLevel = MIX.hum * (this.locoIdle ? 0.3 : 1);
+    if (humLevel > SILENT) {
+      this.humQuietSince = null;
+      if (!this.humOscs.length) this.wakeHum();
+    } else if (this.humOscs.length) {
+      if (this.humQuietSince === null) this.humQuietSince = now;
+      else if (now - this.humQuietSince > SLEEP_TAUS * 0.4) this.sleepHum();
+    }
     setT(this.hum.gain, humLevel, now, 0.4);
     if (this.locoIdle) setT(this.locoIdle.gain.gain, 0.5, now, 0.4);
     const blowerLevel = MIX.blower * (0.55 + 0.45 * smoothstep(0, 0.4, te));
@@ -1333,17 +1468,27 @@ class AudioEngine {
     const f0 = tone.freq;
     const f1 = Math.max(30, tone.freq - 2 * tone.motorHz);
     const f2 = tone.freq + 2 * tone.motorHz;
-    const o0 = this.invOsc[0];
-    const o1 = this.invOsc[1];
-    const o2 = this.invOsc[2];
-    if (tone.pulses !== this.pulses) {
-      setV(o0.frequency, f0, now);
-      setV(o1.frequency, f1, now);
-      setV(o2.frequency, f2, now);
-    } else {
-      setT(o0.frequency, f0, now, 0.05, REL_PITCH);
-      setT(o1.frequency, f1, now, 0.05, REL_PITCH);
-      setT(o2.frequency, f2, now, 0.05, REL_PITCH);
+    if (invLevel > SILENT) {
+      this.invQuietSince = null;
+      if (!this.invOsc.length) {
+        this.wakeInv(f0, f1, f2);
+      } else {
+        const o0 = this.invOsc[0];
+        const o1 = this.invOsc[1];
+        const o2 = this.invOsc[2];
+        if (tone.pulses !== this.pulses) {
+          setV(o0.frequency, f0, now);
+          setV(o1.frequency, f1, now);
+          setV(o2.frequency, f2, now);
+        } else {
+          setT(o0.frequency, f0, now, 0.05, REL_PITCH);
+          setT(o1.frequency, f1, now, 0.05, REL_PITCH);
+          setT(o2.frequency, f2, now, 0.05, REL_PITCH);
+        }
+      }
+    } else if (this.invOsc.length) {
+      if (this.invQuietSince === null) this.invQuietSince = now;
+      else if (now - this.invQuietSince > SLEEP_TAUS * 0.08) this.sleepInv();
     }
     this.pulses = tone.pulses;
 

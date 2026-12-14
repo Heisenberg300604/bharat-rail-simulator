@@ -3,11 +3,9 @@
 // 1 km track pieces are streamed off-thread via worldGenClient around the active
 // camera route distance, with stride-4 Float32Array sleeper buffers fed directly
 // into StreamedInstances (no 80k JS object array).
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { assetUrl } from '../../assetUrl.js';
-import { loadMergedModel } from '../../world/models/loadGlbModel.js';
 import { TRACK, JOURNEY, STATIONS, LEVEL_CROSSINGS, DOUBLE_LINE } from '../../config/gameConfig.js';
 import { tunnelAt } from '../../routes/activeRoute.js';
 import { makeBallastTexture, makeSleeperPbrMaps } from '../../world/textures.js';
@@ -63,18 +61,6 @@ function streamingConfig(quality) {
 
 export default function TrackRoute() {
   const quality = useQuality();
-  const [highPolyTrack, setHighPolyTrack] = useState(null);
-  useEffect(() => {
-    let alive = true;
-    loadMergedModel(assetUrl('models/track/Indian+Track+High+Poly.glb'))
-      .then((res) => {
-        if (alive && res?.parts?.length) setHighPolyTrack(res.parts);
-      })
-      .catch(() => { });
-    return () => {
-      alive = false;
-    };
-  }, []);
   const sleeperBoxDistance = quality.sleeperBoxDistance ?? quality.detailDistance;
   const pbr = !!quality.pbr;
   const wet = !!quality.wetSheen;
@@ -220,9 +206,9 @@ export default function TrackRoute() {
           maxS: info.length,
           ...cfg,
           jumpThresholdM: 150,
-          onRequest(pieceIndex, reqToken) {
+          onRequest(pieceIndex, reqToken, distance) {
             client
-              .requestCell('track', pieceIndex)
+              .requestCell('track', pieceIndex, { distance })
               .then((data) => {
                 if (activeGen !== gen || !streamer) return;
                 streamer.markReady(pieceIndex, data, reqToken);

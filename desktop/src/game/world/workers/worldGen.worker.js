@@ -6,7 +6,6 @@
 // Safe to import in Node (tests) and on the main thread (sync fallback):
 // self.onmessage is attached ONLY inside a Worker global scope (no document),
 // and nothing here touches DOM, Canvas, localStorage, or React/gameStore.
-import * as THREE from 'three';
 import { TRACK } from '../../config/gameConfig.js';
 import { buildRoute, yardTrackSpans, junctionBranchSpans, branchOffset, YARD_TRANSITION } from '../../routes/buildRoute.js';
 import { getRouteDef, isRouteId } from '../../routes/index.js';
@@ -14,12 +13,68 @@ import { setActiveRoute } from '../../routes/activeRoute.js';
 import { DOWN_LINE_OFFSET } from '../../routes/stationLayouts.js';
 import { createTerrain, setTerrainGridOptions } from '../terrain.js';
 import { terrainGridOptionsFor, terrainParams, generateTerrainCell, generateFarPlane } from '../terrainGen.js';
-import { trackParams, generateTrackPiece } from '../trackGen.js';
+import { trackParams, generateTrackPiece, BALLAST_TILE_M } from '../trackGen.js';
 import { createLine } from '../trackLayout.js';
 import { SCENERY_CELL_M, paletteFor, generateSceneryCell } from '../sceneryGen.js';
 import { prepareRichScenery, generateRichSceneryCell } from '../richScenery.js';
 import { biomeFor } from '../biomes.js';
-import { BALLAST_TILE_M } from '../textures.js';
+import { hexToLinearRgb } from '../sceneryTiles.js';
+import { hashSeed, seededRandom } from '../cellSeed.js';
+import { createPlacement } from '../placement.js';
+
+const NEAR_GRASS_STEP = 3.5;
+
+/** Deterministic SoA trackside grass tufts for one 600 m scenery cell (`quality.nearTrees`). */
+export function generateNearGrassCell(params, cellIndex) {
+  const { routeDef, route, terrain, quality, branchLines } = params;
+  const density = quality?.sceneryDensity ?? 1;
+  const doubleLine = !!routeDef.double;
+  const cs = Math.max(0, cellIndex * SCENERY_CELL_M);
+  const ce = Math.min(route.length, (cellIndex + 1) * SCENERY_CELL_M);
+  if (ce <= cs) return null;
+  const rand = seededRandom(hashSeed(routeDef.id ?? 'route', 'near-grass', cellIndex));
+  const placement = createPlacement({ routeDef, route, terrain, branchLines });
+  const maxTufts = Math.ceil((ce - cs) / NEAR_GRASS_STEP) + 2;
+  const x = new Float32Array(maxTufts);
+  const y = new Float32Array(maxTufts);
+  const z = new Float32Array(maxTufts);
+  const yaw = new Float32Array(maxTufts);
+  const sx = new Float32Array(maxTufts);
+  const sy = new Float32Array(maxTufts);
+  const sz = new Float32Array(maxTufts);
+  let n = 0;
+
+  for (let s = Math.ceil(cs / NEAR_GRASS_STEP) * NEAR_GRASS_STEP; s < ce; s += NEAR_GRASS_STEP) {
+    if (rand() > 0.68 * density || placement.overTunnelOrBridge(s)) continue;
+    const side = rand() < 0.5 ? 1 : -1;
+    const lat = side > 0 ? 4.1 + rand() * 8.5 : -(doubleLine ? 9.4 : 4.1) - rand() * 8.5;
+    if (placement.inStationYard(s, lat) || placement.onRoad(s, lat, 1.0, 0.5) || placement.onBridgeOrPortal(s, lat)) continue;
+    if (terrain.underwater(s, lat)) continue;
+    const gy = terrain.groundY(s, lat);
+    if (Math.abs(gy - route.heightAt(s)) > 3.5) continue;
+    const pos = placement.place(s, lat);
+    const sc = 0.75 + rand() * 0.6;
+    x[n] = pos.x;
+    y[n] = gy;
+    z[n] = pos.z;
+    yaw[n] = rand() * Math.PI * 2;
+    sx[n] = sc;
+    sy[n] = sc * (0.8 + rand() * 0.45);
+    sz[n] = sc;
+    n++;
+  }
+  if (n === 0) return null;
+  return {
+    n,
+    x: x.slice(0, n),
+    y: y.slice(0, n),
+    z: z.slice(0, n),
+    yaw: yaw.slice(0, n),
+    sx: sx.slice(0, n),
+    sy: sy.slice(0, n),
+    sz: sz.slice(0, n),
+  };
+}
 
 const smoothstep = (a, b, x) => {
   const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
@@ -121,8 +176,7 @@ function terrainPaletteFor(routeDef) {
   const biome = biomeFor(routeDef);
   const palette = {};
   for (const [k, v] of Object.entries(biome.ground)) {
-    const c = new THREE.Color(v);
-    palette[k] = [c.r, c.g, c.b];
+    palette[k] = hexToLinearRgb(v);
   }
   return palette;
 }
@@ -224,8 +278,12 @@ export function handleWorkerRequest(msg, state = workerState) {
       if (kind === 'terrain') data = generateTerrainCell(state.terrainParams, cellIndex);
       else if (kind === 'terrainFar') data = generateFarPlane(state.terrainParams);
       else if (kind === 'track') data = generateTrackPiece(state.trackParams, cellIndex);
-      else if (kind === 'scenery') data = generateSceneryCell(state.sceneryParams, cellIndex);
-      else if (kind === 'rich') data = generateRichSceneryCell(state.richCtx, cellIndex);
+      else if (kind === 'scenery') {
+        data = generateSceneryCell(state.sceneryParams, cellIndex);
+        if (state.sceneryParams.quality?.nearTrees) {
+          data.nearGrass = generateNearGrassCell(state.sceneryParams, cellIndex);
+        }
+      } else if (kind === 'rich') data = generateRichSceneryCell(state.richCtx, cellIndex);
       else return { id: msg.id, type: 'error', error: `Unknown cell kind: ${kind}` };
 
       return { id: msg.id, type: 'cell', kind, cellIndex, data };

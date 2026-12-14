@@ -1,15 +1,15 @@
 // Main-thread client for off-thread world generation (plan 1C).
-// Spawns worldGen.worker.js as a module worker and falls back automatically to
-// the synchronous handleWorkerRequest core if Worker is unavailable or errors.
+// Spawns worldGen.worker.js as a module worker and lazy-loads the worker core
+// only if Worker is unavailable or falls back at runtime, so the main bundle
+// never statically duplicates worker generation code.
 //
 // API:
 //   const client = createWorldGenClient();
 //   const info = await client.init(routeDef, quality, settings);
-//   const cell = await client.requestCell('terrain' | 'terrainFar' | 'track' | 'scenery' | 'rich', cellIndex);
+//   const cell = await client.requestCell('terrain' | 'terrainFar' | 'track' | 'scenery' | 'rich', cellIndex, { distance, priority });
 //   client.cancelCell(kind, cellIndex);
 //   client.cancelAll();
 //   client.dispose();
-import { handleWorkerRequest, createWorkerState } from './worldGen.worker.js';
 
 function abortError(message = 'World generation request cancelled') {
   const err = new Error(message);
@@ -29,6 +29,18 @@ function plainRouteDef(routeDef) {
   return rest;
 }
 
+/** Priority score (higher dispatches first): track > near terrain > scenery > rich > far terrain. */
+const NEAR_TERRAIN_DIST_M = 900;
+function priorityForRequest(kind, meta) {
+  if (meta?.priority != null) return meta.priority;
+  const dist = meta?.distance ?? 0;
+  if (kind === 'track') return 4;
+  if (kind === 'terrain') return dist <= NEAR_TERRAIN_DIST_M ? 3 : 0;
+  if (kind === 'scenery') return 2;
+  if (kind === 'rich') return 1;
+  return 0;
+}
+
 export function createWorldGenClient(options = {}) {
   const maxInFlight = Math.max(1, options.maxInFlight ?? 4);
   const forceSync = !!options.forceSync;
@@ -39,12 +51,27 @@ export function createWorldGenClient(options = {}) {
   let nextId = 1;
   let epoch = 0;
   let lastInit = null;
-  const syncState = createWorkerState();
+
+  // Lazy-loaded only when synchronous fallback is active.
+  let workerMod = null;
+  let syncState = null;
+  let modPromise = null;
+  let syncInitPromise = null;
 
   // Pending promises keyed by request id
   const pendingInit = new Map(); // id -> { resolve, reject, epoch }
-  const inFlight = new Map(); // id -> { kind, cellIndex, resolve, reject, epoch, cancelled }
-  const queued = []; // [{ id, kind, cellIndex, resolve, reject, epoch, cancelled }]
+  const inFlight = new Map(); // id -> { id, kind, cellIndex, priority, distance, resolve, reject, epoch, cancelled }
+  const queued = []; // [{ id, kind, cellIndex, priority, distance, resolve, reject, epoch, cancelled }]
+
+  function loadWorkerCore() {
+    if (workerMod) return Promise.resolve(workerMod);
+    modPromise ??= import('./worldGen.worker.js').then((mod) => {
+      workerMod = mod;
+      syncState ??= mod.createWorkerState();
+      return mod;
+    });
+    return modPromise;
+  }
 
   function cancelEntry(entry, reason = 'Cancelled') {
     if (!entry || entry.cancelled) return;
@@ -52,29 +79,67 @@ export function createWorldGenClient(options = {}) {
     entry.reject(abortError(reason));
   }
 
+  function pickNextQueuedIndex() {
+    let bestIdx = 0;
+    let best = queued[0];
+    for (let i = 1; i < queued.length; i++) {
+      const e = queued[i];
+      if (e.priority !== best.priority) {
+        if (e.priority > best.priority) {
+          best = e;
+          bestIdx = i;
+        }
+      } else if (e.distance !== best.distance) {
+        if (e.distance < best.distance) {
+          best = e;
+          bestIdx = i;
+        }
+      } else if (e.id < best.id) {
+        best = e;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
   function flushQueue() {
     if (disposed || useFallback || !worker) return;
     while (inFlight.size < maxInFlight && queued.length > 0) {
-      const entry = queued.shift();
+      const idx = pickNextQueuedIndex();
+      const [entry] = queued.splice(idx, 1);
       if (entry.cancelled || entry.epoch !== epoch) continue;
       inFlight.set(entry.id, entry);
       worker.postMessage({ id: entry.id, type: 'cell', kind: entry.kind, cellIndex: entry.cellIndex });
     }
   }
 
+  function executeSyncCell(entry) {
+    if (disposed || entry.cancelled || entry.epoch !== epoch) return;
+    inFlight.delete(entry.id);
+    const res = workerMod.handleWorkerRequest({ id: entry.id, type: 'cell', kind: entry.kind, cellIndex: entry.cellIndex }, syncState);
+    if (entry.cancelled || disposed || entry.epoch !== epoch) return;
+    if (res.type === 'error') entry.reject(new Error(res.error));
+    else entry.resolve(res.data);
+  }
+
   function runSyncCell(entry) {
-    queueMicrotask(() => {
-      if (disposed || entry.cancelled || entry.epoch !== epoch) return;
-      inFlight.delete(entry.id);
-      const res = handleWorkerRequest({ id: entry.id, type: 'cell', kind: entry.kind, cellIndex: entry.cellIndex }, syncState);
-      if (entry.cancelled || disposed || entry.epoch !== epoch) return;
-      if (res.type === 'error') entry.reject(new Error(res.error));
-      else entry.resolve(res.data);
-    });
+    if (workerMod && !syncInitPromise) {
+      queueMicrotask(() => executeSyncCell(entry));
+      return;
+    }
+    const ready = syncInitPromise ?? loadWorkerCore();
+    ready
+      .then(() => {
+        if (disposed || entry.cancelled || entry.epoch !== epoch) return;
+        executeSyncCell(entry);
+      })
+      .catch((err) => {
+        if (!entry.cancelled && entry.epoch === epoch && !disposed) entry.reject(err);
+      });
   }
 
   function activateFallback(reason) {
-    if (useFallback) return;
+    if (useFallback) return syncInitPromise ?? Promise.resolve(null);
     useFallback = true;
     if (worker) {
       try {
@@ -85,28 +150,42 @@ export function createWorldGenClient(options = {}) {
       worker = null;
     }
 
-    // Initialize sync state from lastInit if init was already called
-    let initRes = null;
-    if (lastInit) {
-      initRes = handleWorkerRequest({ id: 0, type: 'init', ...lastInit }, syncState);
-    }
-
-    for (const [id, p] of pendingInit) {
-      pendingInit.delete(id);
-      if (p.epoch !== epoch) continue;
-      if (initRes?.type === 'error') p.reject(new Error(initRes.error));
-      else if (initRes) p.resolve(initRes);
-      else p.reject(new Error(reason || 'Worker failed before init'));
-    }
-
-    // Drain any in-flight and queued cell requests through syncState
+    const fallbackEpoch = epoch;
+    const initSnapshot = lastInit;
     const replay = [...inFlight.values(), ...queued.splice(0)];
     inFlight.clear();
-    for (const entry of replay) {
-      if (entry.cancelled || entry.epoch !== epoch) continue;
-      inFlight.set(entry.id, entry);
-      runSyncCell(entry);
-    }
+    const pendingSnapshot = [...pendingInit.entries()];
+    pendingInit.clear();
+
+    const p = loadWorkerCore().then((mod) => {
+      if (disposed || epoch !== fallbackEpoch) {
+        for (const [, pr] of pendingSnapshot) pr.reject(abortError('Superseded before fallback ready'));
+        for (const entry of replay) cancelEntry(entry, 'Superseded before fallback ready');
+        return null;
+      }
+
+      let initRes = null;
+      if (initSnapshot) {
+        initRes = mod.handleWorkerRequest({ id: 0, type: 'init', ...initSnapshot }, syncState);
+      }
+
+      for (const [, pr] of pendingSnapshot) {
+        if (pr.epoch !== epoch) continue;
+        if (initRes?.type === 'error') pr.reject(new Error(initRes.error));
+        else if (initRes) pr.resolve(initRes);
+        else pr.reject(new Error(reason || 'Worker failed before init'));
+      }
+
+      for (const entry of replay) {
+        if (entry.cancelled || entry.epoch !== epoch) continue;
+        inFlight.set(entry.id, entry);
+        queueMicrotask(() => executeSyncCell(entry));
+      }
+      if (syncInitPromise === p) syncInitPromise = null;
+      return initRes;
+    });
+    syncInitPromise = p;
+    return p;
   }
 
   function onWorkerMessage(event) {
@@ -183,6 +262,7 @@ export function createWorldGenClient(options = {}) {
   function init(routeDef, quality = {}, settings = undefined) {
     if (disposed) return Promise.reject(new Error('worldGenClient is disposed'));
     epoch++;
+    const initEpoch = epoch;
     cancelAll('Re-initialized for a new route');
     for (const [, p] of pendingInit) p.reject(abortError('Superseded by new init()'));
     pendingInit.clear();
@@ -192,31 +272,44 @@ export function createWorldGenClient(options = {}) {
     const id = nextId++;
 
     if (useFallback || !worker) {
-      const res = handleWorkerRequest({ id, type: 'init', ...lastInit }, syncState);
-      if (res.type === 'error') return Promise.reject(new Error(res.error));
-      return Promise.resolve(res);
+      const initReq = { id, type: 'init', ...lastInit };
+      const p = loadWorkerCore().then((mod) => {
+        if (disposed || epoch !== initEpoch) throw abortError('Superseded by new init()');
+        const res = mod.handleWorkerRequest(initReq, syncState);
+        if (syncInitPromise === p) syncInitPromise = null;
+        if (res.type === 'error') throw new Error(res.error);
+        return res;
+      });
+      syncInitPromise = p;
+      return p;
     }
 
     return new Promise((resolve, reject) => {
-      pendingInit.set(id, { resolve, reject, epoch });
+      pendingInit.set(id, { resolve, reject, epoch: initEpoch });
       try {
         worker.postMessage({ id, type: 'init', ...lastInit });
       } catch (err) {
         pendingInit.delete(id);
-        activateFallback(err?.message);
-        const res = handleWorkerRequest({ id, type: 'init', ...lastInit }, syncState);
-        if (res.type === 'error') reject(new Error(res.error));
-        else resolve(res);
+        activateFallback(err?.message).then(
+          (res) => {
+            if (!res) reject(abortError('Superseded before fallback ready'));
+            else if (res.type === 'error') reject(new Error(res.error));
+            else resolve(res);
+          },
+          reject,
+        );
       }
     });
   }
 
-  function requestCell(kind, cellIndex) {
+  function requestCell(kind, cellIndex, meta = null) {
     if (disposed) return Promise.reject(new Error('worldGenClient is disposed'));
     const currentEpoch = epoch;
     const id = nextId++;
+    const priority = priorityForRequest(kind, meta);
+    const distance = meta?.distance ?? 0;
     return new Promise((resolve, reject) => {
-      const entry = { id, kind, cellIndex, resolve, reject, epoch: currentEpoch, cancelled: false };
+      const entry = { id, kind, cellIndex, priority, distance, resolve, reject, epoch: currentEpoch, cancelled: false };
       if (useFallback || !worker) {
         inFlight.set(id, entry);
         runSyncCell(entry);
@@ -247,7 +340,9 @@ export function createWorldGenClient(options = {}) {
       }
       worker = null;
     }
-    handleWorkerRequest({ id: 0, type: 'dispose' }, syncState);
+    if (workerMod && syncState) {
+      workerMod.handleWorkerRequest({ id: 0, type: 'dispose' }, syncState);
+    }
   }
 
   return {

@@ -1,6 +1,7 @@
 // Procedural textures drawn on a 2D <canvas> — original artwork, no downloads.
 import * as THREE from 'three';
 import { seededRandom } from './geometry.js';
+import { BALLAST_TILE_M } from './trackGen.js';
 
 function canvasTexture(canvas, { repeat = 1, srgb = true } = {}) {
   const tex = new THREE.CanvasTexture(canvas);
@@ -168,7 +169,7 @@ export function makeWindowStripTexture() {
  * 0.7 m spacing fit one tile exactly and the pattern repeats without a seam.
  * bump: grey-scale stones for a bumpMap (pbr presets only).
  */
-export const BALLAST_TILE_M = 2.1;
+export { BALLAST_TILE_M };
 export function makeBallastTexture({ sleepers = false, bump = false } = {}) {
   const size = 256;
   const c = document.createElement('canvas');

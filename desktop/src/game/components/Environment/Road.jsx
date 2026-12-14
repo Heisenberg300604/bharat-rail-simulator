@@ -445,6 +445,8 @@ export default function Road() {
       vehicle: createVehicleMaterial(),
       lamp: new THREE.MeshBasicMaterial({ vertexColors: true }),
     };
+    sceneRefs.setupCsmMaterial?.(mats.vc);
+    sceneRefs.setupCsmMaterial?.(mats.vehicle);
     const vehicles = Object.fromEntries(Object.entries(VEHICLE_TYPES).map(([id, t]) => [id, t.build()]));
     return {
       mats,
@@ -464,21 +466,22 @@ export default function Road() {
   const wet = !!quality.wetSheen;
   const surface = useMemo(() => {
     const roadMaps = pbr && !cheap ? makeRoadPbrMaps() : null;
-    return {
-      road: litMaterial(
-        {
-          color: '#2f3134',
-          roughness: roadMaps ? 0.96 : 0.92,
-          ...(roadMaps ? { ...roadMaps, bumpScale: 0.03 } : {}),
-          polygonOffset: true,
-          polygonOffsetFactor: -1,
-          polygonOffsetUnits: -1,
-        },
-        cheap,
-        { pbr, wet },
-      ),
-      marking: litMaterial({ color: '#ece8dc', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, cheap, { pbr, wet }),
-    };
+    const road = litMaterial(
+      {
+        color: '#2f3134',
+        roughness: roadMaps ? 0.96 : 0.92,
+        ...(roadMaps ? { ...roadMaps, bumpScale: 0.03 } : {}),
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -1,
+      },
+      cheap,
+      { pbr, wet },
+    );
+    const marking = litMaterial({ color: '#ece8dc', roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, cheap, { pbr, wet });
+    sceneRefs.setupCsmMaterial?.(road);
+    sceneRefs.setupCsmMaterial?.(marking);
+    return { road, marking };
   }, [cheap, pbr, wet]);
   useEffect(
     () => () => {

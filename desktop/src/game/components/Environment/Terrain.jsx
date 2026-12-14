@@ -365,9 +365,9 @@ export default function Terrain() {
           cellRanges,
           ...cfg,
           jumpThresholdM: 150,
-          onRequest(cellIndex, reqToken) {
+          onRequest(cellIndex, reqToken, distance) {
             client
-              .requestCell('terrain', cellIndex)
+              .requestCell('terrain', cellIndex, { distance })
               .then((data) => {
                 if (activeGen !== gen || !streamer) return;
                 streamer.markReady(cellIndex, data, reqToken);

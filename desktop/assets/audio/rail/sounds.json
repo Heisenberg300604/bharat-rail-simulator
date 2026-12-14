@@ -144,42 +144,6 @@
     }
   },
   {
-    "file": "roll-ext-fast-b.mp3",
-    "sourceTitle": "12479 Suryanagari Express (from Jodhpur to Bandra) passing Basni railway station, -12 July 2022.webm (Wikimedia Commons; originally YouTube)",
-    "sourceUrl": "https://commons.wikimedia.org/wiki/File:12479_Suryanagari_Express_(from_Jodhpur_to_Bandra)_passing_Basni_railway_station,_-12_July_2022.webm",
-    "creator": "My Family by Vijay Singh Choudhary",
-    "licence": "CC BY 3.0",
-    "licenceUrl": "https://creativecommons.org/licenses/by/3.0/",
-    "verifiedOn": "2026-11-08",
-    "indian": true,
-    "excerpt": "24.0–38.0 s of the video's audio (+1.0 s loop crossfade)",
-    "processing": "Audio extracted with ffmpeg from the Commons 240p VP9/Opus transcode; mono; 2nd-order high-pass 25 Hz; made seamlessly loopable by equal-power crossfading the 1.0 s that follows the excerpt into its first 1.0 s; normalised to -20 LUFS integrated (linear gain, ffmpeg ebur128 measurement); LAME VBR -q:a 2, 44.1 kHz mono.",
-    "recordedSpeedKmh": 100,
-    "loopable": true,
-    "notes": "Trackside: 12479 Suryanagari Express coaches passing Basni station (Jodhpur), after the locomotive. Very steady (env std 1.46 dB, only 0.57 strong HF onsets/s). Brighter than roll-ext-fast. Smartphone audio. Speed LOW confidence (~100–110 km/h from a strong 10.75 Hz modulation).",
-    "qc": {
-      "durationS": 14.0,
-      "lufs": -20.0,
-      "truePeakDb": -6.5,
-      "hfOnsetsPerSec_z4": 3.0,
-      "hfStrongOnsetsPerSec_z8": 0.57,
-      "lfStrongOnsetsPerSec_z8": 0.57,
-      "onsetAutocorrPeak": 0.39,
-      "onsetAutocorrLagS": 0.116,
-      "envStdDb": 1.46,
-      "centroidHz": 829.0,
-      "bandsDb_20_100_300_1k_3k_8k": [
-        -9.5,
-        -4.5,
-        -4.8,
-        -8.2,
-        -14.2,
-        -19.7
-      ],
-      "limiter": false
-    }
-  },
-  {
     "file": "roll-ext-vestibule.mp3",
     "sourceTitle": "passengerWagonColdTambour.flac",
     "sourceUrl": "https://freesound.org/people/Zabuhailo/sounds/194164/",
@@ -603,43 +567,6 @@
     }
   },
   {
-    "file": "squeal-2.mp3",
-    "sourceTitle": "train screech.wav",
-    "sourceUrl": "https://freesound.org/people/cognito%20perceptu/sounds/181868/",
-    "creator": "cognito perceptu",
-    "licence": "CC0 1.0",
-    "licenceUrl": "https://creativecommons.org/publicdomain/zero/1.0/",
-    "verifiedOn": "2026-11-08",
-    "indian": false,
-    "excerpt": "31.0–36.0 s (+0.5 s loop crossfade)",
-    "processing": "HP 300 Hz (removes distant-train rumble); equal-power 0.5 s loop crossfade; -20 LUFS; LAME -q:a 2.",
-    "recordedSpeedKmh": null,
-    "loopable": true,
-    "notes": "Higher 'singing' wheel screech (~4.9 kHz) from a moderate distance in woodland; not Indian. Use as a second, higher squeal layer.",
-    "qc": {
-      "durationS": 5.0,
-      "lufs": -20.0,
-      "truePeakDb": -9.0,
-      "peakDbfs": -9.1,
-      "rmsDbfs": -23.0,
-      "hfOnsetsPerSec_z4": 2.8,
-      "hfStrongOnsetsPerSec_z8": 1.2,
-      "lfStrongOnsetsPerSec_z8": 1.0,
-      "onsetAutocorrPeak": 0.12,
-      "onsetAutocorrLagS": 0.273,
-      "envStdDb": 1.98,
-      "centroidHz": 4059.0,
-      "bandsDb_20_100_300_1k_3k_8k": [
-        -48.5,
-        -22.8,
-        -10.5,
-        -8.2,
-        -1.2,
-        -41.0
-      ]
-    }
-  },
-  {
     "file": "brake-squeal-1.mp3",
     "sourceTitle": "High Speed Train - brakes and stop - train station platform.wav",
     "sourceUrl": "https://freesound.org/people/ValentinPetiteau/sounds/656607/",
@@ -659,28 +586,6 @@
       "truePeakDb": -1.0,
       "peakDbfs": -1.0,
       "rmsDbfs": -17.7
-    }
-  },
-  {
-    "file": "brake-squeal-2.mp3",
-    "sourceTitle": "train_breaking_outside.WAV",
-    "sourceUrl": "https://freesound.org/people/Anton/sounds/23641/",
-    "creator": "Anton",
-    "licence": "CC BY 4.0",
-    "licenceUrl": "https://creativecommons.org/licenses/by/4.0/",
-    "verifiedOn": "2026-11-08",
-    "indian": false,
-    "excerpt": "1.5–7.15 s (to end of file)",
-    "processing": "HP 25 Hz; 0.2 s fade-in, 0.15 s fade-out; peak-normalised -1 dBFS; LAME -q:a 2.",
-    "recordedSpeedKmh": null,
-    "loopable": false,
-    "notes": "Train coming to a standstill, 'lots of screeching and squealing' (Sennheiser MKH-415T, Sound Devices 722). More grinding/broadband than tonal; ends at the stop. Not Indian.",
-    "qc": {
-      "durationS": 5.65,
-      "lufs": -16.0,
-      "truePeakDb": -0.8,
-      "peakDbfs": -0.9,
-      "rmsDbfs": -17.5
     }
   },
   {

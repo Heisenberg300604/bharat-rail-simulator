@@ -88,7 +88,7 @@ pub fn valid_key(key: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
 
-/// Write `bytes` to `path` atomically: `<path>.tmp`, flush to disk, then rename over the old file.
+/// Write `bytes` to `path` atomically: `<path>.tmp`, flush, then rename over the old file.
 pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let mut tmp_name = path.as_os_str().to_owned();
     tmp_name.push(".tmp");
@@ -97,9 +97,17 @@ pub fn atomic_write(path: &Path, bytes: &[u8]) -> io::Result<()> {
         let mut file = File::create(&tmp)?;
         file.write_all(bytes)?;
         file.flush()?;
-        file.sync_all()?;
     }
-    fs::rename(&tmp, path)
+    for attempt in 0..5 {
+        match fs::rename(&tmp, path) {
+            Ok(()) => return Ok(()),
+            Err(e) if e.kind() == io::ErrorKind::PermissionDenied && attempt < 4 => {
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(())
 }
 
 fn lock_err() -> String {
@@ -108,29 +116,34 @@ fn lock_err() -> String {
 
 #[tauri::command]
 pub async fn store_load_all(data: State<'_, DataRoot>) -> Result<HashMap<String, String>, String> {
-    let mut out = HashMap::new();
-    let entries = match fs::read_dir(data.store_dir()) {
-        Ok(entries) => entries,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(out),
-        Err(e) => return Err(e.to_string()),
-    };
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.extension().and_then(|e| e.to_str()) != Some("json") {
-            continue;
-        }
-        let Some(key) = path.file_stem().and_then(|s| s.to_str()) else {
-            continue;
+    let dir = data.store_dir();
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = HashMap::new();
+        let entries = match fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(out),
+            Err(e) => return Err(e.to_string()),
         };
-        if !valid_key(key) {
-            continue;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("json") {
+                continue;
+            }
+            let Some(key) = path.file_stem().and_then(|s| s.to_str()) else {
+                continue;
+            };
+            if !valid_key(key) {
+                continue;
+            }
+            // A file that cannot be read as text is skipped rather than failing the whole load.
+            if let Ok(text) = fs::read_to_string(&path) {
+                out.insert(key.to_string(), text);
+            }
         }
-        // A file that cannot be read as text is skipped rather than failing the whole load.
-        if let Ok(text) = fs::read_to_string(&path) {
-            out.insert(key.to_string(), text);
-        }
-    }
-    Ok(out)
+        Ok(out)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -139,10 +152,14 @@ pub async fn store_put(data: State<'_, DataRoot>, key: String, json: String) -> 
         return Err("invalid store key".into());
     }
     serde_json::from_str::<IgnoredAny>(&json).map_err(|e| format!("invalid JSON: {e}"))?;
-    let _guard = data.write_lock.lock().map_err(|_| lock_err())?;
-    fs::create_dir_all(data.store_dir()).map_err(|e| e.to_string())?;
+    let lock = data.write_lock.clone();
     let path = data.store_dir().join(format!("{key}.json"));
-    atomic_write(&path, json.as_bytes()).map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = lock.lock().map_err(|_| lock_err())?;
+        atomic_write(&path, json.as_bytes()).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -151,16 +168,21 @@ pub async fn runs_append(data: State<'_, DataRoot>, json: String) -> Result<(), 
         return Err("run record must be one line".into());
     }
     serde_json::from_str::<IgnoredAny>(&json).map_err(|e| format!("invalid JSON: {e}"))?;
-    let _guard = data.write_lock.lock().map_err(|_| lock_err())?;
-    fs::create_dir_all(data.store_dir()).map_err(|e| e.to_string())?;
-    let mut file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(data.store_dir().join("runs.jsonl"))
-        .map_err(|e| e.to_string())?;
-    file.write_all(format!("{json}\n").as_bytes())
-        .map_err(|e| e.to_string())?;
-    file.sync_data().map_err(|e| e.to_string())
+    let lock = data.write_lock.clone();
+    let path = data.store_dir().join("runs.jsonl");
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = lock.lock().map_err(|_| lock_err())?;
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(path)
+            .map_err(|e| e.to_string())?;
+        file.write_all(format!("{json}\n").as_bytes())
+            .map_err(|e| e.to_string())?;
+        file.sync_data().map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -171,21 +193,25 @@ pub async fn write_log(data: State<'_, DataRoot>, line: String) -> Result<(), St
         .take(LOG_LINE_MAX_CHARS)
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
-    let _guard = data.write_lock.lock().map_err(|_| lock_err())?;
+    let lock = data.write_lock.clone();
     let dir = data.logs_dir();
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let log = dir.join("brs.log");
-    let size = fs::metadata(&log).map(|m| m.len()).unwrap_or(0);
-    if size + clean.len() as u64 + 1 > LOG_ROTATE_BYTES {
-        let _ = fs::rename(&log, dir.join("brs.log.1"));
-    }
-    let mut file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&log)
-        .map_err(|e| e.to_string())?;
-    file.write_all(format!("{clean}\n").as_bytes())
-        .map_err(|e| e.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = lock.lock().map_err(|_| lock_err())?;
+        let log = dir.join("brs.log");
+        let size = fs::metadata(&log).map(|m| m.len()).unwrap_or(0);
+        if size + clean.len() as u64 + 1 > LOG_ROTATE_BYTES {
+            let _ = fs::rename(&log, dir.join("brs.log.1"));
+        }
+        let mut file = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&log)
+            .map_err(|e| e.to_string())?;
+        file.write_all(format!("{clean}\n").as_bytes())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// Pure: a safe file stem from a user-supplied name.
@@ -217,37 +243,50 @@ pub fn sanitize_name(name: &str) -> String {
 #[tauri::command]
 pub async fn save_png(
     data: State<'_, DataRoot>,
-    bytes: Vec<u8>,
-    name: String,
+    request: tauri::ipc::Request<'_>,
 ) -> Result<String, String> {
     const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("expected raw PNG body".into());
+    };
     if bytes.len() < 8 || bytes[..8] != SIGNATURE || bytes.len() > PNG_MAX_BYTES {
         return Err("not a PNG file".into());
     }
-    let _guard = data.write_lock.lock().map_err(|_| lock_err())?;
+    let bytes = bytes.to_vec();
+    let name = request
+        .headers()
+        .get("x-brs-name")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("screenshot")
+        .to_string();
+    let lock = data.write_lock.clone();
     let dir = data.screenshots_dir();
-    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let stem = sanitize_name(&name);
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = lock.lock().map_err(|_| lock_err())?;
+        let stem = sanitize_name(&name);
 
-    // create_new never overwrites: try the plain name, then "-2", "-3", ...
-    for n in 1..=999u32 {
-        let file_name = if n == 1 {
-            format!("{stem}.png")
-        } else {
-            format!("{stem}-{n}.png")
-        };
-        let path = dir.join(file_name);
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(mut file) => {
-                file.write_all(&bytes).map_err(|e| e.to_string())?;
-                file.sync_all().map_err(|e| e.to_string())?;
-                return Ok(path.to_string_lossy().into_owned());
+        // create_new never overwrites: try the plain name, then "-2", "-3", ...
+        for n in 1..=999u32 {
+            let file_name = if n == 1 {
+                format!("{stem}.png")
+            } else {
+                format!("{stem}-{n}.png")
+            };
+            let path = dir.join(file_name);
+            match OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(mut file) => {
+                    file.write_all(&bytes).map_err(|e| e.to_string())?;
+                    file.sync_all().map_err(|e| e.to_string())?;
+                    return Ok(path.to_string_lossy().into_owned());
+                }
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.to_string()),
             }
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e.to_string()),
         }
-    }
-    Err("too many screenshots with this name".into())
+        Err("too many screenshots with this name".into())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

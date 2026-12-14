@@ -10,13 +10,14 @@
 // costs ONE draw call and no per-frame JavaScript at all.
 import * as THREE from 'three';
 import { ModelBuilder } from '../modelBuilder.js';
+import { ANIM, ANIM2, SEATED, randomPerson } from './peopleRandom.js';
+
+export { ANIM, ANIM2, SEATED, randomPerson };
 
 // part ids → colour source
 const P = { skin: 0, top: 1, bottom: 2, hair: 3, shoes: 4, load: 5, shadow: 6, skirt: 7 };
 // limb ids → motion
 const L = { none: 0, lThigh: 1, rThigh: 2, lArm: 3, rArm: 4, skirt: 5, headLoad: 6, bag: 7, head: 8, lShin: 9, rShin: 10 };
-
-export const ANIM = { stand: 0, walk: 1, sit: 2, wave: 3 };
 
 const code = (part, limb) => new THREE.Color(part / 10, limb / 10, 0); // linear, not colour-managed
 
@@ -205,13 +206,6 @@ export function createPeopleMaterial({ v2 = false, near = false, uniforms: share
 // per person (aStyle.w) instead of an even glow at night. Vertex colour codes:
 // r = part / 20, g = limb / 20, b = shade (0 lit … 1 dark). Geometry:
 // world/models/peopleGeometry.js (near and far versions).
-
-export const ANIM2 = { ...ANIM, phone: 4, hips: 5, chat: 6, watch: 7 };
-/**
- * Seated variants (v2 only; ANIM.sit = hands on the lap). Coach passengers use them:
- * reading a phone, looking out of the window to their left (−z) or right (+z), dozing, arms folded.
- */
-export const SEATED = { phone: 8, lookLeft: 9, lookRight: 10, doze: 11, fold: 12 };
 
 const vertexCommonV2 = /* glsl */ `
   attribute vec3 aTop;
@@ -451,29 +445,7 @@ export function styleFor(person, phase, script) {
   return { hair: 0, beard: h2 < 0.35 ? 1 : h2 < 0.5 ? 2 : 0, garment: h3 < (se ? 0.3 : 0.06) ? 3 : h3 < (se ? 0.42 : 0.24) ? 1 : 0 };
 }
 
-const SKIN = ['#8d5524', '#a0662f', '#c68642', '#7a4a26', '#b5835a', '#6b4226', '#9a6a44'];
-const MEN_TOP = ['#f4f1ea', '#bcd3e6', '#e8e1d0', '#3c5a8a', '#7a2e2e', '#2f6b4f', '#d9a441', '#9aa3ad', '#f2f2f2', '#c8b28a', '#5b4e7a'];
-const MEN_BOTTOM = ['#2b2f3a', '#4a4f5a', '#7d6a50', '#efe9dc', '#1f2a44', '#2a2a2a', '#5e5545'];
-const SARI = ['#c2185b', '#e65100', '#2e7d32', '#6a1b9a', '#f9a825', '#00838f', '#d84315', '#ad1457', '#1565c0', '#ef6c00'];
-const KAMEEZ = ['#e91e63', '#ff7043', '#26a69a', '#7e57c2', '#ffca28', '#ec407a', '#42a5f5', '#8d6e63'];
-
-/**
- * Pick a random person. kind: 'man' | 'woman' | 'porter' | 'child' | undefined (random).
- * Returns { top, bottom, skin, sari, headLoad, bag, scale }.
- */
-export function randomPerson(rand, kind) {
-  const pick = (a) => a[Math.floor(rand() * a.length)];
-  const k = kind ?? (rand() < 0.08 ? 'porter' : rand() < 0.12 ? 'child' : rand() < 0.5 ? 'woman' : 'man');
-  const skin = pick(SKIN);
-  if (k === 'porter') return { kind: k, top: '#c4161c', bottom: '#efe9dc', skin, sari: 0, headLoad: 1, bag: 0, scale: 0.97 + rand() * 0.06 };
-  if (k === 'woman') {
-    const sari = rand() < 0.6;
-    const c = sari ? pick(SARI) : pick(KAMEEZ);
-    return { kind: k, top: sari ? c : c, bottom: sari ? c : rand() < 0.5 ? '#f3efe6' : pick(KAMEEZ), skin, sari: sari ? 1 : 0, headLoad: 0, bag: rand() < 0.15 ? 1 : 0, scale: 0.92 + rand() * 0.07 };
-  }
-  if (k === 'child') return { kind: k, top: pick([...KAMEEZ, ...MEN_TOP]), bottom: pick(MEN_BOTTOM), skin, sari: 0, headLoad: 0, bag: 0, scale: 0.58 + rand() * 0.12 };
-  return { kind: 'man', top: pick(MEN_TOP), bottom: pick(MEN_BOTTOM), skin, sari: 0, headLoad: 0, bag: rand() < 0.25 ? 1 : 0, scale: 0.97 + rand() * 0.08 };
-}
+// ------------------------------------------------------------------ crowd bounds & placement
 
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();

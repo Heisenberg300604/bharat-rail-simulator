@@ -18,14 +18,14 @@
 import { createPlacement, CROSS_HALF_WIDTH } from './placement.js';
 import { biomeFor } from './biomes.js';
 import { hashSeed, seededRandom } from './cellSeed.js';
-import { Kit, kitGeometryFromRaw } from './kit.js';
+import { Kit, yawFacing } from './kitCore.js';
 import { Occupancy } from './occupancy.js';
 import { generateSceneryCell, paletteFor, sceneryObjects } from './sceneryGen.js';
 import { HOUSES } from './models/houses.js';
 import * as P from './models/props.js';
 import { PLANTS } from './models/plants.js';
 import * as A from './models/animals.js';
-import { randomPerson, ANIM } from './models/people.js';
+import { randomPerson, ANIM } from './models/peopleRandom.js';
 
 export const RICH_CELL = 600;
 const BORDER_MARGIN = 1; // clearance inside [cs, ce) so adjacent cells leave a >= 2 m border gap
@@ -950,46 +950,41 @@ export function generateRichSceneryCell(ctx, cellIndex) {
   };
 }
 
-function rawKitHandle(raw) {
-  const geometry = kitGeometryFromRaw(raw);
-  return { geometry, build: () => geometry };
-}
-
-/**
- * Build the rich scenery for a whole route (compatibility wrapper over all cells
- * for Scenery.jsx until Wave 1D wires streaming).
- * Returns { far: Map<cell, { build }>, near: Map<cell, { build }>, removed: Set<classic item>, people: [] }.
- */
-export function buildRichScenery({ routeDef, route, terrain, branchLines = [], classic = null, density = 1 }) {
-  const ctx = prepareRichScenery({ routeDef, route, terrain, branchLines, classic, density });
-  const far = new Map();
-  const near = new Map();
-  const removed = new Set();
-  const people = [];
-  for (let c = ctx.minCell; c <= ctx.maxCell; c++) {
-    const cell = generateRichSceneryCell(ctx, c);
-    if (cell.far) far.set(c, rawKitHandle(cell.far));
-    if (cell.near) near.set(c, rawKitHandle(cell.near));
-    if (cell.people.length) people.push(...cell.people);
-    const bucket = ctx.classicByCell?.get(c);
-    if (bucket) {
-      for (const type of ['buildings', 'tanks', 'roundTrees', 'tallTrees', 'palms']) {
-        for (const idx of cell.removed[type]) removed.add(bucket[type][idx]);
-      }
-    }
-  }
-  return { far, near, removed, people };
-}
-
-// The villagers list is read by Crowds.jsx (people are drawn by the crowd shader).
-let richPeople = [];
+// The villagers map is tracked per streamed cell so Crowds builds/disposes only changed cells.
+const richPeopleCells = new Map();
+let richPeopleVersion = 0;
 const listeners = new Set();
-export function setRichPeople(list) {
-  richPeople = list;
+function emitRichPeople() {
+  richPeopleVersion++;
   for (const cb of listeners) cb();
 }
-export function getRichPeople() {
-  return richPeople;
+export function setRichPeopleCell(cellIndex, list) {
+  const people = Array.isArray(list) ? list : [];
+  const had = richPeopleCells.get(cellIndex);
+  if (!people.length) {
+    if (!had || !had.length) return;
+    richPeopleCells.delete(cellIndex);
+    emitRichPeople();
+    return;
+  }
+  richPeopleCells.set(cellIndex, people);
+  emitRichPeople();
+}
+export function deleteRichPeopleCell(cellIndex) {
+  if (!richPeopleCells.has(cellIndex)) return;
+  richPeopleCells.delete(cellIndex);
+  emitRichPeople();
+}
+export function clearRichPeople() {
+  if (richPeopleCells.size === 0) return;
+  richPeopleCells.clear();
+  emitRichPeople();
+}
+export function getRichPeopleCells() {
+  return richPeopleCells;
+}
+export function getRichPeopleVersion() {
+  return richPeopleVersion;
 }
 export function subscribeRichPeople(cb) {
   listeners.add(cb);

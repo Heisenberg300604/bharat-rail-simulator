@@ -38,7 +38,7 @@ function recordFloor(b) {
   return floor;
 }
 
-export function buildStation(length, layout, style, buildingSide, { modelBuilding = false } = {}) {
+export function buildStation(length, layout, style, buildingSide, { modelBuilding = false, separateOffice = false } = {}) {
   const b = new ModelBuilder();
   const floor = recordFloor(b);
   const lights = { tubes: [], posts: [], boards: [] }; // positions for night glows (station-local)
@@ -142,10 +142,19 @@ export function buildStation(length, layout, style, buildingSide, { modelBuildin
 
   // Foot-over-bridge spanning every platform, with a staircase down to each
   if (layout.fob) buildFob(b, L, PLATFORMS, style);
+  let officeGeos = null;
   if (layout.building === 'grand') buildGrandBuilding(b, PLATFORMS, style, buildingSide, lights);
-  else if (!modelBuilding) buildSmallBuilding(b, PLATFORMS, style, buildingSide, lights);
+  else if (!modelBuilding) {
+    if (separateOffice) {
+      const ob = new ModelBuilder();
+      buildSmallBuilding(ob, PLATFORMS, style, buildingSide, lights);
+      officeGeos = ob.build();
+    } else {
+      buildSmallBuilding(b, PLATFORMS, style, buildingSide, lights);
+    }
+  }
 
-  return { geos: b.build(), lights, floor };
+  return { geos: b.build(), officeGeos, lights, floor };
 }
 
 
@@ -267,7 +276,7 @@ function hangingSign(b, sign, key, x, zm, w, h) {
  * The realistic station. `station` is a built station (buildRoute); atlas from buildSignAtlas(station).
  * → { geos, lights, board } (board: the name board on the building, already added as a sign).
  */
-export function buildRealStation(station, atlas, { modelBuilding = false } = {}) {
+export function buildRealStation(station, atlas, { modelBuilding = false, separateOffice = false } = {}) {
   const b = new ModelBuilder();
   const floor = recordFloor(b);
   const lights = { tubes: [], posts: [], boards: [] };
@@ -469,6 +478,7 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
   const platformZs = PLATFORMS.map((p) => (zOf(p.lat[0]) + zOf(p.lat[1])) / 2);
   const ctx = { b, station, style, lights, L, zBack, zRight, fobX, fobX2, sign, platformZs };
   const sig = layout.building === 'grand' ? buildSignature(ctx) : null;
+  let officeGeos = null;
   let board = null;
   if (sig) board = sig.board;
   else if (layout.building === 'grand') {
@@ -478,7 +488,15 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
     buildHut(b, zBack, style, lights);
     board = { x: 0, y: PLATFORM_TOP + 2.6, z: zBack - 1 + 0.07, w: 2.6 };
   } else {
-    if (!modelBuilding) buildSmallBuilding(b, PLATFORMS, style, 1, lights);
+    if (!modelBuilding) {
+      if (separateOffice) {
+        const ob = new ModelBuilder();
+        buildSmallBuilding(ob, PLATFORMS, style, 1, lights);
+        officeGeos = ob.build();
+      } else {
+        buildSmallBuilding(b, PLATFORMS, style, 1, lights);
+      }
+    }
     board = { x: 0, y: PLATFORM_TOP + 5.6, z: zBack - 0.4, w: 7 };
   }
   if (board) sign('board', { w: board.w, h: board.w / boardAspect, pos: [board.x, board.y, board.z], rotY: 0, double: false });
@@ -494,5 +512,5 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
   // ---- sheds, workshops and the stabling yard (S5)
   if (layout.building === 'grand') buildYardAndSheds(ctx, rand);
 
-  return { geos: b.build(), lights, clockTower: sig?.clockTower ?? null, floor };
+  return { geos: b.build(), officeGeos, lights, clockTower: sig?.clockTower ?? null, floor };
 }

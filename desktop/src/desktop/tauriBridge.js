@@ -66,7 +66,10 @@ export async function savePngFile(image, defaultName) {
 /** Writes a PNG into data/screenshots/ with no dialog (Rust `save_png`). */
 export async function savePngToData(bytes, name) {
   if (!isTauri()) return null;
-  return invoke('save_png', { bytes: Array.from(bytes), name });
+  const raw = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return invoke('save_png', raw, {
+    headers: { 'x-brs-name': name || 'screenshot' },
+  });
 }
 
 export async function exportJsonFile(data, defaultName) {

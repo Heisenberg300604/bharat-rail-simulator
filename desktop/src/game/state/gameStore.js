@@ -8,7 +8,7 @@ import { useSyncExternalStore } from 'react';
 import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, trainConfigFor, difficultyFor, locoLength } from '../config/gameConfig.js';
 import { createRunStats, summarizeRunStats } from '../simulation/runStats.js';
 import { createRecords } from './records.js';
-import { storage } from './storage.js';
+import { storage, flushStorage } from './storage.js';
 import { createTrips, timeOfDayAt } from '../network/trip.js';
 import { createLessonState, lessonById } from '../simulation/driverSchool.js';
 import { createSignalling, nextSignal as findNextSignal } from '../simulation/signalling.js';
@@ -183,12 +183,36 @@ function loadSettings() {
     return defaults;
   }
 }
-function saveSettings() {
+let settingsSaveTimer = 0;
+function writeSettings() {
   try {
     storage.setItem('brs-settings', JSON.stringify(game.settings));
   } catch {
     /* storage unavailable (private mode) — settings just won't persist */
   }
+}
+export function flushSettingsSave() {
+  if (!settingsSaveTimer) return;
+  clearTimeout(settingsSaveTimer);
+  settingsSaveTimer = 0;
+  writeSettings();
+  flushStorage();
+}
+function saveSettings() {
+  clearTimeout(settingsSaveTimer);
+  settingsSaveTimer = setTimeout(() => {
+    settingsSaveTimer = 0;
+    writeSettings();
+  }, 300);
+  settingsSaveTimer.unref?.();
+}
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('beforeunload', flushSettingsSave);
+}
+if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushSettingsSave();
+  });
 }
 
 const initialSettings = loadSettings();
@@ -277,7 +301,21 @@ function saveBest(id, score) {
 let snapSettings = null; // the snapshot's copy of game.settings, kept until a setting changes
 let runSummary = { stats: null, value: null }; // summarizeRunStats of one run, computed once
 // The last object published for each structurally shared snapshot field (see shared()).
-const lastShared = { kavach: null, kavachTarget: null, vcd: null, lesson: null, signal: null };
+const lastShared = {
+  kavach: null,
+  kavachTarget: null,
+  vcd: null,
+  lesson: null,
+  signal: null,
+  nextLimit: null,
+  incident: null,
+  incidentTsr: null,
+  incidentAcp: null,
+  incidentRestriction: null,
+  incidentFailedSignal: null,
+  drone: null,
+  held: null,
+};
 
 /**
  * Structural sharing: returns the previously published object for `key` when every field
@@ -285,7 +323,7 @@ const lastShared = { kavach: null, kavachTarget: null, vcd: null, lesson: null, 
  * are never mutated; a changed field produces a new object.
  */
 function shared(key, next) {
-  if (next === null) {
+  if (next == null) {
     lastShared[key] = null;
     return null;
   }
@@ -329,18 +367,35 @@ export function currentSpeedLimit(train = game.train) {
 /** What the HUD shows about this run's incidents. */
 function incidentSnapshot() {
   const inc = game.incidents;
-  if (!inc) return null;
+  if (!inc) {
+    shared('incidentTsr', null);
+    shared('incidentAcp', null);
+    shared('incidentRestriction', null);
+    shared('incidentFailedSignal', null);
+    return null;
+  }
   const front = game.train.routeDistance;
   const out = {};
-  if (inc.tsr && front < inc.tsr.to + 50) out.cautionOrder = { from: inc.tsr.from, to: inc.tsr.to, kmh: inc.tsr.kmh };
-  if (inc.acp && (inc.acp.phase === 'venting' || inc.acp.phase === 'resetting')) out.acp = { phase: inc.acp.phase, coach: inc.acp.coach, left: inc.acp.resetLeft };
-  if (inc.restriction) out.restriction = { kmh: inc.restriction.kmh, distance: inc.restriction.to - front };
+  const tsr = shared('incidentTsr', inc.tsr && front < inc.tsr.to + 50 ? { from: inc.tsr.from, to: inc.tsr.to, kmh: inc.tsr.kmh } : null);
+  if (tsr) out.cautionOrder = tsr;
+  const acp = shared(
+    'incidentAcp',
+    inc.acp && (inc.acp.phase === 'venting' || inc.acp.phase === 'resetting')
+      ? { phase: inc.acp.phase, coach: inc.acp.coach, left: inc.acp.resetLeft }
+      : null,
+  );
+  if (acp) out.acp = acp;
+  const restriction = shared('incidentRestriction', inc.restriction ? { kmh: inc.restriction.kmh, distance: inc.restriction.to - front } : null);
+  if (restriction) out.restriction = restriction;
   const f = inc.failedSignal;
+  let failedRaw = null;
   if (f && !f.passed && game.signalling) {
     const sig = game.signalling.up.find((x) => x.s === f.s);
     const d = sig.s - front;
-    if (d > 0 && d < 1500) out.failedSignal = { name: sig.name, distance: d, waited: sig.failWaited, wait: sig.failWait, authorised: sig.authorised, codeSounded: f.codeSounded };
+    if (d > 0 && d < 1500) failedRaw = { name: sig.name, distance: d, waited: sig.failWaited, wait: sig.failWait, authorised: sig.authorised, codeSounded: f.codeSounded };
   }
+  const failedSignal = shared('incidentFailedSignal', failedRaw);
+  if (failedSignal) out.failedSignal = failedSignal;
   return out;
 }
 
@@ -374,8 +429,8 @@ function buildSnapshot() {
     emergency: t.emergency,
     tractionCut: t.tractionCut && t.lever > 0,
     speedLimit: limit,
-    nextLimit: nextSpeedLimit(limitsByStart(), t.routeDistance, limit),
-    incident: incidentSnapshot(),
+    nextLimit: shared('nextLimit', nextSpeedLimit(limitsByStart(), t.routeDistance, limit)),
+    incident: shared('incident', incidentSnapshot()),
     stoppingDistance: estimateStoppingDistance(t, game.trainCfg),
     screen: game.screen,
     routeFade: !!game.routeFade, // fading to dark before a route switch (selectRoute)
@@ -416,19 +471,21 @@ function buildSnapshot() {
     elapsed: game.journey.elapsed,
     cameraMode: game.cameraMode,
     cameraPicker: game.cameraPicker && game.screen === 'playing',
-    drone:
+    drone: shared(
+      'drone',
       game.cameraMode === 'drone'
         ? { mode: game.drone.mode, look: game.drone.look, height: game.drone.height, distance: game.drone.distance, speed: game.drone.speed }
         : null,
+    ),
     headlight: game.headlight,
     cabLight: game.cabLight,
     horn: game.input.horn,
-    held: {
+    held: shared('held', {
       up: !!game.input.leverUp,
       down: !!game.input.leverDown,
       apply: !!game.input.brakeApply,
       release: !!game.input.brakeRelease,
-    },
+    }),
     toast: game.toast && game.toast.until > now ? game.toast.text : null,
     settings: settingsForSnapshot(),
     fps: game.fps,
