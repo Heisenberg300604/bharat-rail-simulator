@@ -350,8 +350,8 @@ function buildRoadNetwork() {
     surfaces.push(ribbon(pts, 3.8, (k) => crossingY(lats[k])));
     markings.push(...dashes(pts.filter((_, k) => Math.abs(lats[k]) > 14)));
     // stop lines in front of each boom while the gates are down
-    stops[a] = [hi - (GATE_UP + 3.2)];
-    stops[b] = [-(GATE_DOWN - 3.2) + lo];
+    stops[a] = [hi - (GATE_UP + 3.5)];
+    stops[b] = [(GATE_DOWN - 3.5) - lo];
     return { ...lc, index: i, x: p.x, z: p.z, lx: p.lx, lz: p.lz, heading: p.heading, laneA: a, laneB: b };
   });
   // streetlights on the track side of the highway, arm reaching over the road

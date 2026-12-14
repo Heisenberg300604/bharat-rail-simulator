@@ -10,6 +10,8 @@
 //   client.cancelCell(kind, cellIndex);
 //   client.cancelAll();
 //   client.dispose();
+import { buildRouteCacheKey, decodeCellFromDisk, encodeCellForDisk, smartRouteCache } from '../smartCache.js';
+import { isTauri, readDiskCacheBytes, writeDiskCacheBytes } from '../../../desktop/tauriBridge.js';
 
 function abortError(message = 'World generation request cancelled') {
   const err = new Error(message);
@@ -47,6 +49,9 @@ export function createWorldGenClient(options = {}) {
 
   let worker = null;
   let useFallback = forceSync;
+  const cache = options.cache === false ? null : (options.cache ?? smartRouteCache);
+  const useDiskCache = options.diskCache !== false && !!cache && isTauri();
+  let activeCacheKey = null;
   let disposed = false;
   let nextId = 1;
   let epoch = 0;
@@ -113,13 +118,27 @@ export function createWorldGenClient(options = {}) {
     }
   }
 
+  function persistToDisk(routeKey, kind, cellIndex, data) {
+    if (!useDiskCache || !routeKey || data == null) return;
+    try {
+      const bytes = encodeCellForDisk(data);
+      writeDiskCacheBytes(routeKey, `${kind}_${cellIndex}`, bytes);
+    } catch {
+      // ignore disk cache serialization errors
+    }
+  }
+
   function executeSyncCell(entry) {
     if (disposed || entry.cancelled || entry.epoch !== epoch) return;
     inFlight.delete(entry.id);
     const res = workerMod.handleWorkerRequest({ id: entry.id, type: 'cell', kind: entry.kind, cellIndex: entry.cellIndex }, syncState);
     if (entry.cancelled || disposed || entry.epoch !== epoch) return;
     if (res.type === 'error') entry.reject(new Error(res.error));
-    else entry.resolve(res.data);
+    else {
+      cache?.setCell(activeCacheKey, entry.kind, entry.cellIndex, res.data);
+      persistToDisk(activeCacheKey, entry.kind, entry.cellIndex, res.data);
+      entry.resolve(res.data);
+    }
   }
 
   function runSyncCell(entry) {
@@ -205,7 +224,11 @@ export function createWorldGenClient(options = {}) {
       inFlight.delete(msg.id);
       if (!entry.cancelled && entry.epoch === epoch && !disposed) {
         if (msg.type === 'error') entry.reject(new Error(msg.error));
-        else entry.resolve(msg.data);
+        else {
+          cache?.setCell(activeCacheKey, entry.kind, entry.cellIndex, msg.data);
+          persistToDisk(activeCacheKey, entry.kind, entry.cellIndex, msg.data);
+          entry.resolve(msg.data);
+        }
       }
     }
     flushQueue();
@@ -268,6 +291,7 @@ export function createWorldGenClient(options = {}) {
     pendingInit.clear();
 
     const cleanDef = plainRouteDef(routeDef);
+    activeCacheKey = cache ? buildRouteCacheKey(cleanDef, quality, settings) : null;
     lastInit = { routeDef: cleanDef, quality, settings };
     const id = nextId++;
 
@@ -304,11 +328,14 @@ export function createWorldGenClient(options = {}) {
 
   function requestCell(kind, cellIndex, meta = null) {
     if (disposed) return Promise.reject(new Error('worldGenClient is disposed'));
+    const cached = cache && activeCacheKey ? cache.getCell(activeCacheKey, kind, cellIndex) : undefined;
+    if (cached !== undefined) return Promise.resolve(cached);
     const currentEpoch = epoch;
     const id = nextId++;
     const priority = priorityForRequest(kind, meta);
     const distance = meta?.distance ?? 0;
-    return new Promise((resolve, reject) => {
+
+    const dispatchGenerate = (resolve, reject) => {
       const entry = { id, kind, cellIndex, priority, distance, resolve, reject, epoch: currentEpoch, cancelled: false };
       if (useFallback || !worker) {
         inFlight.set(id, entry);
@@ -317,7 +344,34 @@ export function createWorldGenClient(options = {}) {
       }
       queued.push(entry);
       flushQueue();
-    });
+    };
+
+    if (useDiskCache && activeCacheKey) {
+      const rk = activeCacheKey;
+      return new Promise((resolve, reject) => {
+        readDiskCacheBytes(rk, `${kind}_${cellIndex}`).then((raw) => {
+          if (disposed || epoch !== currentEpoch) {
+            reject(abortError('Superseded during disk cache lookup'));
+            return;
+          }
+          if (raw) {
+            try {
+              const decoded = decodeCellFromDisk(raw);
+              if (decoded != null) {
+                cache.setCell(rk, kind, cellIndex, decoded);
+                resolve(decoded);
+                return;
+              }
+            } catch {
+              // corrupted cache file: fall back to regenerating
+            }
+          }
+          dispatchGenerate(resolve, reject);
+        });
+      });
+    }
+
+    return new Promise(dispatchGenerate);
   }
 
   function dispose() {

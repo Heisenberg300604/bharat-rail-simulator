@@ -21,6 +21,7 @@ import {
   cycleDroneMode,
   toggleDroneLook,
   toggleCameraPicker,
+  requestPlatformAction,
 } from '../state/gameStore.js';
 import { photoKeys } from '../components/Cameras/photoInput.js';
 import { droneKeys, releaseDroneKeys } from '../components/Cameras/droneInput.js';
@@ -44,6 +45,7 @@ const PRESS_KEYS = {
   KeyV: acknowledgeVcd,
   KeyC: toggleCamera,
   KeyR: requestRestart,
+  KeyQ: requestPlatformAction,
   KeyE: emergencyBrake,
   Backspace: emergencyBrake,
   Digit1: () => setCamera('cab'),

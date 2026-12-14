@@ -1643,9 +1643,10 @@ class AudioEngine {
     const station = env.stationProximityAt ? env.stationProximityAt(L.s) : (env.stationProximity ?? 0);
     const road = env.roadProximityAt ? env.roadProximityAt(L.s) : (env.roadProximity ?? 0);
     if (env.passingAiTrain) this.playPassby(L.ext ? 1 : 0.8);
-    if (station > 0.65 && v < 12) this.playAnnouncement();
-    setT(this.announcementGain.gain, station > 0.04 ? MIX.announcement * Math.pow(station, 1.8) * (this.announcementDuck ?? 1) : 0, now, 0.25);
-    if (station <= 0.02 && this.announcementSource) {
+    const announcementsOn = mode !== 'off' && !!env.spokenAnnouncements;
+    if (announcementsOn && station > 0.65 && v < 12) this.playAnnouncement();
+    setT(this.announcementGain.gain, announcementsOn && station > 0.04 ? MIX.announcement * Math.pow(station, 1.8) * (this.announcementDuck ?? 1) : 0, now, 0.25);
+    if ((!announcementsOn || station <= 0.02) && this.announcementSource) {
       try {
         this.announcementSource.stop();
       } catch {
@@ -1671,10 +1672,11 @@ class AudioEngine {
     const seaEp = this.episode('sea', mode, dt, [35, 75], [25, 60]);
     const seaLevel = MIX_SEA * (env.water ?? 0) * seaEp * (1 - e.rain * 0.4);
     if (!this.sea && seaLevel > SILENT) this.sea = this.makeSea();
+    const ambScale = mode === 'off' ? 0 : 1;
     this.fadeVoice(this.sea, seaLevel, now, 2.5);
-    this.fadeVoice(a.station, MIX.station * station * (atOrigin ? 1 : 0.35), now, 1.2);
-    this.fadeVoice(a.stationBusy1, MIX.station * 0.8 * station * (atOrigin ? 0.7 : 0.2), now, 1.2);
-    this.fadeVoice(a.stationBusy2, MIX.station * 0.9 * station * (atOrigin ? 0.15 : 1), now, 1.2);
+    this.fadeVoice(a.station, MIX.station * station * ambScale * (atOrigin ? 1 : 0.35), now, 1.2);
+    this.fadeVoice(a.stationBusy1, MIX.station * 0.8 * station * ambScale * (atOrigin ? 0.7 : 0.2), now, 1.2);
+    this.fadeVoice(a.stationBusy2, MIX.station * 0.9 * station * ambScale * (atOrigin ? 0.15 : 1), now, 1.2);
     // level-crossing bell while the gates close/are closed, by distance
     const lcD = env.lcDistance ?? Infinity;
     this.fadeVoice(a.lcBell, env.lcBell ? MIX.lcBell / (1 + lcD / 60) : 0, now, 0.15);

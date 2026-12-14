@@ -18,15 +18,12 @@ import ChunkedMeshes, { createMeshCells } from '../../world/ChunkedMeshes.jsx';
 import { SCENERY_CELL_M, paletteFor } from '../../world/sceneryGen.js';
 import { RICH_CELL, setRichPeopleCell, deleteRichPeopleCell, clearRichPeople } from '../../world/richScenery.js';
 import { kitGeometryFromRaw } from '../../world/kit.js';
-import { makeSceneryAtlas, makeKitMaterial, kitGlow } from '../../world/sceneryAtlas.js';
-import { applyWindSway } from '../../world/models/plants.js';
-import { buildNearTreeGeometries, buildNearGrassGeometry } from '../../world/models/nearPlants.js';
+import { makeSceneryAtlas, makeKitMaterial, makeVolumetricTreeMaterial, volumetricSunDir, volumetricSunColor, kitGlow } from '../../world/sceneryAtlas.js';
+import { applyWindSway, buildNearTreeGeometries } from '../../world/models/plants.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { createWorldStreamer } from '../../world/worldStreamer.js';
 
-const NEAR_TREE_LAT = 120;
-const NEAR_GRASS_MAX_DIST = 250;
 const INIT_REMOVED = {};
 
 function sameMask(a, b) {
@@ -142,19 +139,20 @@ function streamingConfig(quality) {
   };
 }
 
-const isNearTree = (i, buf) => Math.abs(buf.lat[i]) < NEAR_TREE_LAT;
-const isFarTree = (i, buf) => Math.abs(buf.lat[i]) >= NEAR_TREE_LAT;
-
 export default function Scenery() {
   const quality = useQuality();
   const qKey = useGameValue((s) => s.settings.quality);
   // Ultra Low (quality.forceClassic) draws Classic whatever the setting says
   const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
-  const nearTrees = !!quality.nearTrees;
+  const treeDetailLat = quality.treeDetailLat ?? 120;
+  const nearTrees = !!quality.volumetricTrees;
+  const treeBacklight = !!quality.treeBacklight;
   const windSway = !!quality.windSway;
   const pbr = !!quality.pbr;
   const cheap = cheapFor(quality);
   const nearCastShadow = quality.shadowMode === 'full' || quality.shadowMode === 'csm';
+  const isNearTree = (i, buf) => nearTrees && Math.abs(buf.lat[i]) < treeDetailLat;
+  const isFarTree = (i, buf) => !nearTrees || Math.abs(buf.lat[i]) >= treeDetailLat;
 
   // Atlas & Kit material: needed for Rich scenery AND for near 3D trees/grass (`TILE.LEAVES` / `TILE.BARK`).
   const kitAtlas = useMemo(() => {
@@ -170,11 +168,11 @@ export default function Scenery() {
   );
   useEffect(() => () => kitRes?.material.dispose(), [kitRes]);
 
-  const nearGrassMat = useMemo(
-    () => (kitAtlas && nearTrees ? makeKitMaterial(kitAtlas, cheap, { pbr, windSway, swayAmp: 0.08, swayHeight: 1.0 }) : null),
-    [kitAtlas, nearTrees, cheap, pbr, windSway],
+  const volTreeMat = useMemo(
+    () => (kitAtlas && nearTrees ? makeVolumetricTreeMaterial(kitAtlas, cheap, { pbr, windSway, backlight: treeBacklight }) : null),
+    [kitAtlas, nearTrees, cheap, pbr, windSway, treeBacklight],
   );
-  useEffect(() => () => nearGrassMat?.dispose(), [nearGrassMat]);
+  useEffect(() => () => volTreeMat?.dispose(), [volTreeMat]);
 
   const rough = useMemo(() => {
     const treeMat = litMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }, cheap);
@@ -220,15 +218,14 @@ export default function Scenery() {
 
   const nearGeo = useMemo(() => {
     if (!nearTrees) return null;
-    return {
-      ...buildNearTreeGeometries(17),
-      grass: buildNearGrassGeometry(29, biomeFor(ROUTE).ground.grass),
-    };
+    return buildNearTreeGeometries(17);
   }, [nearTrees]);
   useEffect(
     () => () => {
       if (!nearGeo) return;
-      for (const g of Object.values(nearGeo)) g?.dispose();
+      nearGeo.round?.geometry?.dispose();
+      nearGeo.tall?.geometry?.dispose();
+      nearGeo.palm?.geometry?.dispose();
     },
     [nearGeo],
   );
@@ -241,14 +238,16 @@ export default function Scenery() {
     sceneRefs.setupCsmMaterial?.(assets.tankMat);
     sceneRefs.setupCsmMaterial?.(assets.postMat);
     if (kitRes?.material) sceneRefs.setupCsmMaterial?.(kitRes.material);
-    if (nearGrassMat) sceneRefs.setupCsmMaterial?.(nearGrassMat);
-  }, [quality.shadowMode, rough, assets, kitRes, nearGrassMat]);
+    if (volTreeMat) sceneRefs.setupCsmMaterial?.(volTreeMat);
+  }, [quality.shadowMode, rough, assets, kitRes, volTreeMat]);
 
   useEffect(
     () =>
       onEnvironmentChange((env) => {
         windowGlow.value = 1.4 * env.lamps * env.night;
         kitGlow.value = 1.4 * env.lamps * env.night;
+        if (env.sunDir) volumetricSunDir.value.copy(env.sunDir);
+        if (env.sunColor) volumetricSunColor.value.set(env.sunColor);
       }),
     [],
   );
@@ -268,7 +267,6 @@ export default function Scenery() {
       nearRoundTrees: createInstanceCells(),
       nearTallTrees: createInstanceCells(),
       nearPalms: createInstanceCells(),
-      nearGrass: createInstanceCells(),
     }),
     [],
   );
@@ -382,12 +380,6 @@ export default function Scenery() {
             pools.rocks.setCell(cellIndex, cellData.rocks, { palette: palette.rock });
             pools.kmPosts.setCell(cellIndex, cellData.kmPosts);
             applyRemovedSensitive(cellIndex, cellData, INIT_REMOVED, removed);
-            if (nearTrees) {
-              if (cellData.nearGrass) pools.nearGrass.setCell(cellIndex, cellData.nearGrass);
-              else pools.nearGrass.deleteCell(cellIndex);
-            } else {
-              pools.nearGrass.deleteCell(cellIndex);
-            }
             return cellIndex;
           },
           onEvict(cellIndex) {
@@ -474,7 +466,6 @@ export default function Scenery() {
 
   const far = quality.sceneryDistance;
   const nearTreeMaxDist = Math.min(quality.detailDistance, 600);
-  const nearGrassMaxDist = Math.min(quality.detailDistance, NEAR_GRASS_MAX_DIST);
 
   return (
     <group>
@@ -488,41 +479,35 @@ export default function Scenery() {
       <StreamedInstances pool={pools.tanks} geometry={assets.tank} material={assets.tankMat} maxDistance={quality.detailDistance} />
       <StreamedInstances pool={pools.kmPosts} geometry={assets.unitBox} material={assets.postMat} maxDistance={quality.detailDistance} />
 
-      {nearTrees && nearGeo && kitRes && (
+      {nearTrees && nearGeo && volTreeMat && (
         <>
           <StreamedInstances
             pool={pools.nearRoundTrees}
-            geometry={nearGeo.round}
-            material={kitRes.material}
+            geometry={nearGeo.round.geometry}
+            shadowRange={nearGeo.round}
+            material={volTreeMat}
             maxDistance={nearTreeMaxDist}
             castShadow={nearCastShadow}
             receiveShadow
           />
           <StreamedInstances
             pool={pools.nearTallTrees}
-            geometry={nearGeo.tall}
-            material={kitRes.material}
+            geometry={nearGeo.tall.geometry}
+            shadowRange={nearGeo.tall}
+            material={volTreeMat}
             maxDistance={nearTreeMaxDist}
             castShadow={nearCastShadow}
             receiveShadow
           />
           <StreamedInstances
             pool={pools.nearPalms}
-            geometry={nearGeo.palm}
-            material={kitRes.material}
+            geometry={nearGeo.palm.geometry}
+            shadowRange={nearGeo.palm}
+            material={volTreeMat}
             maxDistance={nearTreeMaxDist}
             castShadow={nearCastShadow}
             receiveShadow
           />
-          {nearGrassMat && (
-            <StreamedInstances
-              pool={pools.nearGrass}
-              geometry={nearGeo.grass}
-              material={nearGrassMat}
-              maxDistance={nearGrassMaxDist}
-              receiveShadow
-            />
-          )}
         </>
       )}
 

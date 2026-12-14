@@ -221,6 +221,7 @@
 }
 
 .hud-service {
+  pointer-events: auto;
   --service-accent: var(--accent);
   width: 300px;
   min-height: 118px;
@@ -1094,6 +1095,7 @@
 }
 @media (max-width: 820px) {
   .hud-service {
+  pointer-events: auto;
     width: 245px;
   }
   .dial {
@@ -1114,6 +1116,87 @@
     right: 10px;
     bottom: 10px;
   }
+}
+
+.dial__target-bug {
+  fill: #38bdf8;
+  stroke: #090c11;
+  stroke-width: 1.2;
+}
+
+.vbar__fill--tgt {
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
+}
+
+.hud-target-readout {
+  display: block;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #38bdf8;
+  line-height: 1;
+  margin-top: 2px;
+}
+
+.limit-sign--btn {
+  cursor: pointer;
+  padding: 0;
+  transition: transform 100ms ease;
+}
+
+.limit-sign--btn:hover {
+  transform: scale(1.06);
+}
+
+.hud-signal__route {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.hud-pf-req-group {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-pf-req-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border: 1px solid rgba(245, 158, 11, 0.65);
+  border-radius: 4px;
+  background: rgba(245, 158, 11, 0.2);
+  color: #fde68a;
+  font-size: 0.68rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.hud-pf-req-btn:hover {
+  background: rgba(245, 158, 11, 0.34);
+}
+
+.hud-pf-req-btn.is-selected {
+  background: #f59e0b;
+  color: #0b0f17;
+  border-color: #fbbf24;
+}
+
+.hud-pf-req-btn kbd {
+  font-family: inherit;
+  font-size: 0.64rem;
+  padding: 0 3px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.35);
 }
 
 @media (forced-colors: active) {

@@ -3,6 +3,8 @@
 // banana, bamboo, thorny scrub (babool / prosopis), bushes and grass tufts.
 // Built into a Kit at the current frame (origin on the ground). `sc` scales
 // the whole plant; foliage uses the LEAVES tile tinted by its colour.
+import * as THREE from 'three';
+import { seededRandom } from '../cellSeed.js';
 import { TILE } from '../sceneryTiles.js';
 
 const leafOpts = (extra = null) => (extra ? { tile: TILE.LEAVES, uvScale: 2, ...extra } : { tile: TILE.LEAVES, uvScale: 2 });
@@ -219,4 +221,357 @@ export function applyWindSway(material, { amp = 0.12, height = 7, tileMask = nul
       );
   };
   return material;
+}
+
+// ---- Volumetric Cluster Trees & Opaque Grass Clump (Phase 2 & 3) ----
+
+function createVolBuilder() {
+  const pos = [];
+  const norm = [];
+  const uv = [];
+  const col = [];
+  const tile = [];
+  const depth = [];
+  const offset = [];
+  const idx = [];
+  const _c = new THREE.Color();
+
+  const pushVert = (px, py, pz, nx, ny, nz, u, v, r, g, b, t, d, ox, oy) => {
+    const i = pos.length / 3;
+    pos.push(px, py, pz);
+    norm.push(nx, ny, nz);
+    uv.push(u, v);
+    col.push(r, g, b);
+    tile.push(t);
+    depth.push(d);
+    offset.push(ox, oy);
+    return i;
+  };
+
+  const addTaperedCylinder = (x0, y0, z0, x1, y1, z1, r0, r1, segs, hexCol, tileId, dVal = 1.0) => {
+    _c.set(hexCol);
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const dz = z1 - z0;
+    const len = Math.hypot(dx, dy, dz) || 1;
+    const ax = dx / len;
+    const ay = dy / len;
+    const az = dz / len;
+    // Orthonormal basis perpendicular to axis
+    let ux = Math.abs(ay) < 0.9 ? 0 : 1;
+    let uy = Math.abs(ay) < 0.9 ? 1 : 0;
+    let uz = 0;
+    // t = cross(a, u)
+    let tx = ay * uz - az * uy;
+    let ty = az * ux - ax * uz;
+    let tz = ax * uy - ay * ux;
+    const tl = Math.hypot(tx, ty, tz) || 1;
+    tx /= tl;
+    ty /= tl;
+    tz /= tl;
+    // b = cross(t, a)
+    const bx = ty * az - tz * ay;
+    const by = tz * ax - tx * az;
+    const bz = tx * ay - ty * ax;
+
+    const base = pos.length / 3;
+    for (let i = 0; i <= segs; i++) {
+      const th = (i / segs) * Math.PI * 2;
+      const cs = Math.cos(th);
+      const sn = Math.sin(th);
+      const nx = tx * cs + bx * sn;
+      const ny = ty * cs + by * sn;
+      const nz = tz * cs + bz * sn;
+      const uCoord = i / segs;
+      pushVert(x0 + nx * r0, y0 + ny * r0, z0 + nz * r0, nx, ny, nz, uCoord, 0, _c.r, _c.g, _c.b, tileId, dVal, 0, 0);
+      pushVert(x1 + nx * r1, y1 + ny * r1, z1 + nz * r1, nx, ny, nz, uCoord, 1, _c.r, _c.g, _c.b, tileId, dVal, 0, 0);
+    }
+    for (let i = 0; i < segs; i++) {
+      const a = base + i * 2;
+      const b = a + 1;
+      const c = a + 2;
+      const d = a + 3;
+      idx.push(a, c, b, b, c, d);
+    }
+  };
+
+  const addClusterCard = (cx, cy, cz, halfW, halfH, canopyCenter, canopyRadius, hexCol, uvRot, randShade) => {
+    _c.set(hexCol);
+    const bright = 0.88 + randShade * 0.24;
+    const r = Math.min(1, _c.r * bright);
+    const g = Math.min(1, _c.g * bright);
+    const b = Math.min(1, _c.b * bright);
+
+    // Spherified normal biased slightly upward
+    let nx = cx - canopyCenter[0];
+    let ny = cy - canopyCenter[1] + 0.35;
+    let nz = cz - canopyCenter[2];
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl;
+    ny /= nl;
+    nz /= nl;
+
+    const dist = Math.hypot(cx - canopyCenter[0], cy - canopyCenter[1], cz - canopyCenter[2]);
+    const aoDepth = Math.max(0, Math.min(1, dist / Math.max(0.001, canopyRadius)));
+
+    const uvCorners = [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ];
+    const offs = [
+      [-halfW, -halfH],
+      [halfW, -halfH],
+      [halfW, halfH],
+      [-halfW, halfH],
+    ];
+    const base = pos.length / 3;
+    for (let i = 0; i < 4; i++) {
+      const [u, v] = uvCorners[(i + uvRot) % 4];
+      const [ox, oy] = offs[i];
+      // Store cardCenter as vertex position; shader expands along aCardOffset
+      pushVert(cx, cy, cz, nx, ny, nz, u, v, r, g, b, TILE.LEAVES, aoDepth, ox, oy);
+    }
+    idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+  };
+
+  const addIcosahedronProxy = (cx, cy, cz, rx, ry, rz, hexCol, tileId) => {
+    _c.set(hexCol);
+    const t = (1 + Math.sqrt(5)) / 2;
+    const rawVerts = [
+      [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+      [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+      [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1],
+    ];
+    const faces = [
+      [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+      [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+      [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+      [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
+    ];
+    const base = pos.length / 3;
+    for (const [vx, vy, vz] of rawVerts) {
+      const l = Math.hypot(vx, vy, vz) || 1;
+      const nx = vx / l;
+      const ny = vy / l;
+      const nz = vz / l;
+      pushVert(cx + nx * rx, cy + ny * ry, cz + nz * rz, nx, ny, nz, 0.5, 0.5, _c.r, _c.g, _c.b, tileId, 1.0, 0, 0);
+    }
+    for (const [a, b, c] of faces) idx.push(base + a, base + b, base + c);
+  };
+
+  const addTri = (a, b, c) => idx.push(a, b, c);
+
+  const buildWithProxy = (proxyFn) => {
+    const mainCount = idx.length;
+    const shadowStart = mainCount;
+    proxyFn();
+    const shadowCount = idx.length - shadowStart;
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('aTile', new THREE.Float32BufferAttribute(tile, 1));
+    geo.setAttribute('aCanopyDepth', new THREE.Float32BufferAttribute(depth, 1));
+    geo.setAttribute('aCardOffset', new THREE.Float32BufferAttribute(offset, 2));
+    geo.setIndex(idx);
+    geo.setDrawRange(0, mainCount);
+    geo.computeBoundingSphere();
+    return { geometry: geo, mainCount, shadowStart, shadowCount };
+  };
+
+  return { pushVert, addTri, addTaperedCylinder, addClusterCard, addIcosahedronProxy, buildWithProxy };
+}
+
+/**
+ * Build volumetric cluster tree geometries (`round`, `tall`, `palm`) with
+ * spherified normals, baked interior AO (`aCanopyDepth`), camera-tilted leaf
+ * cluster cards (`aCardOffset`), and low-poly shadow proxy draw ranges.
+ */
+export function buildNearTreeGeometries(seed = 17) {
+  const rand = seededRandom(seed);
+
+  // 1. Round tree (Peepal / Mango / Neem style)
+  const roundB = createVolBuilder();
+  roundB.addTaperedCylinder(0, 0, 0, 0.08, 3.4, 0.04, 0.38, 0.22, 7, '#6c5640', TILE.BARK, 1.0);
+  for (const [bx, bz, by] of [[1.2, 0.5, 4.4], [-1.1, -0.6, 4.2], [0.3, 1.0, 4.6]]) {
+    roundB.addTaperedCylinder(0.06, 2.8, 0.02, bx, by, bz, 0.16, 0.09, 5, '#6c5640', TILE.BARK, 1.0);
+  }
+  const roundCols = ['#4d7a32', '#5b8a3b', '#44702c', '#689642', '#3f6828'];
+  const roundCenter = [0, 4.7, 0];
+  const roundRadius = 2.9;
+  for (let k = 0; k < 18; k++) {
+    const phi = Math.acos(1 - 2 * ((k + 0.5) / 18));
+    const theta = k * 2.39996 + (rand() - 0.5) * 0.5;
+    const radFrac = k < 3 ? 0.28 + rand() * 0.2 : 0.48 + rand() * 0.45;
+    const cx = roundCenter[0] + Math.sin(phi) * Math.cos(theta) * 2.4 * radFrac;
+    const cy = roundCenter[1] + Math.cos(phi) * 1.8 * radFrac;
+    const cz = roundCenter[2] + Math.sin(phi) * Math.sin(theta) * 2.4 * radFrac;
+    const sz = 1.15 + rand() * 0.55;
+    roundB.addClusterCard(cx, cy, cz, sz, sz * 0.88, roundCenter, roundRadius, roundCols[k % roundCols.length], Math.floor(rand() * 4), rand());
+  }
+  const round = roundB.buildWithProxy(() => {
+    roundB.addTaperedCylinder(0, 0, 0, 0.08, 3.4, 0.04, 0.36, 0.22, 4, '#6c5640', TILE.BARK, 1.0);
+    roundB.addIcosahedronProxy(0, 4.7, 0, 2.5, 2.0, 2.5, '#4d7a32', TILE.LEAVES);
+  });
+
+  // 2. Tall tree (Eucalyptus / Casuarina / Ashoka)
+  const tallB = createVolBuilder();
+  tallB.addTaperedCylinder(0, 0, 0, 0, 9.0, 0, 0.28, 0.12, 6, '#bfb39e', TILE.BARK, 1.0);
+  const tallCols = ['#688847', '#789854', '#5c7a3f', '#83a25e'];
+  const tallCenter = [0, 7.6, 0];
+  const tallRadius = 3.2;
+  for (let k = 0; k < 16; k++) {
+    const t = k / 15;
+    const cy = 5.0 + t * 5.0 + (rand() - 0.5) * 0.4;
+    const tierR = (1.35 - t * 0.85) * (0.55 + rand() * 0.45);
+    const ang = k * 2.39996 + rand() * 0.4;
+    const cx = Math.cos(ang) * tierR;
+    const cz = Math.sin(ang) * tierR;
+    const sz = 0.95 + (1 - t) * 0.45;
+    tallB.addClusterCard(cx, cy, cz, sz, sz * 1.15, tallCenter, tallRadius, tallCols[k % tallCols.length], Math.floor(rand() * 4), rand());
+  }
+  const tall = tallB.buildWithProxy(() => {
+    tallB.addTaperedCylinder(0, 0, 0, 0, 8.8, 0, 0.26, 0.12, 4, '#bfb39e', TILE.BARK, 1.0);
+    tallB.addIcosahedronProxy(0, 7.5, 0, 1.5, 3.0, 1.5, '#688847', TILE.LEAVES);
+  });
+
+  // 3. Coconut palm (curved trunk + drooping frond arcs with smooth canopy normals)
+  const palmB = createVolBuilder();
+  const segs = 6;
+  let px = 0;
+  let py = 0;
+  for (let k = 0; k < segs; k++) {
+    const nextY = ((k + 1) * 11) / segs;
+    const nextX = 0.14 * (k + 1) * (k + 1);
+    palmB.addTaperedCylinder(px, py, 0, nextX, nextY, 0, 0.22 - k * 0.015, 0.20 - k * 0.015, 6, '#8a7a62', TILE.BARK, 1.0);
+    px = nextX;
+    py = nextY;
+  }
+  const fronds = 10;
+  const _c = new THREE.Color();
+  for (let f = 0; f < fronds; f++) {
+    const a = (f / fronds) * Math.PI * 2 + (rand() - 0.5) * 0.18;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const droop = 0.35 + (f % 3) * 0.16;
+    _c.set(f % 2 ? '#4f7f2e' : '#5f8f38');
+    // 2-segment drooping frond ribbon with upward-biased smooth normal & aCanopyDepth 0.25 -> 1.0
+    const pts = [
+      [0.0, 0.0, 0.24, 0.25],
+      [1.8, 0.22 - droop * 0.35, 0.28, 0.62],
+      [3.6, -0.35 - droop * 1.25, 0.10, 1.0],
+    ];
+    const base = [];
+    for (let s = 0; s < pts.length; s++) {
+      const [rDist, dy, halfW, dVal] = pts[s];
+      const wx = px + ca * rDist;
+      const wy = py + dy;
+      const wz = sa * rDist;
+      const sx = -sa * halfW;
+      const sz = ca * halfW;
+      let nx = ca * 0.25;
+      let ny = 0.94;
+      let nz = sa * 0.25;
+      const nl = Math.hypot(nx, ny, nz) || 1;
+      nx /= nl;
+      ny /= nl;
+      nz /= nl;
+      const i0 = palmB.pushVert(wx - sx, wy, wz - sz, nx, ny, nz, 0, s / 2, _c.r, _c.g, _c.b, TILE.LEAVES, dVal, 0, 0);
+      const i1 = palmB.pushVert(wx + sx, wy, wz + sz, nx, ny, nz, 1, s / 2, _c.r, _c.g, _c.b, TILE.LEAVES, dVal, 0, 0);
+      base.push([i0, i1]);
+    }
+    for (let s = 0; s < pts.length - 1; s++) {
+      const [a0, a1] = base[s];
+      const [b0, b1] = base[s + 1];
+      palmB.addTri(a0, a1, b1);
+      palmB.addTri(a0, b1, b0);
+    }
+  }
+  const palm = palmB.buildWithProxy(() => {
+    palmB.addTaperedCylinder(0, 0, 0, px, py, 0, 0.22, 0.14, 4, '#8a7a62', TILE.BARK, 1.0);
+    palmB.addIcosahedronProxy(px, py + 0.2, 0, 2.8, 0.9, 2.8, '#4f7f2e', TILE.LEAVES);
+  });
+
+  return { round, tall, palm };
+}
+
+/**
+ * Phase 3.1: Opaque 3D blade clump geometry (`<= 32` triangles, 6 blades × 3 segments)
+ * with `aBladeT` in [0, 1] and upward-blended normals for seamless terrain grounding.
+ */
+export function buildOpaqueGrassClumpGeometry(seed = 29) {
+  const rand = seededRandom(seed);
+  const pos = [];
+  const norm = [];
+  const bladeT = [];
+  const idx = [];
+  const blades = 6;
+  const segs = 3;
+
+  for (let b = 0; b < blades; b++) {
+    const a = (b / blades) * Math.PI * 2 + (rand() - 0.5) * 0.45;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    const baseR = 0.04 + rand() * 0.14;
+    const leanR = 0.10 + rand() * 0.16;
+    const height = 0.42 + rand() * 0.36;
+    const halfW0 = 0.036 + rand() * 0.014;
+    const ox = ca * baseR;
+    const oz = sa * baseR;
+    const sx = -sa;
+    const sz = ca;
+
+    // Outward-blended upward normal
+    let nx = ca * 0.35;
+    let ny = 0.85;
+    let nz = sa * 0.35;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    nx /= nl;
+    ny /= nl;
+    nz /= nl;
+
+    const ringIdx = [];
+    for (let s = 0; s < segs; s++) {
+      const t = s / segs;
+      const w = halfW0 * (1 - t * 0.72);
+      const curve = t * t * leanR;
+      const cx = ox + ca * curve;
+      const cy = t * height;
+      const cz = oz + sa * curve;
+      const iL = pos.length / 3;
+      pos.push(cx - sx * w, cy, cz - sz * w);
+      norm.push(nx, ny, nz);
+      bladeT.push(t);
+      const iR = pos.length / 3;
+      pos.push(cx + sx * w, cy, cz + sz * w);
+      norm.push(nx, ny, nz);
+      bladeT.push(t);
+      ringIdx.push([iL, iR]);
+    }
+    // Sharp tip vertex
+    const tipIdx = pos.length / 3;
+    pos.push(ox + ca * leanR, height, oz + sa * leanR);
+    norm.push(nx, ny, nz);
+    bladeT.push(1.0);
+
+    for (let s = 0; s < segs - 1; s++) {
+      const [aL, aR] = ringIdx[s];
+      const [bL, bR] = ringIdx[s + 1];
+      idx.push(aL, aR, bR, aL, bR, bL);
+    }
+    const [topL, topR] = ringIdx[segs - 1];
+    idx.push(topL, topR, tipIdx);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  geo.setAttribute('aBladeT', new THREE.Float32BufferAttribute(bladeT, 1));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  return geo;
 }

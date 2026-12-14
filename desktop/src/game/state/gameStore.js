@@ -11,7 +11,7 @@ import { createRecords } from './records.js';
 import { storage, flushStorage } from './storage.js';
 import { createTrips, timeOfDayAt } from '../network/trip.js';
 import { createLessonState, lessonById } from '../simulation/driverSchool.js';
-import { createSignalling, nextSignal as findNextSignal } from '../simulation/signalling.js';
+import { createSignalling, nextSignal as findNextSignal, requestPlatform, freePlatformsForSignal } from '../simulation/signalling.js';
 import { createKavach } from '../simulation/kavach.js';
 import { planIncidents, createIncidentState, runSpeedLimits, incidentLimitAt, summarizeIncidents, INCIDENT_MODES } from '../simulation/incidents.js';
 import { failSignal } from '../simulation/signalling.js';
@@ -109,6 +109,7 @@ export function bankerFor(cfg, consistId) {
   const massT = cfg.loco.massT + consistFor(consistId).count * consistFor(consistId).massT;
   if (massT < (b.minTrainMassT ?? 0)) return null;
   const loco = { ...TRAIN_DEFAULTS(), ...(LOCOMOTIVES[b.loco]?.physics ?? {}) };
+  const limit = currentSpeedLimit(t);
   return { ...b, label: `${b.count} × ${LOCOMOTIVES[b.loco]?.label.split(' ')[0] ?? b.loco} banker${b.count > 1 ? 's' : ''}`, massT: b.count * cfg.loco.massT, loco };
 }
 function TRAIN_DEFAULTS() {
@@ -120,14 +121,25 @@ function trainCfgWithBanker(locoId, consistId) {
   return b ? { ...cfg, bankerMassT: b.massT } : cfg;
 }
 
+let currentSpawnId = null;
+
+function activeSpawn() {
+  const spawns = ROUTE.spawnPoints ?? [];
+  if (!spawns.length) return { id: null, routeDistance: JOURNEY.startDistance, direction: 1, firstStopIndex: 0 };
+  return spawns.find((s) => s.id === currentSpawnId) ?? spawns.find((s) => s.isDefault) ?? spawns[0];
+}
+
 function newTrain(cfg = game.trainCfg, consistId = game.settings.coachLivery) {
-  return createTrainState({
-    startDistance: JOURNEY.startDistance,
+  const sp = activeSpawn();
+  const train = createTrainState({
+    startDistance: sp.routeDistance ?? JOURNEY.startDistance,
     minDistance: formation.totalLength + 5, // rear of the train can't pass the route start
     maxDistance: JOURNEY.bufferStop,
     coachCount: consistFor(consistId).count,
     cfg,
   });
+  train.direction = sp.direction ?? 1;
+  return train;
 }
 
 function loadSettings() {
@@ -156,6 +168,7 @@ function loadSettings() {
     interior: 'classic', // coach + door views: 'model' (the owner's Blender coach inside, plan I1/I2) | 'classic' (the original)
     autoQuality: 'on', // 'on' | 'off': step the graphics preset down by itself when the game can't hold its frame rate (lowerQualityAuto)
     postFx: 'off', // 'on' | 'off': post-processing (bloom, SMAA, grading) on High; Ultra always has it
+    drivingMode: 'target', // 'target' (set target speed on speedometer) | 'manual' (classic TE/BE lever)
   };
   try {
     const saved = JSON.parse(storage.getItem('brs-settings') || '{}');
@@ -245,10 +258,12 @@ export const game = {
   renderScale: 1,
   resetVersion: 0, // bumps on restart so the frame loop can reset its timers
   routeId: activeRouteId,
+  spawnId: null,
   bests: loadBests(), // best score per route id
   locoModels: {}, // loco id → true once its GLB has loaded (Train.jsx)
   stats: createRunStats(), // energy, comfort and safety counters for the run card
   signalling: null, // live signal aspects (simulation/signalling.js), created per run
+  assignedPlatforms: {}, // stationId -> assigned platform # from Platform Request
   incidents: createIncidentState(), // this run's incidents (simulation/incidents.js)
   runLimits: SPEED_LIMITS, // the route's speed limits + this run's caution order
   runRecord: null, // what the finished run changed in the personal records
@@ -281,7 +296,8 @@ function loadBests() {
   try {
     return JSON.parse(storage.getItem('brs-best') || '{}');
   } catch {
-    return {};
+    const limit = currentSpeedLimit(t);
+  return {};
   }
 }
 function saveBest(id, score) {
@@ -315,6 +331,7 @@ const lastShared = {
   incidentFailedSignal: null,
   drone: null,
   held: null,
+  reqPfs: null,
 };
 
 /**
@@ -400,7 +417,19 @@ function incidentSnapshot() {
 }
 
 function publicSignal(sig) {
-  return sig ? { name: sig.name, kind: sig.kind, aspect: sig.aspect, distance: sig.distance, held: sig.held } : null;
+  return sig
+    ? {
+        name: sig.name,
+        kind: sig.kind,
+        aspect: sig.aspect,
+        distance: sig.distance,
+        held: sig.held,
+        stationId: sig.stationId ?? null,
+        assignedPlatform: sig.assignedPlatform ?? null,
+        routeIndicator: sig.routeIndicator ?? null,
+        platformRequested: !!sig.platformRequested,
+      }
+    : null;
 }
 
 // The run's limits sorted by start, re-sorted only when the list itself is replaced
@@ -418,9 +447,14 @@ function limitsByStart() {
 function buildSnapshot() {
   const t = game.train;
   const now = performance.now();
+  const reqHomeSig =
+    game.signalling?.up.find((x) => x.kind === 'home' && x.stopIdx >= 0 && x.s > t.routeDistance + 0.5 && x.s - t.routeDistance <= 2600) ?? null;
+  const reqFreePfs = reqHomeSig ? freePlatformsForSignal(reqHomeSig, []) : null;
   const limit = currentSpeedLimit(t);
   return {
     lever: t.lever,
+    targetSpeedKmh: t.targetSpeedKmh ?? 0,
+    targetSpeedMode: game.settings.drivingMode !== 'manual',
     teKN: t.teActual,
     bp: t.bp,
     bc: t.bc,
@@ -445,11 +479,15 @@ function buildSnapshot() {
     progress: journeyProgress(t, JOURNEY),
     hint: difficultyFor(game.settings.difficulty).hints || game.journey.state === JOURNEY_STATE.READY ? journeyHint(game.journey, t, journeyCfg) : '',
     nextStop: currentStop(game.journey, journeyCfg),
+    nextStopPlatform: game.assignedPlatforms?.[currentStop(game.journey, journeyCfg)?.stationId] ?? null,
+    canRequestPlatform: !!reqHomeSig,
+    requestablePlatforms: shared('reqPfs', reqFreePfs),
     stopIndex: game.journey.stopIndex,
     dwell: game.journey.state === JOURNEY_STATE.DWELL ? Math.max(0, game.journey.dwellTimer) : null,
     grade: t.grade ?? 0,
     banker: game.banker?.label ?? null,
     routeId: game.routeId,
+    spawnId: activeSpawn().id,
     bests: game.bests,
     locoModels: game.locoModels,
     difficulty: game.settings.difficulty,
@@ -558,6 +596,34 @@ export function setInputFlag(key, active) {
   publish();
 }
 
+export function setTargetSpeed(kmh) {
+  const maxKmh = game.trainCfg?.locoMaxKmh ?? 160;
+  game.train.targetSpeedKmh = Math.max(0, Math.min(maxKmh, Math.round(kmh)));
+  publish();
+}
+
+export function matchLimitTargetSpeed() {
+  const limit = currentSpeedLimit(game.train);
+  setTargetSpeed(limit);
+}
+
+/** Player requests platform clearance from Control when approaching a station Home signal. */
+export function requestPlatformAction(preferredPlatform = null) {
+  if (!game.signalling || game.screen !== 'playing') return;
+  const front = game.train.routeDistance;
+  const res = requestPlatform(game.signalling, front, 2600, [], preferredPlatform);
+  if (!res.ok) {
+    showToast(res.reason ?? 'No station approach within 2.6 km', 2400);
+    return;
+  }
+  const st = STATIONS.find((x) => x.id === res.stationId);
+  const stName = st?.name ?? 'Station';
+  game.assignedPlatforms = { ...game.assignedPlatforms, [res.stationId]: res.platform };
+  const routeNote = res.routeIndicator === 'diverge' ? ' (Diverging / Loop)' : ' (Mainline)';
+  showToast(`Control: Cleared for ${stName} · Platform ${res.platform}${routeNote}`, 3200);
+  publish();
+}
+
 let loadStart = Date.now();
 let firstLoad = true;
 
@@ -634,6 +700,7 @@ export function resetJourney() {
   game.lesson = null;
   game.stats = createRunStats();
   // a fresh random seed per run decides which home signals are held at danger
+  game.assignedPlatforms = {};
   game.signalling = createSignalling(ROUTE, { seed: (Math.random() * 1e9) | 0, holdChance: 0.35 });
   // B5 incidents (off by default): a caution order, a failed automatic signal, the alarm chain
   const consist = consistFor(game.settings.coachLivery);
@@ -665,12 +732,23 @@ export function resetJourney() {
   game.vcdAck = false;
   game.train = newTrain();
   game.journey = createJourney();
+  game.journey.stopIndex = activeSpawn().firstStopIndex ?? 0;
   game.aiTrains = initAiTrains();
   game.renderDistance = game.train.routeDistance;
   game.toast = null;
   stopAnnouncements();
   audioEngine.setBuzzer(false, 'acp');
   game.resetVersion++;
+}
+
+export function selectSpawn(spawnId) {
+  currentSpawnId = spawnId || null;
+  game.spawnId = currentSpawnId;
+  if (game.screen === 'title') {
+    game.train = newTrain();
+    game.renderDistance = game.train.routeDistance;
+  }
+  publish();
 }
 
 export function startJourney() {
@@ -843,6 +921,8 @@ function swapRoute(id) {
   if (game.screen === 'title' && !game.pendingLesson && !game.pendingStart) game.openDispatchOnTitle = true;
   refreshEnds();
   game.routeId = id;
+  currentSpawnId = null;
+  game.spawnId = null;
   game.settings = { ...game.settings, route: id };
   saveSettings();
   refreshJourneyCfg(game.settings.difficulty);
@@ -973,6 +1053,8 @@ export function updateSettings(patch) {
     if (!c.passenger && (game.cameraMode === 'interior' || game.cameraMode === 'door')) game.cameraMode = 'cab';
   }
   if (prev.difficulty !== game.settings.difficulty) refreshJourneyCfg(game.settings.difficulty);
+  if (prev.spokenAnnouncements && !next.spokenAnnouncements) pauseAnnouncements(true);
+  if (prev.muted !== next.muted || prev.volume !== next.volume) audioEngine.setVolume(next.volume, next.muted);
   audioEngine.setVolume(game.settings.volume, game.settings.muted);
   saveSettings();
   publish();

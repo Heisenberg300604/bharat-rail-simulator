@@ -93,3 +93,28 @@ export async function importJsonFile() {
   const text = await readTextFile(path);
   return JSON.parse(text);
 }
+
+/** Reads a cached world cell binary from `<install_dir>/data/cache/` (null if miss). */
+export async function readDiskCacheBytes(routeKey, cellKey) {
+  if (!isTauri()) return null;
+  try {
+    const res = await invoke('cache_read', { routeKey, cellKey });
+    return res ? new Uint8Array(res) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes a cached world cell binary into `<install_dir>/data/cache/`. */
+export async function writeDiskCacheBytes(routeKey, cellKey, bytes) {
+  if (!isTauri() || !bytes?.byteLength) return false;
+  try {
+    const raw = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    await invoke('cache_write', raw, {
+      headers: { 'x-brs-route': routeKey, 'x-brs-cell': cellKey },
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}

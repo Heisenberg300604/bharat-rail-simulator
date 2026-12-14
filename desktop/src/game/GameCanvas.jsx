@@ -22,6 +22,7 @@ import TrackRoute from './components/Track/TrackRoute.jsx';
 import Train from './components/Train/Train.jsx';
 import Station from './components/Stations/Station.jsx';
 import Scenery from './components/Environment/Scenery.jsx';
+import CorridorGrass from './components/Environment/CorridorGrass.jsx';
 import Road from './components/Environment/Road.jsx';
 import Terrain from './components/Environment/Terrain.jsx';
 import Structures from './components/Environment/Structures.jsx';
@@ -184,6 +185,7 @@ function RouteWorld() {
       <TrackRoute />
       <Structures />
       <Scenery />
+      <CorridorGrass />
       <Landmarks />
       <Road />
       <Signals />
@@ -644,7 +646,7 @@ function AdaptiveResolution({ min, max, down = 48, up = 57, preset, routeId, pos
     if (game.screen !== 'playing' || longFrame) return;
     s.warm += windowTime;
     s.since += windowTime;
-    s.slow = fps < down && s.dpr <= min + 0.001 ? s.slow + windowTime : 0;
+    s.slow = s.warm >= FALLBACK.warmUp && fps < down && s.dpr <= min + 0.001 ? s.slow + windowTime : 0;
     if (s.slow >= FALLBACK.slowFor && s.warm >= FALLBACK.warmUp && s.since >= FALLBACK.cooldown && game.settings.autoQuality !== 'off') {
       s.slow = 0;
       s.since = 0; // also when already at the lowest preset: don't ask again every half second

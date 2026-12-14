@@ -463,3 +463,30 @@ test('Tejas and Duronto rakes are LHB consists painted on the owner\'s LHB model
     assert.ok(LIVERIES[id], 'procedural stand-in livery');
   }
 });
+
+test('target-speed mode accelerates to targetSpeedKmh once brakes release and slows via regen when lowered', () => {
+  const train = createTrainState({ startDistance: 400, minDistance: 0, maxDistance: 50000, coachCount: 8, cfg: TRAIN });
+  // Release brakes first
+  for (let i = 0; i < 15 / DT; i++) stepTrain(train, { ...NO_INPUT, brakeRelease: true }, DT, TRAIN, { targetSpeedMode: true });
+  assert.ok(train.bp >= TRAIN.tractionCutBp, 'brake pipe recharged');
+
+  // Set target speed to 50 km/h and let auto-throttle drive
+  train.targetSpeedKmh = 50;
+  for (let i = 0; i < 45 / DT; i++) stepTrain(train, NO_INPUT, DT, TRAIN, { targetSpeedMode: true });
+  const v1 = train.speedMps * 3.6;
+  assert.ok(v1 > 46 && v1 < 54, `expected speed near 50 km/h, got ${v1.toFixed(1)}`);
+
+  // Lower target speed to 25 km/h and verify regen slows the train
+  train.targetSpeedKmh = 25;
+  for (let i = 0; i < 35 / DT; i++) stepTrain(train, NO_INPUT, DT, TRAIN, { targetSpeedMode: true });
+  const v2 = train.speedMps * 3.6;
+  assert.ok(v2 < 30 && v2 > 20, `expected speed near 25 km/h, got ${v2.toFixed(1)}`);
+});
+
+test('target-speed mode does not apply positive traction while brake pipe is cut', () => {
+  const train = createTrainState({ startDistance: 400, minDistance: 0, maxDistance: 50000, coachCount: 8, cfg: TRAIN });
+  train.targetSpeedKmh = 60;
+  for (let i = 0; i < 5 / DT; i++) stepTrain(train, NO_INPUT, DT, TRAIN, { targetSpeedMode: true });
+  assert.equal(train.speedMps, 0);
+  assert.ok(train.lever <= 0, 'lever must not go positive while braked');
+});

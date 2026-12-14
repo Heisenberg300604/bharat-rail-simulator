@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { seededRandom } from './geometry.js';
 import { DEVANAGARI, REGIONAL_FONTS, makeMicroBumpTexture } from './textures.js';
 import { litMaterial } from './litMaterial.js';
-import { applyWindSway } from './models/plants.js';
+import { applyWindSway, swayTime } from './models/plants.js';
 import { TILE, SIGN_COUNT, AD_COUNT } from './sceneryTiles.js';
 
 export { TILE, SIGN_COUNT, AD_COUNT };
@@ -518,5 +518,99 @@ export function makeKitMaterial(atlas, cheap = false, pbrOrOpts = false, windSwa
       );
   };
   if (sway) applyWindSway(mat, { amp: opts?.swayAmp ?? 0.1, height: opts?.swayHeight ?? 7, tileMask: TILE.LEAVES });
+  return mat;
+}
+
+export const volumetricSunDir = { value: new THREE.Vector3(0.4, 0.7, 0.5).normalize() };
+export const volumetricSunColor = { value: new THREE.Color('#fff5e0') };
+
+/**
+ * Phase 2.2: Volumetric cluster tree material with camera-tilted cards,
+ * baked interior AO (`aCanopyDepth`), wind sway, and view-dependent sun backlighting.
+ * Opaque cutout (`transparent: false`, `alphaTest: 0.45`) for zero alpha-sort cost.
+ */
+export function makeVolumetricTreeMaterial(atlas, cheap = false, { pbr = false, windSway = true, backlight = false } = {}) {
+  const mat = makeKitMaterial(atlas, cheap, { pbr, windSway: false });
+  mat.transparent = false;
+  mat.alphaTest = 0.45;
+  mat.side = THREE.DoubleSide;
+
+  const prevKey = mat.customProgramCacheKey;
+  const prevCompile = mat.onBeforeCompile;
+  const volKey = `voltree:${cheap ? 1 : 0}:${windSway ? 1 : 0}:${backlight ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `${prevKey.call(mat)}|${volKey}`;
+
+  mat.onBeforeCompile = (shader, renderer) => {
+    prevCompile.call(mat, shader, renderer);
+    shader.uniforms.uSwayTime = swayTime;
+    shader.uniforms.uWindSway = { value: windSway ? 1.0 : 0.0 };
+    shader.uniforms.uBacklight = { value: backlight ? 1.0 : 0.0 };
+    shader.uniforms.uSunDir = volumetricSunDir;
+    shader.uniforms.uSunColor = volumetricSunColor;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aCanopyDepth;
+        attribute vec2 aCardOffset;
+        uniform float uSwayTime;
+        uniform float uWindSway;
+        varying float vCanopyDepth;
+        varying vec3 vTreeWPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vCanopyDepth = aCanopyDepth;
+        if (dot(aCardOffset, aCardOffset) > 0.0001) {
+          mat4 volMv = modelViewMatrix;
+          #ifdef USE_INSTANCING
+            volMv = viewMatrix * modelMatrix * instanceMatrix;
+          #endif
+          vec3 camRight = normalize(vec3(volMv[0][0], volMv[1][0], volMv[2][0]));
+          vec3 camUp = normalize(vec3(volMv[0][1], volMv[1][1], volMv[2][1]));
+          vec3 cardRight = normalize(mix(vec3(1.0, 0.0, 0.0), camRight, 0.65));
+          vec3 cardUp = normalize(mix(vec3(0.0, 1.0, 0.0), camUp, 0.65));
+          transformed += cardRight * aCardOffset.x + cardUp * aCardOffset.y;
+        }
+        if (uWindSway > 0.5) {
+          float swayW = aCanopyDepth * clamp(transformed.y / 8.0, 0.0, 1.0);
+          float swayPh = transformed.x * 0.7 + transformed.z * 0.9;
+          transformed.x += sin(uSwayTime * 1.7 + swayPh) * 0.14 * swayW;
+          transformed.z += cos(uSwayTime * 1.3 + swayPh * 0.8) * 0.09 * swayW;
+        }
+        vec4 volWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          volWp = instanceMatrix * volWp;
+        #endif
+        vTreeWPos = (modelMatrix * volWp).xyz;`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uBacklight;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        varying float vCanopyDepth;
+        varying vec3 vTreeWPos;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        diffuseColor.rgb *= mix(0.48, 1.0, vCanopyDepth);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if (uBacklight > 0.5) {
+          vec3 treeViewDir = normalize(cameraPosition - vTreeWPos);
+          float trans = pow(max(dot(-uSunDir, treeViewDir), 0.0), 3.0) * vCanopyDepth;
+          totalEmissiveRadiance += diffuseColor.rgb * uSunColor * trans * 0.35;
+        }`,
+      );
+  };
   return mat;
 }

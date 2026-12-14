@@ -529,6 +529,7 @@ export default function SimulationDriver() {
         env.curveRadius = k > 0 ? 1 / k : Infinity;
         env.grade = grade;
         env.bankerTE_kN = bankerTE;
+        env.targetSpeedMode = game.settings.drivingMode !== 'manual';
         stepTrain(train, game.input, dt, game.trainCfg, env);
         updateJourney(game.journey, train, dt, journeyCfg, currentSpeedLimit(train));
         updateRunStats(game.stats, train, dt);
@@ -730,6 +731,7 @@ export default function SimulationDriver() {
     a.curveRadius = k > 0 ? 1 / k : Infinity;
     a.env = envState;
     a.ambienceMode = game.settings.ambience;
+    a.spokenAnnouncements = !!game.settings.spokenAnnouncements;
     a.hornChoice = hornChoice(game.settings);
     audioEngine.update(train, game.input, MAX_SPEED_MPS, a);
 

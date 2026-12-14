@@ -164,7 +164,9 @@ pub fn run() {
             store::runs_append,
             store::write_log,
             store::save_png,
-            store::data_info
+            store::data_info,
+            store::cache_read,
+            store::cache_write
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

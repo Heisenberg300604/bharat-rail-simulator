@@ -32,6 +32,9 @@ impl DataRoot {
     fn logs_dir(&self) -> PathBuf {
         self.root.join("logs")
     }
+    pub fn cache_dir(&self) -> PathBuf {
+        self.root.join("cache")
+    }
 }
 
 /// Managed state: the folder holding the bundled `assets/` (None if unknown).
@@ -48,7 +51,7 @@ fn can_write(dir: &Path) -> bool {
     if fs::create_dir_all(dir).is_err() {
         return false;
     }
-    for sub in ["store", "screenshots", "logs"] {
+    for sub in ["store", "screenshots", "logs", "cache"] {
         if fs::create_dir_all(dir.join(sub)).is_err() {
             return false;
         }
@@ -295,6 +298,73 @@ pub fn data_info(data: State<'_, DataRoot>) -> DataInfo {
         root: data.root.to_string_lossy().into_owned(),
         fallback: data.fallback,
     }
+}
+
+fn sanitize_cache_segment(raw: &str) -> String {
+    let mut out = String::with_capacity(raw.len().min(96));
+    for ch in raw.chars().take(96) {
+        if ch.is_ascii_alphanumeric() || ch == '-' || ch == '_' {
+            out.push(ch);
+        } else {
+            out.push('_');
+        }
+    }
+    if out.is_empty() {
+        "default".to_string()
+    } else {
+        out
+    }
+}
+
+#[tauri::command]
+pub async fn cache_read(
+    data: State<'_, DataRoot>,
+    route_key: String,
+    cell_key: String,
+) -> Result<Option<Vec<u8>>, String> {
+    let dir = data.cache_dir().join(sanitize_cache_segment(&route_key));
+    let path = dir.join(format!("{}.bin", sanitize_cache_segment(&cell_key)));
+    tauri::async_runtime::spawn_blocking(move || match fs::read(&path) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.to_string()),
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn cache_write(
+    data: State<'_, DataRoot>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<(), String> {
+    let route_key = request
+        .headers()
+        .get("x-brs-route")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("default");
+    let cell_key = request
+        .headers()
+        .get("x-brs-cell")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("cell");
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(b) => b.clone(),
+        _ => return Err("expected raw binary cache body".into()),
+    };
+    if bytes.is_empty() || bytes.len() > 16 * 1024 * 1024 {
+        return Err("cache payload size out of bounds".into());
+    }
+    let dir = data.cache_dir().join(sanitize_cache_segment(route_key));
+    let path = dir.join(format!("{}.bin", sanitize_cache_segment(cell_key)));
+    let lock = data.write_lock.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let _guard = lock.lock().map_err(|_| lock_err())?;
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        atomic_write(&path, &bytes).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[cfg(test)]

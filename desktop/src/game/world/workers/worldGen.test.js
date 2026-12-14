@@ -274,6 +274,7 @@ test('worldGenClient: Worker mode routes messages and falls back seamlessly on w
   let failOnCell = false;
 
   const client = createWorldGenClient({
+    cache: false,
     workerFactory() {
       mockWorker = {
         onmessage: null,

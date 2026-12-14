@@ -377,7 +377,19 @@ function packStreamed(st) {
   }
 }
 
-export function StreamedInstances({ pool, geometry, material, maxDistance = 1500, castShadow = false, receiveShadow = false, shadowLayer = null }) {
+function applyShadowProxyHooks(mesh, castShadow, shadowRange) {
+  if (!mesh) return;
+  if (castShadow && shadowRange) {
+    const geo = mesh.geometry;
+    mesh.onBeforeShadow = () => geo.setDrawRange(shadowRange.shadowStart, shadowRange.shadowCount);
+    mesh.onAfterShadow = () => geo.setDrawRange(0, shadowRange.mainCount);
+  } else {
+    mesh.onBeforeShadow = undefined;
+    mesh.onAfterShadow = undefined;
+  }
+}
+
+export function StreamedInstances({ pool, geometry, material, maxDistance = 1500, castShadow = false, receiveShadow = false, shadowLayer = null, shadowRange = null }) {
   const group = useMemo(() => new THREE.Group(), []);
   const stRef = useRef(null);
   if (!stRef.current) {
@@ -396,8 +408,8 @@ export function StreamedInstances({ pool, geometry, material, maxDistance = 1500
 
   const maxDist = useRef(maxDistance);
   maxDist.current = maxDistance;
-  const propsRef = useRef({ geometry, material, castShadow, receiveShadow, shadowLayer });
-  propsRef.current = { geometry, material, castShadow, receiveShadow, shadowLayer };
+  const propsRef = useRef({ geometry, material, castShadow, receiveShadow, shadowLayer, shadowRange });
+  propsRef.current = { geometry, material, castShadow, receiveShadow, shadowLayer, shadowRange };
 
   // Reset GPU mesh when geometry or pool instance changes.
   useEffect(() => {
@@ -421,11 +433,12 @@ export function StreamedInstances({ pool, geometry, material, maxDistance = 1500
     if (!mesh) return;
     mesh.material = material;
     applyShadowSettings(mesh, castShadow, receiveShadow, shadowLayer);
-  }, [material, castShadow, receiveShadow, shadowLayer]);
+    applyShadowProxyHooks(mesh, castShadow, shadowRange);
+  }, [material, castShadow, receiveShadow, shadowLayer, shadowRange]);
 
   useFrame(({ camera }) => {
     const st = stRef.current;
-    const { geometry: geo, material: mat, castShadow: cs, receiveShadow: rs, shadowLayer: sl } = propsRef.current;
+    const { geometry: geo, material: mat, castShadow: cs, receiveShadow: rs, shadowLayer: sl, shadowRange: sr } = propsRef.current;
     let dirty = false;
 
     if (st.version !== pool.version) {
@@ -465,6 +478,7 @@ export function StreamedInstances({ pool, geometry, material, maxDistance = 1500
         mesh.boundingSphere = new THREE.Sphere();
         mesh.matrixAutoUpdate = false;
         applyShadowSettings(mesh, cs, rs, sl);
+        applyShadowProxyHooks(mesh, cs, sr);
         st.group.add(mesh);
         st.mesh = mesh;
         st.capacity = cap;

@@ -41,6 +41,8 @@ export function createTrainState({ startDistance, minDistance, maxDistance, coac
     // driver's controls
     lever: 0, // TE/BE lever: +1 full traction … 0 … −1 full regen braking
     leverZeroDwell: 0,
+    targetSpeedKmh: 0, // target speed (km/h) for target-speed cruise mode
+    targetSpeedIntegral: 0, // PI integral accumulator (anti-windup)
     brakeHandle: 1, // A9: 0 = release … 1 = full service; starts applied
     emergency: false,
     // equipment state
@@ -124,26 +126,97 @@ export function brakeHandleLabel(train) {
  *        grade = average rise per metre under the train (+ = climbing in the
  *        +s direction); bankerTE_kN = extra push from banking locos at the rear.
  */
+const TARGET_SPEED_SLEW_KMHPS = 36; // how fast W/S adjusts targetSpeedKmh when held
+
+/**
+ * Target-speed PD+I controller with lead prediction & gentle air-brake assist:
+ * reaches and holds `train.targetSpeedKmh` accurately without overshoot,
+ * while respecting tractionCut, Kavach throttleOff, and neutral.
+ * Returns `autoBrake` (0..0.45) when regen alone cannot slow fast enough.
+ */
+function stepTargetSpeedController(train, input, dt, cfg, env) {
+  const maxKmh = cfg.locoMaxKmh ?? 160;
+  if (input.leverUp) train.targetSpeedKmh = clamp(train.targetSpeedKmh + TARGET_SPEED_SLEW_KMHPS * dt, 0, maxKmh);
+  if (input.leverDown) train.targetSpeedKmh = clamp(train.targetSpeedKmh - TARGET_SPEED_SLEW_KMHPS * dt, 0, maxKmh);
+
+  const vKmh = train.speedMps * 3.6;
+  const accelKmhps = (vKmh - (train.prevSpeedKmh ?? vKmh)) / Math.max(dt, 1e-4);
+  train.prevSpeedKmh = vKmh;
+
+  if (train.emergency || train.direction === DIRECTION.NEUTRAL) {
+    train.targetSpeedIntegral = 0;
+    train.lever = 0;
+    return 0;
+  }
+
+  if (env.throttleOff) {
+    train.targetSpeedIntegral = 0;
+    if (train.lever > 0) train.lever = Math.max(0, train.lever - cfg.leverRate * dt);
+    return 0;
+  }
+
+  const err = train.targetSpeedKmh - vKmh;
+  const predVKmh = vKmh + accelKmhps * 0.75;
+  const leadErr = train.targetSpeedKmh - predVKmh;
+  const tractionBlocked = train.bp < cfg.tractionCutBp || !!env.cutTraction;
+
+  let desiredLever = 0;
+  let autoBrake = 0;
+  if (train.targetSpeedKmh <= 0.1 && vKmh < 0.5) {
+    train.targetSpeedIntegral = 0;
+    desiredLever = 0;
+  } else {
+    const deadbandErr = Math.abs(err) < 0.15 ? 0 : err;
+    const kp = 0.16;
+    const ki = 0.028;
+    const raw = kp * leadErr + ki * train.targetSpeedIntegral;
+    const saturatedHigh = raw >= 1 && deadbandErr > 0;
+    const saturatedLow = raw <= -1 && deadbandErr < 0;
+    if (!saturatedHigh && !saturatedLow && !(tractionBlocked && deadbandErr > 0)) {
+      train.targetSpeedIntegral = clamp(train.targetSpeedIntegral + deadbandErr * dt, -20, 20);
+    }
+    desiredLever = clamp(kp * leadErr + ki * train.targetSpeedIntegral, -1, 1);
+    if (tractionBlocked && desiredLever > 0) desiredLever = 0;
+
+    // Gentle service air-brake assist when slowing down faster than regen alone
+    // (or below 12 km/h where regenerative braking fades out).
+    if (!input.brakeRelease && (err < -1.2 || (train.targetSpeedKmh < 12 && err < -0.5))) {
+      autoBrake = clamp((-err - 0.5) * 0.065, 0, 0.45);
+      // Keep integral from winding up negatively while air brake helps
+      if (train.targetSpeedIntegral < 0) train.targetSpeedIntegral *= 0.9;
+    }
+  }
+
+  const maxStep = cfg.leverRate * 2.2 * dt;
+  train.lever = clamp(train.lever + clamp(desiredLever - train.lever, -maxStep, maxStep), -1, 1);
+  return autoBrake;
+}
+
 export function stepTrain(train, input, dt, cfg, env = {}) {
   // --- 1. Driver's controls -------------------------------------------------
-  const leverUp = input.leverUp && !env.throttleOff;
-  if (env.throttleOff && train.lever > 0 && !input.leverDown) {
-    train.lever = Math.max(0, train.lever - cfg.leverRate * dt);
-    train.leverZeroDwell = 0;
-  } else if (leverUp || input.leverDown) {
-    const dir = leverUp ? 1 : -1;
-    const next = train.lever + dir * cfg.leverRate * dt;
-    // Like the real lever, it pauses at 0 (the "off" detent) before regen/traction
-    if (Math.sign(train.lever) !== 0 && Math.sign(next) !== Math.sign(train.lever)) {
-      train.lever = 0;
-      train.leverZeroDwell = 0.35;
-    } else if (train.lever === 0 && train.leverZeroDwell > 0) {
-      train.leverZeroDwell -= dt;
-    } else {
-      train.lever = clamp(next, -1, 1);
-    }
+  let autoBrake = 0;
+  if (env.targetSpeedMode) {
+    autoBrake = stepTargetSpeedController(train, input, dt, cfg, env);
   } else {
-    train.leverZeroDwell = 0;
+    const leverUp = input.leverUp && !env.throttleOff;
+    if (env.throttleOff && train.lever > 0 && !input.leverDown) {
+      train.lever = Math.max(0, train.lever - cfg.leverRate * dt);
+      train.leverZeroDwell = 0;
+    } else if (leverUp || input.leverDown) {
+      const dir = leverUp ? 1 : -1;
+      const next = train.lever + dir * cfg.leverRate * dt;
+      // Like the real lever, it pauses at 0 (the "off" detent) before regen/traction
+      if (Math.sign(train.lever) !== 0 && Math.sign(next) !== Math.sign(train.lever)) {
+        train.lever = 0;
+        train.leverZeroDwell = 0.35;
+      } else if (train.lever === 0 && train.leverZeroDwell > 0) {
+        train.leverZeroDwell -= dt;
+      } else {
+        train.lever = clamp(next, -1, 1);
+      }
+    } else {
+      train.leverZeroDwell = 0;
+    }
   }
   if (input.brakeApply) train.brakeHandle += cfg.brakeHandleRate * dt;
   if (input.brakeRelease) train.brakeHandle -= cfg.brakeHandleRate * dt;
@@ -152,7 +225,7 @@ export function stepTrain(train, input, dt, cfg, env = {}) {
   // --- 2. Air brake: BP → (propagation) → BC ---------------------------------
   // an open alarm-chain vent valve (ACP) drains the brake pipe until it is reset
   const vent = !!env.ventBp && !train.emergency;
-  const bpT = vent ? 0 : bpTarget(train, cfg, env.extraBrake ?? 0);
+  const bpT = vent ? 0 : bpTarget(train, cfg, Math.max(env.extraBrake ?? 0, autoBrake));
   const rate = train.emergency ? cfg.bpEmergencyRate : vent ? (cfg.bpAlarmVentRate ?? 0.5) : bpT > train.bp ? cfg.bpChargeRate : cfg.bpServiceRate;
   const dBp = bpT - train.bp;
   train.bp += clamp(dBp, -rate * dt, rate * dt);
@@ -249,6 +322,8 @@ export function applyEmergency(train) {
   train.emergency = true;
   train.brakeHandle = 1;
   train.lever = 0;
+  train.targetSpeedKmh = 0;
+  train.targetSpeedIntegral = 0;
 }
 
 /**

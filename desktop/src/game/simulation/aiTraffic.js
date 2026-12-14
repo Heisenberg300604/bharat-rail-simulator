@@ -67,12 +67,24 @@ export function stepAiTrains(trains, dt, t, { limits, playerFront }) {
     const toStop = tr.front - stopAt;
     target = Math.min(target, Math.sqrt(2 * PLAN * Math.max(0, toStop)) + (toStop > 1 ? 0.3 : 0));
 
+    // block separation: never run into an AI train ahead on the same line
+    for (const other of trains) {
+      if (other === tr || other.state === 'waiting') continue;
+      if (other.front < tr.front) {
+        const gap = tr.front - (other.front + other.length);
+        if (gap < 1800) {
+          target = Math.min(target, Math.sqrt(2 * PLAN * Math.max(0, gap - 140)));
+        }
+      }
+    }
+
     if (tr.speed < target) tr.speed = Math.min(target, tr.speed + ACCEL * dt);
     else tr.speed = Math.max(target, tr.speed - BRAKE * dt);
     tr.front -= tr.speed * dt;
 
-    if (toStop < 0.5 && tr.speed < 0.3) {
+    if (toStop < 0.6 && tr.speed < 0.35) {
       tr.speed = 0;
+      tr.front = stopAt;
       if (halt) tr.dwellLeft = halt.dwell ?? 30;
       else tr.state = 'arrived';
     }
