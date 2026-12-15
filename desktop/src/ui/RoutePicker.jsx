@@ -250,7 +250,6 @@ export function RouteDetail({ r, settings, best, children }) {
             {b.name} <small>{b.code}</small>
           </span>
         </p>
-        <p className="route-detail__tagline">{m.tagline}</p>
       </div>
 
       <div className="detail-tabs" role="tablist" aria-label="Route details">
@@ -277,7 +276,7 @@ export function RouteDetail({ r, settings, best, children }) {
       {tab === 'setup' ? (
         <div className="route-detail__pane">
           <div className="route-detail__profile">
-            <Profile r={r} width={440} height={64} labels animate />
+            <Profile r={r} width={380} height={46} labels animate />
             <div className="route-detail__legend">
               <span>
                 <i className="lg lg--tunnel" /> tunnel
@@ -285,7 +284,7 @@ export function RouteDetail({ r, settings, best, children }) {
               <span>
                 <i className="lg lg--bridge" /> bridge
               </span>
-              <span>{climb ? `climb ${climb} m` : 'level gradient'}</span>
+              <span>{climb ? `climb ${climb} m` : 'level'}</span>
               <span className="route-detail__inspired-inline">{m.region}</span>
             </div>
           </div>

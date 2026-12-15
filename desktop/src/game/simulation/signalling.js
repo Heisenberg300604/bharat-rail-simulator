@@ -79,6 +79,11 @@ export function createSignalling(route, { seed = 1, holdChance = 0.35 } = {}) {
       failWait: 0,
       failWaited: 0,
       authorised: false, // may be passed at 'on' after the GR 9.02 wait
+      platformCount: station ? Math.max(1, station.layout?.platforms?.length ?? station.platforms ?? (route.double ? 2 : 1)) : 0,
+      platformRequested: false,
+      assignedPlatform: null,
+      routeIndicator: null, // 'straight' | 'diverge'
+      callingOn: false,
     };
     if (!sig.rev && kind === 'home' && !isOrigin && stopIdx >= 0 && rand() < holdChance) {
       sig.held = true;
@@ -208,6 +213,54 @@ export function updateSignalling(st, ctx) {
   st.lastFront = front;
   if (changed) st.version++;
   return events;
+}
+
+/** Return the array of free platform numbers (1..N) for a Home signal. */
+export function freePlatformsForSignal(sig, occupiedPlatforms = []) {
+  const count = Math.max(1, sig?.platformCount || 1);
+  const free = [];
+  for (let p = 1; p <= count; p++) {
+    if (!occupiedPlatforms.includes(p)) free.push(p);
+  }
+  return free;
+}
+
+/**
+ * Player requests platform clearance from Station Master / Control when approaching
+ * a station Home signal (within `range` m). Assigns `preferredPlatform` if free
+ * (or the first free platform 1..N) and clears any station-approach hold.
+ */
+export function requestPlatform(st, front, range = 2600, occupiedPlatforms = [], preferredPlatform = null) {
+  const sig = st.up.find((x) => x.kind === 'home' && x.s > front + 0.5 && x.s - front <= range);
+  if (!sig) return { ok: false, reason: 'No station Home signal within 2.6 km' };
+  if (sig.platformRequested && sig.assignedPlatform && (preferredPlatform == null || preferredPlatform === sig.assignedPlatform)) {
+    return {
+      ok: true,
+      already: true,
+      stationId: sig.stationId,
+      platform: sig.assignedPlatform,
+      routeIndicator: sig.routeIndicator,
+      signal: sig,
+    };
+  }
+  const free = freePlatformsForSignal(sig, occupiedPlatforms);
+  if (free.length === 0) return { ok: false, reason: 'All platforms occupied — hold at Home signal' };
+  const chosen = preferredPlatform != null && free.includes(preferredPlatform) ? preferredPlatform : free[0];
+  sig.platformRequested = true;
+  sig.assignedPlatform = chosen;
+  sig.routeIndicator = chosen > 1 ? 'diverge' : 'straight';
+  if (sig.held) {
+    sig.held = false;
+  }
+  st.version++;
+  return {
+    ok: true,
+    already: false,
+    stationId: sig.stationId,
+    platform: chosen,
+    routeIndicator: sig.routeIndicator,
+    signal: sig,
+  };
 }
 
 /** Make the automatic signal at route distance s fail at 'on' (B5 incidents). */

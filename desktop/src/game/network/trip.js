@@ -97,6 +97,7 @@ export function createTrips(storage = defaultStorage) {
         from: plan.from,
         to: plan.to,
         ...(Array.isArray(plan.stops) && plan.stops.length > 2 ? { stops: [...plan.stops] } : {}),
+        ...(plan.hubNames ? { hubNames: { ...plan.hubNames } } : {}),
         ...(name ? { name } : {}),
         legs: plan.legs.map(({ id, from, to, realKm, highlight }) => ({ id, from, to, realKm, highlight: highlight ?? null })),
         index: 0,

@@ -17,6 +17,7 @@ import { buildRibbonGeometry, mergeGeometries } from '../../world/geometry.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { useQuality } from '../../state/gameStore.js';
+import { sceneRefs } from '../../state/sceneRefs.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 
 const DECK_DEPTH = { girder: 2.6, viaduct: 2.4, sea: 1.8, truss: 1.4 };
@@ -274,29 +275,31 @@ export default function Structures() {
   // rough stone/concrete: Lambert on presets with cheapMaterials (litMaterial.js); a preset
   // switch rebuilds only these materials. The truss steel stays MeshStandardMaterial.
   const cheap = cheapFor(quality);
-  const rough = useMemo(
-    () => ({
+  const rough = useMemo(() => {
+    const out = {
       tube: litMaterial({ color: '#4a463f', roughness: 1, side: THREE.DoubleSide, envMapIntensity: 0 }, cheap),
       floor: litMaterial({ color: '#2f2c28', roughness: 1, envMapIntensity: 0 }, cheap),
       stone: litMaterial({ vertexColors: true, roughness: 0.95 }, cheap),
       concrete: litMaterial({ color: '#b9b4aa', roughness: 0.9, side: THREE.DoubleSide }, cheap),
       oldStone: litMaterial({ color: '#8f8577', roughness: 1 }, cheap),
-    }),
-    [cheap],
-  );
+    };
+    for (const m of Object.values(out)) sceneRefs.setupCsmMaterial?.(m);
+    return out;
+  }, [cheap]);
   useEffect(
     () => () => {
       for (const m of Object.values(rough)) m.dispose();
     },
     [rough],
   );
-  const mats = useMemo(
-    () => ({
-      steel: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.45 }),
+  const mats = useMemo(() => {
+    const steel = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.45 });
+    sceneRefs.setupCsmMaterial?.(steel);
+    return {
+      steel,
       unitBox: new THREE.BoxGeometry(1, 1, 1),
-    }),
-    [],
-  );
+    };
+  }, []);
   useEffect(
     () => () => {
       [tunnels.tube, tunnels.floor, ...bridges.decks, mats.unitBox, ...bridges.truss.map((t) => t.geometry)].forEach((g) => g?.dispose());

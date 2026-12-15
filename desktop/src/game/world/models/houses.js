@@ -4,7 +4,7 @@
 // footprint on the ground; local x = width, local z = depth, the FRONT is the
 // −z face (placement turns it towards the track or the road). `plinth` is how
 // far the ground floor sits above the local origin (it absorbs sloping ground).
-import { TILE, SIGN_COUNT } from '../sceneryAtlas.js';
+import { TILE, SIGN_COUNT } from '../sceneryTiles.js';
 
 const CONC = '#bdb6aa';
 const SLAB = '#c9c2b5';

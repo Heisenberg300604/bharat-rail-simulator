@@ -1,30 +1,39 @@
 // Trackside scenery from the route's biome kit (world/biomes.js): trees
 // (round neem/peepal, tall eucalyptus, coconut palms), crop fields and ponds,
 // basalt/laterite boulders, towns around the big stations, villages along the
-// line, and km posts. Everything stands on the terrain (world/terrain.js) and
-// keeps off roads, platforms, water, steep slopes and bridges.
-// The placement is generated per 600 m cell by world/sceneryGen.js (pure, seeded
-// per cell with world/cellSeed.js); this file only turns the typed buffers into
-// instanced meshes.
-import { useEffect, useMemo } from 'react';
+// line, and km posts. Classic SoA cells (`scenery`) and rich Kit cells (`rich`)
+// are streamed around the camera via worldGenClient with a 1-2 cell/frame GPU
+// upload budget and LRU disposal, zero `sceneryObjects()` allocation.
+import { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { useQuality, useGameValue } from '../../state/gameStore.js';
 import { STATIONS, QUALITY_PRESETS } from '../../config/gameConfig.js';
-import { ROUTE, route } from '../../routes/activeRoute.js';
-import { terrain } from '../../world/terrain.js';
-import { branchLines } from '../../world/trackLayout.js';
+import { ROUTE } from '../../routes/activeRoute.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
 import { stationFacadeTexture } from '../../world/stationSigns.js';
 import { onEnvironmentChange } from '../../world/environment.js';
 import { biomeFor } from '../../world/biomes.js';
-import ChunkedInstances from '../../world/ChunkedInstances.jsx';
-import ChunkedMeshes from '../../world/ChunkedMeshes.jsx';
-import { generateScenery, sceneryObjects } from '../../world/sceneryGen.js';
-import { buildRichScenery, setRichPeople } from '../../world/richScenery.js';
-import { makeSceneryAtlas, makeKitMaterial, kitGlow } from '../../world/sceneryAtlas.js';
+import { createInstanceCells, StreamedInstances } from '../../world/ChunkedInstances.jsx';
+import ChunkedMeshes, { createMeshCells } from '../../world/ChunkedMeshes.jsx';
+import { SCENERY_CELL_M, paletteFor } from '../../world/sceneryGen.js';
+import { RICH_CELL, setRichPeopleCell, deleteRichPeopleCell, clearRichPeople } from '../../world/richScenery.js';
+import { kitGeometryFromRaw } from '../../world/kit.js';
+import { makeSceneryAtlas, makeKitMaterial, makeVolumetricTreeMaterial, volumetricSunDir, volumetricSunColor, kitGlow } from '../../world/sceneryAtlas.js';
+import { applyWindSway, buildNearTreeGeometries } from '../../world/models/plants.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
+import { sceneRefs } from '../../state/sceneRefs.js';
+import { createWorldStreamer } from '../../world/worldStreamer.js';
 
-const CELL = 600;
+const INIT_REMOVED = {};
+
+function sameMask(a, b) {
+  const al = a?.length ?? 0;
+  const bl = b?.length ?? 0;
+  if (al === 0 && bl === 0) return true;
+  if (al !== bl || !a || !b) return false;
+  for (let i = 0; i < al; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
 
 function buildTreeGeometries() {
   const round = new ModelBuilder();
@@ -120,58 +129,61 @@ function makeBuildingMaterial(cheap = false) {
   return mat;
 }
 
+function streamingConfig(quality) {
+  const far = quality.sceneryDistance;
+  return {
+    backMargin: Math.max(600, Math.min(1000, Math.round(far * 0.5))),
+    aheadMargin: far + 400,
+    lruCells: quality.lruCells ?? 12,
+    uploadBudget: quality.cheapMaterials ? 1 : 2,
+  };
+}
+
 export default function Scenery() {
   const quality = useQuality();
   const qKey = useGameValue((s) => s.settings.quality);
-  const density = quality.sceneryDensity;
   // Ultra Low (quality.forceClassic) draws Classic whatever the setting says
   const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
-
-  // Classic placement, generated per 600 m cell (pure; see world/sceneryGen.js)
-  const all = useMemo(() => {
-    const gen = generateScenery({ routeDef: ROUTE, route, terrain, quality: { sceneryDensity: density }, settings: {}, branchLines });
-    return sceneryObjects(gen);
-  }, [density]);
-
-  // Rich scenery: built on top of the classic placement (see world/richScenery.js)
-  const richWorld = useMemo(() => {
-    if (!rich) return null;
-    const t0 = performance.now();
-    const out = buildRichScenery({ routeDef: ROUTE, route, terrain, branchLines, classic: all, density });
-    if (import.meta.env.DEV) console.info(`[scenery] rich world built in ${Math.round(performance.now() - t0)} ms: ${out.far.size} far + ${out.near.size} near patches, ${out.people.length} people`);
-    return out;
-  }, [rich, all, density]);
-  useEffect(() => {
-    setRichPeople(richWorld?.people ?? []);
-    return () => setRichPeople([]);
-  }, [richWorld]);
-  const data = useMemo(() => {
-    // rich mode also drops the classic items it replaced with richer models
-    const removed = richWorld?.removed;
-    const keep = (list) => list.filter((it) => !removed?.has(it));
-    return Object.fromEntries(Object.entries(all).map(([k, v]) => [k, keep(v)]));
-  }, [all, richWorld]);
-  // Low/Ultra Low (preset cheapMaterials): rough scenery uses MeshLambertMaterial (litMaterial.js);
-  // a preset switch rebuilds only the materials below, not the scenery or the atlas
+  const treeDetailLat = quality.treeDetailLat ?? 120;
+  const nearTrees = !!quality.volumetricTrees;
+  const treeBacklight = !!quality.treeBacklight;
+  const windSway = !!quality.windSway;
+  const pbr = !!quality.pbr;
   const cheap = cheapFor(quality);
+  const nearCastShadow = quality.shadowMode === 'full' || quality.shadowMode === 'csm';
+  const isNearTree = (i, buf) => nearTrees && Math.abs(buf.lat[i]) < treeDetailLat;
+  const isFarTree = (i, buf) => !nearTrees || Math.abs(buf.lat[i]) >= treeDetailLat;
+
+  // Atlas & Kit material: needed for Rich scenery AND for near 3D trees/grass (`TILE.LEAVES` / `TILE.BARK`).
   const kitAtlas = useMemo(() => {
-    if (!rich) return null;
+    if (!rich && !nearTrees) return null;
     const script = STATIONS.find((st) => st.regionalScript && st.regionalScript !== 'deva')?.regionalScript ?? 'deva';
     return makeSceneryAtlas(script, QUALITY_PRESETS[qKey]?.sceneryAtlasMax);
-  }, [rich, qKey]);
+  }, [rich, nearTrees, qKey]);
   useEffect(() => () => kitAtlas?.dispose(), [kitAtlas]);
-  const kitRes = useMemo(() => (kitAtlas ? { atlas: kitAtlas, material: makeKitMaterial(kitAtlas, cheap, QUALITY_PRESETS[qKey]?.pbr) } : null), [kitAtlas, cheap, qKey]);
+
+  const kitRes = useMemo(
+    () => (kitAtlas ? { atlas: kitAtlas, material: makeKitMaterial(kitAtlas, cheap, { pbr, windSway }) } : null),
+    [kitAtlas, cheap, pbr, windSway],
+  );
   useEffect(() => () => kitRes?.material.dispose(), [kitRes]);
 
-  const rough = useMemo(
-    () => ({
-      treeMat: litMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }, cheap),
+  const volTreeMat = useMemo(
+    () => (kitAtlas && nearTrees ? makeVolumetricTreeMaterial(kitAtlas, cheap, { pbr, windSway, backlight: treeBacklight }) : null),
+    [kitAtlas, nearTrees, cheap, pbr, windSway, treeBacklight],
+  );
+  useEffect(() => () => volTreeMat?.dispose(), [volTreeMat]);
+
+  const rough = useMemo(() => {
+    const treeMat = litMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }, cheap);
+    if (windSway) applyWindSway(treeMat, { amp: 0.12, height: 7 });
+    return {
+      treeMat,
       rockMat: litMaterial({ roughness: 1, flatShading: true }, cheap),
       fieldMat: litMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, cheap),
       buildingMat: makeBuildingMaterial(cheap),
-    }),
-    [cheap],
-  );
+    };
+  }, [cheap, windSway]);
   useEffect(
     () => () => {
       for (const m of Object.values(rough)) m.dispose();
@@ -204,31 +216,305 @@ export default function Scenery() {
     [assets],
   );
 
+  const nearGeo = useMemo(() => {
+    if (!nearTrees) return null;
+    return buildNearTreeGeometries(17);
+  }, [nearTrees]);
+  useEffect(
+    () => () => {
+      if (!nearGeo) return;
+      nearGeo.round?.geometry?.dispose();
+      nearGeo.tall?.geometry?.dispose();
+      nearGeo.palm?.geometry?.dispose();
+    },
+    [nearGeo],
+  );
+
+  // CSM wrapping for all scenery materials when shadowMode === 'csm'.
+  useEffect(() => {
+    if (quality.shadowMode !== 'csm') return;
+    for (const m of Object.values(rough)) sceneRefs.setupCsmMaterial?.(m);
+    sceneRefs.setupCsmMaterial?.(assets.pondMat);
+    sceneRefs.setupCsmMaterial?.(assets.tankMat);
+    sceneRefs.setupCsmMaterial?.(assets.postMat);
+    if (kitRes?.material) sceneRefs.setupCsmMaterial?.(kitRes.material);
+    if (volTreeMat) sceneRefs.setupCsmMaterial?.(volTreeMat);
+  }, [quality.shadowMode, rough, assets, kitRes, volTreeMat]);
+
   useEffect(
     () =>
       onEnvironmentChange((env) => {
         windowGlow.value = 1.4 * env.lamps * env.night;
         kitGlow.value = 1.4 * env.lamps * env.night;
+        if (env.sunDir) volumetricSunDir.value.copy(env.sunDir);
+        if (env.sunColor) volumetricSunColor.value.set(env.sunColor);
       }),
     [],
   );
 
+  // Imperative SoA / Kit-geometry streaming pools (zero React re-renders during driving).
+  const pools = useMemo(
+    () => ({
+      fields: createInstanceCells(),
+      ponds: createInstanceCells(),
+      roundTrees: createInstanceCells(),
+      tallTrees: createInstanceCells(),
+      palms: createInstanceCells(),
+      rocks: createInstanceCells(),
+      buildings: createInstanceCells(),
+      tanks: createInstanceCells(),
+      kmPosts: createInstanceCells(),
+      nearRoundTrees: createInstanceCells(),
+      nearTallTrees: createInstanceCells(),
+      nearPalms: createInstanceCells(),
+    }),
+    [],
+  );
+  const richStreams = useMemo(() => ({ far: createMeshCells(), near: createMeshCells() }), []);
+
+  const streamersRef = useRef({ scenery: null, rich: null });
+  const qualityRef = useRef(quality);
+  qualityRef.current = quality;
+
+  useEffect(() => {
+    const cfg = streamingConfig(quality);
+    streamersRef.current.scenery?.configure(cfg);
+    streamersRef.current.rich?.configure(cfg);
+  }, [quality.sceneryDistance, quality.lruCells, quality.cheapMaterials]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Stream classic SoA `scenery` cells (+ `rich` Kit cells when enabled).
+  useEffect(() => {
+    const wg = sceneRefs.worldGen;
+    if (!wg) return undefined;
+
+    let activeGen = -1;
+    let sceneryStreamer = null;
+    let richStreamer = null;
+    let palette = paletteFor(ROUTE);
+    const residentScenery = new Map();
+    const residentRich = new Map();
+
+    const applyTreeSplit = (cellIndex, cellData, prevRemoved, nextRemoved) => {
+      const leafPal = palette.leaf;
+      const force = prevRemoved === INIT_REMOVED;
+      const pushTree = (type, nearPool, farPool) => {
+        if (!force && sameMask(prevRemoved?.[type], nextRemoved?.[type])) return;
+        const rem = nextRemoved?.[type];
+        if (nearTrees) {
+          nearPool.setCell(cellIndex, cellData[type], { palette: leafPal, removed: rem, filter: isNearTree });
+          farPool.setCell(cellIndex, cellData[type], { palette: leafPal, removed: rem, filter: isFarTree });
+        } else {
+          nearPool.deleteCell(cellIndex);
+          farPool.setCell(cellIndex, cellData[type], { palette: leafPal, removed: rem });
+        }
+      };
+      pushTree('roundTrees', pools.nearRoundTrees, pools.roundTrees);
+      pushTree('tallTrees', pools.nearTallTrees, pools.tallTrees);
+      pushTree('palms', pools.nearPalms, pools.palms);
+    };
+
+    const applyRemovedSensitive = (cellIndex, cellData, prevRemoved, nextRemoved) => {
+      const force = prevRemoved === INIT_REMOVED;
+      if (force || !sameMask(prevRemoved?.buildings, nextRemoved?.buildings)) {
+        pools.buildings.setCell(cellIndex, cellData.buildings, { palette: palette.plaster, removed: nextRemoved?.buildings });
+      }
+      if (force || !sameMask(prevRemoved?.tanks, nextRemoved?.tanks)) {
+        pools.tanks.setCell(cellIndex, cellData.tanks, { removed: nextRemoved?.tanks });
+      }
+      applyTreeSplit(cellIndex, cellData, prevRemoved, nextRemoved);
+    };
+
+    const resetLayer = () => {
+      activeGen = -1;
+      if (sceneryStreamer) {
+        sceneryStreamer.dispose();
+        sceneryStreamer = null;
+      }
+      if (richStreamer) {
+        richStreamer.dispose();
+        richStreamer = null;
+      }
+      streamersRef.current.scenery = null;
+      streamersRef.current.rich = null;
+      residentScenery.clear();
+      residentRich.clear();
+      for (const p of Object.values(pools)) p.clear();
+      richStreams.far.clear();
+      richStreams.near.clear();
+      clearRichPeople();
+    };
+
+    const unreg = wg.registerLayer('scenery', {
+      onReady(info, client, gen) {
+        resetLayer();
+        activeGen = gen;
+        palette = info.sceneryPalette ?? paletteFor(ROUTE);
+        const cfg = streamingConfig(qualityRef.current);
+
+        sceneryStreamer = createWorldStreamer({
+          minCell: info.sceneryMinCell,
+          maxCell: info.sceneryMaxCell,
+          cellLengthM: SCENERY_CELL_M,
+          ...cfg,
+          jumpThresholdM: 150,
+          onRequest(cellIndex, reqToken, distance) {
+            client
+              .requestCell('scenery', cellIndex, { distance })
+              .then((data) => {
+                if (activeGen !== gen || !sceneryStreamer) return;
+                sceneryStreamer.markReady(cellIndex, data, reqToken);
+              })
+              .catch((err) => {
+                if (err?.cancelled || err?.name === 'AbortError') return;
+                if (activeGen === gen && sceneryStreamer) sceneryStreamer.markError(cellIndex, err, reqToken);
+              });
+          },
+          onCancel(cellIndex) {
+            client.cancelCell('scenery', cellIndex);
+          },
+          onUpload(cellIndex, cellData) {
+            const removed = rich ? residentRich.get(cellIndex)?.removed ?? null : null;
+            residentScenery.set(cellIndex, { data: cellData, removed });
+            pools.fields.setCell(cellIndex, cellData.fields, { palette: palette.field });
+            pools.ponds.setCell(cellIndex, cellData.ponds);
+            pools.rocks.setCell(cellIndex, cellData.rocks, { palette: palette.rock });
+            pools.kmPosts.setCell(cellIndex, cellData.kmPosts);
+            applyRemovedSensitive(cellIndex, cellData, INIT_REMOVED, removed);
+            return cellIndex;
+          },
+          onEvict(cellIndex) {
+            residentScenery.delete(cellIndex);
+            for (const p of Object.values(pools)) p.deleteCell(cellIndex);
+          },
+        });
+        streamersRef.current.scenery = sceneryStreamer;
+
+        if (rich) {
+          richStreamer = createWorldStreamer({
+            minCell: info.richMinCell,
+            maxCell: info.richMaxCell,
+            cellLengthM: RICH_CELL,
+            ...cfg,
+            jumpThresholdM: 150,
+            onRequest(cellIndex, reqToken, distance) {
+              client
+                .requestCell('rich', cellIndex, { distance })
+                .then((data) => {
+                  if (activeGen !== gen || !richStreamer) return;
+                  richStreamer.markReady(cellIndex, data, reqToken);
+                })
+                .catch((err) => {
+                  if (err?.cancelled || err?.name === 'AbortError') return;
+                  if (activeGen === gen && richStreamer) richStreamer.markError(cellIndex, err, reqToken);
+                });
+            },
+            onCancel(cellIndex) {
+              client.cancelCell('rich', cellIndex);
+            },
+            onUpload(cellIndex, data) {
+              const farGeo = kitGeometryFromRaw(data.far);
+              const nearGeo = kitGeometryFromRaw(data.near);
+              if (farGeo) richStreams.far.setCell(cellIndex, farGeo);
+              else richStreams.far.deleteCell(cellIndex);
+              if (nearGeo) richStreams.near.setCell(cellIndex, nearGeo);
+              else richStreams.near.deleteCell(cellIndex);
+
+              residentRich.set(cellIndex, { removed: data.removed });
+              const sc = residentScenery.get(cellIndex);
+              if (sc) {
+                applyRemovedSensitive(cellIndex, sc.data, sc.removed, data.removed);
+                sc.removed = data.removed;
+              }
+              setRichPeopleCell(cellIndex, data.people);
+              return cellIndex;
+            },
+            onEvict(cellIndex) {
+              richStreams.far.deleteCell(cellIndex);
+              richStreams.near.deleteCell(cellIndex);
+              residentRich.delete(cellIndex);
+              deleteRichPeopleCell(cellIndex);
+              const sc = residentScenery.get(cellIndex);
+              if (sc) {
+                applyRemovedSensitive(cellIndex, sc.data, sc.removed, null);
+                sc.removed = null;
+              }
+            },
+          });
+          streamersRef.current.rich = richStreamer;
+        }
+      },
+      tick(cameraS) {
+        if (!sceneryStreamer) return { jumped: false, initialReady: false };
+        const sRes = sceneryStreamer.update(cameraS);
+        const rRes = richStreamer ? richStreamer.update(cameraS) : null;
+        return {
+          jumped: sRes.jumped || !!rRes?.jumped,
+          initialReady: sRes.initialWindowReady && (!richStreamer || !!rRes?.initialWindowReady),
+        };
+      },
+      isInitialReady() {
+        return !!(sceneryStreamer && sceneryStreamer.initialWindowReady() && (!richStreamer || richStreamer.initialWindowReady()));
+      },
+      onReset: resetLayer,
+    });
+
+    return () => {
+      unreg();
+      resetLayer();
+    };
+  }, [rich, nearTrees, pools, richStreams]);
+
   const far = quality.sceneryDistance;
+  const nearTreeMaxDist = Math.min(quality.detailDistance, 600);
+
   return (
     <group>
-      <ChunkedInstances items={data.fields} geometry={assets.unitBox} material={rough.fieldMat} cellSize={CELL} maxDistance={far} receiveShadow />
-      {data.ponds.length > 0 && <ChunkedInstances items={data.ponds} geometry={assets.disc} material={assets.pondMat} cellSize={CELL} maxDistance={far} />}
-      <ChunkedInstances items={data.roundTrees} geometry={assets.roundTree} material={rough.treeMat} cellSize={CELL} maxDistance={far} />
-      <ChunkedInstances items={data.tallTrees} geometry={assets.tallTree} material={rough.treeMat} cellSize={CELL} maxDistance={far} />
-      {data.palms.length > 0 && <ChunkedInstances items={data.palms} geometry={assets.palm} material={rough.treeMat} cellSize={CELL} maxDistance={far} />}
-      {data.rocks.length > 0 && <ChunkedInstances items={data.rocks} geometry={assets.rock} material={rough.rockMat} cellSize={CELL} maxDistance={far} />}
-      <ChunkedInstances items={data.buildings} geometry={assets.unitBox} material={rough.buildingMat} cellSize={CELL} maxDistance={far} />
-      <ChunkedInstances items={data.tanks} geometry={assets.tank} material={assets.tankMat} cellSize={CELL} maxDistance={quality.detailDistance} />
-      <ChunkedInstances items={data.kmPosts} geometry={assets.unitBox} material={assets.postMat} cellSize={CELL} maxDistance={quality.detailDistance} />
-      {richWorld && kitRes && (
+      <StreamedInstances pool={pools.fields} geometry={assets.unitBox} material={rough.fieldMat} maxDistance={far} receiveShadow />
+      <StreamedInstances pool={pools.ponds} geometry={assets.disc} material={assets.pondMat} maxDistance={far} />
+      <StreamedInstances pool={pools.roundTrees} geometry={assets.roundTree} material={rough.treeMat} maxDistance={far} />
+      <StreamedInstances pool={pools.tallTrees} geometry={assets.tallTree} material={rough.treeMat} maxDistance={far} />
+      <StreamedInstances pool={pools.palms} geometry={assets.palm} material={rough.treeMat} maxDistance={far} />
+      <StreamedInstances pool={pools.rocks} geometry={assets.rock} material={rough.rockMat} maxDistance={far} />
+      <StreamedInstances pool={pools.buildings} geometry={assets.unitBox} material={rough.buildingMat} maxDistance={far} />
+      <StreamedInstances pool={pools.tanks} geometry={assets.tank} material={assets.tankMat} maxDistance={quality.detailDistance} />
+      <StreamedInstances pool={pools.kmPosts} geometry={assets.unitBox} material={assets.postMat} maxDistance={quality.detailDistance} />
+
+      {nearTrees && nearGeo && volTreeMat && (
         <>
-          <ChunkedMeshes kits={richWorld.far} material={kitRes.material} maxDistance={far} />
-          <ChunkedMeshes kits={richWorld.near} material={kitRes.material} maxDistance={quality.detailDistance} />
+          <StreamedInstances
+            pool={pools.nearRoundTrees}
+            geometry={nearGeo.round.geometry}
+            shadowRange={nearGeo.round}
+            material={volTreeMat}
+            maxDistance={nearTreeMaxDist}
+            castShadow={nearCastShadow}
+            receiveShadow
+          />
+          <StreamedInstances
+            pool={pools.nearTallTrees}
+            geometry={nearGeo.tall.geometry}
+            shadowRange={nearGeo.tall}
+            material={volTreeMat}
+            maxDistance={nearTreeMaxDist}
+            castShadow={nearCastShadow}
+            receiveShadow
+          />
+          <StreamedInstances
+            pool={pools.nearPalms}
+            geometry={nearGeo.palm.geometry}
+            shadowRange={nearGeo.palm}
+            material={volTreeMat}
+            maxDistance={nearTreeMaxDist}
+            castShadow={nearCastShadow}
+            receiveShadow
+          />
+        </>
+      )}
+
+      {rich && kitRes && (
+        <>
+          <ChunkedMeshes stream={richStreams.far} material={kitRes.material} maxDistance={far} />
+          <ChunkedMeshes stream={richStreams.near} material={kitRes.material} maxDistance={quality.detailDistance} castShadow={nearCastShadow} />
         </>
       )}
     </group>

@@ -112,7 +112,7 @@ test('terrain triangles face up (counter-clockwise seen from above), far plane t
   assert.equal(bad, 0, `${bad} of ${total} terrain triangles face down`);
   const far = generateFarPlane(P);
   const [a, b, d] = [far.index[0] * 3, far.index[1] * 3, far.index[2] * 3];
-  const ny = (far.position[d + 2] - far.position[a + 2]) * (far.position[b] - far.position[a]) - (far.position[b + 2] - far.position[a + 2]) * (far.position[d] - far.position[a]);
+  const ny = (far.position[b + 2] - far.position[a + 2]) * (far.position[d] - far.position[a]) - (far.position[b] - far.position[a]) * (far.position[d + 2] - far.position[a + 2]);
   assert.ok(ny > 0, 'far plane faces down');
 });
 

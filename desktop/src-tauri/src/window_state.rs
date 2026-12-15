@@ -1,10 +1,9 @@
 //! Window position and size, kept in `data/store/window.json` (replaces tauri-plugin-window-state).
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::path::Path;
+use std::sync::{mpsc, Mutex, TryLockError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use tauri::{
@@ -50,6 +49,9 @@ fn read_state(path: &Path) -> Option<WinState> {
 }
 
 fn capture(win: &WebviewWindow, previous: Option<WinState>) -> Option<WinState> {
+    if win.is_fullscreen().unwrap_or(false) {
+        return None;
+    }
     if win.is_minimized().unwrap_or(false) {
         return None; // a minimised window reports a parked position
     }
@@ -59,7 +61,7 @@ fn capture(win: &WebviewWindow, previous: Option<WinState>) -> Option<WinState> 
         return Some(WinState { maximized: true, ..geo });
     }
     let pos = win.outer_position().ok()?;
-    let size = win.outer_size().ok()?;
+    let size = win.inner_size().ok()?;
     Some(WinState {
         x: pos.x,
         y: pos.y,
@@ -69,7 +71,12 @@ fn capture(win: &WebviewWindow, previous: Option<WinState>) -> Option<WinState> 
     })
 }
 
-fn save(win: &WebviewWindow, path: &Path, lock: &Mutex<()>) {
+fn save_with_timeout(
+    win: &WebviewWindow,
+    path: &Path,
+    lock: &Mutex<()>,
+    timeout: Option<Duration>,
+) {
     let Some(state) = capture(win, read_state(path)) else {
         return;
     };
@@ -80,15 +87,43 @@ fn save(win: &WebviewWindow, path: &Path, lock: &Mutex<()>) {
     let Ok(json) = serde_json::to_vec_pretty(&state) else {
         return;
     };
-    let Ok(_guard) = lock.lock() else {
-        return;
+    let _guard = match timeout {
+        None => match lock.lock() {
+            Ok(g) => g,
+            Err(_) => return,
+        },
+        Some(limit) => {
+            let deadline = Instant::now() + limit;
+            loop {
+                match lock.try_lock() {
+                    Ok(g) => break g,
+                    Err(TryLockError::WouldBlock) if Instant::now() < deadline => {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => return,
+                }
+            }
+        }
     };
     let _ = atomic_write(path, &json);
 }
 
+/// Persist the current window bounds immediately (used before Quit exits).
+pub fn save_now(app: &AppHandle) {
+    let Some(win) = app.get_webview_window("main") else {
+        return;
+    };
+    let Some(data) = app.try_state::<DataRoot>() else {
+        return;
+    };
+    let path = data.store_dir().join("window.json");
+    save_with_timeout(&win, &path, &data.write_lock, Some(Duration::from_millis(250)));
+}
+
 fn apply(win: &WebviewWindow, state: WinState) {
-    let _ = win.set_size(PhysicalSize::new(state.w, state.h));
+    // Position first so moving onto another DPI monitor does not rescale size afterwards.
     let _ = win.set_position(PhysicalPosition::new(state.x, state.y));
+    let _ = win.set_size(PhysicalSize::new(state.w, state.h));
     if state.maximized {
         let _ = win.maximize();
     }
@@ -99,7 +134,7 @@ pub fn init(app: &AppHandle) {
     let Some(win) = app.get_webview_window("main") else {
         return;
     };
-    let (path, lock): (PathBuf, Arc<Mutex<()>>) = match app.try_state::<DataRoot>() {
+    let (path, lock) = match app.try_state::<DataRoot>() {
         Some(data) => (data.store_dir().join("window.json"), data.write_lock.clone()),
         None => return,
     };
@@ -118,26 +153,41 @@ pub fn init(app: &AppHandle) {
         }
     }
 
-    let generation = Arc::new(AtomicU64::new(0));
+    let (tx, rx) = mpsc::channel::<()>();
+    {
+        let worker_win = win.clone();
+        let worker_path = path.clone();
+        let worker_lock = lock.clone();
+        thread::spawn(move || {
+            while rx.recv().is_ok() {
+                loop {
+                    match rx.recv_timeout(SAVE_DEBOUNCE) {
+                        Ok(()) => continue,
+                        Err(mpsc::RecvTimeoutError::Timeout) => break,
+                        Err(mpsc::RecvTimeoutError::Disconnected) => return,
+                    }
+                }
+                save_with_timeout(
+                    &worker_win,
+                    &worker_path,
+                    &worker_lock,
+                    Some(Duration::from_millis(500)),
+                );
+            }
+        });
+    }
+
+    let tx = Mutex::new(tx);
     let handle = win.clone();
     win.on_window_event(move |event| match event {
         WindowEvent::Moved(_) | WindowEvent::Resized(_) => {
-            // Debounce: each move/resize bumps the counter; only the last one saves.
-            let mine = generation.fetch_add(1, Ordering::SeqCst) + 1;
-            let (w, g, p, l) = (
-                handle.clone(),
-                generation.clone(),
-                path.clone(),
-                lock.clone(),
-            );
-            thread::spawn(move || {
-                thread::sleep(SAVE_DEBOUNCE);
-                if g.load(Ordering::SeqCst) == mine {
-                    save(&w, &p, &l);
-                }
-            });
+            if let Ok(sender) = tx.lock() {
+                let _ = sender.send(());
+            }
         }
-        WindowEvent::CloseRequested { .. } => save(&handle, &path, &lock),
+        WindowEvent::CloseRequested { .. } => {
+            save_with_timeout(&handle, &path, &lock, Some(Duration::from_millis(50)));
+        }
         _ => {}
     });
 }

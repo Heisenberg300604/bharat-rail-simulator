@@ -87,14 +87,17 @@ const LOADING_FADE_MS = 450;
  * off the new scene instead of vanishing in one frame.
  */
 function LoadingLayer({ active }) {
-  const [shown, setShown] = useState(active);
-  if (active && !shown) setShown(true); // back to loading: show again at once
+  const [fading, setFading] = useState(active);
   useEffect(() => {
-    if (active || !shown) return;
-    const id = setTimeout(() => setShown(false), LOADING_FADE_MS);
+    if (active) {
+      setFading(true);
+      return;
+    }
+    if (!fading) return;
+    const id = setTimeout(() => setFading(false), LOADING_FADE_MS);
     return () => clearTimeout(id);
-  }, [active, shown]);
-  return shown ? <LoadingScreen leaving={!active} fadeMs={LOADING_FADE_MS} /> : null;
+  }, [active, fading]);
+  return active || fading ? <LoadingScreen leaving={!active} fadeMs={LOADING_FADE_MS} /> : null;
 }
 
 export default function App() {
@@ -109,6 +112,7 @@ export default function App() {
     const onKeyDown = (e) => {
       if (e.key === 'F11') {
         e.preventDefault();
+        if (e.repeat) return;
         toggleFullscreen().catch(() => showToast('Full screen is not available right now'));
       }
     };

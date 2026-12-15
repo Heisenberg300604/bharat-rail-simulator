@@ -150,12 +150,16 @@ const DialNeedle = memo(function DialNeedle({ needleDeg }) {
   );
 });
 
-export default memo(function SpeedometerDial({ speedKmh, speedLimit, maxKmh = 160, overspeed = false }) {
+export default memo(function SpeedometerDial({ speedKmh, speedLimit, targetSpeedKmh = 0, targetSpeedMode = false, maxKmh = 160, overspeed = false }) {
   const uid = useId();
   const dialMax = Math.max(120, Math.ceil(Math.max(maxKmh, speedLimit + 20) / 20) * 20);
   const clampedSpeed = Math.max(0, Math.min(dialMax, speedKmh));
   const needleDeg = START_DEG + (clampedSpeed / dialMax) * SWEEP_DEG;
   const activeLen = (clampedSpeed / dialMax) * TOTAL_ARC_LEN;
+  const targetDeg = limitDegFor(dialMax, Math.max(0, targetSpeedKmh));
+  const [txTip, tyTip] = polar(CX, CY, 74, targetDeg);
+  const [txL, tyL] = polar(CX, CY, 88, targetDeg - 3.5);
+  const [txR, tyR] = polar(CX, CY, 88, targetDeg + 3.5);
 
   return (
     <div className={`dial ${overspeed ? 'is-over' : ''}`} aria-hidden="true">
@@ -163,6 +167,12 @@ export default memo(function SpeedometerDial({ speedKmh, speedLimit, maxKmh = 16
         <DialFace uid={uid} dialMax={dialMax} speedLimit={speedLimit} />
         <DialSpeedArc activeLen={activeLen} />
         <DialScale dialMax={dialMax} speedLimit={speedLimit} />
+        {targetSpeedMode && (
+          <polygon
+            points={`${txTip.toFixed(1)},${tyTip.toFixed(1)} ${txL.toFixed(1)},${tyL.toFixed(1)} ${txR.toFixed(1)},${tyR.toFixed(1)}`}
+            className="dial__target-bug"
+          />
+        )}
       </svg>
       <DialNeedle needleDeg={needleDeg} />
     </div>

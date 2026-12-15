@@ -167,12 +167,15 @@ export function planConnectingTrip(network, stops) {
   legs[0].highlight ??= `Leaving ${hubName(cleanStops[0])}`;
   legs.at(-1).highlight ??= `Arriving at ${hubName(cleanStops.at(-1))}`;
 
+  const hubNames = {};
+  for (const code of hubs) hubNames[code] = hubName(code);
   const sum = (k) => legs.reduce((n, l) => n + l[k], 0);
   return {
     from: cleanStops[0],
     to: cleanStops.at(-1),
     stops: cleanStops,
     hubs,
+    hubNames,
     segments,
     legs,
     realKm: Math.round(totalKm),

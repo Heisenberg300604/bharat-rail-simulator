@@ -135,6 +135,7 @@ export default function PassDust() {
     }
     const fade = res.geo.attributes.aFade.array;
     let alive = 0;
+    let maxAlive = 0;
     const damp = Math.exp(-dt * 1.4);
     for (let i = 0; i < pool; i++) {
       if (sim.age[i] >= sim.life[i]) {
@@ -142,6 +143,7 @@ export default function PassDust() {
         continue;
       }
       alive++;
+      maxAlive = i + 1;
       sim.age[i] += dt;
       const k = i * 3;
       sim.vel[k] *= damp;
@@ -155,14 +157,15 @@ export default function PassDust() {
     }
     points.current.visible = alive > 0;
     if (alive) {
-      // upload only the particles in use (the buffers stay MAX long)
+      // upload and draw only up to the highest alive particle slot (the buffers stay MAX long)
+      res.geo.setDrawRange(0, maxAlive);
       const pa = res.geo.attributes.position;
       const fa = res.geo.attributes.aFade;
       pa.clearUpdateRanges();
-      pa.addUpdateRange(0, pool * 3);
+      pa.addUpdateRange(0, maxAlive * 3);
       pa.needsUpdate = true;
       fa.clearUpdateRanges();
-      fa.addUpdateRange(0, pool);
+      fa.addUpdateRange(0, maxAlive);
       fa.needsUpdate = true;
     }
   });

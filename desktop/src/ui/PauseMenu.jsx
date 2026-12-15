@@ -77,7 +77,7 @@ export default memo(function PauseMenu() {
       </div>
 
       {modal === 'settings' && (
-        <Modal title="Settings" subtitle="Lighting, train, graphics, audio & rules" onClose={closeModal} accent="#fb923c">
+        <Modal title="Settings" subtitle="Lighting, train, graphics, audio & rules" onClose={closeModal} wide accent="#fb923c">
           <SettingsPanel settings={settings} inRun />
         </Modal>
       )}

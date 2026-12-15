@@ -6,9 +6,10 @@
 //   5. publish a HUD snapshot ~10 times per second while driving (not every frame)
 import { useFrame } from '@react-three/fiber';
 import { Vector4 } from 'three';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { game, publish, completeJourney, sceneReady, showToast, route, currentSpeedLimit, formation, journeyCfg } from './state/gameStore.js';
-import { createSettle, settleStep, pendingLoads } from './state/loadSettle.js';
+import { createSettle, settleStep, pendingLoads, trackLoad } from './state/loadSettle.js';
+import { projectToRoute } from './components/Cameras/drone.js';
 import { updateRunStats } from './simulation/runStats.js';
 import { updateSignalling, nextSignal, nextStopSignalAfter } from './simulation/signalling.js';
 import { updateIncidents, incidentInputs, startCautiousRun } from './simulation/incidents.js';
@@ -386,10 +387,121 @@ function uploadScene(gl, scene, camera) {
   }
 }
 
+const JUMP_VEIL_MAX_MS = 4000;
+const _projP = {};
+
+function warmupResidentWindow(gl, scene, camera, compile = true) {
+  if (compile) {
+    try {
+      gl.compile(scene, camera);
+    } catch {
+      /* older three.js: shaders compile lazily instead */
+    }
+  }
+  try {
+    uploadScene(gl, scene, camera);
+  } catch {
+    /* uploads then happen lazily, as before */
+  }
+  try {
+    sceneRefs.postFxWarmup?.();
+  } catch {
+    /* PostFX warms on first render frame if warmup throws */
+  }
+}
+
 export default function SimulationDriver() {
   const stepper = useMemo(() => createFixedStepper(FIXED_TIMESTEP, MAX_FRAME_DELTA), []);
   // per mount (frame counters, smoothing); the run's own progress is in runFor()
   const timers = useRef({ hud: 0, fpsTime: 0, fpsFrames: 0, frames: 0, settle: createSettle(), resetVersion: game.resetVersion, water: 0, waterT: 0, tunnelCam: 0, tunnelTrain: 0 });
+  const streamRef = useRef({
+    warmedGen: -1,
+    compiledGen: -1,
+    lastS: null,
+    camX: 0,
+    camZ: 0,
+    camS: null,
+    veilResolve: null,
+    veilTimer: null,
+  });
+
+  const closeJumpVeil = () => {
+    const st = streamRef.current;
+    if (st.veilTimer) {
+      clearTimeout(st.veilTimer);
+      st.veilTimer = null;
+    }
+    if (st.veilResolve) {
+      const res = st.veilResolve;
+      st.veilResolve = null;
+      res();
+    }
+    sceneRefs.setJumpVeil?.(false);
+  };
+
+  const openJumpVeil = () => {
+    const st = streamRef.current;
+    sceneRefs.setJumpVeil?.(true);
+    if (st.veilResolve) return;
+    trackLoad(
+      new Promise((resolve) => {
+        st.veilResolve = resolve;
+        st.veilTimer = setTimeout(() => {
+          closeJumpVeil();
+        }, JUMP_VEIL_MAX_MS);
+      }),
+    );
+  };
+
+  useEffect(() => {
+    const projectCam = (cx, cz, sGuess) => {
+      const st = streamRef.current;
+      let guess = sGuess;
+      if (guess == null) {
+        if (!sceneRefs.debugCam && (game.screen === 'title' || game.screen === 'loading' || ['cab', 'interior', 'door', 'rear', 'chase', 'orbit'].includes(game.cameraMode))) {
+          guess = game.renderDistance;
+        } else if (!sceneRefs.debugCam && game.cameraMode === 'drone' && game.drone.ready) {
+          guess = game.drone.s;
+        } else if (st.camS !== null && Math.hypot(cx - st.camX, cz - st.camZ) < 150) {
+          guess = st.camS;
+        } else {
+          // Coarse 250 m scan followed by local 50 m refinement around the winner.
+          let best = 0;
+          let bestD = Infinity;
+          for (let s = 0; s <= route.length; s += 250) {
+            route.sample(s, _projP);
+            const d = (_projP.x - cx) * (_projP.x - cx) + (_projP.z - cz) * (_projP.z - cz);
+            if (d < bestD) {
+              bestD = d;
+              best = s;
+            }
+          }
+          const lo = Math.max(0, best - 250);
+          const hi = Math.min(route.length, best + 250);
+          for (let s = lo; s <= hi; s += 50) {
+            route.sample(s, _projP);
+            const d = (_projP.x - cx) * (_projP.x - cx) + (_projP.z - cz) * (_projP.z - cz);
+            if (d < bestD) {
+              bestD = d;
+              best = s;
+            }
+          }
+          guess = best;
+        }
+      }
+      const res = projectToRoute(route, cx, cz, guess, _projP);
+      st.camX = cx;
+      st.camZ = cz;
+      st.camS = res.s;
+      return res;
+    };
+    sceneRefs.projectToRoute = projectCam;
+    return () => {
+      closeJumpVeil();
+      if (sceneRefs.projectToRoute === projectCam) sceneRefs.projectToRoute = null;
+      sceneRefs.cameraS = null;
+    };
+  }, []);
 
   useFrame((state, delta) => {
     const t = timers.current;
@@ -417,6 +529,7 @@ export default function SimulationDriver() {
         env.curveRadius = k > 0 ? 1 / k : Infinity;
         env.grade = grade;
         env.bankerTE_kN = bankerTE;
+        env.targetSpeedMode = game.settings.drivingMode !== 'manual';
         stepTrain(train, game.input, dt, game.trainCfg, env);
         updateJourney(game.journey, train, dt, journeyCfg, currentSpeedLimit(train));
         updateRunStats(game.stats, train, dt);
@@ -618,6 +731,7 @@ export default function SimulationDriver() {
     a.curveRadius = k > 0 ? 1 / k : Infinity;
     a.env = envState;
     a.ambienceMode = game.settings.ambience;
+    a.spokenAnnouncements = !!game.settings.spokenAnnouncements;
     a.hornChoice = hornChoice(game.settings);
     audioEngine.update(train, game.input, MAX_SPEED_MPS, a);
 
@@ -641,28 +755,50 @@ export default function SimulationDriver() {
         publish();
       }
     } else t.hud = 0;
-
-    // Compile every shader now (behind the loading screen), including objects
-    // that are culled or far down the line, so nothing hitches when it first
-    // comes into view mid-journey. Runs before the chunk culling hides them.
-    // Then upload every buffer and texture too (uploadScene), once per route
-    // world / WebGL context: this component remounts with both.
-    if (t.frames === 0) {
-      try {
-        state.gl.compile(state.scene, state.camera);
-      } catch {
-        /* older three.js: shaders compile lazily instead */
-      }
-      try {
-        uploadScene(state.gl, state.scene, state.camera);
-      } catch {
-        /* uploads then happen lazily, as before */
-      }
-    }
-    // Leave the loading screen only once the new world runs smoothly with no model still
-    // loading (state/loadSettle.js), so its last hitches never show as a stutter.
-    if (++t.frames >= 3 && game.screen === 'loading' && settleStep(t.settle, delta, pendingLoads())) sceneReady();
   }, -3);
+
+  // Streaming tick + windowed warm-up + jump veil at priority -0.5 (runs right after Train -2 and CameraRig -1,
+  // before priority-0 scene components pack/cull and before PostFX +1).
+  useFrame((state, delta) => {
+    const t = timers.current;
+    const st = streamRef.current;
+    const pos = state.camera.position;
+    const camS = sceneRefs.projectToRoute ? sceneRefs.projectToRoute(pos.x, pos.z).s : game.renderDistance;
+    sceneRefs.cameraS = camS;
+
+    const wg = sceneRefs.worldGen;
+    const tickRes = wg ? wg.tick(camS) : { jumped: false, initialReady: true, generation: 0 };
+    const jumped = tickRes.jumped || (st.lastS !== null && Math.abs(camS - st.lastS) > 150);
+    st.lastS = camS;
+
+    // Compile shaders once per route generation and run windowed uploadScene on resident initial cells.
+    if (tickRes.initialReady && st.warmedGen !== tickRes.generation) {
+      const shouldCompile = st.compiledGen !== tickRes.generation;
+      st.compiledGen = tickRes.generation;
+      st.warmedGen = tickRes.generation;
+      warmupResidentWindow(state.gl, state.scene, state.camera, shouldCompile);
+    }
+
+    // Jump veil for > 150 m teleports / camera switches / restarts outside the loading screen.
+    if (game.screen !== 'loading') {
+      if (jumped && !tickRes.initialReady) openJumpVeil();
+      else if (st.veilResolve && tickRes.initialReady) {
+        const shouldCompile = st.compiledGen !== tickRes.generation;
+        st.compiledGen = tickRes.generation;
+        warmupResidentWindow(state.gl, state.scene, state.camera, shouldCompile);
+        closeJumpVeil();
+      }
+    } else if (st.veilResolve) {
+      closeJumpVeil();
+    }
+
+    // Leave the loading screen only once the initial streaming window is resident & warmed up
+    // AND no model load is still in flight (state/loadSettle.js).
+    const worldReady = tickRes.initialReady && st.warmedGen === tickRes.generation;
+    if (++t.frames >= 3 && game.screen === 'loading') {
+      if (settleStep(t.settle, delta, pendingLoads() + (worldReady ? 0 : 1))) sceneReady();
+    }
+  }, -0.5);
 
   return null;
 }

@@ -8,35 +8,12 @@
 // 20 m wall shows five windows, not one stretched window.
 import * as THREE from 'three';
 import { seededRandom } from './geometry.js';
-import { DEVANAGARI, REGIONAL_FONTS } from './textures.js';
+import { DEVANAGARI, REGIONAL_FONTS, makeMicroBumpTexture } from './textures.js';
 import { litMaterial } from './litMaterial.js';
+import { applyWindSway, swayTime } from './models/plants.js';
+import { TILE, SIGN_COUNT, AD_COUNT } from './sceneryTiles.js';
 
-export const TILE = {
-  PLAIN: 0, // white: colour comes from the vertex colour (trees, props, paint)
-  WIN: 1, // plaster + window with a chajja (sunshade); 4 m × 3 m per repeat
-  WIN_GRILLE: 2, // plaster + window with a grille
-  BRICK: 3, // exposed red brick
-  BRICK_WIN: 4, // exposed brick + window opening
-  SHUTTER: 5, // rolling shutter, half open
-  SHOP: 6, // open shop front with shelves and hanging sachet strips
-  MUD: 7, // mud-plastered hut wall
-  ROOF_TILES: 8, // Mangalore-style clay tiles
-  THATCH: 9,
-  TIN: 10, // corrugated sheet
-  TARP: 11, // blue tarpaulin
-  CONCRETE: 12,
-  WALL: 13, // whitewashed boundary wall with grime
-  HAY: 14,
-  DUNG: 15, // dung cakes (upla / gobar) stacked to dry
-  SIGN: 16, // 16…23 shop signboards
-  AD: 24, // 24…27 painted wall ads
-  LEAVES: 28,
-  STONE: 29, // dressed stone blocks (laterite / basalt by vertex colour)
-  BARK: 30,
-  STRIPES: 31, // red-and-white temple-wall stripes (south India)
-};
-export const SIGN_COUNT = 8;
-export const AD_COUNT = 4;
+export { TILE, SIGN_COUNT, AD_COUNT };
 /** Tiles whose window rectangle may light up at night. */
 const WINDOW_TILES = [TILE.WIN, TILE.WIN_GRILLE, TILE.BRICK_WIN];
 
@@ -438,12 +415,26 @@ export const kitGlow = { value: 0 };
  * tile, flat lighting, fog, and lit windows / signboards at night.
  * `cheap` (preset cheapMaterials): MeshLambertMaterial; the patch below only
  * hooks chunks Lambert also has (common, uv_vertex, map_fragment, emissivemap_fragment).
- * `pbr` (High/Ultra): roughness and metalness per tile, read from aTile in the shader
- * (no extra draw calls). Ignored when `cheap`, because Lambert has no roughness.
+ * `pbr` (High/Ultra): per-tile roughness/metalness + micro bump/roughness detail when `!cheap`.
+ * `windSway`: optional vertex sway masked strictly to `TILE.LEAVES` (28) so buildings/walls/signs never sway.
+ * Accepts `(atlas, cheap, pbr)` or `(atlas, cheap, { pbr, windSway, swayAmp, swayHeight })`.
  */
-export function makeKitMaterial(atlas, cheap = false, pbr = false) {
-  const mat = litMaterial({ map: atlas, vertexColors: true, roughness: 0.92, metalness: 0 }, cheap);
+export function makeKitMaterial(atlas, cheap = false, pbrOrOpts = false, windSway = false) {
+  const opts = pbrOrOpts && typeof pbrOrOpts === 'object' ? pbrOrOpts : null;
+  const pbr = opts ? !!opts.pbr : !!pbrOrOpts;
+  const sway = opts ? !!opts.windSway : !!windSway;
   const tilePbr = pbr && !cheap;
+  const mat = litMaterial(
+    {
+      map: atlas,
+      ...(tilePbr ? { bumpMap: makeMicroBumpTexture(), bumpScale: 0.025 } : {}),
+      vertexColors: true,
+      roughness: 0.92,
+      metalness: 0,
+    },
+    cheap,
+  );
+  mat.customProgramCacheKey = () => `brs-kit-${cheap ? 'lambert' : 'std'}-pbr${tilePbr ? 1 : 0}-sway${sway ? 1 : 0}`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uKitGlow = kitGlow;
     shader.vertexShader = shader.vertexShader
@@ -483,7 +474,16 @@ export function makeKitMaterial(atlas, cheap = false, pbr = false) {
       )
       .replace(
         '#include <roughnessmap_fragment>',
-        tilePbr ? '#include <roughnessmap_fragment>\n        roughnessFactor = kitRoughness(floor(vKitTile));' : '#include <roughnessmap_fragment>',
+        tilePbr
+          ? `#include <roughnessmap_fragment>
+        float kitTile = floor(vKitTile);
+        float kitLuma = dot(kitTexel.rgb, vec3(0.299, 0.587, 0.114));
+        float kitMicro = 0.5;
+        #ifdef USE_BUMPMAP
+          kitMicro = texture2D(bumpMap, vBumpMapUv * 2.0).x;
+        #endif
+        roughnessFactor = clamp(kitRoughness(kitTile) + (0.55 - kitLuma) * 0.18 + (kitMicro - 0.5) * 0.16, 0.15, 0.98);`
+          : '#include <roughnessmap_fragment>',
       )
       .replace(
         '#include <metalnessmap_fragment>',
@@ -514,6 +514,101 @@ export function makeKitMaterial(atlas, cheap = false, pbr = false) {
           } else if (tileId >= ${TILE.SIGN}.0 && tileId < ${TILE.SIGN + SIGN_COUNT}.0) {
             totalEmissiveRadiance += kitTexel.rgb * 0.35 * uKitGlow; // shop boards lit by a tube light
           }
+        }`,
+      );
+  };
+  if (sway) applyWindSway(mat, { amp: opts?.swayAmp ?? 0.1, height: opts?.swayHeight ?? 7, tileMask: TILE.LEAVES });
+  return mat;
+}
+
+export const volumetricSunDir = { value: new THREE.Vector3(0.4, 0.7, 0.5).normalize() };
+export const volumetricSunColor = { value: new THREE.Color('#fff5e0') };
+
+/**
+ * Phase 2.2: Volumetric cluster tree material with camera-tilted cards,
+ * baked interior AO (`aCanopyDepth`), wind sway, and view-dependent sun backlighting.
+ * Opaque cutout (`transparent: false`, `alphaTest: 0.45`) for zero alpha-sort cost.
+ */
+export function makeVolumetricTreeMaterial(atlas, cheap = false, { pbr = false, windSway = true, backlight = false } = {}) {
+  const mat = makeKitMaterial(atlas, cheap, { pbr, windSway: false });
+  mat.transparent = false;
+  mat.alphaTest = 0.45;
+  mat.side = THREE.DoubleSide;
+
+  const prevKey = mat.customProgramCacheKey;
+  const prevCompile = mat.onBeforeCompile;
+  const volKey = `voltree:${cheap ? 1 : 0}:${windSway ? 1 : 0}:${backlight ? 1 : 0}`;
+  mat.customProgramCacheKey = () => `${prevKey.call(mat)}|${volKey}`;
+
+  mat.onBeforeCompile = (shader, renderer) => {
+    prevCompile.call(mat, shader, renderer);
+    shader.uniforms.uSwayTime = swayTime;
+    shader.uniforms.uWindSway = { value: windSway ? 1.0 : 0.0 };
+    shader.uniforms.uBacklight = { value: backlight ? 1.0 : 0.0 };
+    shader.uniforms.uSunDir = volumetricSunDir;
+    shader.uniforms.uSunColor = volumetricSunColor;
+
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        attribute float aCanopyDepth;
+        attribute vec2 aCardOffset;
+        uniform float uSwayTime;
+        uniform float uWindSway;
+        varying float vCanopyDepth;
+        varying vec3 vTreeWPos;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        vCanopyDepth = aCanopyDepth;
+        if (dot(aCardOffset, aCardOffset) > 0.0001) {
+          mat4 volMv = modelViewMatrix;
+          #ifdef USE_INSTANCING
+            volMv = viewMatrix * modelMatrix * instanceMatrix;
+          #endif
+          vec3 camRight = normalize(vec3(volMv[0][0], volMv[1][0], volMv[2][0]));
+          vec3 camUp = normalize(vec3(volMv[0][1], volMv[1][1], volMv[2][1]));
+          vec3 cardRight = normalize(mix(vec3(1.0, 0.0, 0.0), camRight, 0.65));
+          vec3 cardUp = normalize(mix(vec3(0.0, 1.0, 0.0), camUp, 0.65));
+          transformed += cardRight * aCardOffset.x + cardUp * aCardOffset.y;
+        }
+        if (uWindSway > 0.5) {
+          float swayW = aCanopyDepth * clamp(transformed.y / 8.0, 0.0, 1.0);
+          float swayPh = transformed.x * 0.7 + transformed.z * 0.9;
+          transformed.x += sin(uSwayTime * 1.7 + swayPh) * 0.14 * swayW;
+          transformed.z += cos(uSwayTime * 1.3 + swayPh * 0.8) * 0.09 * swayW;
+        }
+        vec4 volWp = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          volWp = instanceMatrix * volWp;
+        #endif
+        vTreeWPos = (modelMatrix * volWp).xyz;`,
+      );
+
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uBacklight;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        varying float vCanopyDepth;
+        varying vec3 vTreeWPos;`,
+      )
+      .replace(
+        '#include <color_fragment>',
+        `#include <color_fragment>
+        diffuseColor.rgb *= mix(0.48, 1.0, vCanopyDepth);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        `#include <emissivemap_fragment>
+        if (uBacklight > 0.5) {
+          vec3 treeViewDir = normalize(cameraPosition - vTreeWPos);
+          float trans = pow(max(dot(-uSunDir, treeViewDir), 0.0), 3.0) * vCanopyDepth;
+          totalEmissiveRadiance += diffuseColor.rgb * uSunColor * trans * 0.35;
         }`,
       );
   };

@@ -66,7 +66,10 @@ export async function savePngFile(image, defaultName) {
 /** Writes a PNG into data/screenshots/ with no dialog (Rust `save_png`). */
 export async function savePngToData(bytes, name) {
   if (!isTauri()) return null;
-  return invoke('save_png', { bytes: Array.from(bytes), name });
+  const raw = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return invoke('save_png', raw, {
+    headers: { 'x-brs-name': name || 'screenshot' },
+  });
 }
 
 export async function exportJsonFile(data, defaultName) {
@@ -89,4 +92,29 @@ export async function importJsonFile() {
   if (!path || Array.isArray(path)) return null;
   const text = await readTextFile(path);
   return JSON.parse(text);
+}
+
+/** Reads a cached world cell binary from `<install_dir>/data/cache/` (null if miss). */
+export async function readDiskCacheBytes(routeKey, cellKey) {
+  if (!isTauri()) return null;
+  try {
+    const res = await invoke('cache_read', { routeKey, cellKey });
+    return res ? new Uint8Array(res) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes a cached world cell binary into `<install_dir>/data/cache/`. */
+export async function writeDiskCacheBytes(routeKey, cellKey, bytes) {
+  if (!isTauri() || !bytes?.byteLength) return false;
+  try {
+    const raw = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+    await invoke('cache_write', raw, {
+      headers: { 'x-brs-route': routeKey, 'x-brs-cell': cellKey },
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }

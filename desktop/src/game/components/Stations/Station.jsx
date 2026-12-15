@@ -9,6 +9,7 @@ import { loadMergedModel } from '../../world/models/loadGlbModel.js';
 import { trackLoad } from '../../state/loadSettle.js';
 import * as THREE from 'three';
 import { game, route, journeyCfg, useGameValue, useQuality } from '../../state/gameStore.js';
+import { sceneRefs } from '../../state/sceneRefs.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { modelLoadRadius } from '../../state/modelNeeds.js';
@@ -30,6 +31,9 @@ export { PLATFORM_TOP, CANOPY_H };
 const STATION_MODEL_URL = assetUrl('models/station/station-building.glb');
 const STATION_MODEL_DEPTH = 10.56;
 const STATION_MODEL_FRONT = 1; // +1: the model's +z face is its platform front (−1: its −z face)
+const wrapCsmRef = (m) => {
+  if (m) sceneRefs.setupCsmMaterial?.(m);
+};
 
 export default function Station({ station }) {
   const length = station.platformEnd - station.platformStart;
@@ -52,19 +56,21 @@ export default function Station({ station }) {
     let alive = true;
     trackLoad(
       loadMergedModel(STATION_MODEL_URL, { forwardAxis: 'x' })
-        .then((m) => alive && setBuildingModel(m))
+        .then((m) => {
+          if (!alive) return;
+          for (const p of m.parts) sceneRefs.setupCsmMaterial?.(p.material);
+          setBuildingModel(m);
+        })
         .catch(() => {}), // keep the procedural building
     ); // the loading screen waits for it (state/loadSettle.js)
     return () => {
       alive = false;
     };
   }, [layout.building, real, near]);
-  const useModel = !!buildingModel;
-
   const built = useMemo(() => {
     const pose = route.sample(centerS, {});
     const atlas = real ? buildSignAtlas(station) : null;
-    const { geos, lights, floor } = real ? buildRealStation(station, atlas, { modelBuilding: useModel }) : buildStation(length, layout, station.style, station.side, { modelBuilding: useModel });
+    const { geos, officeGeos, lights, floor } = real ? buildRealStation(station, atlas, { separateOffice: true }) : buildStation(length, layout, station.style, station.side, { separateOffice: true });
     setFloorPlan(station.id, real ? 'real' : 'classic', floor); // people keep clear of it (Crowds.jsx)
     // body, platform and facade are made below (`rough`), so a preset switch rebuilds only them
     const materials = {
@@ -73,6 +79,7 @@ export default function Station({ station }) {
       // every sign of the station in one atlas → one draw call (lit softly at night)
       ...(atlas ? { signs: new THREE.MeshStandardMaterial({ map: atlas.texture, roughness: 0.65, emissive: '#ffffff', emissiveMap: atlas.texture, emissiveIntensity: 0 }) } : {}),
     };
+    for (const m of Object.values(materials)) sceneRefs.setupCsmMaterial?.(m);
     // Night: glow sprites at every lamp and soft pools of light on the platforms
     const glowMat = createGlowMaterial();
     const poolMat = createPoolMaterial({ strength: 0.75 });
@@ -91,18 +98,20 @@ export default function Station({ station }) {
     const boardTex = real ? null : makeStationBoardTexture(station.hindi, station.name, station.regional, station.regionalScript, station.msl);
     const pfTextures = real ? [] : PLATFORMS.map((pf) => stationPlateTexture(pf.id)); // shared, never disposed
     const stopTex = stops.length ? stationStopTexture() : null; // shared, never disposed
-    return { pose, geos, materials, boardTex, pfTextures, stopTex, glows, pools, atlas };
-  }, [centerS, length, station, layout, PLATFORMS, stops.length, useModel, real]);
+    return { pose, geos, officeGeos, materials, boardTex, pfTextures, stopTex, glows, pools, atlas };
+  }, [centerS, length, station, layout, PLATFORMS, stops.length, real]);
 
   // rough, non-metal surfaces: Lambert on presets with cheapMaterials (litMaterial.js)
   const rough = useMemo(() => {
     // platform noise and facade are shared by every station (stationSigns.js): only the materials
     // and the glow map made here are disposed; the shared maps stay alive
-    return {
+    const out = {
       body: litMaterial({ vertexColors: true, roughness: 0.85 }, cheap),
       platform: litMaterial({ vertexColors: true, map: stationNoiseTexture(), roughness: 0.95 }, cheap),
       facade: litMaterial({ vertexColors: true, map: stationFacadeTexture(), roughness: 0.9, emissive: '#ffffff', emissiveMap: makeFacadeGlowTexture(), emissiveIntensity: 0 }, cheap),
     };
+    for (const m of Object.values(out)) sceneRefs.setupCsmMaterial?.(m);
+    return out;
   }, [cheap]);
   useEffect(
     () => () => {
@@ -127,6 +136,7 @@ export default function Station({ station }) {
   useEffect(
     () => () => {
       Object.values(built.geos).forEach((g) => g.dispose());
+      if (built.officeGeos) Object.values(built.officeGeos).forEach((g) => g.dispose());
       Object.values(built.materials).forEach((m) => {
         m.map?.dispose();
         m.emissiveMap?.dispose();
@@ -155,7 +165,14 @@ export default function Station({ station }) {
       {Object.entries(geos).map(([key, geo]) => (
         <mesh key={key} geometry={geo} material={materials[key]} receiveShadow castShadow={key === 'roof'} />
       ))}
-      {useModel &&
+      {built.officeGeos && (
+        <group visible={!buildingModel}>
+          {Object.entries(built.officeGeos).map(([key, geo]) => (
+            <mesh key={`office-${key}`} geometry={geo} material={materials[key]} receiveShadow />
+          ))}
+        </group>
+      )}
+      {buildingModel &&
         buildingModel.parts.map((p, k) => {
           const side = station.side ?? 1;
           const zFront = zOf(PLATFORMS[0].lat[1]) - 0.6 * side; // just behind platform 1
@@ -182,16 +199,16 @@ export default function Station({ station }) {
             {[-1.7, 1.7].map((px) => (
               <mesh key={px} position={[px, 1.5 + (boardH - 1.3) / 2, 0]}>
                 <boxGeometry args={[0.1, 3 + boardH - 1.3, 0.1]} />
-                <meshStandardMaterial color="#2d2d2d" />
+                <meshStandardMaterial ref={wrapCsmRef} color="#2d2d2d" />
               </mesh>
             ))}
             <mesh position={[0, 2.45 + boardH / 2, 0.03]}>
               <planeGeometry args={[boardW, boardH]} />
-              <meshStandardMaterial map={built.boardTex} />
+              <meshStandardMaterial ref={wrapCsmRef} map={built.boardTex} />
             </mesh>
             <mesh position={[0, 2.45 + boardH / 2, -0.03]} rotation={[0, Math.PI, 0]}>
               <planeGeometry args={[boardW, boardH]} />
-              <meshStandardMaterial map={built.boardTex} />
+              <meshStandardMaterial ref={wrapCsmRef} map={built.boardTex} />
             </mesh>
           </group>
         ));
@@ -203,7 +220,7 @@ export default function Station({ station }) {
         return [-pfBoardX, pfBoardX].map((x) => (
           <mesh key={`${pf.id}n${x}`} position={[x, CANOPY_H - 1.0, zm]} rotation={[0, -Math.PI / 2, 0]}>
             <planeGeometry args={[1.6, 0.8]} />
-            <meshStandardMaterial map={built.pfTextures[i]} side={THREE.DoubleSide} />
+            <meshStandardMaterial ref={wrapCsmRef} map={built.pfTextures[i]} side={THREE.DoubleSide} />
           </mesh>
         ));
       })}
@@ -212,12 +229,12 @@ export default function Station({ station }) {
       {real ? null : layout.building === 'grand' ? (
         <mesh position={[0, 7.2, zOf(PLATFORMS[0].lat[1]) - 1 + 0.04]}>
           <planeGeometry args={[16, 16 / (built.boardTex.userData.aspect ?? 3.2)]} />
-          <meshStandardMaterial map={built.boardTex} />
+          <meshStandardMaterial ref={wrapCsmRef} map={built.boardTex} />
         </mesh>
       ) : (
         <mesh position={[0, PLATFORM_TOP + 5.6, zOf(PLATFORMS[0].lat[1]) - 0.4]}>
           <planeGeometry args={[7, 7 / (built.boardTex.userData.aspect ?? 3.2)]} />
-          <meshStandardMaterial map={built.boardTex} />
+          <meshStandardMaterial ref={wrapCsmRef} map={built.boardTex} />
         </mesh>
       )}
 
@@ -227,16 +244,16 @@ export default function Station({ station }) {
           <group position={[stop.marker - centerS, PLATFORM_TOP, pf1Edge - 0.9]}>
             <mesh position={[0, 1.3, 0]}>
               <boxGeometry args={[0.1, 2.6, 0.1]} />
-              <meshStandardMaterial color="#333" />
+              <meshStandardMaterial ref={wrapCsmRef} color="#333" />
             </mesh>
             <mesh position={[-0.06, 2.9, 0]} rotation={[0, -Math.PI / 2, 0]}>
               <planeGeometry args={[1.1, 1.1]} />
-              <meshStandardMaterial map={built.stopTex} emissive="#ffffff" emissiveIntensity={0.2} emissiveMap={built.stopTex} />
+              <meshStandardMaterial ref={wrapCsmRef} map={built.stopTex} emissive="#ffffff" emissiveIntensity={0.2} emissiveMap={built.stopTex} />
             </mesh>
           </group>
           <mesh position={[stop.marker - centerS, PLATFORM_TOP + 0.015, pf1Edge - 0.3]} rotation={[-Math.PI / 2, 0, 0]}>
             <planeGeometry args={[stop.halfLength * 2, 0.35]} />
-            <meshStandardMaterial color="#2fbf5b" emissive="#2fbf5b" emissiveIntensity={0.35} />
+            <meshStandardMaterial ref={wrapCsmRef} color="#2fbf5b" emissive="#2fbf5b" emissiveIntensity={0.35} />
           </mesh>
         </group>
       ))}

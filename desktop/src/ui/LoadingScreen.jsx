@@ -42,9 +42,9 @@ export default function LoadingScreen({ leaving = false, fadeMs = 450 }) {
       role="status"
       aria-live="polite"
     >
-      <div className="loading-card">
-        {/* Header with authentic Indian Railways emblem style */}
-        <div className="loading-header">
+      <div className="loading-full">
+        {/* Top Bar: Brand + Active Route Pill */}
+        <header className="loading-header">
           <div className="loading-logo">
             <span className="loading-logo__wheel">⚙</span>
             <div className="loading-logo__text">
@@ -52,11 +52,16 @@ export default function LoadingScreen({ leaving = false, fadeMs = 450 }) {
               <span className="loading-logo__sub">भारतीय रेल सिम्युलेटर • Broad Gauge (1676 mm)</span>
             </div>
           </div>
-          <span className="loading-badge">{ROUTE.meta.shortName}</span>
-        </div>
+          <div className="loading-route-pill">
+            <span className="loading-badge">{ROUTE.meta.shortName}</span>
+            <span className="loading-meta num">
+              {ROUTE.meta.lengthKm.toFixed(0)} km · {ROUTE.meta.maxKmh} km/h
+            </span>
+          </div>
+        </header>
 
-        {/* Animated Track and Train SVG Stage */}
-        <div className="loading-stage" aria-hidden="true">
+        {/* Full-Width Animated Track & Train SVG Stage */}
+        <div className="loading-stage loading-stage--full" aria-hidden="true">
           <svg className="loading-svg" viewBox="0 0 540 160" preserveAspectRatio="xMidYMid meet">
             <defs>
               {/* Headlight conical beam gradient */}
@@ -307,35 +312,39 @@ export default function LoadingScreen({ leaving = false, fadeMs = 450 }) {
           </svg>
         </div>
 
-        {/* Route Progress Track & Station Markers */}
-        <div className="loading-route">
-          <div className="loading-station">
-            <span className="loading-station__code">{origin.code}</span>
-            <span className="loading-station__name">
-              {origin.hindi} ({origin.name})
-            </span>
+        {/* Bottom Full-Width Dispatch Progress & Status Dock */}
+        <footer className="loading-dock">
+          <div className="loading-route">
+            <div className="loading-station">
+              <span className="loading-station__code">{origin.code}</span>
+              <span className="loading-station__name">
+                {origin.hindi} ({origin.name})
+              </span>
+            </div>
+
+            <div className="loading-bar-track">
+              <div className="loading-bar-fill" style={{ transform: `scaleX(${shownProgress / 100})` }} />
+              <span className="loading-bar-engine" style={{ left: `${shownProgress}%` }} aria-hidden="true">
+                ▶
+              </span>
+            </div>
+
+            <div className="loading-station loading-station--dest">
+              <span className="loading-station__code">{destination.code}</span>
+              <span className="loading-station__name">
+                {destination.hindi} ({destination.name})
+              </span>
+            </div>
           </div>
 
-          <div className="loading-bar-track">
-            <div className="loading-bar-fill" style={{ transform: `scaleX(${shownProgress / 100})` }} />
-            <span className="loading-bar-engine" style={{ left: `${shownProgress}%` }} aria-hidden="true">
-              ▶
-            </span>
+          <div className="loading-status-row">
+            <div className="loading-status">
+              <p className="loading-status__hi">{currentStep.hi}</p>
+              <p className="loading-status__en">{currentStep.en}</p>
+            </div>
+            <span className="loading-pct num">{Math.round(shownProgress)}%</span>
           </div>
-
-          <div className="loading-station loading-station--dest">
-            <span className="loading-station__code">{destination.code}</span>
-            <span className="loading-station__name">
-              {destination.hindi} ({destination.name})
-            </span>
-          </div>
-        </div>
-
-        {/* Dynamic Status Text */}
-        <div className="loading-status">
-          <p className="loading-status__hi">{currentStep.hi}</p>
-          <p className="loading-status__en">{currentStep.en}</p>
-        </div>
+        </footer>
       </div>
     </div>
   );

@@ -3,15 +3,16 @@
 // - Play / Dispatch (3.png-inspired): Top filter dropdown, scrollable route cards,
 //   detail & consist configurator + 4.png station spine tab, bottom Back / Drive bar.
 // - All native <select> replaced with CustomSelect and modals wrapped in native <dialog>.
-import { memo, useCallback, useMemo, useState } from 'react';
-import { consumeDispatchOnTitle, game, startJourney, updateSettings, records, startLesson, trips, useGameValue } from '../game/state/gameStore.js';
+import { Suspense, lazy, memo, useCallback, useMemo, useState } from 'react';
+import { consumeDispatchOnTitle, game, selectSpawn, startJourney, updateSettings, records, startLesson, trips, useGameValue } from '../game/state/gameStore.js';
 import { LESSONS } from '../game/simulation/driverSchool.js';
 import { LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE, DIFFICULTY, difficultyFor } from '../game/config/gameConfig.js';
 import { routeSummaries } from '../game/routes/activeRoute.js';
 import ControlsTable from './ControlsTable.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
 import { filterRoutes, RouteList, RouteDetail } from './RoutePicker.jsx';
-import NetworkMap from './NetworkMap.jsx';
+import SpawnPicker from './SpawnPicker.jsx';
+const NetworkMap = lazy(() => import('./NetworkMap.jsx'));
 import CustomSelect from './CustomSelect.jsx';
 import Modal from './Modal.jsx';
 import SettingsPanel from './SettingsPanel.jsx';
@@ -260,6 +261,7 @@ export default memo(function StartScreen() {
   const settings = useGameValue((s) => s.settings);
   const bests = useGameValue((s) => s.bests);
   const routeId = useGameValue((s) => s.routeId);
+  const spawnId = useGameValue((s) => s.spawnId);
   const schoolDone = useGameValue((s) => s.schoolDone) ?? NO_LESSONS;
   const locoModels = useGameValue((s) => s.locoModels) ?? NO_MODELS;
 
@@ -282,7 +284,7 @@ export default memo(function StartScreen() {
       pickableLocos(locoModels, settings.showStandIns).map(([id, l]) => {
         const [name, role] = l.label.split(' · ');
         const maxSpeed = l.physics?.locoMaxKmh ?? 140;
-        return { value: id, label: name, sub: role, meta: `${maxSpeed} km/h` };
+        return { value: id, label: name, sub: l.standIn && !locoModels[id] ? `${role} · stand-in` : role, meta: `${maxSpeed} km/h` };
       }),
     [locoModels, settings.showStandIns],
   );
@@ -302,7 +304,7 @@ export default memo(function StartScreen() {
   const activeDiffLabel = difficultyFor(settings.difficulty).label;
 
   return (
-    <div className={`overlay-title ${view === 'play' ? 'is-dispatch' : 'is-home'}`}>
+    <div className={`overlay-title ${view === 'play' ? 'is-dispatch' : view === 'spawn' ? 'is-spawn' : 'is-home'}`}>
       {view === 'home' ? (
         <>
           {/* 1.png-inspired left vertical rail */}
@@ -434,7 +436,7 @@ export default memo(function StartScreen() {
             <span className="corner-status__ver num">IR-SIM</span>
           </div>
         </>
-      ) : (
+      ) : view === 'play' ? (
         /* 3.png-inspired Dispatch Workspace */
         <main className="dispatch" aria-label="Route and consist dispatch">
           <header className="dispatch__top">
@@ -547,13 +549,21 @@ export default memo(function StartScreen() {
               type="button"
               className="dispatch-btn dispatch-btn--drive"
               style={{ '--btn-accent': ROUTE.meta.accent ?? '#f2a93b' }}
-              onClick={startJourney}
+              onClick={() => setView('spawn')}
             >
-              <span>Drive</span>
+              <span>Select Spawn</span>
               <IconPlay size={15} />
             </button>
           </footer>
         </main>
+      ) : (
+        <SpawnPicker
+          route={ROUTE}
+          selectedSpawnId={spawnId}
+          onSelectSpawn={selectSpawn}
+          onBack={() => setView('play')}
+          onDrive={startJourney}
+        />
       )}
 
       {modal === 'how' && (
@@ -562,7 +572,7 @@ export default memo(function StartScreen() {
         </Modal>
       )}
       {modal === 'settings' && (
-        <Modal title="Settings" subtitle="Graphics, audio & simulation rules" onClose={closeModal} accent="#fb923c">
+        <Modal title="Settings" subtitle="Graphics, audio & simulation rules" onClose={closeModal} wide accent="#fb923c">
           <SettingsPanel settings={settings} />
         </Modal>
       )}
@@ -578,7 +588,9 @@ export default memo(function StartScreen() {
       )}
       {modal === 'network' && (
         <Modal title="Bharat Network" subtitle="Multi-leg & custom connecting route planner" onClose={closeModal} className="tdialog--network" accent="#38c96b">
-          <NetworkMap onClose={closeModal} />
+          <Suspense fallback={<div className="modal__note">Loading rail atlas...</div>}>
+            <NetworkMap onClose={closeModal} />
+          </Suspense>
         </Modal>
       )}
     </div>

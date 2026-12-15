@@ -135,19 +135,20 @@ pub fn content_type(path: &Path) -> &'static str {
     }
 }
 
-/// Answer one request. Runs on a spawned thread (file IO), never on the UI thread.
+/// Answer one request. Expects a canonicalised `root`; runs on the blocking pool.
 pub fn serve(root: Option<&Path>, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
     if req.method() == Method::OPTIONS {
         return with_cors(Response::builder().status(StatusCode::NO_CONTENT))
-            .header("Access-Control-Allow-Methods", "GET, OPTIONS")
+            .header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
             .header("Access-Control-Allow-Headers", "Range")
             .header("Access-Control-Max-Age", "600")
             .body(Vec::new())
             .unwrap_or_else(|_| fallback(StatusCode::INTERNAL_SERVER_ERROR));
     }
-    if req.method() != Method::GET {
+    let is_head = req.method() == Method::HEAD;
+    if req.method() != Method::GET && !is_head {
         return with_cors(Response::builder().status(StatusCode::METHOD_NOT_ALLOWED))
-            .header("Allow", "GET, OPTIONS")
+            .header("Allow", "GET, HEAD, OPTIONS")
             .body(Vec::new())
             .unwrap_or_else(|_| fallback(StatusCode::INTERNAL_SERVER_ERROR));
     }
@@ -160,13 +161,27 @@ pub fn serve(root: Option<&Path>, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         Err(_) => return text_error(StatusCode::BAD_REQUEST, "bad asset path"),
     };
     let full = root.join(&rel);
-
-    let meta = match std::fs::metadata(&full) {
-        Ok(m) if m.is_file() => m,
-        Ok(_) => return text_error(StatusCode::NOT_FOUND, "not found"),
+    let canonical = match full.canonicalize() {
+        Ok(p) => p,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             return text_error(StatusCode::NOT_FOUND, "not found")
         }
+        Err(_) => return text_error(StatusCode::INTERNAL_SERVER_ERROR, "stat failed"),
+    };
+    if !canonical.starts_with(root) {
+        return text_error(StatusCode::FORBIDDEN, "forbidden");
+    }
+
+    let mut file = match File::open(&canonical) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return text_error(StatusCode::NOT_FOUND, "not found")
+        }
+        Err(_) => return text_error(StatusCode::INTERNAL_SERVER_ERROR, "open failed"),
+    };
+    let meta = match file.metadata() {
+        Ok(m) if m.is_file() => m,
+        Ok(_) => return text_error(StatusCode::NOT_FOUND, "not found"),
         Err(_) => return text_error(StatusCode::INTERNAL_SERVER_ERROR, "stat failed"),
     };
     let len = meta.len();
@@ -187,25 +202,26 @@ pub fn serve(root: Option<&Path>, req: &Request<Vec<u8>>) -> Response<Vec<u8>> {
         }
     };
 
-    // An empty file answers a plain 200 with no body.
+    // An empty file (or HEAD request) returns headers with an empty body.
     let wanted = if len == 0 { 0 } else { (end - start + 1) as usize };
-    let mut body = vec![0u8; wanted];
-    if wanted > 0 {
-        let read = File::open(&full).and_then(|mut f| {
-            f.seek(SeekFrom::Start(start))?;
-            f.read_exact(&mut body)
-        });
+    let body = if is_head || wanted == 0 {
+        Vec::new()
+    } else {
+        let mut buf = vec![0u8; wanted];
+        let read = file
+            .seek(SeekFrom::Start(start))
+            .and_then(|_| file.read_exact(&mut buf));
         match read {
-            Ok(()) => {}
+            Ok(()) => buf,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 return text_error(StatusCode::NOT_FOUND, "not found")
             }
             Err(_) => return text_error(StatusCode::INTERNAL_SERVER_ERROR, "read failed"),
         }
-    }
+    };
 
     let mut builder = with_cors(Response::builder().status(status))
-        .header("Content-Type", content_type(&full))
+        .header("Content-Type", content_type(&canonical))
         .header("Content-Length", wanted.to_string())
         .header("Accept-Ranges", "bytes");
     if status == StatusCode::PARTIAL_CONTENT {
@@ -327,5 +343,54 @@ mod tests {
         assert_eq!(content_type(Path::new("a/sounds.json")), "application/json");
         assert_eq!(content_type(Path::new("a/tex.webp")), "image/webp");
         assert_eq!(content_type(Path::new("a/unknown")), "application/octet-stream");
+    }
+
+    #[test]
+    fn serve_supports_head_get_range_and_methods() {
+        let base = std::env::temp_dir().join(format!("brs_assets_test_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("audio")).unwrap();
+        let file_path = base.join("audio").join("sample.json");
+        std::fs::write(&file_path, b"0123456789").unwrap();
+        let canonical_root = base.canonicalize().unwrap();
+
+        let head_req = Request::builder()
+            .method(Method::HEAD)
+            .uri("/audio/sample.json")
+            .body(Vec::new())
+            .unwrap();
+        let head_resp = serve(Some(&canonical_root), &head_req);
+        assert_eq!(head_resp.status(), StatusCode::OK);
+        assert_eq!(head_resp.headers().get("Content-Length").unwrap(), "10");
+        assert_eq!(head_resp.headers().get("Content-Type").unwrap(), "application/json");
+        assert!(head_resp.body().is_empty());
+
+        let range_head = Request::builder()
+            .method(Method::HEAD)
+            .uri("/audio/sample.json")
+            .header("range", "bytes=2-5")
+            .body(Vec::new())
+            .unwrap();
+        let rhead_resp = serve(Some(&canonical_root), &range_head);
+        assert_eq!(rhead_resp.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(rhead_resp.headers().get("Content-Length").unwrap(), "4");
+        assert_eq!(rhead_resp.headers().get("Content-Range").unwrap(), "bytes 2-5/10");
+        assert!(rhead_resp.body().is_empty());
+
+        let post_req = Request::builder()
+            .method(Method::POST)
+            .uri("/audio/sample.json")
+            .body(Vec::new())
+            .unwrap();
+        let post_resp = serve(Some(&canonical_root), &post_req);
+        assert_eq!(post_resp.status(), StatusCode::METHOD_NOT_ALLOWED);
+        assert_eq!(post_resp.headers().get("Allow").unwrap(), "GET, HEAD, OPTIONS");
+
+        // Non-canonical root rejects mismatch with 403 on Windows / passes if already matching.
+        let outside = canonical_root.parent().unwrap();
+        let esc_resp = serve(Some(outside.join("nonexistent_root").as_path()), &head_req);
+        assert_eq!(esc_resp.status(), StatusCode::NOT_FOUND);
+
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

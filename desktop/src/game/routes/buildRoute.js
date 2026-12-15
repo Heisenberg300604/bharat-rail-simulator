@@ -116,7 +116,106 @@ export function buildRoute(def) {
   route.railJoints = buildRailJoints(route, def.railJoints);
   route.timetable = computeTimetable(route, { maxKmh: Math.min(sectionalKmh, 120) });
   route.timetable.forEach((row, i) => (stops[i].scheduled = row.arrive));
+  route.spawnPoints = buildSpawnPoints(route, def.spawnPoints);
   return route;
+}
+
+/**
+ * Generates selectable spawn locations (station platforms, sidings, depots/TMDs, yards)
+ * along the route for the 4.png-style Spawn Location Picker.
+ */
+export function buildSpawnPoints(route, customSpawns = null) {
+  const stations = route.stations ?? [];
+  const stops = route.journey?.stops ?? [];
+  if (stations.length === 0) return [];
+  const origin = stations[0];
+  const dest = stations[stations.length - 1];
+  const minS = 260;
+  const maxS = Math.max(minS, (route.journey?.stopMarker ?? route.length) - 200);
+  const clampS = (s) => Math.max(minS, Math.min(maxS, Math.round(s)));
+
+  const nextStopIdxAfter = (s) => {
+    const idx = stops.findIndex((st) => st.marker > s + 50);
+    return idx >= 0 ? idx : Math.max(0, stops.length - 1);
+  };
+
+  if (Array.isArray(customSpawns) && customSpawns.length > 0) {
+    return customSpawns.map((sp) => ({
+      direction: 1,
+      trackOffsetM: 0,
+      ...sp,
+      routeDistance: clampS(sp.routeDistance),
+      firstStopIndex: sp.firstStopIndex ?? nextStopIdxAfter(sp.routeDistance),
+    }));
+  }
+
+  const out = [];
+  const originStart = clampS(route.journey?.startDistance ?? origin.platformEnd - 30);
+
+  // 1. Origin Depot / Loco Shed (ahead of origin platform or in origin yard)
+  out.push({
+    id: `${origin.id}-tmd`,
+    name: `${origin.name} Loco Shed (TMD)`,
+    kind: 'depot',
+    routeDistance: clampS(Math.max(minS, origin.platformStart - 60)),
+    direction: 1,
+    nearStationId: origin.id,
+    firstStopIndex: 0,
+  });
+
+  // 2. Origin Platform (default spawn)
+  out.push({
+    id: `${origin.id}-platform`,
+    name: `${origin.name} Platform 1`,
+    kind: 'station',
+    routeDistance: originStart,
+    direction: 1,
+    nearStationId: origin.id,
+    firstStopIndex: 0,
+    isDefault: true,
+  });
+
+  // 3. Intermediate sidings & TMDs/yards
+  for (let i = 1; i < stations.length - 1; i++) {
+    const st = stations[i];
+    const yardS = clampS(st.platformStart - 50);
+    out.push({
+      id: `${st.id}-siding`,
+      name: `${st.name} Station Sidings (Bypass)`,
+      kind: 'siding',
+      routeDistance: yardS,
+      direction: 1,
+      nearStationId: st.id,
+      firstStopIndex: nextStopIdxAfter(yardS),
+    });
+    if ((st.yardTracks ?? 0) >= 2 || st.junction) {
+      out.push({
+        id: `${st.id}-tmd`,
+        name: `${st.name} TMD`,
+        kind: 'depot',
+        routeDistance: clampS(st.platformEnd + 80),
+        direction: 1,
+        nearStationId: st.id,
+        firstStopIndex: nextStopIdxAfter(st.platformEnd + 80),
+      });
+    }
+  }
+
+  // 4. Terminus approach sidings
+  if (stations.length >= 2 && dest.platformStart - origin.platformEnd > 1500) {
+    const approachS = clampS(dest.platformStart - 900);
+    out.push({
+      id: `${dest.id}-sidings`,
+      name: `${dest.name} Yard Sidings`,
+      kind: 'yard',
+      routeDistance: approachS,
+      direction: 1,
+      nearStationId: dest.id,
+      firstStopIndex: Math.max(0, stops.length - 1),
+    });
+  }
+
+  return out;
 }
 
 /** Where each station's yard tracks fan out from / merge into the running line. */

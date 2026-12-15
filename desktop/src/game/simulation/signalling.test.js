@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createSignalling, updateSignalling, nextSignal, ASPECT } from './signalling.js';
+import { createSignalling, updateSignalling, nextSignal, requestPlatform, ASPECT } from './signalling.js';
 import { ROUTE_DEFS } from '../routes/index.js';
 import { buildRoute } from '../routes/buildRoute.js';
 
@@ -83,4 +83,15 @@ test('nextSignal reports the signal ahead and its distance', () => {
   step(st, 1000);
   const n = nextSignal(st, 1000);
   assert.ok(n && n.s > 1000 && Math.abs(n.distance - (n.s - 1000)) < 1e-9);
+});
+
+test('requestPlatform assigns platform, sets routeIndicator, and clears held home signal', () => {
+  const st = createSignalling(routes['howrah-bandel'], { holdChance: 1 });
+  const home = st.up.find((s) => s.kind === 'home' && s.held);
+  assert.ok(home, 'expected a held home signal');
+  const res = requestPlatform(st, home.s - 1200, 2600, [1]);
+  assert.equal(res.ok, true);
+  assert.equal(res.platform, 2);
+  assert.equal(res.routeIndicator, 'diverge');
+  assert.equal(home.held, false);
 });
