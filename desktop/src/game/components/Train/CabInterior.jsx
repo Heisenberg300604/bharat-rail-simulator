@@ -369,6 +369,33 @@ export function buildCabMoving() {
   lamp.position.set(HL - 1.4, 4.0, -0.2);
   group.add(lamp);
 
+  // Invisible raycast hitboxes for every interactive cab control (visible: false = 0 GPU draw calls)
+  const hitMat = new THREE.MeshBasicMaterial({ visible: false });
+  mats.push(hitMat);
+  const interactives = [];
+  const addHit = (id, kind, label, pos, size = [0.09, 0.09, 0.09], parent = group) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(...size), hitMat);
+    m.position.copy(pos);
+    m.userData.cabControl = { id, kind, label };
+    parent.add(m);
+    interactives.push(m);
+  };
+  addHit('throttle', 'drag', 'TE / BE Throttle', V(0, 0.14, 0), [0.11, 0.24, 0.11], throttle);
+  addHit('reverser', 'click', 'Reverser (F / 0 / R)', V(0, 0.05, 0), [0.08, 0.1, 0.06], reverser);
+  addHit('a9', 'drag', 'A9 Train Brake', V(0, 0.05, 0.11), [0.1, 0.08, 0.24], a9);
+  addHit('sa9', 'drag', 'SA9 Independent Brake', V(HL - 0.8, YB + 0.06, -1.4), [0.12, 0.12, 0.12]);
+  addHit('horn', 'hold', 'Horn', V(0, 0.04, 0), [0.07, 0.1, 0.07], horn);
+  addHit('emergency', 'click', 'Emergency Stop', FRAMES.A.at(EMERGENCY_STOP.x, EMERGENCY_STOP.y, 0.03), [0.09, 0.09, 0.07]);
+  for (const t of PANEL_A_TOGGLES) {
+    addHit(`toggle:${t.name}`, 'click', t.name, FRAMES.A.at(t.x, t.y, 0.02), [0.045, 0.055, 0.045]);
+  }
+  const ax = REGIONS.A[0];
+  addHit('BPVR', 'click', 'BPVR Vigilance Reset', FRAMES.A.at(ax + 30, 265, 0.02), [0.045, 0.045, 0.045]);
+  addHit('toggle:BPPB', 'click', 'BPPB Parking Brake', FRAMES.A.at(ax + 70, 265, 0.02), [0.045, 0.045, 0.045]);
+  addHit('toggle:BPCS', 'click', 'BPCS Constant Speed', FRAMES.A.at(ax + 110, 265, 0.02), [0.045, 0.045, 0.045]);
+  addHit('sander', 'hold', 'Sander Pedal', V(HL - 0.68, FLOOR + 0.05, -0.9), [0.16, 0.1, 0.14]);
+  addHit('BPVR', 'click', 'Vigilance Pedal', V(HL - 0.68, FLOOR + 0.05, -0.62), [0.16, 0.1, 0.14]);
+
   const st = { speed: 0, wipe: 0, redraw: 1, t: 0, lastBp: null, flow: 0, flowLamp: false, mips: true };
   /**
    * Preset `cabMipmaps: false` (ultraLow): upload the canvas without regenerating its mipmaps on every
@@ -387,6 +414,7 @@ export function buildCabMoving() {
   return {
     group,
     lamp,
+    interactives,
     /**
      * ctx: { train, kavach, kavachOn, vcd, headlight, cabLight, horn, env, hotelLoad, quality }
      * (quality: the active QUALITY_PRESETS entry; only cabRedraw / cabMipmaps are read)
@@ -445,6 +473,7 @@ export function buildCabMoving() {
         lamps,
         headlight: c.headlight,
         cabLight: c.cabLight,
+        cabControls: c.cabControls,
         night: c.env.night > 0.5,
         ddu: dduLines({ speedKmh: st.speed, te: tr.teActual, oheKv, bp: tr.bp, bc: tr.bc, mr, slipping: tr.slipping, vcdWarn, tractionCut: tr.tractionCut, emergency: tr.emergency }),
         kavach: { on: !!c.kavachOn, state: k.state ?? 'normal', permitted: k.permittedKmh, targetDist: k.target?.distance ?? null, targetKmh: k.target?.kmh ?? null },

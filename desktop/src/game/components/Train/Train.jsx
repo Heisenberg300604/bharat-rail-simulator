@@ -10,13 +10,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { game, formation, useGameValue, useQuality, setLocoModelAvailable, kavachActive } from '../../state/gameStore.js';
+import { game, formation, useGameValue, useQuality, setLocoModelAvailable, kavachActive, setThrottleLever, setBrakeLever, toggleCabSwitch, cycleDirection, emergencyBrake, acknowledgeVcd, setInputFlag } from '../../state/gameStore.js';
+import { audioEngine } from '../../audio/audioEngine.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RADIUS_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, TRACK, LOCOMOTIVES, STATIONS, consistFor, locoLength, firstCoachGap } from '../../config/gameConfig.js';
 import { neededModelKeys, modelLoadRadius } from '../../state/modelNeeds.js';
 import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { vehiclePose } from '../../simulation/routeMath.js';
-import { lines, mainLine, downLine } from '../../world/trackLayout.js';
+import { lines, mainLine, downLine, playerLine } from '../../world/trackLayout.js';
 import { buildLocomotive, buildBogieFrame, buildWheelset, buildCoachExtras, buildRearEndIndicators, tailLampPosition, buildWagonProxy } from '../../world/models/trainModels.js';
 import { getCoachVariants, coachVariantKey } from '../../world/models/coaches.js';
 import { buildCabInterior, buildCabMoving } from './CabInterior.jsx';
@@ -223,7 +224,7 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
   list.push({
     kind: 'locomotive',
     type: 'locomotive',
-    line: mainLine,
+    line: playerLine ?? mainLine,
     offset: L / 2,
     dynamic: true,
     isPlayer: true,
@@ -240,7 +241,7 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
     list.push({
       kind: playerSpec.model ? 'glb' : 'coach', // wagons with a licensed model (e.g. BCNA) are drawn from it
       type: playerType,
-      line: mainLine,
+      line: playerLine ?? mainLine,
       offset: playerBack + playerSpec.length / 2,
       dynamic: true,
       isPlayer: true,
@@ -253,7 +254,7 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
   // goods trains end with the guard's brake van
   if (consist.brakeVan) {
     const van = COACH_TYPES[consist.brakeVan];
-    list.push({ kind: 'glb', isVan: true, type: consist.brakeVan, line: mainLine, offset: playerBack + playerGap + van.length / 2, dynamic: true, isPlayer: true, reverseHeading: false });
+    list.push({ kind: 'glb', isVan: true, type: consist.brakeVan, line: playerLine ?? mainLine, offset: playerBack + playerGap + van.length / 2, dynamic: true, isPlayer: true, reverseHeading: false });
   }
 
   // 2. Parked trains at station yards
@@ -284,9 +285,12 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
     if (ptType === 'boxn') list.push({ kind: 'glb', isVan: true, type: 'bvzi', line, centerS: pt.frontS - back - gap - COACH_TYPES.bvzi.length / 2, reverseHeading: false });
   }
 
-  // 3. AI Trains on the DOWN main line (running towards the route start)
-  if (!downLine) return list;
-  AI_TRAINS.forEach((def, aiIdx) => {
+  // 3. AI Trains (DOWN main or UP express overtake on mainLine)
+  const aiDefs = game.aiTrains ?? AI_TRAINS;
+  aiDefs.forEach((def, aiIdx) => {
+    const isUp = def.dir === 1;
+    const aiLine = isUp ? mainLine : downLine;
+    if (!aiLine) return;
     const ct = COACH_TYPES[def.type] || COACH_TYPES.lhb;
     const gap = ct.gap ?? 0.5;
     const L = locoLength(def.loco ?? 'wap7');
@@ -295,14 +299,15 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
     list.push({
       kind: 'locomotive',
       type: 'locomotive',
-      line: downLine,
+      line: aiLine,
       dynamic: true,
       isAi: true,
+      aiDir: isUp ? 1 : -1,
       aiIndex: aiIdx,
       offsetFromFront: L / 2,
       livery: 'wap7',
       model: def.loco ?? 'wap7',
-      reverseHeading: true,
+      reverseHeading: !isUp,
     });
 
     let back = L;
@@ -311,17 +316,18 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
       list.push({
         kind: 'coach',
         type: def.type,
-        line: downLine,
+        line: aiLine,
         dynamic: true,
         isAi: true,
+        aiDir: isUp ? 1 : -1,
         aiIndex: aiIdx,
         offsetFromFront: back + ct.length / 2,
         livery: def.livery,
-        reverseHeading: true,
+        reverseHeading: !isUp,
       });
       back += ct.length;
     }
-    if (def.type === 'boxn') list.push({ kind: 'glb', isVan: true, type: 'bvzi', line: downLine, dynamic: true, isAi: true, aiIndex: aiIdx, offsetFromFront: back + gap + COACH_TYPES.bvzi.length / 2, reverseHeading: true });
+    if (def.type === 'boxn') list.push({ kind: 'glb', isVan: true, type: 'bvzi', line: aiLine, dynamic: true, isAi: true, aiDir: isUp ? 1 : -1, aiIndex: aiIdx, offsetFromFront: back + gap + COACH_TYPES.bvzi.length / 2, reverseHeading: !isUp });
   });
 
   return list;
@@ -1060,6 +1066,83 @@ export default function Train() {
       if ((o.isMesh || o.isPoints || o.isLine) && o.renderOrder === 0) o.renderOrder = opaqueOrder(o.material, ORDER_INSIDE);
     });
   }, [cabMoving]);
+
+  // Direct 3D raycast click/drag for all cab levers, switches, buttons, and pedals
+  const { gl, camera: r3fCamera } = useThree();
+  useEffect(() => {
+    if (cameraMode !== 'cab' || !cabMoving.interactives?.length) return;
+    const dom = gl.domElement;
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    let drag = null; // { id, startY, startVal }
+    let holdKey = null;
+
+    const hitControl = (e) => {
+      const rect = dom.getBoundingClientRect();
+      ndc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      ndc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ndc, r3fCamera);
+      const hits = raycaster.intersectObjects(cabMoving.interactives, false);
+      return hits[0]?.object?.userData?.cabControl ?? null;
+    };
+
+    const onDown = (e) => {
+      if (e.button !== 0) return;
+      const ctrl = hitControl(e);
+      if (!ctrl) return;
+      e.stopPropagation();
+      if (ctrl.kind === 'drag') {
+        const startVal = ctrl.id === 'throttle' ? game.train.lever : game.train.brakeHandle;
+        drag = { id: ctrl.id, startY: e.clientY, startVal };
+      } else if (ctrl.kind === 'hold') {
+        holdKey = ctrl.id;
+        setInputFlag(holdKey, true);
+      } else if (ctrl.id === 'reverser') {
+        cycleDirection();
+      } else if (ctrl.id === 'emergency') {
+        emergencyBrake();
+      } else if (ctrl.id === 'BPVR') {
+        acknowledgeVcd();
+        audioEngine.playClick('light');
+      } else if (ctrl.id.startsWith('toggle:')) {
+        toggleCabSwitch(ctrl.id.slice(7));
+        audioEngine.playClick('light');
+      }
+    };
+
+    let lastHover = 0;
+    const onMove = (e) => {
+      if (drag) {
+        const dy = (drag.startY - e.clientY) / 140;
+        if (drag.id === 'throttle') setThrottleLever(drag.startVal + dy * 2);
+        else setBrakeLever(drag.startVal - dy);
+        return;
+      }
+      const now = performance.now();
+      if (now - lastHover < 65) return;
+      lastHover = now;
+      dom.style.cursor = hitControl(e) ? 'pointer' : '';
+    };
+
+    const onUp = () => {
+      drag = null;
+      if (holdKey) {
+        setInputFlag(holdKey, false);
+        holdKey = null;
+      }
+    };
+
+    dom.addEventListener('pointerdown', onDown, true);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    return () => {
+      dom.removeEventListener('pointerdown', onDown, true);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      dom.style.cursor = '';
+      if (holdKey) setInputFlag(holdKey, false);
+    };
+  }, [cameraMode, cabMoving, gl, r3fCamera]);
   useLayoutEffect(() => {
     for (const crowd of [passengers, modelPassengers]) if (crowd.renderOrder === 0) crowd.renderOrder = opaqueOrder(crowd.material, ORDER_INSIDE);
   }, [passengers, modelPassengers]);
@@ -1266,7 +1349,7 @@ export default function Train() {
     if (g.userData.atS === s && g.userData.list === vehicles) return;
     g.userData.atS = s;
     g.userData.list = vehicles;
-    vehiclePose(mainLine, s, spec.bogieSpacing, pose);
+    vehiclePose(playerLine ?? mainLine, s, spec.bogieSpacing, pose);
     g.position.set(pose.x, TRACK.railTop + pose.y, pose.z);
     g.rotation.set(0, pose.yaw, pose.pitch);
     g.updateMatrixWorld();
@@ -1306,7 +1389,7 @@ export default function Train() {
       if (v.isAi) {
         const aiTrain = game.aiTrains?.[v.aiIndex];
         const front = aiTrain ? aiTrain.front : AI_TRAINS[v.aiIndex]?.startFront ?? 0;
-        centerS = front + v.offsetFromFront;
+        centerS = v.aiDir === 1 ? front - v.offsetFromFront : front + v.offsetFromFront;
         dist = front;
       } else if (v.dynamic) {
         centerS = d - v.offset;
@@ -1473,7 +1556,7 @@ export default function Train() {
       u2.uLamp.value = COACH_PEOPLE_FILL.lamp * envState.night; // the coach's own tube lights
     }
 
-    light.current.intensity = game.headlight ? 70 + 90 * envState.night : 0;
+    light.current.intensity = game.headlight ? 180 + 180 * envState.night : 0;
     // Preset `headlightLight: 'night'` (ultraLow): the real-time spot light exists only after dark with the
     // headlight on; other presets keep it always on, as before (it lights the track by day too). Toggling
     // a light's visibility changes three's light count and recompiles the lit shaders once (programs are
@@ -1494,16 +1577,17 @@ export default function Train() {
         vcd: game.vcd,
         headlight: game.headlight,
         cabLight: game.cabLight,
+        cabControls: game.cabControls,
         horn: game.input.horn,
         env: envState,
         hotelLoad: consistFor(coachLivery).type === 'lhb', // LHB rakes take hotel load from the loco
         quality: qualityRef.current, // cabRedraw / cabMipmaps (ultraLow); missing = as before
       });
-      // cab light (K) after dark: warm fill on the cab walls
-      const lit = game.cabLight && envState.lamps > 0.3 ? 1 : 0;
-      cabMoving.lamp.material.emissiveIntensity = lit * 2.5;
+      // cab light (K): warm ceiling lamp + fill on the cab walls (works day or night)
+      const lit = game.cabLight ? 1 : 0;
+      cabMoving.lamp.material.emissiveIntensity = lit * 3.0;
       assets.locoMats.body.emissive.copy(CAB_WARM);
-      assets.locoMats.body.emissiveIntensity = lit * 0.12;
+      assets.locoMats.body.emissiveIntensity = lit * (0.14 + 0.08 * envState.night);
     }
 
     // Indian Railways tail lamp standard: 75 flashes per minute = 1.25 Hz

@@ -15,6 +15,7 @@ import { createTerrain, setTerrainGridOptions } from '../terrain.js';
 import { terrainGridOptionsFor, terrainParams, generateTerrainCell, generateFarPlane } from '../terrainGen.js';
 import { trackParams, generateTrackPiece, BALLAST_TILE_M } from '../trackGen.js';
 import { createLine } from '../trackLayout.js';
+import { buildTurnouts } from '../../simulation/turnouts.js';
 import { SCENERY_CELL_M, paletteFor, generateSceneryCell } from '../sceneryGen.js';
 import { prepareRichScenery, generateRichSceneryCell } from '../richScenery.js';
 import { biomeFor } from '../biomes.js';
@@ -108,6 +109,13 @@ function buildTrackLines(r, T) {
     const line = createLine(`branch-${b.station.id}`, offsetFn, b.from, b.to, geo, yFn);
     line.branch = true;
     list.push(line);
+  }
+  // inter-station crossovers (both entry and return ends)
+  for (const t of buildTurnouts(r).turnouts) {
+    if (t.kind !== 'crossover') continue;
+    const { sStart, sEnd, fromOffset, toOffset } = t;
+    const offsetFn = (s) => fromOffset + (toOffset - fromOffset) * smoothstep(sStart, sEnd, s);
+    list.push(createLine(t.id, offsetFn, sStart, sEnd, geo));
   }
   return list;
 }

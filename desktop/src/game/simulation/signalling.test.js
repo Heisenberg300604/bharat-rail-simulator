@@ -87,11 +87,11 @@ test('nextSignal reports the signal ahead and its distance', () => {
 
 test('requestPlatform assigns platform, sets routeIndicator, and clears held home signal', () => {
   const st = createSignalling(routes['howrah-bandel'], { holdChance: 1 });
-  const home = st.up.find((s) => s.kind === 'home' && s.held);
-  assert.ok(home, 'expected a held home signal');
+  const home = st.up.find((s) => s.kind === 'home' && s.held && s.accessiblePlatforms.length > 1);
+  assert.ok(home, 'expected a held home signal with multiple accessible platforms');
   const res = requestPlatform(st, home.s - 1200, 2600, [1]);
   assert.equal(res.ok, true);
-  assert.equal(res.platform, 2);
+  assert.equal(res.platform, home.accessiblePlatforms[1]);
   assert.equal(res.routeIndicator, 'diverge');
   assert.equal(home.held, false);
 });

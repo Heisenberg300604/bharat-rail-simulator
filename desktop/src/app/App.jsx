@@ -80,24 +80,41 @@ function InGameHud({ screen }) {
 }
 
 /** How long the loading screen takes to fade away once the new world is ready. */
-const LOADING_FADE_MS = 450;
+const LOADING_FADE_MS = 1200;
 
 /**
  * The loading screen, kept for LOADING_FADE_MS after loading ends so it fades
  * off the new scene instead of vanishing in one frame.
+ * On first boot, waits for the intro sequence (logo -> title -> 3D track) while
+ * GameCanvas precaches the world in the background.
  */
 function LoadingLayer({ active }) {
+  const [introDone, setIntroDone] = useState(false);
+  const [introReady, setIntroReady] = useState(false);
   const [fading, setFading] = useState(active);
+  const stillLoading = active || (!introDone && !introReady);
+
   useEffect(() => {
-    if (active) {
+    if (stillLoading) {
       setFading(true);
       return;
     }
     if (!fading) return;
-    const id = setTimeout(() => setFading(false), LOADING_FADE_MS);
+    const id = setTimeout(() => {
+      setFading(false);
+      setIntroDone(true);
+    }, LOADING_FADE_MS);
     return () => clearTimeout(id);
-  }, [active, fading]);
-  return active || fading ? <LoadingScreen leaving={!active} fadeMs={LOADING_FADE_MS} /> : null;
+  }, [stillLoading, fading]);
+
+  return stillLoading || fading ? (
+    <LoadingScreen
+      leaving={!stillLoading}
+      fadeMs={LOADING_FADE_MS}
+      intro={!introDone}
+      onIntroReady={() => setIntroReady(true)}
+    />
+  ) : null;
 }
 
 export default function App() {

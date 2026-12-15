@@ -12,6 +12,8 @@ import { storage, flushStorage } from './storage.js';
 import { createTrips, timeOfDayAt } from '../network/trip.js';
 import { createLessonState, lessonById } from '../simulation/driverSchool.js';
 import { createSignalling, nextSignal as findNextSignal, requestPlatform, freePlatformsForSignal } from '../simulation/signalling.js';
+import { buildTurnouts } from '../simulation/turnouts.js';
+import { setTurnoutSource } from '../world/trackLayout.js';
 import { createKavach } from '../simulation/kavach.js';
 import { planIncidents, createIncidentState, runSpeedLimits, incidentLimitAt, summarizeIncidents, INCIDENT_MODES } from '../simulation/incidents.js';
 import { failSignal } from '../simulation/signalling.js';
@@ -21,7 +23,7 @@ import { createVcd, vcdSecondsLeft } from '../simulation/vcd.js';
 import { computeFormation } from '../simulation/routeMath.js';
 import { setActiveRoute, routeId as activeRouteId } from '../routes/activeRoute.js';
 import { isRouteId, DEFAULT_ROUTE_ID } from '../routes/index.js';
-import { createAiTrains } from '../simulation/aiTraffic.js';
+import { createAiTrains, createExpressOvertakeDef } from '../simulation/aiTraffic.js';
 import { createDrone, nextDroneMode, DRONE_MODE_LABELS } from '../components/Cameras/drone.js';
 import {
   createTrainState,
@@ -95,8 +97,14 @@ function lengthOfAiTrain(def) {
   return locoLength(def.loco ?? 'wap7') + def.coaches * (ct.length + (ct.gap ?? 0.5)) + van;
 }
 
-export function initAiTrains() {
-  return createAiTrains(AI_TRAINS, lengthOfAiTrain);
+export function initAiTrains(consistId = null) {
+  const defs = [...AI_TRAINS];
+  const isExpress = consistId === 'rajdhani' || consistId === 'vande' || consistId === 'shatabdi';
+  if (!isExpress) {
+    const overtake = createExpressOvertakeDef(ROUTE);
+    if (overtake) defs.push(overtake);
+  }
+  return createAiTrains(defs, lengthOfAiTrain);
 }
 
 /**
@@ -251,7 +259,8 @@ export const game = {
   drone: createDrone(), // the drone camera's state (components/Cameras/drone.js); moved by CameraRig
   cameraPicker: false, // the camera picker panel is open
   headlight: true,
-  cabLight: false, // the cab's ceiling lamp (K) — for night running
+  cabLight: false,
+  cabControls: { ZPT: true, BLDJ: true, BLCP: true, BLHO: true, ZBAN: false, ZTEL: true, BPPB: false, BPCS: false }, // the cab's ceiling lamp (K) — for night running
   settings: initialSettings,
   toast: null, // { text, until }
   fps: 0,
@@ -263,6 +272,7 @@ export const game = {
   locoModels: {}, // loco id → true once its GLB has loaded (Train.jsx)
   stats: createRunStats(), // energy, comfort and safety counters for the run card
   signalling: null, // live signal aspects (simulation/signalling.js), created per run
+  turnouts: null, // live turnout/crossover states (simulation/turnouts.js), created per run
   assignedPlatforms: {}, // stationId -> assigned platform # from Platform Request
   incidents: createIncidentState(), // this run's incidents (simulation/incidents.js)
   runLimits: SPEED_LIMITS, // the route's speed limits + this run's caution order
@@ -476,6 +486,7 @@ function buildSnapshot() {
     directionLabel: DIRECTION_LABEL[t.direction],
     journeyState: game.journey.state,
     remaining: remainingDistance(t, journeyCfg, game.journey),
+    routeDistance: t.routeDistance,
     progress: journeyProgress(t, JOURNEY),
     hint: difficultyFor(game.settings.difficulty).hints || game.journey.state === JOURNEY_STATE.READY ? journeyHint(game.journey, t, journeyCfg) : '',
     nextStop: currentStop(game.journey, journeyCfg),
@@ -701,6 +712,8 @@ export function resetJourney() {
   game.stats = createRunStats();
   // a fresh random seed per run decides which home signals are held at danger
   game.assignedPlatforms = {};
+  game.turnouts = buildTurnouts(ROUTE);
+  setTurnoutSource(() => game.turnouts);
   game.signalling = createSignalling(ROUTE, { seed: (Math.random() * 1e9) | 0, holdChance: 0.35 });
   // B5 incidents (off by default): a caution order, a failed automatic signal, the alarm chain
   const consist = consistFor(game.settings.coachLivery);
@@ -1010,13 +1023,20 @@ export function acknowledgeVcd() {
 
 export function toggleCabLight() {
   game.cabLight = !game.cabLight;
+  if (game.cabControls) game.cabControls.ZBAN = game.cabLight;
   audioEngine.playClick('switch');
   showToast(game.cabLight ? 'Cab light on' : 'Cab light off', 1200);
+  publish();
 }
 
 export function toggleHeadlight() {
   game.headlight = !game.headlight;
+  if (game.cabControls) {
+    game.cabControls.ZTEL = game.headlight;
+    game.cabControls.BLHO = game.headlight;
+  }
   audioEngine.playClick('switch');
+  showToast(game.headlight ? 'Headlight on' : 'Headlight off', 1200);
   publish();
 }
 
@@ -1032,6 +1052,29 @@ export function cycleDirection() {
   const res = simCycleDirection(game.train, game.trainCfg);
   if (res.ok) audioEngine.playClick('heavy');
   showToast(res.message);
+}
+
+export function setThrottleLever(v) {
+  game.train.lever = Math.max(-1, Math.min(1, v));
+}
+
+export function setBrakeLever(v) {
+  game.train.brakeHandle = Math.max(0, Math.min(1, v));
+}
+
+export function toggleCabSwitch(name) {
+  const c = game.cabControls;
+  if (!c || !(name in c)) return;
+  c[name] = !c[name];
+  if (name === 'ZTEL' || name === 'BLHO') game.headlight = c[name];
+  else if (name === 'ZBAN') game.cabLight = c[name];
+  else if (name === 'BPCS') {
+    if (c.BPCS) matchLimitTargetSpeed();
+    else game.train.targetSpeedKmh = null;
+  } else if (name === 'BPPB') {
+    game.train.brakeHandle = c.BPPB ? 1 : 0;
+  }
+  publish();
 }
 
 export function updateSettings(patch) {

@@ -31,6 +31,12 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error, info) {
     console.error('[brs] render error', error, info?.componentStack);
+    // Silently recover without exposing a raw error screen to the player
+    if (this.props.onTitle) {
+      this.toTitle();
+    } else {
+      this.retry();
+    }
   }
 
   retry() {
@@ -46,30 +52,6 @@ export default class ErrorBoundary extends Component {
 
   render() {
     if (!this.state.error) return this.props.children;
-    const world = this.props.scope === 'world';
-    const message = this.state.error?.message ?? String(this.state.error);
-    return (
-      <div role="alert" style={wrap}>
-        <div style={{ maxWidth: 520, lineHeight: 1.5 }}>
-          <h2 style={{ marginTop: 0 }}>{world ? 'The 3D view stopped working' : 'Something went wrong'}</h2>
-          <p>The problem has been logged. You can try again or go back to the title screen.</p>
-          <p style={{ opacity: 0.7, fontSize: 13, wordBreak: 'break-word' }}>{message}</p>
-          <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-            {world ? (
-              <button type="button" className="btn btn--primary" onClick={this.retry}>
-                Reload world
-              </button>
-            ) : (
-              <button type="button" className="btn btn--primary" onClick={() => window.location.reload()}>
-                Reload game
-              </button>
-            )}
-            <button type="button" className="btn" onClick={this.toTitle}>
-              Return to title
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+    return null;
   }
 }

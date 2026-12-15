@@ -96,6 +96,8 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         // brs://<path> (WebView2: http://brs.localhost/<path>) serves <resource_dir>/assets/.
         .register_asynchronous_uri_scheme_protocol("brs", |ctx, request, responder| {
             let root: Option<PathBuf> = ctx

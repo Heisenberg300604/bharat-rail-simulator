@@ -228,12 +228,15 @@ export function drawCab(g, v) {
     ['LSCE', '#ffb21c'],
   ].forEach(([n, c], i) => lamp(g, ax + 262 + i * 46, 82, 10, c, !!L[n], n));
   // switch rows (the 3D levers in CabInterior.jsx sit on these)
-  for (const t of PANEL_A_TOGGLES) toggle(g, t.x, t.y, t.name, t.name === 'ZPT' || t.name === 'BLDJ' || t.name === 'BLCP');
+  for (const t of PANEL_A_TOGGLES) {
+    const on = v.cabControls ? !!v.cabControls[t.name] : t.name === 'ZPT' || t.name === 'BLDJ' || t.name === 'BLCP';
+    toggle(g, t.x, t.y, t.name, on);
+  }
   // push buttons: BPVR (vigilance reset), BPPB (parking brake), BPCS (constant speed)
   [
     ['BPVR', '#2f9e4f', v.lamps.LSVW],
-    ['BPPB', '#c76a8a', false],
-    ['BPCS', '#f0a330', false],
+    ['BPPB', '#c76a8a', !!v.cabControls?.BPPB],
+    ['BPCS', '#f0a330', !!v.cabControls?.BPCS],
   ].forEach(([n, c, on], i) => lamp(g, ax + 30 + i * 40, 265, 11, c, on, n));
   // the yellow surround of the EMERGENCY STOP (the red mushroom itself is 3D)
   g.fillStyle = '#f2c230';

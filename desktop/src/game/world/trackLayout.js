@@ -8,6 +8,12 @@ import { route, onRouteChange } from '../routes/activeRoute.js';
 import { yardTrackSpans, junctionBranchSpans, branchOffset, YARD_TRANSITION } from '../routes/buildRoute.js';
 import { terrain } from './terrain.js';
 import { DOWN_LINE_OFFSET } from '../routes/stationLayouts.js';
+import { activeOffsetAt, buildTurnouts } from '../simulation/turnouts.js';
+
+let getTurnouts = () => null;
+export function setTurnoutSource(fn) {
+  getTurnouts = fn;
+}
 
 const smoothstep = (a, b, x) => {
   const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
@@ -60,6 +66,13 @@ function buildLines(r) {
     line.branch = true;
     list.push(line);
   }
+  // inter-station crossovers (both entry and return ends)
+  for (const t of buildTurnouts(r).turnouts) {
+    if (t.kind !== 'crossover') continue;
+    const { sStart, sEnd, fromOffset, toOffset } = t;
+    const offsetFn = (s) => fromOffset + (toOffset - fromOffset) * smoothstep(sStart, sEnd, s);
+    list.push(createLine(t.id, offsetFn, sStart, sEnd, geo));
+  }
   return list;
 }
 
@@ -68,10 +81,19 @@ export let lines = [];
 export let branchLines = [];
 export let mainLine = null;
 export let downLine = null; // null on single-line routes
+export let playerLine = null; // dynamic line following active dispatch turnouts
 
 onRouteChange((r) => {
   lines = buildLines(r);
   mainLine = lines[0];
   downLine = lines.find((l) => l.id === 'down') ?? null;
   branchLines = lines.filter((l) => l.branch);
+  const baseLine = createLine('player', (s) => activeOffsetAt(getTurnouts(), s), 0, r.geometry.length, r.geometry);
+  playerLine = {
+    ...baseLine,
+    sample(s, out = {}) {
+      if (!getTurnouts()?.activeCount) return mainLine.sample(s, out);
+      return baseLine.sample(s, out);
+    },
+  };
 });

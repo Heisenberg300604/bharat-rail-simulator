@@ -109,11 +109,14 @@ jobs:
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           projectPath: desktop
           tagName: ${{ inputs.version || github.ref_name }}
           releaseName: "Bharat Rail Simulator ${{ inputs.version || github.ref_name }}"
-          releaseBody: "Desktop installers for Bharat Rail Simulator (unsigned builds)."
+          releaseBody: "Desktop installers and updater artifacts for Bharat Rail Simulator."
           releaseDraft: false
           prerelease: false
+          includeUpdaterJson: true
           args: ${{ matrix.args }}
