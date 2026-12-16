@@ -16,7 +16,7 @@ export function buildRouteCacheKey(routeDef, quality = {}, settings = {}) {
   const stations = settings?.stations ?? 'real';
   const people = settings?.people ?? 'real';
   const interior = settings?.interior ?? 'classic';
-  return `v2|${id}|r${rowStep}|t${trackStep}|d${density}|c${classic}|${scenery}|${stations}|${people}|${interior}`;
+  return `v3|${id}|r${rowStep}|t${trackStep}|d${density}|c${classic}|${scenery}|${stations}|${people}|${interior}`;
 }
 
 export function createSmartRouteCache({ maxRoutes = MAX_ROUTES, maxTotalCells = MAX_TOTAL_CELLS } = {}) {

@@ -151,6 +151,25 @@ function makeSeamless(ctx, buffer, fadeSeconds = 0.6) {
 }
 
 /** Fallback single wheel-over-joint impact: a hard steel transient + a short sleeper "thud". */
+function makeSynthPointMotor(ctx) {
+  const dur = 0.28;
+  const len = Math.floor(ctx.sampleRate * dur);
+  const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
+  const d = buffer.getChannelData(0);
+  const sr = ctx.sampleRate;
+  for (let i = 0; i < len; i++) {
+    const t = i / sr;
+    // Electric point-motor whine (0..0.21s) followed by heavy steel blade-lock clunk (0.21..0.28s)
+    const motorEnv = t < 0.21 ? Math.sin((t / 0.21) * Math.PI) * 0.25 : 0;
+    const motor = (Math.sin(2 * Math.PI * 195 * t) + 0.5 * Math.sin(2 * Math.PI * 390 * t)) * motorEnv;
+    const clunkT = t - 0.21;
+    const clunkEnv = clunkT >= 0 ? Math.exp(-clunkT * 42) : 0;
+    const clunk = (Math.sin(2 * Math.PI * 115 * clunkT) * 0.65 + (Math.random() * 2 - 1) * 0.35) * clunkEnv;
+    d[i] = Math.max(-1, Math.min(1, motor + clunk));
+  }
+  return buffer;
+}
+
 function makeSynthImpact(ctx, variant, heavy = false) {
   const len = Math.floor(ctx.sampleRate * 0.32);
   const buffer = ctx.createBuffer(1, len, ctx.sampleRate);
@@ -350,6 +369,7 @@ class AudioEngine {
 
     this.synthJoints = [0, 1, 2, 3].map((v) => makeSynthImpact(ctx, v));
     this.synthFrog = [0, 1].map((v) => makeSynthImpact(ctx, v, true));
+    this.synthPointMotor = makeSynthPointMotor(ctx);
 
     this.ready = true;
     this.burstHiss();
@@ -1423,8 +1443,12 @@ class AudioEngine {
 
     // ---- 3. squeals
     const curveR = env.curveRadius ?? Infinity;
-    const onTurnout = this.onTurnout(front);
-    const flange = MIX.squeal * (curveR < 1700 ? smoothstep(3, 8, v) * (1 - smoothstep(18, 28, v)) * 0.6 : 0) + (onTurnout ? MIX.squeal * smoothstep(1.5, 4, v) * (1 - smoothstep(9, 14, v)) : 0);
+    const onTurnout = this.onTurnout(front) || !!env.onActiveTurnout;
+    const activeTurnoutBoost = env.onActiveTurnout ? MIX.squeal * smoothstep(1.2, 4.5, v) * (1 - smoothstep(14, 24, v)) * 0.85 : 0;
+    const flange =
+      MIX.squeal * (curveR < 1700 ? smoothstep(3, 8, v) * (1 - smoothstep(18, 28, v)) * 0.6 : 0) +
+      (onTurnout ? MIX.squeal * smoothstep(1.5, 4, v) * (1 - smoothstep(9, 14, v)) : 0) +
+      activeTurnoutBoost;
     this.setSqueal(this.flange, flange, now);
     const stopping = train.bc > 0.6 && v > 0.05 && v < 3.2;
     this.setSqueal(this.brakeSq, stopping ? MIX.brakeSqueal * (1 - v / 3.2) * smoothstep(0.05, 0.4, v) : 0, now);
@@ -1597,6 +1621,24 @@ class AudioEngine {
   setSqueal(sq, level, now) {
     if (sq.sample) this.fadeVoice(sq.sample, level * 2.2, now, 0.15);
     else setT(sq.gain.gain, level * 0.25, now, 0.15);
+  }
+
+  /** Play procedural point-motor throw + blade-lock clunk when dispatch aligns a nearby turnout. */
+  playPointMotor(distanceM = 0) {
+    if (!this.ready || !this.synthPointMotor) return;
+    const dist = Math.abs(distanceM);
+    if (dist > 600) return;
+    const gain = 0.35 * (1 - smoothstep(30, 600, dist));
+    if (gain <= 0.01) return;
+    this.playOneShot(this.synthPointMotor, gain, this.ambBus.in, { rate: 0.96 + Math.random() * 0.08 });
+  }
+
+  /** Play heavy frog/switch-blade impact when a bogie enters an active turnout. */
+  playTurnoutImpact(speedMs = 10) {
+    if (!this.ready || !this.synthFrog?.length) return;
+    const frogs = this.rail.turnout.length ? this.rail.turnout : this.synthFrog;
+    const g = 0.25 + 0.55 * smoothstep(1, 22, speedMs);
+    this.playOneShot(frogs[Math.floor(Math.random() * frogs.length)], g, this.trainBus.in, { rate: 0.9 + Math.random() * 0.14 });
   }
 
   /**

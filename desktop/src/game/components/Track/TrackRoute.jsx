@@ -6,12 +6,13 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { TRACK, JOURNEY, STATIONS, LEVEL_CROSSINGS, DOUBLE_LINE } from '../../config/gameConfig.js';
+import { TRACK, JOURNEY, STATIONS, LEVEL_CROSSINGS, DOUBLE_LINE, ROUTE } from '../../config/gameConfig.js';
 import { tunnelAt } from '../../routes/activeRoute.js';
 import { makeBallastTexture, makeSleeperPbrMaps } from '../../world/textures.js';
 import { lines, mainLine, branchLines } from '../../world/trackLayout.js';
 import ChunkedInstances, { createInstanceCells, StreamedInstances } from '../../world/ChunkedInstances.jsx';
-import { useQuality } from '../../state/gameStore.js';
+import { useQuality, game } from '../../state/gameStore.js';
+import { BLADE_LEN, buildTurnouts } from '../../simulation/turnouts.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { PIECE_M } from '../../world/trackGen.js';
@@ -350,9 +351,50 @@ export default function TrackRoute() {
     return items;
   }, []);
 
+  // Animated switch blades at every turnout (2 blades per turnout, 1 InstancedMesh draw call)
+  const bladeRef = useRef(null);
+  const bladeGeo = useMemo(() => new THREE.BoxGeometry(BLADE_LEN, 0.08, 0.06), []);
+  const bladeItems = useMemo(() => {
+    const list = buildTurnouts(ROUTE).turnouts;
+    const p = {};
+    return list.map((t) => {
+      mainLine.sample(t.sStart + BLADE_LEN * 0.5, p);
+      return { id: t.id, x: p.x + p.lx * t.fromOffset, y: p.y + TRACK.railTop + 0.04, z: p.z + p.lz * t.fromOffset, heading: p.heading, lx: p.lx, lz: p.lz, dir: Math.sign(t.toOffset - t.fromOffset) || 1, lastAnim: -1 };
+    });
+  }, [ROUTE.id]);
+  useEffect(() => () => bladeGeo.dispose(), [bladeGeo]);
+
   // 6 Hz (or immediate on jump > 150 m): hide out-of-range LRU track pieces cleanly.
   const cull = useRef({ acc: Infinity, lastS: -1e9 }).current;
+  const _bm = useMemo(() => new THREE.Matrix4(), []);
+  const _bq = useMemo(() => new THREE.Quaternion(), []);
+  const _bp = useMemo(() => new THREE.Vector3(), []);
+  const _bs = useMemo(() => new THREE.Vector3(1, 1, 1), []);
+  const _by = useMemo(() => new THREE.Vector3(0, 1, 0), []);
   useFrame((_state, dt) => {
+    const bm = bladeRef.current;
+    const turnouts = game.turnouts?.turnouts;
+    if (bm && turnouts && bladeItems.length === turnouts.length) {
+      let dirty = false;
+      const halfG = (TRACK.gauge ?? 1.676) * 0.5;
+      for (let i = 0; i < turnouts.length; i++) {
+        const anim = turnouts[i].anim ?? 0;
+        const item = bladeItems[i];
+        if (item.lastAnim === anim) continue;
+        item.lastAnim = anim;
+        dirty = true;
+        const swing = item.dir * anim * 0.022;
+        for (let b = 0; b < 2; b++) {
+          const side = b === 0 ? -halfG : halfG;
+          const latShift = side + item.dir * anim * 0.09;
+          _bp.set(item.x + item.lx * latShift, item.y, item.z + item.lz * latShift);
+          _bq.setFromAxisAngle(_by, -item.heading + swing);
+          _bm.compose(_bp, _bq, _bs);
+          bm.setMatrixAt(i * 2 + b, _bm);
+        }
+      }
+      if (dirty) bm.instanceMatrix.needsUpdate = true;
+    }
     const s = sceneRefs.cameraS;
     if (s == null) return;
     const jumped = Math.abs(s - cull.lastS) > 150;
@@ -379,6 +421,9 @@ export default function TrackRoute() {
         shadowLayer={oheCastShadow ? 1 : null}
       />
       <ChunkedInstances items={buffers} geometry={materials.unitBox} material={materials.buffer} />
+      {bladeItems.length > 0 && (
+        <instancedMesh ref={bladeRef} args={[bladeGeo, railMats.head, bladeItems.length * 2]} frustumCulled={false} />
+      )}
     </group>
   );
 }

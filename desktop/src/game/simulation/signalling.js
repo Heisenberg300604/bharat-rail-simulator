@@ -48,6 +48,38 @@ function classify(sig, stations) {
 const KIND_LABEL = { home: 'Home', distant: 'Distant', starter: 'Starter', auto: 'Automatic' };
 
 /**
+ * Determine which numbered platforms at a station are actually reachable from
+ * the UP running line via valid yard/loop turnouts.
+ * Platforms sitting only on the opposing double-line DOWN track (without a
+ * loop/yard track serving them) are excluded.
+ */
+export function accessiblePlatformsForStation(station) {
+  const layout = station?.layout;
+  if (!layout?.platforms?.length) return [1];
+  const trackOffsets = [0, ...(layout.tracks ?? []).map((t) => t.offset)];
+  const out = [];
+  for (const pf of layout.platforms) {
+    const nums = String(pf.id)
+      .trim()
+      .split(/\s+/)
+      .map((n) => parseInt(n, 10))
+      .filter((n) => Number.isFinite(n));
+    // Single-face platform: [nearEdge, farEdge]; Island platform: [leftFaceEdge, rightFaceEdge]
+    const [a, b] = pf.lat;
+    const minEdge = Math.min(a, b);
+    const maxEdge = Math.max(a, b);
+    for (let idx = 0; idx < nums.length; idx++) {
+      const num = nums[idx];
+      // First number faces the higher-offset (left) side; second number of an island faces the lower-offset (right) side
+      const faceEdge = idx === 0 ? (a > 0 ? minEdge : maxEdge) : minEdge;
+      const hasTrack = trackOffsets.some((off) => Math.abs(Math.abs(off - faceEdge) - 1.78) < 0.35);
+      if (hasTrack) out.push(num);
+    }
+  }
+  return out.length ? [...new Set(out)].sort((a, b) => a - b) : [1];
+}
+
+/**
  * @param route  built route ({ signals, stations, journey, double })
  * @param opts   { seed, holdChance } holdChance = probability that a station's
  *               home signal is held at danger when the train arrives
@@ -59,6 +91,7 @@ export function createSignalling(route, { seed = 1, holdChance = 0.35 } = {}) {
     const { kind, station } = classify(def, route.stations);
     const stopIdx = station ? stops.findIndex((x) => x.stationId === station.id) : -1;
     const isOrigin = station && station.id === route.stations[0].id;
+    const accessiblePlatforms = station ? accessiblePlatformsForStation(station) : [1];
     const sig = {
       id: i,
       s: def.s,
@@ -80,6 +113,7 @@ export function createSignalling(route, { seed = 1, holdChance = 0.35 } = {}) {
       failWaited: 0,
       authorised: false, // may be passed at 'on' after the GR 9.02 wait
       platformCount: station ? Math.max(1, station.layout?.platforms?.length ?? station.platforms ?? (route.double ? 2 : 1)) : 0,
+      accessiblePlatforms,
       platformRequested: false,
       assignedPlatform: null,
       routeIndicator: null, // 'straight' | 'diverge'
@@ -215,14 +249,10 @@ export function updateSignalling(st, ctx) {
   return events;
 }
 
-/** Return the array of free platform numbers (1..N) for a Home signal. */
+/** Return the array of free, track-accessible platform numbers for a Home signal. */
 export function freePlatformsForSignal(sig, occupiedPlatforms = []) {
-  const count = Math.max(1, sig?.platformCount || 1);
-  const free = [];
-  for (let p = 1; p <= count; p++) {
-    if (!occupiedPlatforms.includes(p)) free.push(p);
-  }
-  return free;
+  const allowed = sig?.accessiblePlatforms?.length ? sig.accessiblePlatforms : [1];
+  return allowed.filter((p) => !occupiedPlatforms.includes(p));
 }
 
 /**

@@ -31,6 +31,7 @@ import { envState } from './world/environment.js';
 import { weatherAt, weatherNews, viewHidden } from './simulation/weatherTimeline.js';
 import { KID_SPOTS } from './components/People/Crowds.jsx';
 import { stepAiTrains } from './simulation/aiTraffic.js';
+import { stepTurnouts, stepDispatch, nearestTurnout } from './simulation/turnouts.js';
 import { audioEngine } from './audio/audioEngine.js';
 import { arrivalAnnouncement, speakAnnouncement } from './audio/announcements.js';
 import { origin as originStation, destination as destinationStation } from './state/gameStore.js';
@@ -576,6 +577,28 @@ export default function SimulationDriver() {
           const evs = updateSignalling(game.signalling, sc);
           for (const ev of evs) handleSignalEvent(ev);
         }
+        if (game.turnouts) {
+          const rTurn = runFor(game.resetVersion);
+          rTurn.dispatchTimer = (rTurn.dispatchTimer ?? 0) + dt;
+          if (game.turnouts.animating || game.turnouts.activeCount || rTurn.dispatchTimer >= 0.5) {
+            const pRear = train.routeDistance - (formation.totalLength ?? 200);
+            const pSpan = (SPAN_POOL[AI_SPANS.length] ??= [0, 0]);
+            pSpan[0] = pRear;
+            pSpan[1] = train.routeDistance;
+            AI_SPANS.push(pSpan);
+            if (game.turnouts.animating) stepTurnouts(game.turnouts, dt, AI_SPANS);
+            if (rTurn.dispatchTimer >= 0.5) {
+              rTurn.dispatchTimer = 0;
+              const disp = stepDispatch(game.turnouts, game.signalling, game.aiTrains, train.routeDistance, pRear, AI_SPANS, game.journey.elapsed);
+              for (const d of disp.changed) {
+                audioEngine.playPointMotor(d.sStart - train.routeDistance);
+              }
+              if (disp.expressHoldStarted) showToast('Express train priority — hold at red signal for overtaking express', 4500);
+              if (disp.expressCleared) showToast('Express passed — signal cleared to proceed', 3000);
+            }
+            AI_SPANS.pop();
+          }
+        }
         if (game.aiTrains) {
           AI_OPTS.limits = SPEED_LIMITS;
           AI_OPTS.playerFront = train.routeDistance;
@@ -729,6 +752,15 @@ export default function SimulationDriver() {
     a.coachCount = consist.count;
     a.coachEyeX = sceneRefs.coachEye?.eye[0] ?? 0;
     a.curveRadius = k > 0 ? 1 / k : Infinity;
+    const activeTurn = game.turnouts ? nearestTurnout(game.turnouts, front, 18) : null;
+    const turnoutRun = runFor(game.resetVersion);
+    a.onActiveTurnout = activeTurn?.state === 'reverse';
+    if (a.onActiveTurnout && activeTurn.id !== turnoutRun.lastTurnoutAudioId && Math.abs(train.speedMps) > 1) {
+      turnoutRun.lastTurnoutAudioId = activeTurn.id;
+      audioEngine.playTurnoutImpact(Math.abs(train.speedMps));
+    } else if (!activeTurn) {
+      turnoutRun.lastTurnoutAudioId = null;
+    }
     a.env = envState;
     a.ambienceMode = game.settings.ambience;
     a.spokenAnnouncements = !!game.settings.spokenAnnouncements;

@@ -1,7 +1,7 @@
 // Driving HUD (5.png-inspired layout with linked keyboard/pointer controls,
 // high-craft SVG signal lenses, calibrated vertical gauges, and radial dial).
 // Reads the ~10 Hz snapshot; zero backdrop-filter blur; GPU-only transforms.
-import { memo, useCallback, useId, useState } from 'react';
+import { memo, useCallback, useId, useMemo, useState } from 'react';
 import {
   acknowledgeVcd,
   cycleDirection,
@@ -128,327 +128,435 @@ const SignalMastArt = memo(function SignalMastArt({ sig }) {
   const rungs = [228, 254, 280, 306, 332, 358, 384, 410, 436, 462, 488, 514];
 
   return (
-      <svg className="hud-signal__svg" viewBox="304 140 202 404" aria-hidden="true">
-        <defs>
-          <linearGradient id={`${sid}-mast`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#4A525D" />
-            <stop offset="18%" stopColor="#9CA6B2" />
-            <stop offset="32%" stopColor="#DDE4EC" />
-            <stop offset="48%" stopColor="#8B95A3" />
-            <stop offset="76%" stopColor="#414852" />
-            <stop offset="92%" stopColor="#292E36" />
-            <stop offset="100%" stopColor="#58616D" />
-          </linearGradient>
-          <linearGradient id={`${sid}-cap`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#D4DCE5" />
-            <stop offset="45%" stopColor="#76808C" />
-            <stop offset="100%" stopColor="#272C33" />
-          </linearGradient>
-          <linearGradient id={`${sid}-ladder`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#3E454E" />
-            <stop offset="35%" stopColor="#A7B1BD" />
-            <stop offset="70%" stopColor="#59626E" />
-            <stop offset="100%" stopColor="#262B32" />
-          </linearGradient>
-          <linearGradient id={`${sid}-hSide`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#3A404A" />
-            <stop offset="45%" stopColor="#22262D" />
-            <stop offset="100%" stopColor="#121418" />
-          </linearGradient>
-          <linearGradient id={`${sid}-hTop`} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#4B5360" />
-            <stop offset="100%" stopColor="#272C34" />
-          </linearGradient>
-          <linearGradient id={`${sid}-face`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#23272F" />
-            <stop offset="35%" stopColor="#15181E" />
-            <stop offset="100%" stopColor="#0B0D11" />
-          </linearGradient>
-          <linearGradient id={`${sid}-rim`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#F6F8FA" />
-            <stop offset="55%" stopColor="#DCE2E8" />
-            <stop offset="100%" stopColor="#B0B8C2" />
-          </linearGradient>
-          <linearGradient id={`${sid}-plate`} x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#69727E" />
-            <stop offset="100%" stopColor="#2A2F37" />
-          </linearGradient>
-          <linearGradient id={`${sid}-hoodOut`} x1="15%" y1="0%" x2="85%" y2="100%">
-            <stop offset="0%" stopColor="#636C79" />
-            <stop offset="22%" stopColor="#393F49" />
-            <stop offset="55%" stopColor="#1E2229" />
-            <stop offset="88%" stopColor="#111317" />
-            <stop offset="100%" stopColor="#2C313A" />
-          </linearGradient>
-          <linearGradient id={`${sid}-hoodDark`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#1C2026" />
-            <stop offset="45%" stopColor="#0C0E12" />
-            <stop offset="100%" stopColor="#050608" />
-          </linearGradient>
-          <linearGradient id={`${sid}-hoodG`} x1="90%" y1="85%" x2="10%" y2="15%">
-            <stop offset="0%" stopColor="#2BFF9E" stopOpacity="0.95" />
-            <stop offset="38%" stopColor="#0A8A52" stopOpacity="0.88" />
-            <stop offset="78%" stopColor="#073120" />
-            <stop offset="100%" stopColor="#091210" />
-          </linearGradient>
-          <linearGradient id={`${sid}-hoodY`} x1="90%" y1="85%" x2="10%" y2="15%">
-            <stop offset="0%" stopColor="#FDE047" stopOpacity="0.95" />
-            <stop offset="38%" stopColor="#D97706" stopOpacity="0.88" />
-            <stop offset="78%" stopColor="#452305" />
-            <stop offset="100%" stopColor="#140D05" />
-          </linearGradient>
-          <linearGradient id={`${sid}-hoodR`} x1="90%" y1="85%" x2="10%" y2="15%">
-            <stop offset="0%" stopColor="#FF6B7A" stopOpacity="0.95" />
-            <stop offset="38%" stopColor="#B91C1C" stopOpacity="0.88" />
-            <stop offset="78%" stopColor="#3F0A0F" />
-            <stop offset="100%" stopColor="#140608" />
-          </linearGradient>
-          <linearGradient id={`${sid}-hoodLip`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#8B96A4" />
-            <stop offset="50%" stopColor="#48505C" />
-            <stop offset="100%" stopColor="#1E2228" />
-          </linearGradient>
-          <linearGradient id={`${sid}-bezel`} x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#555E6B" />
-            <stop offset="50%" stopColor="#20242B" />
-            <stop offset="100%" stopColor="#3C434E" />
-          </linearGradient>
+    <svg className="hud-signal__svg" viewBox="304 140 202 404" aria-hidden="true">
+      <defs>
+        <linearGradient id={`${sid}-mast`} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#4A525D" />
+          <stop offset="18%" stopColor="#9CA6B2" />
+          <stop offset="32%" stopColor="#DDE4EC" />
+          <stop offset="48%" stopColor="#8B95A3" />
+          <stop offset="76%" stopColor="#414852" />
+          <stop offset="92%" stopColor="#292E36" />
+          <stop offset="100%" stopColor="#58616D" />
+        </linearGradient>
+        <linearGradient id={`${sid}-cap`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#D4DCE5" />
+          <stop offset="45%" stopColor="#76808C" />
+          <stop offset="100%" stopColor="#272C33" />
+        </linearGradient>
+        <linearGradient id={`${sid}-ladder`} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#3E454E" />
+          <stop offset="35%" stopColor="#A7B1BD" />
+          <stop offset="70%" stopColor="#59626E" />
+          <stop offset="100%" stopColor="#262B32" />
+        </linearGradient>
+        <linearGradient id={`${sid}-hSide`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#3A404A" />
+          <stop offset="45%" stopColor="#22262D" />
+          <stop offset="100%" stopColor="#121418" />
+        </linearGradient>
+        <linearGradient id={`${sid}-hTop`} x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stopColor="#4B5360" />
+          <stop offset="100%" stopColor="#272C34" />
+        </linearGradient>
+        <linearGradient id={`${sid}-face`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#23272F" />
+          <stop offset="35%" stopColor="#15181E" />
+          <stop offset="100%" stopColor="#0B0D11" />
+        </linearGradient>
+        <linearGradient id={`${sid}-rim`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#F6F8FA" />
+          <stop offset="55%" stopColor="#DCE2E8" />
+          <stop offset="100%" stopColor="#B0B8C2" />
+        </linearGradient>
+        <linearGradient id={`${sid}-plate`} x1="0%" y1="0%" x2="0%" y2="100%">
+          <stop offset="0%" stopColor="#69727E" />
+          <stop offset="100%" stopColor="#2A2F37" />
+        </linearGradient>
+        <linearGradient id={`${sid}-hoodOut`} x1="15%" y1="0%" x2="85%" y2="100%">
+          <stop offset="0%" stopColor="#636C79" />
+          <stop offset="22%" stopColor="#393F49" />
+          <stop offset="55%" stopColor="#1E2229" />
+          <stop offset="88%" stopColor="#111317" />
+          <stop offset="100%" stopColor="#2C313A" />
+        </linearGradient>
+        <linearGradient id={`${sid}-hoodDark`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#1C2026" />
+          <stop offset="45%" stopColor="#0C0E12" />
+          <stop offset="100%" stopColor="#050608" />
+        </linearGradient>
+        <linearGradient id={`${sid}-hoodG`} x1="90%" y1="85%" x2="10%" y2="15%">
+          <stop offset="0%" stopColor="#2BFF9E" stopOpacity="0.95" />
+          <stop offset="38%" stopColor="#0A8A52" stopOpacity="0.88" />
+          <stop offset="78%" stopColor="#073120" />
+          <stop offset="100%" stopColor="#091210" />
+        </linearGradient>
+        <linearGradient id={`${sid}-hoodY`} x1="90%" y1="85%" x2="10%" y2="15%">
+          <stop offset="0%" stopColor="#FDE047" stopOpacity="0.95" />
+          <stop offset="38%" stopColor="#D97706" stopOpacity="0.88" />
+          <stop offset="78%" stopColor="#452305" />
+          <stop offset="100%" stopColor="#140D05" />
+        </linearGradient>
+        <linearGradient id={`${sid}-hoodR`} x1="90%" y1="85%" x2="10%" y2="15%">
+          <stop offset="0%" stopColor="#FF6B7A" stopOpacity="0.95" />
+          <stop offset="38%" stopColor="#B91C1C" stopOpacity="0.88" />
+          <stop offset="78%" stopColor="#3F0A0F" />
+          <stop offset="100%" stopColor="#140608" />
+        </linearGradient>
+        <linearGradient id={`${sid}-hoodLip`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#8B96A4" />
+          <stop offset="50%" stopColor="#48505C" />
+          <stop offset="100%" stopColor="#1E2228" />
+        </linearGradient>
+        <linearGradient id={`${sid}-bezel`} x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stopColor="#555E6B" />
+          <stop offset="50%" stopColor="#20242B" />
+          <stop offset="100%" stopColor="#3C434E" />
+        </linearGradient>
 
-          <radialGradient id={`${sid}-yOff`} cx="42%" cy="38%" r="58%">
-            <stop offset="0%" stopColor="#6B4D10" />
-            <stop offset="45%" stopColor="#3E2A06" />
-            <stop offset="82%" stopColor="#1D1303" />
-            <stop offset="100%" stopColor="#0D0801" />
-          </radialGradient>
-          <radialGradient id={`${sid}-gOff`} cx="42%" cy="38%" r="58%">
-            <stop offset="0%" stopColor="#0B4F32" />
-            <stop offset="45%" stopColor="#072E1E" />
-            <stop offset="82%" stopColor="#04170F" />
-            <stop offset="100%" stopColor="#020A06" />
-          </radialGradient>
-          <radialGradient id={`${sid}-rOff`} cx="42%" cy="38%" r="58%">
-            <stop offset="0%" stopColor="#66141A" />
-            <stop offset="45%" stopColor="#3B090D" />
-            <stop offset="82%" stopColor="#1C0406" />
-            <stop offset="100%" stopColor="#0C0203" />
-          </radialGradient>
+        <radialGradient id={`${sid}-yOff`} cx="42%" cy="38%" r="58%">
+          <stop offset="0%" stopColor="#6B4D10" />
+          <stop offset="45%" stopColor="#3E2A06" />
+          <stop offset="82%" stopColor="#1D1303" />
+          <stop offset="100%" stopColor="#0D0801" />
+        </radialGradient>
+        <radialGradient id={`${sid}-gOff`} cx="42%" cy="38%" r="58%">
+          <stop offset="0%" stopColor="#0B4F32" />
+          <stop offset="45%" stopColor="#072E1E" />
+          <stop offset="82%" stopColor="#04170F" />
+          <stop offset="100%" stopColor="#020A06" />
+        </radialGradient>
+        <radialGradient id={`${sid}-rOff`} cx="42%" cy="38%" r="58%">
+          <stop offset="0%" stopColor="#66141A" />
+          <stop offset="45%" stopColor="#3B090D" />
+          <stop offset="82%" stopColor="#1C0406" />
+          <stop offset="100%" stopColor="#0C0203" />
+        </radialGradient>
 
-          <radialGradient id={`${sid}-gOn`} cx="48%" cy="48%" r="54%">
-            <stop offset="0%" stopColor="#F2FFF8" />
-            <stop offset="22%" stopColor="#7BFFBE" />
-            <stop offset="52%" stopColor="#00E676" />
-            <stop offset="82%" stopColor="#009E54" />
-            <stop offset="100%" stopColor="#004D2B" />
-          </radialGradient>
-          <radialGradient id={`${sid}-yOn`} cx="48%" cy="48%" r="54%">
-            <stop offset="0%" stopColor="#FFFBEB" />
-            <stop offset="22%" stopColor="#FDE68A" />
-            <stop offset="54%" stopColor="#F59E0B" />
-            <stop offset="84%" stopColor="#D97706" />
-            <stop offset="100%" stopColor="#78350F" />
-          </radialGradient>
-          <radialGradient id={`${sid}-rOn`} cx="48%" cy="48%" r="54%">
-            <stop offset="0%" stopColor="#FFF0F2" />
-            <stop offset="22%" stopColor="#FF8A95" />
-            <stop offset="52%" stopColor="#FF1744" />
-            <stop offset="82%" stopColor="#B91C1C" />
-            <stop offset="100%" stopColor="#5C0011" />
-          </radialGradient>
+        <radialGradient id={`${sid}-gOn`} cx="48%" cy="48%" r="54%">
+          <stop offset="0%" stopColor="#F2FFF8" />
+          <stop offset="22%" stopColor="#7BFFBE" />
+          <stop offset="52%" stopColor="#00E676" />
+          <stop offset="82%" stopColor="#009E54" />
+          <stop offset="100%" stopColor="#004D2B" />
+        </radialGradient>
+        <radialGradient id={`${sid}-yOn`} cx="48%" cy="48%" r="54%">
+          <stop offset="0%" stopColor="#FFFBEB" />
+          <stop offset="22%" stopColor="#FDE68A" />
+          <stop offset="54%" stopColor="#F59E0B" />
+          <stop offset="84%" stopColor="#D97706" />
+          <stop offset="100%" stopColor="#78350F" />
+        </radialGradient>
+        <radialGradient id={`${sid}-rOn`} cx="48%" cy="48%" r="54%">
+          <stop offset="0%" stopColor="#FFF0F2" />
+          <stop offset="22%" stopColor="#FF8A95" />
+          <stop offset="52%" stopColor="#FF1744" />
+          <stop offset="82%" stopColor="#B91C1C" />
+          <stop offset="100%" stopColor="#5C0011" />
+        </radialGradient>
 
-          <radialGradient id={`${sid}-gHalo`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#52FFAC" stopOpacity="0.65" />
-            <stop offset="38%" stopColor="#00E676" stopOpacity="0.28" />
-            <stop offset="72%" stopColor="#00B862" stopOpacity="0.08" />
-            <stop offset="100%" stopColor="#00B862" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={`${sid}-yHalo`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.68" />
-            <stop offset="38%" stopColor="#F59E0B" stopOpacity="0.3" />
-            <stop offset="72%" stopColor="#D97706" stopOpacity="0.08" />
-            <stop offset="100%" stopColor="#D97706" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={`${sid}-rHalo`} cx="50%" cy="50%" r="50%">
-            <stop offset="0%" stopColor="#FDA4AF" stopOpacity="0.7" />
-            <stop offset="38%" stopColor="#EF4444" stopOpacity="0.32" />
-            <stop offset="72%" stopColor="#B91C1C" stopOpacity="0.09" />
-            <stop offset="100%" stopColor="#B91C1C" stopOpacity="0" />
-          </radialGradient>
+        <radialGradient id={`${sid}-gHalo`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#52FFAC" stopOpacity="0.65" />
+          <stop offset="38%" stopColor="#00E676" stopOpacity="0.28" />
+          <stop offset="72%" stopColor="#00B862" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="#00B862" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${sid}-yHalo`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#FEF08A" stopOpacity="0.68" />
+          <stop offset="38%" stopColor="#F59E0B" stopOpacity="0.3" />
+          <stop offset="72%" stopColor="#D97706" stopOpacity="0.08" />
+          <stop offset="100%" stopColor="#D97706" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${sid}-rHalo`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#FDA4AF" stopOpacity="0.7" />
+          <stop offset="38%" stopColor="#EF4444" stopOpacity="0.32" />
+          <stop offset="72%" stopColor="#B91C1C" stopOpacity="0.09" />
+          <stop offset="100%" stopColor="#B91C1C" stopOpacity="0" />
+        </radialGradient>
 
-          <radialGradient id={`${sid}-gBeam`} cx="68%" cy="46%" r="55%">
-            <stop offset="0%" stopColor="#3DFF9E" stopOpacity="0.22" />
-            <stop offset="55%" stopColor="#00D974" stopOpacity="0.06" />
-            <stop offset="100%" stopColor="#00D974" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={`${sid}-yBeam`} cx="68%" cy="46%" r="55%">
-            <stop offset="0%" stopColor="#FBBF24" stopOpacity="0.24" />
-            <stop offset="55%" stopColor="#D97706" stopOpacity="0.06" />
-            <stop offset="100%" stopColor="#D97706" stopOpacity="0" />
-          </radialGradient>
-          <radialGradient id={`${sid}-rBeam`} cx="68%" cy="46%" r="55%">
-            <stop offset="0%" stopColor="#FF5263" stopOpacity="0.24" />
-            <stop offset="55%" stopColor="#DC2626" stopOpacity="0.06" />
-            <stop offset="100%" stopColor="#DC2626" stopOpacity="0" />
-          </radialGradient>
+        <radialGradient id={`${sid}-gBeam`} cx="68%" cy="46%" r="55%">
+          <stop offset="0%" stopColor="#3DFF9E" stopOpacity="0.22" />
+          <stop offset="55%" stopColor="#00D974" stopOpacity="0.06" />
+          <stop offset="100%" stopColor="#00D974" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${sid}-yBeam`} cx="68%" cy="46%" r="55%">
+          <stop offset="0%" stopColor="#FBBF24" stopOpacity="0.24" />
+          <stop offset="55%" stopColor="#D97706" stopOpacity="0.06" />
+          <stop offset="100%" stopColor="#D97706" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${sid}-rBeam`} cx="68%" cy="46%" r="55%">
+          <stop offset="0%" stopColor="#FF5263" stopOpacity="0.24" />
+          <stop offset="55%" stopColor="#DC2626" stopOpacity="0.06" />
+          <stop offset="100%" stopColor="#DC2626" stopOpacity="0" />
+        </radialGradient>
 
-          <pattern id={`${sid}-led`} width="4" height="4" patternUnits="userSpaceOnUse">
-            <circle cx="2" cy="2" r="0.9" fill="#FFFFFF" fillOpacity="0.32" />
-          </pattern>
+        <pattern id={`${sid}-led`} width="4" height="4" patternUnits="userSpaceOnUse">
+          <circle cx="2" cy="2" r="0.9" fill="#FFFFFF" fillOpacity="0.32" />
+        </pattern>
 
-          <g id={`${sid}-visor`}>
-            <path d="M 4.6 -19.7 L -16.2 -14.5 C -3.5 -13.9 7 -8.1 11 2.3 C 13.3 7.5 14.5 11.6 14.5 14.5 A 20.3 20.3 0 0 0 4.6 -19.7 Z" fill={`url(#${sid}-hoodOut)`} stroke="#111419" strokeWidth="0.7" />
-            <path d="M 4.1 -18.7 L -15.6 -13.6 C -7 -12.8 1.2 -9.3 6.4 -2.9" fill="none" stroke="#8C97A6" strokeWidth="1" strokeOpacity="0.48" strokeLinecap="round" />
-            <path d="M -16.8 15.1 Q -32.5 10.4 -31.9 2.9 C -31.3 -8.7 -25.5 -14.5 -16.2 -14.5 C -3.5 -13.9 7 -8.1 11 2.3 C 13.3 7.5 14.5 11.6 14.5 14.5" fill="none" stroke={`url(#${sid}-hoodLip)`} strokeWidth="1.6" strokeLinecap="round" />
-          </g>
-          <g id={`${sid}-fresnel`}>
-            <circle cx="0" cy="0" r="13.5" fill="none" stroke="#FFFFFF" strokeOpacity="0.11" strokeWidth="0.7" />
-            <circle cx="0" cy="0" r="10" fill="none" stroke="#FFFFFF" strokeOpacity="0.13" strokeWidth="0.7" />
-            <circle cx="0" cy="0" r="6.5" fill="none" stroke="#FFFFFF" strokeOpacity="0.15" strokeWidth="0.7" />
-            <circle cx="0" cy="0" r="3.2" fill="none" stroke="#FFFFFF" strokeOpacity="0.16" strokeWidth="0.6" />
-            <path d="M -10.5 -7.5 A 13 13 0 0 1 4.6 -11.6" fill="none" stroke="#FFFFFF" strokeOpacity="0.34" strokeWidth="1.6" strokeLinecap="round" />
-            <ellipse cx="-6.4" cy="-7" rx="2.8" ry="1.3" transform="rotate(-32 -6.4 -7)" fill="#FFFFFF" fillOpacity="0.3" />
-          </g>
-        </defs>
-
-        {/* Right-side access ladder */}
-        <g>
-          <polygon points="451,266 464,263 464,272 451,275" fill="#3E454F" stroke="#1E2228" strokeWidth="0.9" />
-          <polygon points="451,446 464,443 464,452 451,455" fill="#3E454F" stroke="#1E2228" strokeWidth="0.9" />
-          <rect x="490" y="214" width="5.5" height="328" rx="2.2" fill={`url(#${sid}-ladder)`} />
-          <g strokeLinecap="round">
-            <g stroke="#181C22" strokeWidth="4.4">
-              {rungs.map((ry) => (
-                <line key={`rk-${ry}`} x1="465" y1={ry} x2="492" y2={ry - 7} />
-              ))}
-            </g>
-            <g stroke="#9DA7B4" strokeWidth="2.2">
-              {rungs.map((ry) => (
-                <line key={`rl-${ry}`} x1="465" y1={ry - 0.7} x2="492" y2={ry - 7.7} />
-              ))}
-            </g>
-          </g>
-          <rect x="462" y="222" width="6" height="320" rx="2.5" fill={`url(#${sid}-ladder)`} />
-          <path d="M 465 222 C 465 200 492.8 194 492.8 214" fill="none" stroke={`url(#${sid}-ladder)`} strokeWidth="5.6" strokeLinecap="round" />
+        <g id={`${sid}-visor`}>
+          <path d="M 4.6 -19.7 L -16.2 -14.5 C -3.5 -13.9 7 -8.1 11 2.3 C 13.3 7.5 14.5 11.6 14.5 14.5 A 20.3 20.3 0 0 0 4.6 -19.7 Z" fill={`url(#${sid}-hoodOut)`} stroke="#111419" strokeWidth="0.7" />
+          <path d="M 4.1 -18.7 L -15.6 -13.6 C -7 -12.8 1.2 -9.3 6.4 -2.9" fill="none" stroke="#8C97A6" strokeWidth="1" strokeOpacity="0.48" strokeLinecap="round" />
+          <path d="M -16.8 15.1 Q -32.5 10.4 -31.9 2.9 C -31.3 -8.7 -25.5 -14.5 -16.2 -14.5 C -3.5 -13.9 7 -8.1 11 2.3 C 13.3 7.5 14.5 11.6 14.5 14.5" fill="none" stroke={`url(#${sid}-hoodLip)`} strokeWidth="1.6" strokeLinecap="round" />
         </g>
-
-        {/* Cylindrical metallic mast */}
-        <g>
-          <rect x="425" y="176" width="26" height="366" fill={`url(#${sid}-mast)`} />
-          <rect x="425" y="462" width="26" height="24" fill="#000000" fillOpacity="0.4" />
-          <ellipse cx="438" cy="176" rx="14.5" ry="4.5" fill="#262B33" />
-          <path d="M 423.5 176 C 423.5 167 452.5 167 452.5 176 Z" fill={`url(#${sid}-cap)`} />
-          <ellipse cx="434" cy="171.5" rx="4.5" ry="1.5" fill="#FFFFFF" fillOpacity="0.35" />
-          <g fill={`url(#${sid}-cap)`} stroke="#1A1E24" strokeWidth="0.8">
-            <rect x="422.5" y="188" width="31" height="10" rx="2" />
-            <rect x="422.5" y="507" width="31" height="9" rx="2" />
-          </g>
-          <path d="M 418 462 L 418 542" fill="none" stroke="#0C0E12" strokeWidth="6" strokeLinecap="round" />
-          <path d="M 418 462 L 418 542" fill="none" stroke="#535D6B" strokeWidth="3.6" strokeDasharray="3 2" strokeLinecap="round" />
+        <g id={`${sid}-fresnel`}>
+          <circle cx="0" cy="0" r="13.5" fill="none" stroke="#FFFFFF" strokeOpacity="0.11" strokeWidth="0.7" />
+          <circle cx="0" cy="0" r="10" fill="none" stroke="#FFFFFF" strokeOpacity="0.13" strokeWidth="0.7" />
+          <circle cx="0" cy="0" r="6.5" fill="none" stroke="#FFFFFF" strokeOpacity="0.15" strokeWidth="0.7" />
+          <circle cx="0" cy="0" r="3.2" fill="none" stroke="#FFFFFF" strokeOpacity="0.16" strokeWidth="0.6" />
+          <path d="M -10.5 -7.5 A 13 13 0 0 1 4.6 -11.6" fill="none" stroke="#FFFFFF" strokeOpacity="0.34" strokeWidth="1.6" strokeLinecap="round" />
+          <ellipse cx="-6.4" cy="-7" rx="2.8" ry="1.3" transform="rotate(-32 -6.4 -7)" fill="#FFFFFF" fillOpacity="0.3" />
         </g>
+      </defs>
 
-        {/* Angled 45° route indicator (shown unlit in standby on Home signals) */}
-        {sig.kind === 'home' && (
-          <g>
-            <polygon points="366,200 434,183 434,197 366,214" fill={`url(#${sid}-hSide)`} stroke="#13161B" strokeWidth="1" />
-            <polygon points="366,200 434,183 442,181 374,198" fill={`url(#${sid}-hTop)`} />
-            <g transform="translate(352, 188) rotate(45) scale(0.56)">
-              <rect x="-82" y="-15" width="164" height="30" rx="15" fill={`url(#${sid}-face)`} stroke="#404854" strokeWidth="1.6" />
-              <rect x="-77" y="-11" width="154" height="22" rx="11" fill="#0B0D11" stroke="#222730" strokeWidth="1" />
-              {[-56, -28, 0, 28, 56].map((lx) => (
-                <circle key={lx} cx={lx} cy="0" r="6" fill="#232830" stroke="#363e4a" strokeWidth="1" />
-              ))}
-            </g>
+      {/* Right-side access ladder */}
+      <g>
+        <polygon points="451,266 464,263 464,272 451,275" fill="#3E454F" stroke="#1E2228" strokeWidth="0.9" />
+        <polygon points="451,446 464,443 464,452 451,455" fill="#3E454F" stroke="#1E2228" strokeWidth="0.9" />
+        <rect x="490" y="214" width="5.5" height="328" rx="2.2" fill={`url(#${sid}-ladder)`} />
+        <g strokeLinecap="round">
+          <g stroke="#181C22" strokeWidth="4.4">
+            {rungs.map((ry) => (
+              <line key={`rk-${ry}`} x1="465" y1={ry} x2="492" y2={ry - 7} />
+            ))}
           </g>
-        )}
-
-        {/* Enamel Signal ID plate below head */}
-        <g>
-          <polygon points="394,498 401,496 465,496 458,498" fill="#B5BDC7" />
-          <polygon points="458,498 465,496 465,526 458,528" fill={`url(#${sid}-plate)`} />
-          <rect x="394" y="498" width="64" height="30" rx="3" fill="#EDF1F5" stroke="#1B1F26" strokeWidth="2" />
-          <rect x="397.5" y="501.5" width="57" height="23" rx="1.5" fill="none" stroke="#1B1F26" strokeWidth="1.2" />
-          <text x="426" y="518" textAnchor="middle" fontFamily="&#39;Segoe UI&#39;, Arial, sans-serif" fontWeight="800" fontSize="13.5" letterSpacing="0.5" fill="#12151B">
-            {plate}
-          </text>
-          <g fill="#7A8490">
-            <circle cx="400.5" cy="504.5" r="1.2" />
-            <circle cx="451.5" cy="504.5" r="1.2" />
-            <circle cx="400.5" cy="521.5" r="1.2" />
-            <circle cx="451.5" cy="521.5" r="1.2" />
+          <g stroke="#9DA7B4" strokeWidth="2.2">
+            {rungs.map((ry) => (
+              <line key={`rl-${ry}`} x1="465" y1={ry - 0.7} x2="492" y2={ry - 7.7} />
+            ))}
           </g>
         </g>
+        <rect x="462" y="222" width="6" height="320" rx="2.5" fill={`url(#${sid}-ladder)`} />
+        <path d="M 465 222 C 465 200 492.8 194 492.8 214" fill="none" stroke={`url(#${sid}-ladder)`} strokeWidth="5.6" strokeLinecap="round" />
+      </g>
 
-        {/* 3D rear housing box */}
+      {/* Cylindrical metallic mast */}
+      <g>
+        <rect x="425" y="176" width="26" height="366" fill={`url(#${sid}-mast)`} />
+        <rect x="425" y="462" width="26" height="24" fill="#000000" fillOpacity="0.4" />
+        <ellipse cx="438" cy="176" rx="14.5" ry="4.5" fill="#262B33" />
+        <path d="M 423.5 176 C 423.5 167 452.5 167 452.5 176 Z" fill={`url(#${sid}-cap)`} />
+        <ellipse cx="434" cy="171.5" rx="4.5" ry="1.5" fill="#FFFFFF" fillOpacity="0.35" />
+        <g fill={`url(#${sid}-cap)`} stroke="#1A1E24" strokeWidth="0.8">
+          <rect x="422.5" y="188" width="31" height="10" rx="2" />
+          <rect x="422.5" y="507" width="31" height="9" rx="2" />
+        </g>
+        <path d="M 418 462 L 418 542" fill="none" stroke="#0C0E12" strokeWidth="6" strokeLinecap="round" />
+        <path d="M 418 462 L 418 542" fill="none" stroke="#535D6B" strokeWidth="3.6" strokeDasharray="3 2" strokeLinecap="round" />
+      </g>
+
+      {/* Angled 45° route indicator (shown unlit in standby on Home signals) */}
+      {sig.kind === 'home' && (
         <g>
-          <path d="M 444 224 L 478 215 C 482 214 484 217 484 221 L 484 446 C 484 450 482 453 478 454 L 444 462 Z" fill={`url(#${sid}-hSide)`} stroke="#0F1116" strokeWidth="1.2" />
-          <polygon points="373,218 407,209 468,209 478,215 444,224 427,218" fill={`url(#${sid}-hTop)`} />
-          <line x1="473" y1="222" x2="473" y2="447" stroke="#0C0E12" strokeWidth="1.5" />
-          <g stroke="#4A5360" strokeOpacity="0.45" strokeWidth="1.4" strokeLinecap="round">
-            <line x1="454" y1="246" x2="468" y2="242.5" />
-            <line x1="454" y1="254" x2="468" y2="250.5" />
-            <line x1="454" y1="422" x2="468" y2="418.5" />
-            <line x1="454" y1="430" x2="468" y2="426.5" />
+          <polygon points="366,200 434,183 434,197 366,214" fill={`url(#${sid}-hSide)`} stroke="#13161B" strokeWidth="1" />
+          <polygon points="366,200 434,183 442,181 374,198" fill={`url(#${sid}-hTop)`} />
+          <g transform="translate(352, 188) rotate(45) scale(0.56)">
+            <rect x="-82" y="-15" width="164" height="30" rx="15" fill={`url(#${sid}-face)`} stroke="#404854" strokeWidth="1.6" />
+            <rect x="-77" y="-11" width="154" height="22" rx="11" fill="#0B0D11" stroke="#222730" strokeWidth="1" />
+            {[-56, -28, 0, 28, 56].map((lx) => (
+              <circle key={lx} cx={lx} cy="0" r="6" fill="#232830" stroke="#363e4a" strokeWidth="1" />
+            ))}
           </g>
-          <rect x="469.5" y="276" width="7" height="15" rx="1.5" fill="#464E5A" stroke="#15181E" strokeWidth="0.8" />
-          <rect x="469.5" y="378" width="7" height="15" rx="1.5" fill="#464E5A" stroke="#15181E" strokeWidth="0.8" />
         </g>
+      )}
 
-        {/* Backing board & white bevel rim */}
-        <g>
-          <rect x="358" y="216" width="98" height="248" rx="22" fill={`url(#${sid}-plate)`} />
-          <rect x="351" y="218" width="98" height="248" rx="22" fill={`url(#${sid}-face)`} stroke="#0B0D11" strokeWidth="1.2" />
-          <rect x="357.5" y="224.5" width="85" height="235" rx="17.5" fill="none" stroke={`url(#${sid}-rim)`} strokeWidth="5.5" />
-          <rect x="361.5" y="228.5" width="77" height="227" rx="14" fill="none" stroke="#080A0D" strokeWidth="1.4" />
-          <g fill="#4E5663" stroke="#0D1014" strokeWidth="0.7">
-            <circle cx="370" cy="237" r="1.8" />
-            <circle cx="430" cy="237" r="1.8" />
-            <circle cx="370" cy="447" r="1.8" />
-            <circle cx="430" cy="447" r="1.8" />
+      {/* Enamel Signal ID plate below head */}
+      <g>
+        <polygon points="394,498 401,496 465,496 458,498" fill="#B5BDC7" />
+        <polygon points="458,498 465,496 465,526 458,528" fill={`url(#${sid}-plate)`} />
+        <rect x="394" y="498" width="64" height="30" rx="3" fill="#EDF1F5" stroke="#1B1F26" strokeWidth="2" />
+        <rect x="397.5" y="501.5" width="57" height="23" rx="1.5" fill="none" stroke="#1B1F26" strokeWidth="1.2" />
+        <text x="426" y="518" textAnchor="middle" fontFamily="&#39;Segoe UI&#39;, Arial, sans-serif" fontWeight="800" fontSize="13.5" letterSpacing="0.5" fill="#12151B">
+          {plate}
+        </text>
+        <g fill="#7A8490">
+          <circle cx="400.5" cy="504.5" r="1.2" />
+          <circle cx="451.5" cy="504.5" r="1.2" />
+          <circle cx="400.5" cy="521.5" r="1.2" />
+          <circle cx="451.5" cy="521.5" r="1.2" />
+        </g>
+      </g>
+
+      {/* 3D rear housing box */}
+      <g>
+        <path d="M 444 224 L 478 215 C 482 214 484 217 484 221 L 484 446 C 484 450 482 453 478 454 L 444 462 Z" fill={`url(#${sid}-hSide)`} stroke="#0F1116" strokeWidth="1.2" />
+        <polygon points="373,218 407,209 468,209 478,215 444,224 427,218" fill={`url(#${sid}-hTop)`} />
+        <line x1="473" y1="222" x2="473" y2="447" stroke="#0C0E12" strokeWidth="1.5" />
+        <g stroke="#4A5360" strokeOpacity="0.45" strokeWidth="1.4" strokeLinecap="round">
+          <line x1="454" y1="246" x2="468" y2="242.5" />
+          <line x1="454" y1="254" x2="468" y2="250.5" />
+          <line x1="454" y1="422" x2="468" y2="418.5" />
+          <line x1="454" y1="430" x2="468" y2="426.5" />
+        </g>
+        <rect x="469.5" y="276" width="7" height="15" rx="1.5" fill="#464E5A" stroke="#15181E" strokeWidth="0.8" />
+        <rect x="469.5" y="378" width="7" height="15" rx="1.5" fill="#464E5A" stroke="#15181E" strokeWidth="0.8" />
+      </g>
+
+      {/* Backing board & white bevel rim */}
+      <g>
+        <rect x="358" y="216" width="98" height="248" rx="22" fill={`url(#${sid}-plate)`} />
+        <rect x="351" y="218" width="98" height="248" rx="22" fill={`url(#${sid}-face)`} stroke="#0B0D11" strokeWidth="1.2" />
+        <rect x="357.5" y="224.5" width="85" height="235" rx="17.5" fill="none" stroke={`url(#${sid}-rim)`} strokeWidth="5.5" />
+        <rect x="361.5" y="228.5" width="77" height="227" rx="14" fill="none" stroke="#080A0D" strokeWidth="1.4" />
+        <g fill="#4E5663" stroke="#0D1014" strokeWidth="0.7">
+          <circle cx="370" cy="237" r="1.8" />
+          <circle cx="430" cy="237" r="1.8" />
+          <circle cx="370" cy="447" r="1.8" />
+          <circle cx="430" cy="447" r="1.8" />
+        </g>
+      </g>
+
+      {/* 4 Hooded Fresnel Signal Aspects (Y / G / Y / R) */}
+      <g>
+        {aspects.map((a) => (
+          <g key={a.id} transform={`translate(400, ${a.cy})`}>
+            <ellipse cx="-8" cy="7" rx="21.5" ry="21.5" fill="#000000" fillOpacity="0.55" />
+            {a.on && <ellipse cx="-34" cy="9" rx="92" ry="62" fill={beamFill[a.tone]} />}
+            <circle cx="0" cy="0" r="20.3" fill={`url(#${sid}-bezel)`} />
+            <circle cx="0" cy="0" r="17.5" fill={a.on ? wellFill[a.tone] : '#090B0E'} />
+            <circle cx="0" cy="0" r="16.5" fill={a.on ? onFill[a.tone] : offFill[a.tone]} />
+            {a.on ? (
+              <>
+                <circle cx="0" cy="0" r="16" fill={`url(#${sid}-led)`} />
+                <circle cx="0" cy="0" r="13.2" fill="none" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="0.75" />
+                <circle cx="0" cy="0" r="8.6" fill="none" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="0.75" />
+                <circle cx="0" cy="0" r="4" fill="none" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="0.7" />
+              </>
+            ) : (
+              <use href={`#${sid}-fresnel`} />
+            )}
+            <path
+              d="M -16.8 15.1 Q -32.5 10.4 -31.9 2.9 C -31.3 -8.7 -25.5 -14.5 -16.2 -14.5 L 4.6 -19.7 A 20.3 20.3 0 0 0 -14.5 14.5 Z"
+              fill={a.on ? hoodGlowFill[a.tone] : `url(#${sid}-hoodDark)`}
+            />
+            <use href={`#${sid}-visor`} />
+            {a.on && (
+              <>
+                <path
+                  d="M -17.4 13.9 Q -31.3 9.3 -31.3 2.9 C -30.7 -7.5 -24.9 -13.3 -16.2 -13.9"
+                  fill="none"
+                  stroke={lipColor[a.tone]}
+                  strokeOpacity="0.6"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+                <circle cx="-2.5" cy="0.5" r="36" fill={haloFill[a.tone]} pointerEvents="none" />
+              </>
+            )}
           </g>
-        </g>
-
-        {/* 4 Hooded Fresnel Signal Aspects (Y / G / Y / R) */}
-        <g>
-          {aspects.map((a) => (
-            <g key={a.id} transform={`translate(400, ${a.cy})`}>
-              <ellipse cx="-8" cy="7" rx="21.5" ry="21.5" fill="#000000" fillOpacity="0.55" />
-              {a.on && <ellipse cx="-34" cy="9" rx="92" ry="62" fill={beamFill[a.tone]} />}
-              <circle cx="0" cy="0" r="20.3" fill={`url(#${sid}-bezel)`} />
-              <circle cx="0" cy="0" r="17.5" fill={a.on ? wellFill[a.tone] : '#090B0E'} />
-              <circle cx="0" cy="0" r="16.5" fill={a.on ? onFill[a.tone] : offFill[a.tone]} />
-              {a.on ? (
-                <>
-                  <circle cx="0" cy="0" r="16" fill={`url(#${sid}-led)`} />
-                  <circle cx="0" cy="0" r="13.2" fill="none" stroke="#FFFFFF" strokeOpacity="0.45" strokeWidth="0.75" />
-                  <circle cx="0" cy="0" r="8.6" fill="none" stroke="#FFFFFF" strokeOpacity="0.55" strokeWidth="0.75" />
-                  <circle cx="0" cy="0" r="4" fill="none" stroke="#FFFFFF" strokeOpacity="0.6" strokeWidth="0.7" />
-                </>
-              ) : (
-                <use href={`#${sid}-fresnel`} />
-              )}
-              <path
-                d="M -16.8 15.1 Q -32.5 10.4 -31.9 2.9 C -31.3 -8.7 -25.5 -14.5 -16.2 -14.5 L 4.6 -19.7 A 20.3 20.3 0 0 0 -14.5 14.5 Z"
-                fill={a.on ? hoodGlowFill[a.tone] : `url(#${sid}-hoodDark)`}
-              />
-              <use href={`#${sid}-visor`} />
-              {a.on && (
-                <>
-                  <path
-                    d="M -17.4 13.9 Q -31.3 9.3 -31.3 2.9 C -30.7 -7.5 -24.9 -13.3 -16.2 -13.9"
-                    fill="none"
-                    stroke={lipColor[a.tone]}
-                    strokeOpacity="0.6"
-                    strokeWidth="1.2"
-                    strokeLinecap="round"
-                  />
-                  <circle cx="-2.5" cy="0.5" r="36" fill={haloFill[a.tone]} pointerEvents="none" />
-                </>
-              )}
-            </g>
-          ))}
-        </g>
-      </svg>
+        ))}
+      </g>
+    </svg>
   );
 }, sameSignalArt);
+
+function RouteMiniMap({ routeDistance }) {
+  const W = 280;
+  const H = 82;
+  const AHEAD_M = 2200;
+  const BEHIND_M = 350;
+  const pxOrigin = W / 2;
+  const pyOrigin = H - 16;
+  const scale = (pyOrigin - 10) / AHEAD_M;
+
+  const { behindPath, aheadPath, stations } = useMemo(() => {
+    const len = Math.max(1, ROUTE.length ?? 1);
+    const sNow = Math.max(0, Math.min(len, routeDistance ?? 0));
+    const pNow = {};
+    ROUTE.geometry.sample(sNow, pNow);
+    const aheadSample = {};
+    ROUTE.geometry.sample(Math.min(len, sNow + 25), aheadSample);
+    const h = Math.atan2(aheadSample.z - pNow.z, aheadSample.x - pNow.x);
+    const cosH = Math.cos(h);
+    const sinH = Math.sin(h);
+
+    const toChase = (wx, wz) => {
+      const dx = wx - pNow.x;
+      const dz = wz - pNow.z;
+      // Right = (-sinH, cosH), Forward = (cosH, sinH)
+      const right = dx * -sinH + dz * cosH;
+      const fwd = dx * cosH + dz * sinH;
+      return [pxOrigin + right * scale, pyOrigin - fwd * scale];
+    };
+
+    const sMin = Math.max(0, sNow - BEHIND_M);
+    const sMax = Math.min(len, sNow + AHEAD_M);
+    const out = {};
+    const behindPts = [];
+    const aheadPts = [];
+    const steps = 36;
+    for (let i = 0; i <= steps; i++) {
+      const s = sMin + (i / steps) * (sMax - sMin);
+      ROUTE.geometry.sample(s, out);
+      const pt = toChase(out.x, out.z);
+      if (s <= sNow) behindPts.push(pt);
+      if (s >= sNow) aheadPts.push(pt);
+    }
+    // Ensure both paths meet exactly at the player's origin
+    const originPt = [pxOrigin, pyOrigin];
+    behindPts.push(originPt);
+    aheadPts.unshift(originPt);
+
+    const fmt = (arr) => (arr.length > 1 ? arr.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ') : '');
+
+    const visStations = [];
+    for (const st of ROUTE.stations ?? []) {
+      const s = st.stopMarker ?? st.centerS ?? (st.platformStart + st.platformEnd) / 2;
+      if (s < sMin - 150 || s > sMax + 150) continue;
+      ROUTE.geometry.sample(s, out);
+      const [sx, sy] = toChase(out.x, out.z);
+      visStations.push({ id: st.id, code: st.code, x: sx, y: sy, passed: s < sNow });
+    }
+
+    return { behindPath: fmt(behindPts), aheadPath: fmt(aheadPts), stations: visStations };
+  }, [ROUTE.id, routeDistance]);
+
+  return (
+    <div className="hud-minimap" aria-label="Heading-up chase route map">
+      <span className="hud-minimap__range num">2.2 km</span>
+      <svg viewBox={`0 0 ${W} ${H}`} className="hud-minimap__svg" preserveAspectRatio="xMidYMid meet">
+        <defs>
+          <linearGradient id="chaseCone" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+          </linearGradient>
+        </defs>
+        {/* Soft forward GPS sightline cone */}
+        <path d={`M${pxOrigin},${pyOrigin} L${pxOrigin - 54},0 L${pxOrigin + 54},0 Z`} fill="url(#chaseCone)" />
+        {behindPath && <path d={behindPath} fill="none" stroke="rgba(148, 163, 184, 0.35)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />}
+        {aheadPath && (
+          <>
+            <path d={aheadPath} fill="none" stroke="rgba(2, 6, 23, 0.9)" strokeWidth="6.5" strokeLinecap="round" strokeLinejoin="round" />
+            <path d={aheadPath} fill="none" stroke="var(--service-accent, #f2a93b)" strokeWidth="3.8" strokeLinecap="round" strokeLinejoin="round" />
+          </>
+        )}
+        {stations.map((st) => (
+          <g key={st.id}>
+            <circle cx={st.x} cy={st.y} r="3.8" fill={st.passed ? '#64748b' : '#f8fafc'} stroke="#0f172a" strokeWidth="1.5" />
+            <text
+              x={st.x + 8}
+              y={st.y + 3}
+              textAnchor="start"
+              fontSize="8.8"
+              fontWeight="800"
+              fill="#f8fafc"
+              stroke="#0f172a"
+              strokeWidth="2.4"
+              paintOrder="stroke"
+            >
+              {st.code}
+            </text>
+          </g>
+        ))}
+        {/* Player chase chevron always pointing straight ahead (UP) */}
+        <g transform={`translate(${pxOrigin}, ${pyOrigin})`}>
+          <circle r="8" fill="rgba(56, 189, 248, 0.25)" />
+          <path d="M0 -7.5 L5.5 5.5 L0 2.5 L-5.5 5.5 Z" fill="#38bdf8" stroke="#ffffff" strokeWidth="1.2" strokeLinejoin="round" />
+        </g>
+      </svg>
+    </div>
+  );
+}
 
 /** Signal mast card: the art is memo'd; the meta text (including distance) updates each snapshot. */
 function SignalMastCard({ sig }) {
@@ -749,8 +857,10 @@ export default function HUD({ s }) {
   const hintMsg = s.toast || incidentHint(s.incident) || s.hint;
 
   const leverPct = Math.round(s.lever * 100);
-  const bcRatio = Math.max(0, Math.min(1, s.bc / 3.8));
-  const bpRatio = Math.max(0, Math.min(1, s.bp / 5.2));
+  const bcMax = locoCfg?.physics?.bcServiceMax ?? 3.8;
+  const bpMax = locoCfg?.physics?.bpRelease ?? 5.0;
+  const bcRatio = Math.max(0, Math.min(1, s.bc / bcMax));
+  const bpRatio = Math.max(0, Math.min(1, s.bp / bpMax));
   const teRatio = Math.max(0, Math.min(1, Math.abs(s.lever)));
   const brakeTone = s.emergency ? 'is-emergency' : s.brakeHandle > 0.04 ? 'is-applied' : 'is-released';
   const held = s.held ?? {};
@@ -837,134 +947,104 @@ export default function HUD({ s }) {
         </aside>
       )}
 
-      {/* Bottom-left: Active protection chips above Service Card + Signal Mast (5.png) */}
+      {/* Bottom-left: Unified Service, Route Map, Signal & Protection Card */}
       <section className="hud-bl-wrap" aria-label="Service and signal status">
-        {!compactHud && (s.kavachOn || s.vcdOn || s.adhesionOn || s.incident?.acp) && (
-          <div className="hud-bl-extras">
-            {s.kavachOn && <KavachStrip k={s.kavach} speed={s.speedKmh} />}
-            {(s.vcdOn || s.adhesionOn || s.incident?.acp) && (
-              <div className="lamps">
-                {s.incident?.acp && <span className="lamp lamp--acp is-on">ACP · Coach {s.incident.acp.coach}</span>}
-                {s.vcdOn && (
-                  <button
-                    type="button"
-                    className={`lamp lamp--btn lamp--vcd lamp--${s.vcd.phase}`}
-                    onClick={acknowledgeVcd}
-                    title="Acknowledge Vigilance (V)"
-                  >
-                    VCD <kbd aria-hidden="true">V</kbd>{' '}
-                    {s.vcd.phase === 'warning' ? `PRESS (${Math.ceil(s.vcd.left)})` : s.vcd.phase === 'penalty' ? `WAIT ${Math.ceil(s.vcd.left)}s` : 'OK'}
-                  </button>
-                )}
-                {s.adhesionOn && <span className={`lamp lamp--slip ${s.slipping ? 'is-on' : ''}`}>WHEEL SLIP</span>}
-                {s.adhesionOn && (
-                  <span className={`lamp lamp--sand ${s.sanding ? 'is-on' : ''}`}>
-                    SAND <kbd aria-hidden="true">B</kbd>
-                  </span>
-                )}
+        <div className="hud-unified" style={{ '--service-accent': ROUTE.meta.accent ?? '#f2a93b' }}>
+          {!compactHud && (s.kavachOn || s.vcdOn || s.adhesionOn || s.incident?.acp) && (
+            <div className="hud-unified__top">
+              {s.kavachOn && <KavachStrip k={s.kavach} speed={s.speedKmh} />}
+              {(s.vcdOn || s.adhesionOn || s.incident?.acp) && (
+                <div className="lamps">
+                  {s.incident?.acp && <span className="lamp lamp--acp is-on">ACP · Coach {s.incident.acp.coach}</span>}
+                  {s.vcdOn && (
+                    <button
+                      type="button"
+                      className={`lamp lamp--btn lamp--vcd lamp--${s.vcd.phase}`}
+                      onClick={acknowledgeVcd}
+                      title="Acknowledge Vigilance (V)"
+                    >
+                      VCD <kbd aria-hidden="true">V</kbd>{' '}
+                      {s.vcd.phase === 'warning' ? `PRESS (${Math.ceil(s.vcd.left)})` : s.vcd.phase === 'penalty' ? `WAIT ${Math.ceil(s.vcd.left)}s` : 'OK'}
+                    </button>
+                  )}
+                  {s.adhesionOn && <span className={`lamp lamp--slip ${s.slipping ? 'is-on' : ''}`}>WHEEL SLIP</span>}
+                  {s.adhesionOn && (
+                    <span className={`lamp lamp--sand ${s.sanding ? 'is-on' : ''}`}>
+                      SAND <kbd aria-hidden="true">B</kbd>
+                    </span>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div className="hud-unified__body">
+            <div className="hud-service">
+              <div className="hud-service__head">
+                <span className="hud-service__loco">{locoName}</span>
+                <span className="hud-service__route" title={netTitle ?? ROUTE.meta.name}>
+                  {netTrip && netTrip.legs.length > 1 ? `Leg ${netTrip.index + 1}/${netTrip.legs.length} · ${ROUTE.meta.shortName}` : ROUTE.meta.shortName}
+                </span>
+                <span className={`hud-service__brake num ${brakeTone}`}>A9 {s.brakeLabel}</span>
               </div>
-            )}
+
+              {netTrip && netTrip.legs.length > 1 && (
+                <div className="hud-service__trip num">
+                  <span className="hud-service__trip-name">{netTitle}</span>
+                  <span>{nextDriveLeg ? `Next → ${nextDriveLeg.to}` : 'Final leg'}</span>
+                </div>
+              )}
+
+              <div className="hud-service__stop">
+                <div className="hud-service__stop-label">
+                  <span>{s.dwell !== null ? 'Standing at' : 'Next stop'}</span>
+                  <span className="num">
+                    {s.dwell !== null ? `Right away ${Math.ceil(s.dwell)} s` : overshoot ? `${formatDistance(-remaining)} past` : formatDistance(remaining)}
+                  </span>
+                </div>
+                <div className="hud-service__station-row">
+                  <strong>{next?.final ? destination.name : next?.name ?? destination.name}</strong>
+                  {next?.scheduled && s.journeyState !== 'ready' && (
+                    <span className={`hud-service__due num ${late > 30 ? 'is-late' : 'is-ontime'}`}>
+                      {formatClock(next.scheduled)} {late > 30 ? `(+${formatClock(late)})` : ''}
+                    </span>
+                  )}
+                </div>
+                <div className="hud-service__route-line num">
+                  <span>
+                    {s.nextStopPlatform ? `Platform ${s.nextStopPlatform}` : `${origin.code} → ${destination.code}`}
+                  </span>
+                  {s.canRequestPlatform && !s.nextStopPlatform ? (
+                    <button
+                      type="button"
+                      className="hud-pf-req-btn"
+                      onClick={() => requestPlatformAction()}
+                      title="Request platform clearance from Control (Q)"
+                    >
+                      Request PF <kbd>Q</kbd>
+                    </button>
+                  ) : (
+                    <span>{s.banker ? s.banker : gradeLabel(s.grade)}</span>
+                  )}
+                </div>
+              </div>
+
+              <RouteMiniMap routeDistance={s.routeDistance} stopIndex={s.stopIndex} />
+
+              {!compactHud && (
+                <div className="hud-telemetry num">
+                  <span className={leverPct > 0 ? 't-te' : leverPct < 0 ? 't-be' : ''}>
+                    {leverPct > 0 ? `TE ${leverPct}%` : leverPct < 0 ? `BE ${-leverPct}%` : 'COAST'} · {Math.round(Math.abs(s.teKN))} kN
+                  </span>
+                  <span>BP {s.bp.toFixed(1)}</span>
+                  <span>BC {s.bc.toFixed(1)}</span>
+                  {s.stoppingHud && <span title="Full-service stopping distance">Stop {s.speedKmh > 1 ? formatDistance(s.stoppingDistance) : '—'}</span>}
+                </div>
+              )}
+            </div>
+
+            <SignalMastCard sig={s.signal} />
           </div>
-        )}
-
-        <div className="hud-bl">
-          <div className="hud-service" style={{ '--service-accent': ROUTE.meta.accent ?? '#f2a93b' }}>
-            <div className="hud-service__head">
-              <span className="hud-service__loco">{locoName}</span>
-              <span className="hud-service__route" title={netTitle ?? ROUTE.meta.name}>
-                {netTrip && netTrip.legs.length > 1 ? `Leg ${netTrip.index + 1}/${netTrip.legs.length} · ${ROUTE.meta.shortName}` : ROUTE.meta.shortName}
-              </span>
-              <span className={`hud-service__brake num ${brakeTone}`}>A9 {s.brakeLabel}</span>
-            </div>
-
-            {netTrip && netTrip.legs.length > 1 && (
-              <div className="hud-service__trip num">
-                <span className="hud-service__trip-name">{netTitle}</span>
-                <span>{nextDriveLeg ? `Next → ${nextDriveLeg.to}` : 'Final leg'}</span>
-              </div>
-            )}
-
-            <div className="hud-service__stop">
-              <div className="hud-service__stop-label">
-                <span>{s.dwell !== null ? 'Standing at' : 'Next stop'}</span>
-                <span className="num">
-                  {s.dwell !== null ? `Right away ${Math.ceil(s.dwell)} s` : overshoot ? `${formatDistance(-remaining)} past` : formatDistance(remaining)}
-                </span>
-              </div>
-              <div className="hud-service__station-row">
-                <strong>{next?.final ? destination.name : next?.name ?? destination.name}</strong>
-                {next?.scheduled && s.journeyState !== 'ready' && (
-                  <span className={`hud-service__due num ${late > 30 ? 'is-late' : 'is-ontime'}`}>
-                    {formatClock(next.scheduled)} {late > 30 ? `(+${formatClock(late)})` : ''}
-                  </span>
-                )}
-              </div>
-              <div className="hud-service__route-line num">
-                <span>
-                  {s.nextStopPlatform ? `Platform ${s.nextStopPlatform}` : `${origin.code} → ${destination.code}`}
-                </span>
-                {s.canRequestPlatform ? (
-                  <span className="hud-pf-req-group" title="Pick a free platform or press Q for default">
-                    {s.requestablePlatforms?.length > 1 ? (
-                      s.requestablePlatforms.map((pf) => (
-                        <button
-                          key={pf}
-                          type="button"
-                          className={`hud-pf-req-btn ${s.nextStopPlatform === pf ? 'is-selected' : ''}`}
-                          onClick={() => requestPlatformAction(pf)}
-                          title={`Request Platform ${pf}${pf === s.requestablePlatforms[0] ? ' (or press Q)' : ''}`}
-                        >
-                          PF {pf}
-                          {pf === s.requestablePlatforms[0] && <kbd>Q</kbd>}
-                        </button>
-                      ))
-                    ) : (
-                      <button
-                        type="button"
-                        className="hud-pf-req-btn"
-                        onClick={() => requestPlatformAction()}
-                        title="Request platform clearance from Control (Q)"
-                      >
-                        Request PF <kbd>Q</kbd>
-                      </button>
-                    )}
-                  </span>
-                ) : (
-                  <span>{s.banker ? s.banker : gradeLabel(s.grade)}</span>
-                )}
-              </div>
-            </div>
-
-            <div className="hud-progress" aria-hidden="true">
-              <div className="hud-progress__fill" style={{ transform: `scaleX(${Math.max(0, Math.min(1, s.progress))})` }} />
-              {JOURNEY.stops
-                .filter((st) => !st.final)
-                .map((st, i) => {
-                  const span = Math.max(1, JOURNEY.stopMarker - JOURNEY.startDistance);
-                  return (
-                    <span
-                      key={st.stationId}
-                      className={`hud-progress__stop ${i < s.stopIndex ? 'is-done' : ''}`}
-                      style={{ left: `${((st.marker - JOURNEY.startDistance) / span) * 100}%` }}
-                      title={st.name}
-                    />
-                  );
-                })}
-            </div>
-
-            {!compactHud && (
-              <div className="hud-telemetry num">
-                <span className={leverPct > 0 ? 't-te' : leverPct < 0 ? 't-be' : ''}>
-                  {leverPct > 0 ? `TE ${leverPct}%` : leverPct < 0 ? `BE ${-leverPct}%` : 'COAST'} · {Math.round(Math.abs(s.teKN))} kN
-                </span>
-                <span>BP {s.bp.toFixed(1)}</span>
-                <span>BC {s.bc.toFixed(1)}</span>
-                {s.stoppingHud && <span title="Full-service stopping distance">Stop {s.speedKmh > 1 ? formatDistance(s.stoppingDistance) : '—'}</span>}
-              </div>
-            )}
-          </div>
-
-          <SignalMastCard sig={s.signal} />
         </div>
       </section>
 
@@ -1049,8 +1129,8 @@ export default function HUD({ s }) {
               </div>
 
               <div className="vbar">
-                <span className="vbar__lbl" title={`Brake Pipe pressure: ${s.bp.toFixed(1)} kg/cm²`}>
-                  BP
+                <span className="vbar__lbl num" title={`Brake Pipe pressure: ${s.bp.toFixed(1)} kg/cm² (max ${bpMax.toFixed(1)})`}>
+                  {s.bp.toFixed(1)}
                 </span>
                 <div className="vbar__body">
                   <div className="vbar__ticks" aria-hidden="true">
@@ -1076,8 +1156,8 @@ export default function HUD({ s }) {
               </div>
 
               <div className="vbar">
-                <span className={`vbar__lbl ${s.bc > 0.2 ? 'is-red' : ''}`} title={`Brake Cylinder pressure: ${s.bc.toFixed(1)} kg/cm²`}>
-                  <IconBrake size={11} /> BC
+                <span className={`vbar__lbl num ${s.bc > 0.2 ? 'is-red' : ''}`} title={`Brake Cylinder pressure: ${s.bc.toFixed(1)} kg/cm² (max ${bcMax.toFixed(1)})`}>
+                  {s.bc.toFixed(1)}
                 </span>
                 <div className="vbar__body">
                   <div className="vbar__ticks" aria-hidden="true">

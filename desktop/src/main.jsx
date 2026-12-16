@@ -24,6 +24,7 @@ const describe = (err) => err?.stack ?? String(err);
 
 window.addEventListener('error', (e) => logLine('error', `${e.message} (${e.filename}:${e.lineno}:${e.colno}) ${describe(e.error)}`));
 window.addEventListener('unhandledrejection', (e) => logLine('unhandledrejection', describe(e.reason)));
+window.addEventListener('contextmenu', (e) => e.preventDefault());
 
 // ---- Storage (plan 4.5): in the desktop app, state lives in data/store/ as JSON files.
 // Startup loads everything first, so the game's modules read their settings synchronously.

@@ -75,3 +75,27 @@ jobs:
 
       - name: Build frontend bundle
         run: npm run build
+
+  desktop-rust:
+    name: Desktop Rust (Cargo Check)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev patchelf
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Cargo check
+        working-directory: desktop/src-tauri
+        run: cargo check

@@ -1,6 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
+import { getVersion } from '@tauri-apps/api/app';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { readTextFile, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
+import { check as checkUpdate } from '@tauri-apps/plugin-updater';
+import { relaunch } from '@tauri-apps/plugin-process';
 
 const PNG_PREFIX = 'data:image/png;base64,';
 
@@ -117,4 +120,35 @@ export async function writeDiskCacheBytes(routeKey, cellKey, bytes) {
   } catch {
     return false;
   }
+}
+
+export async function getAppVersion() {
+  if (!isTauri()) return null;
+  try {
+    return await getVersion();
+  } catch {
+    return null;
+  }
+}
+
+export async function checkForGameUpdate() {
+  if (!isTauri()) return { status: 'unsupported' };
+  const update = await checkUpdate();
+  if (!update) return { status: 'uptodate' };
+  return { status: 'available', version: update.version, notes: update.body ?? '', update };
+}
+
+export async function installGameUpdate(update, onProgress) {
+  if (!isTauri() || !update) return false;
+  let downloaded = 0;
+  let total = 0;
+  await update.downloadAndInstall((ev) => {
+    if (ev.event === 'Started') total = ev.data?.contentLength ?? 0;
+    else if (ev.event === 'Progress') {
+      downloaded += ev.data?.chunkLength ?? 0;
+      if (total > 0) onProgress?.(Math.min(100, Math.round((downloaded / total) * 100)));
+    } else if (ev.event === 'Finished') onProgress?.(100);
+  });
+  await relaunch();
+  return true;
 }

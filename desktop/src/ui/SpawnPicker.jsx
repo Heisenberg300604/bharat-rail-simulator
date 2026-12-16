@@ -52,7 +52,12 @@ export default memo(function SpawnPicker({ route, selectedSpawnId, onSelectSpawn
             }
             const sp = item.spawn;
             const isSelected = active?.id === sp.id;
-            const dirSymbol = sp.direction < 0 ? '▼' : '▲';
+            const sample = route?.geometry?.sample?.(sp.routeDistance);
+            // geometry.heading: 0 = +X (East), +PI/2 = +Z (South); map arrow 0deg = Up (North, -Z)
+            const travelHeading = (sample?.heading ?? -Math.PI / 2) + (sp.direction < 0 ? Math.PI : 0);
+            const arrowDeg = Math.round(((travelHeading + Math.PI / 2) * 180) / Math.PI);
+            const compassDeg = ((arrowDeg % 360) + 360) % 360;
+            const dirLabel = sp.direction < 0 ? 'Facing towards origin' : 'Facing towards destination';
             const kmLabel = `${(sp.routeDistance / 1000).toFixed(1)} km`;
             return (
               <li key={item.key} className="spawn-spine__item">
@@ -61,8 +66,16 @@ export default memo(function SpawnPicker({ route, selectedSpawnId, onSelectSpawn
                   className={`spawn-option ${isSelected ? 'is-selected' : ''} spawn-option--${sp.kind}`}
                   onClick={() => onSelectSpawn(sp.id)}
                 >
-                  <span className="spawn-option__dir" title="Facing towards route destination">
-                    {dirSymbol}
+                  <span className="spawn-option__dir" title={`${dirLabel} (${compassDeg}°)`}>
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 12 12"
+                      aria-hidden="true"
+                      style={{ transform: `rotate(${arrowDeg}deg)`, display: 'block' }}
+                    >
+                      <path d="M6 1L10.5 10L6 8L1.5 10Z" fill="currentColor" />
+                    </svg>
                   </span>
                   <span className="spawn-option__name">{sp.name}</span>
                   <span className="spawn-option__badge">{KIND_LABELS[sp.kind] ?? sp.kind}</span>

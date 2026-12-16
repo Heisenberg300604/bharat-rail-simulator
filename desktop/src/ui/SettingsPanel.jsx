@@ -8,7 +8,7 @@ import { HORN_INDEX_URL } from '../game/audio/audioManifest.js';
 import { audioEngine } from '../game/audio/audioEngine.js';
 import CustomSelect from './CustomSelect.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
-import { isFullscreen, isTauri, setFullscreen } from '../desktop/tauriBridge.js';
+import { isFullscreen, isTauri, setFullscreen, getAppVersion, checkForGameUpdate, installGameUpdate } from '../desktop/tauriBridge.js';
 
 let hornListCache = null;
 function engineHornList() {
@@ -247,6 +247,7 @@ export default function SettingsPanel({ settings, inRun = false }) {
               />
             )}
           </div>
+          {isTauri() && <GameUpdaterCard />}
         </div>
       )}
 
@@ -378,6 +379,70 @@ export default function SettingsPanel({ settings, inRun = false }) {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function GameUpdaterCard() {
+  const [version, setVersion] = useState(null);
+  const [state, setState] = useState('idle'); // idle | checking | uptodate | available | installing | error
+  const [pendingUpdate, setPendingUpdate] = useState(null);
+  const [progress, setProgress] = useState(0);
+  const [info, setInfo] = useState('');
+
+  useEffect(() => {
+    getAppVersion().then((v) => v && setVersion(v));
+  }, []);
+
+  const handleCheck = async () => {
+    setState('checking');
+    setInfo('');
+    try {
+      const res = await checkForGameUpdate();
+      if (res.status === 'available') {
+        setPendingUpdate(res.update);
+        setState('available');
+        setInfo(`Update v${res.version} available`);
+      } else {
+        setState('uptodate');
+        setInfo('You are on the latest version');
+      }
+    } catch {
+      setState('error');
+      setInfo('Could not reach update server');
+    }
+  };
+
+  const handleInstall = async () => {
+    if (!pendingUpdate) return;
+    setState('installing');
+    setProgress(0);
+    try {
+      await installGameUpdate(pendingUpdate, setProgress);
+    } catch {
+      setState('error');
+      setInfo('Update installation failed');
+    }
+  };
+
+  return (
+    <div className="scard" style={{ marginTop: 12 }}>
+      <div className="scard__head">
+        <span className="scard__label">Game Updates</span>
+        {version && <span className="scard__hint num">v{version}</span>}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginTop: 6 }}>
+        {state !== 'available' && state !== 'installing' ? (
+          <button type="button" className="btn" disabled={state === 'checking'} onClick={handleCheck}>
+            {state === 'checking' ? 'Checking…' : 'Check for updates'}
+          </button>
+        ) : (
+          <button type="button" className="btn btn--primary" disabled={state === 'installing'} onClick={handleInstall}>
+            {state === 'installing' ? `Installing (${progress}%)…` : 'Install & Restart'}
+          </button>
+        )}
+        {info && <span className="scard__hint">{info}</span>}
+      </div>
     </div>
   );
 }
