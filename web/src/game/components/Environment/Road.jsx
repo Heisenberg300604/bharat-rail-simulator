@@ -16,7 +16,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { game, formation, useQuality } from '../../state/gameStore.js';
+import { game, formation, useQuality, useGameValue } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { mainLine } from '../../world/trackLayout.js';
 import { ROAD, LEVEL_CROSSINGS, TRACK, STATIONS } from '../../config/gameConfig.js';
@@ -41,6 +41,7 @@ const _zAxis = new THREE.Vector3(0, 0, 1);
 const _v = new THREE.Vector3();
 
 const LANE = 1.8;
+const KERB_SHIFT = 1.3; // kerbside vehicles (A3: bicycles, rickshaws, carts) ride this far left of the lane centre
 const GATE_UP = 4.6; // boom post lateral on the up (left) side
 const GATE_DOWN = -10.2; // and beyond the down line
 
@@ -346,13 +347,15 @@ function crossingY(lat) {
   return 0.06;
 }
 
-function buildFleet(lanes, density) {
+function buildFleet(lanes, density, rich = false) {
   const rand = seededRandom(91);
   const types = Object.entries(VEHICLE_TYPES);
-  const total = types.reduce((n, [, t]) => n + t.weight, 0);
+  // Classic uses `weight` (the A3 types have weight 0, so its fleet is exactly as before); Rich uses richWeight
+  const w = (t) => (rich ? t.richWeight ?? t.weight : t.weight);
+  const total = types.reduce((n, [, t]) => n + w(t), 0);
   const pickType = () => {
     let r = rand() * total;
-    for (const [id, t] of types) if ((r -= t.weight) <= 0) return id;
+    for (const [id, t] of types) if ((r -= w(t)) <= 0) return id;
     return 'car';
   };
   const vehicles = [];
@@ -367,6 +370,7 @@ function buildFleet(lanes, density) {
         length: t.length,
         v0: (t.speed[0] + rand() * (t.speed[1] - t.speed[0])) / 3.6,
         color: t.colors[Math.floor(rand() * t.colors.length)],
+        ...(t.kerb ? { kerb: true } : {}),
       });
     }
   };
@@ -450,7 +454,8 @@ export default function Road() {
 
   const net = useMemo(buildRoadNetwork, []);
   const furniture = useMemo(() => crossingFurniture(net.crossings), [net]);
-  const traffic = useMemo(() => buildFleet(net.lanes, quality.sceneryDensity), [net, quality.sceneryDensity]);
+  const rich = useGameValue((st) => st.settings.scenery) !== 'classic' && !quality.forceClassic;
+  const traffic = useMemo(() => buildFleet(net.lanes, quality.sceneryDensity, rich), [net, quality.sceneryDensity, rich]);
 
   // One InstancedMesh per vehicle type. Only the vehicles near the camera are
   // drawn: they are packed into the first slots and mesh.count is set (a
@@ -721,18 +726,23 @@ export default function Road() {
         const lane = net.lanes[veh.lane];
         if (veh.d - veh.length / 2 > lane.length) continue; // left the lane, waiting to re-enter
         lane.sample(veh.d, o);
+        if (veh.kerb) {
+          // to the left of the lane: local −Z in world is (−sin yaw, 0, −cos yaw)
+          o.x -= Math.sin(o.yaw) * KERB_SHIFT;
+          o.z -= Math.cos(o.yaw) * KERB_SHIFT;
+        }
         let y = 0.05;
         if (lane.crossing) {
           const cr = lane.crossing;
           y = crossingY(cr.dir < 0 ? cr.hi - veh.d : cr.lo + veh.d);
         }
-        if (lit && gi < glowMax && Math.abs(o.x - cam.x) + Math.abs(o.z - cam.z) < GLOW_RANGE) {
+        if (lit && !veh.kerb && gi < glowMax && Math.abs(o.x - cam.x) + Math.abs(o.z - cam.z) < GLOW_RANGE) {
           const reachL = veh.length / 2 + 0.1;
           const c = Math.cos(o.yaw);
           const sn = -Math.sin(o.yaw); // local +X in world = (cos yaw, 0, −sin yaw)
           const sideX = -sn; // local +Z in world = (sin yaw, 0, cos yaw)
           const sideZ = c;
-          const wide = veh.type === 'bike' || veh.type === 'auto' ? 0 : 0.7;
+          const wide = veh.type === 'bike' || veh.type === 'auto' || veh.type === 'scooter' ? 0 : 0.7;
           if (wide) {
             gi = vehicleLamps(night.veh, gi, o.x, y, o.z, c, sn, reachL, -sideX * wide, -sideZ * wide, vehLamps.head, vehLamps.tail);
             gi = vehicleLamps(night.veh, gi, o.x, y, o.z, c, sn, reachL, sideX * wide, sideZ * wide, vehLamps.head, vehLamps.tail);

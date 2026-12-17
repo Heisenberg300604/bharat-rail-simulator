@@ -2,7 +2,7 @@
 // overhead electrification (OHE) for the main line and the station yards.
 // All lines are merged into a few meshes, so the whole railway costs only a
 // handful of draw calls no matter how many tracks there are.
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { TRACK, JOURNEY, STATIONS, LEVEL_CROSSINGS, DOUBLE_LINE } from '../../config/gameConfig.js';
 import { tunnelAt, bridgeAt } from '../../routes/activeRoute.js';
@@ -13,6 +13,15 @@ import { terrain } from '../../world/terrain.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { useQuality, useGameValue } from '../../state/gameStore.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
+import { loadMergedModel } from '../../world/models/loadGlbModel.js';
+import { trackLoad } from '../../state/loadSettle.js';
+import { assetUrl } from '../../assetUrl.js';
+
+// A1 (docs/WORLD_AND_FLEET_PLAN.md §6): the Blender cantilever mast for Rich scenery.
+// Built with the mast at z = 0, the cantilever reaching +z to the track 3.6 m away and its
+// arms at CONTACT_WIRE_HEIGHT / MESSENGER_HEIGHT; the back of its foundation is at z = −0.3.
+const OHE_MAST_URL = assetUrl('models/lineside/ohe-mast.glb');
+const OHE_MAST_BACK = -0.3;
 
 export const OHE_SPACING = 60;
 export const MAST_UP = 3.6; // masts outside the double track: left of the up line…
@@ -290,7 +299,9 @@ export default function TrackRoute() {
   // OHE steel: single cantilever masts on open line, portal frames over station
   // yards, nothing inside tunnels (the wire hangs from the roof there)
   const ohe = useMemo(() => {
-    const items = [];
+    const items = []; // portal frames (always boxes)
+    const cant = []; // open-line cantilevers as three boxes each (Classic, and until the model loads)
+    const masts = []; // the same masts as one model instance each (yaw: cantilever towards the track)
     const zones = stationZones();
     const p = {};
     const at = (s, lat, y, sx, sy, sz) => {
@@ -320,9 +331,12 @@ export default function TrackRoute() {
         items.push(at(s, (zone.nearLat + farLat) / 2, MESSENGER_HEIGHT + 0.9, 0.35, 0.6, span));
       } else {
         for (const [mast, track] of sides) {
-          items.push(at(s, mast, 4.15, 0.32, 8.3, 0.32));
-          items.push(at(s, (mast + track) / 2, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, Math.abs(mast - track) + 0.6));
-          items.push(at(s, track, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+          cant.push(at(s, mast, 4.15, 0.32, 8.3, 0.32));
+          cant.push(at(s, (mast + track) / 2, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, Math.abs(mast - track) + 0.6));
+          cant.push(at(s, track, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+          const m = at(s, mast, 0, 1, 1, 1);
+          if (track > mast) m.yaw += Math.PI; // the track is on the mast's left (lat grows to the left): turn the model round
+          masts.push(m);
         }
       }
     }
@@ -333,13 +347,48 @@ export default function TrackRoute() {
         if (z && l.offsetAt(s) > z.farLat - 4.5) continue; // still under the yard's portal frames
         l.sample(s, p);
         const put = (lat, y, sx, sy, sz) => ({ x: p.x + p.lx * lat, y: y + p.y, z: p.z + p.lz * lat, yaw: -p.heading, sx, sy, sz });
-        items.push(put(-3.6, 4.15, 0.32, 8.3, 0.32));
-        items.push(put(-1.8, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, 4.2));
-        items.push(put(0, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+        cant.push(put(-3.6, 4.15, 0.32, 8.3, 0.32));
+        cant.push(put(-1.8, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, 4.2));
+        cant.push(put(0, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+        const m = put(-3.6, 0, 1, 1, 1);
+        m.yaw += Math.PI; // the branch track is on this mast's left
+        masts.push(m);
       }
     }
-    return items;
+    return { portals: items, all: [...items, ...cant], masts };
   }, []);
+
+  // Rich scenery: the Blender cantilever mast replaces the three boxes once it has loaded
+  const [mastModel, setMastModel] = useState(null);
+  useEffect(() => {
+    if (!rich) return undefined;
+    let alive = true;
+    trackLoad(
+      loadMergedModel(OHE_MAST_URL, { forwardAxis: 'x' })
+        .then((m) => {
+          // the loader centred the model on its bounding box: put the mast back at z = 0
+          const parts = m.parts.map((p) => {
+            const g = p.geometry.clone();
+            g.computeBoundingBox();
+            return { geometry: g, material: p.material, name: p.name };
+          });
+          let minZ = Infinity;
+          parts.forEach((p) => (minZ = Math.min(minZ, p.geometry.boundingBox.min.z)));
+          parts.forEach((p) => {
+            p.geometry.translate(0, 0, OHE_MAST_BACK - minZ);
+            p.geometry.computeBoundingSphere();
+          });
+          if (alive) setMastModel(parts);
+          else parts.forEach((p) => p.geometry.dispose());
+        })
+        .catch(() => {}), // keep the boxes
+    );
+    return () => {
+      alive = false;
+    };
+  }, [rich]);
+  useEffect(() => () => mastModel?.forEach((p) => p.geometry.dispose()), [mastModel]);
+  const useMastModel = rich && mastModel;
 
   // Buffer stops at the end of every line that ends
   const buffers = useMemo(() => {
@@ -365,7 +414,9 @@ export default function TrackRoute() {
       <mesh geometry={meshes.wires} material={materials.wire} />
       <ChunkedInstances items={sleepers} geometry={materials.sleeperBox} material={rough.sleeper}cellSize={150} maxDistance={quality.detailDistance} receiveShadow />
       {spill && <ChunkedInstances items={spill} geometry={spillGeo} material={rough.spill} cellSize={150} maxDistance={Math.min(quality.detailDistance, 300)} receiveShadow />}
-      <ChunkedInstances items={ohe} geometry={materials.unitBox} material={materials.steel} maxDistance={quality.sceneryDistance} />
+      <ChunkedInstances items={useMastModel ? ohe.portals : ohe.all} geometry={materials.unitBox} material={materials.steel} maxDistance={quality.sceneryDistance} />
+      {useMastModel &&
+        mastModel.map((part) => <ChunkedInstances key={part.name} items={ohe.masts} geometry={part.geometry} material={part.material} cellSize={600} maxDistance={quality.sceneryDistance} />)}
       <ChunkedInstances items={buffers} geometry={materials.unitBox} material={materials.buffer} />
     </group>
   );

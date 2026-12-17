@@ -7,10 +7,16 @@
 //    on the structure posts (IRPWM 2020, para 643). Format "km/serial", the
 //    serial counting masts within each km (as seen on IR masts; the plate
 //    style is a game assumption). Both sides of a double line share a number.
+//  • neutral-section boards (A2): 500 m and 250 m warnings, OPEN DJ and CLOSE
+//    DJ (+ the EMU's CLOSE DJ), for each direction, on the driver's left
+//    (placement rules and sources in world/neutralSection.js). Their look,
+//    yellow with black Hindi + English lettering, is a game assumption.
 // Everything is one merged mesh with one canvas atlas: 1 draw call.
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
-import { ROUTE, DOUBLE_LINE } from '../../config/gameConfig.js';
+import { ROUTE, DOUBLE_LINE, STATIONS, SIGNALS, LEVEL_CROSSINGS, BRIDGES, TUNNELS } from '../../config/gameConfig.js';
+import { route } from '../../routes/activeRoute.js';
+import { pickNeutralSection, neutralSectionBoards } from '../../world/neutralSection.js';
 import { tunnelAt, bridgeAt } from '../../routes/activeRoute.js';
 import { mainLine } from '../../world/trackLayout.js';
 import { useQuality, useGameValue } from '../../state/gameStore.js';
@@ -49,8 +55,19 @@ function planBoards() {
     const serial = Math.floor((s - k * 1000) / OHE_SPACING) + 1;
     masts.push({ s, label: `${k}/${serial}` });
   }
-  return { km, grad, masts };
+  // neutral section (at most one per route)
+  const nsAt = pickNeutralSection(route, { stations: STATIONS, signals: SIGNALS, levelCrossings: LEVEL_CROSSINGS, bridges: BRIDGES, tunnels: TUNNELS });
+  const ns = nsAt === null ? [] : neutralSectionBoards(nsAt).map((b) => ({ ...b, s: km.some((k) => Math.abs(k.s - b.s) < 12) ? b.s + 12 * b.dir : b.s }));
+  return { km, grad, masts, ns };
 }
+
+const NS_TEXT = {
+  warn500: ['न्यूट्रल सेक्शन', 'NEUTRAL SECTION', '500 m'],
+  warn250: ['न्यूट्रल सेक्शन', 'NEUTRAL SECTION', '250 m'],
+  open: ['डीजे खोलें', 'OPEN DJ'],
+  close: ['डीजे बंद करें', 'CLOSE DJ'],
+  closeEmu: ['डीजे बंद करें', 'CLOSE DJ', 'EMU'],
+};
 
 const fmtGrade = (gr) => (Math.abs(gr) < 1 / 5000 ? 'L' : `1/${Math.round(1 / Math.abs(gr))}`);
 
@@ -58,7 +75,7 @@ const fmtGrade = (gr) => (Math.abs(gr) < 1 / 5000 ? 'L' : `1/${Math.round(1 / Ma
 function buildAtlas(plan) {
   const bigCols = ATLAS_W / BIG.w;
   const smallCols = ATLAS_W / SMALL.w;
-  const nBig = 1 + plan.km.length + plan.grad.length * 2;
+  const nBig = 1 + plan.km.length + plan.grad.length * 2 + Object.keys(NS_TEXT).length;
   const bigH = Math.ceil(nBig / bigCols) * BIG.h;
   const smallH = Math.ceil(Math.max(1, plan.masts.length) / smallCols) * SMALL.h;
   let H = 64;
@@ -125,6 +142,21 @@ function buildAtlas(plan) {
     });
   // one face for each direction: a train coming down the line sees the profile reversed and inverted
   const gradUv = plan.grad.map((gp) => [gradCell(gp.before, gp.after), gradCell(-gp.after, -gp.before)]);
+  const nsUv = {};
+  for (const [kind, lines] of Object.entries(NS_TEXT))
+    nsUv[kind] = bigCell(() => {
+      x.fillStyle = '#f2c230';
+      x.fillRect(1, 1, BIG.w - 2, BIG.h - 2);
+      border(BIG.w, BIG.h);
+      x.fillStyle = '#111';
+      const rows = lines.length;
+      lines.forEach((t, i) => {
+        const hindi = /[\u0900-\u097F]/.test(t);
+        const size = rows === 2 ? (hindi ? 19 : 22) : hindi ? 15 : i === 2 ? 18 : 14;
+        x.font = `bold ${size}px ${hindi ? "'Kohinoor Devanagari', 'Noto Sans Devanagari', " : ''}Helvetica, Arial, sans-serif`;
+        x.fillText(t, BIG.w / 2, rows === 2 ? 20 + i * 24 : 14 + i * 18, BIG.w - 16); // squeeze to fit inside the border
+      });
+    });
   const smallCell = (i, label) => {
     const px = (i % smallCols) * SMALL.w;
     const py = bigH + Math.floor(i / smallCols) * SMALL.h;
@@ -142,7 +174,7 @@ function buildAtlas(plan) {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
-  return { tex, plain, kmUv, gradUv, mastUv };
+  return { tex, plain, kmUv, gradUv, mastUv, nsUv };
 }
 
 /** Collects quads (two triangles each) into one non-indexed geometry. */
@@ -223,6 +255,14 @@ export default function LinesideBoards() {
     const M = makeMesh();
     plan.km.forEach((k, i) => boardPost(M, frameAt(k.s, POST_LAT), 0.55, 0.42, 1.25, atlas.kmUv[i], atlas.plain));
     plan.grad.forEach((gp, i) => boardPost(M, frameAt(gp.s, POST_LAT), 0.85, 0.42, 1.25, atlas.gradUv[i][0], atlas.plain, atlas.gradUv[i][1]));
+    // neutral-section boards face only the trains they are for, on the driver's left
+    const downLat = DOUBLE_LINE ? MAST_DOWN - 0.35 : -POST_LAT;
+    plan.ns.forEach((b) => {
+      const F = frameAt(b.s, b.dir > 0 ? POST_LAT : downLat);
+      const cell = atlas.nsUv[b.kind];
+      if (b.dir > 0) boardPost(M, F, 0.9, 0.45, 2.1, cell, atlas.plain, atlas.plain);
+      else boardPost(M, F, 0.9, 0.45, 2.1, atlas.plain, atlas.plain, cell);
+    });
     // mast plates: on the track side of each mast, 2.6 m up, facing the track
     const sides = DOUBLE_LINE ? [MAST_UP, MAST_DOWN] : [MAST_UP];
     plan.masts.forEach((m, i) => {

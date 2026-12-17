@@ -45,6 +45,8 @@ Workflow per asset:
    per-asset triangle budget (props ≤2k tris, signals ≤5k, huts ≤8k).
 4. Load through the existing `loadGlbModel.js`, instanced along the line.
 
+Status 2026-12-18: Blender connected (5.3, MCP add-on 2.9). **Built: colour-light signal** (`public/assets/models/lineside/signal-cls.glb`, 504 faces, one palette material, live lamps line up with its hoods). Relay boxes, huts, rail/sleeper stacks were done procedurally in T3 instead.
+
 First batch of lineside assets (Indian look, chosen because the game shows
 them thousands of times per run):
 - Colour-light signal (2/3/4-aspect), with the "A" marker and route indicator
@@ -108,6 +110,115 @@ the Dustycrate shell; (c) WDM-3A as a stylised AI train later.
 4. Connect Blender and do the first lineside asset batch · 5. Rake builder ·
 6. First diesel (WDG-4) with notch physics and diesel sounds ·
 7. T4 More track · 8. WDP-4D / WDM-3A.
+
+## 6. More assets: round 2 plan (2026-12-18)
+
+**Already in the game** (don't rebuild): houses of every kind, boundary walls,
+electric poles and wires, transformers, mobile towers, brick kilns, haystacks,
+hand pumps, shrines, water towers, chai stalls, cows/buffalo/goats/dogs/egrets,
+autos/buses/trucks/cars, level-crossing gates and gate lodges, FOBs, station
+buildings, bridges, tunnels, speed and caution boards, km/gradient posts, mast
+plates, relay boxes, rail/sleeper stacks, ballast heaps, trackman's huts, the
+Blender colour-light signal.
+
+**How each asset is made**
+- *Blender original* (script-built like the signal, one palette material,
+  instanced): anything repeated often or shaped in 3D.
+- *Procedural board* (canvas atlas in `LinesideBoards.jsx`): flat signs.
+- *Procedural kit* (`richScenery.js`, 0 draw calls): small props.
+- Textures: Poly Haven (CC0) once its library is switched on in the Blender
+  add-on; otherwise canvas-drawn. Sketchfab only with a verified CC BY licence,
+  credited in `ASSET_CREDITS.md`.
+- Budgets: a repeated object ≤ 2k triangles, a one-off ≤ 15k; no new draw
+  call for anything repeated more than ~20 times per route (instance or merge).
+- Every rule or dimension gets a source (RDSO, IRPWM, ACTM, G&SR, IRFCA) before
+  it is built, or is labelled a game assumption.
+
+**The list, best value first** (value = how often the player sees it × how
+"Indian" it reads; S/M/L = effort)
+
+| # | Asset | Why | Made as | Effort | To source first |
+| --- | --- | --- | --- | --- | --- |
+| A1 ✅ built 2026-12-18 | **OHE cantilever mast**: steel mast, bracket tube, registration arm, porcelain insulators, droppers | Every 60 m on every route; today they are plain boxes. The single biggest visual upgrade left | Blender, instanced (replaces the box masts in Rich) | M | RDSO OHE standard drawings / ACTM for heights and spans |
+| A2 ✅ built 2026-12-18 | **OHE warning boards** (neutral section only; the "Danger 25 kV" board is not done): neutral section ("Open DJ", "Lower panto", "Raise panto", "Close DJ"), "Danger 25 kV" | Seen before every neutral section; pure Indian electric-railway look | Procedural boards (T3 atlas) | S | ACTM neutral-section board rules and spacing |
+| A3 ✅ built 2026-12-18 | **Two-wheelers, cycles, tractors, bullock carts** at level crossings and on roads | Indian traffic is mostly bikes and scooters; today it is only cars, autos, buses, trucks | Blender, into the road traffic instancing | M | — (visual only) |
+| A4 ✅ built 2026-12-18 | **Trackmen at work**: a gang in orange vests with tools, a lookout with flags who steps clear | Very common sight; lively | People v2 poses + small tool props | M | IRPWM protection of track workers (lookout, flags) |
+| A5 ✅ built 2026-12-18 | **Track machines parked in sidings**: tamping machine, OHE tower wagon | Distinctive yellow machines in station loops | Blender, one-offs per station | M | IRFCA photos for proportions |
+| A6 ✅ built 2026-12-18 | **Signal cabin / panel room** at stations | Every Indian station has one; easy | Procedural kit | S | Station layouts already in `stations.json` |
+| A7 ✅ built 2026-12-18 | **Traction substation (TSS) / switching posts** beside some stations | Fenced yard with transformers and gantries along electrified lines | Blender, one-off | M | ACTM: TSS spacing (~40–60 km) — so only on some routes |
+| A8 | **Container flats (BLC) with containers** in yards and as AI freight | Freight variety; containers are everywhere | Blender | M | BLC dimensions (RDSO) |
+| A9 | **Semaphore signal** | Old-line nostalgia; only fits non-electrified or secondary lines, so few places use it today | Blender | S | G&SR semaphore aspects |
+| A10 ✅ built 2026-12-18 | **Cess drains, culverts and small bridges** with parapets | Breaks up long plain stretches | Procedural (terrain + kit) | S | IRPWM drainage |
+| A11 ✅ built 2026-12-18 | **Litter and garbage heaps** near urban stretches and stations | Honest Indian look; cheap | Procedural kit | S | — (visual only) |
+| A12 ✅ built 2026-12-18 | **Hoardings and painted wall ads** along the line | Already have wall ads; add roadside hoardings with generic text | Procedural kit + sign atlas | S | Generic text only, no brands |
+
+**Suggested order:** A2 (quick win) → A1 (biggest win) → A3 → A6 → A4 → A5 →
+A12 → A11 → A10 → A8 → A7 → A9. One asset per approval, as always.
+
+**Owner actions that would help:** switch on Poly Haven in the Blender MCP
+add-on (free CC0 textures and HDRIs) and, for the diesel, download the
+CadCrowd WDG-4 (free account).
+
+### A2 neutral-section boards: sources and assumptions
+
+- 500 m and 250 m warning boards before a neutral section: ACTM Vol I, clause 10225.
+- OPEN DJ board on the mast before it, CLOSE DJ after it, a separate CLOSE DJ for EMUs:
+  ACTM Vol II (drawing ETI/OHE/G/02161 sheet 3); CAMTECH neutral-section module.
+- Siting on straight, level track, away from stop signals (preferably ~1600 m) and level
+  crossings: ACTM Vol II.
+- The official ACTM page on indianrailways.gov.in returned 404 on 2026-12-18; these points come
+  from copies of the manual and the CAMTECH module found by search, not read in full.
+- **Game assumptions:** one neutral section per route at most; 40 m dead length; OPEN/CLOSE DJ
+  30 m from its ends and on posts beside the masts; the EMU board 270 m after; the look (yellow,
+  black Hindi + English lettering); the route must be straight and level within ±80 m (so the
+  all-gradient Bhor Ghat has none).
+
+### A1 OHE cantilever mast: sources and assumptions
+
+- Shape: broad-flange-beam (BFB, H-section) steel mast on a concrete foundation; a tubular
+  cantilever (inclined bracket tube + stay tube) on porcelain insulators; catenary clamp on the
+  bracket; drop bracket, register arm and steady arm holding the contact wire. BFB masts of
+  9–9.5 m and the register/steady-arm parts appear in OHE training material (slides from IR/metro
+  engineers found by search, not an RDSO drawing).
+- Contact wire 5.5 m above rail and 1.2 m system height are the game's existing values (sources
+  disagree: 5.5–5.6 m height, 0.9 or 1.4 m encumbrance), kept so the wires do not move.
+- **Game assumptions:** the mast stands 3.6 m from the track centre (the game's existing value;
+  the nominal implantation found is 2.5 m from the mast face), one cantilever design everywhere,
+  no stagger (the wires run straight above the track), tube sizes about 40–50 mm.
+
+### A4, A5, A11: assumptions
+
+- A4: no Indian Railways source was found for lookout rules; the orange clothing, gang size, 3–6 km
+  spacing, the lookout 150 m back with a red and a green flag, and the ballast basket are game assumptions.
+- A5: generic tamping machine and OHE tower car (no maker's design copied); lengths ~24.8 m and ~18.9 m,
+  liveries (yellow; ivory with maroon) and where they park are game assumptions.
+- A11: where and how much litter is a game assumption.
+
+### A3, A6, A7, A10, A12: sources and assumptions (built 2026-12-18)
+
+- A3 road users (Rich scenery only; Classic keeps its fleet exactly): scooters with a pillion, bicycles,
+  cycle-rickshaws and bullock carts join the road traffic. Bicycles, rickshaws and carts ride at the kerb and
+  faster traffic passes them (`kerb` in `simulation/roadTraffic.js`, tested); they still stop at closed gates.
+  The traffic mix (`richWeight`) is a game assumption.
+- A6 signal cabins: a two-storey cabin at each end of a station with loop lines. Cabins named "A" and "B" at
+  the two ends of a yard appear in IR station working rules, e.g. East Coast Railway's
+  [Waltair yard A/B cabins](https://eastcoastrail.indianrailways.gov.in/uploads/files/1719289727420-WMY_A_B_CABIN06062024.pdf)
+  and [Bacheli "A" cabin](https://eastcoastrail.indianrailways.gov.in/uploads/files/1719289052864-BCHL_A_CABIN.pdf);
+  photos: [IRFCA signal cabins](https://irfca.org/gallery/Stations/signals). Distance from the platform end
+  (70–160 m), look and size are game assumptions; the name board carries no lettering yet.
+- A7 traction power: the AC Traction Manual puts the sectioning and paralleling post (SP) midway between
+  feeding posts at the neutral section ([ACTM Vol II copy](https://www.scribd.com/document/618190755/ACTM-Vol-II-Part-III)),
+  so the SP stands beside the A2 neutral section. One traction substation (TSS) with a feeding post per route,
+  250–500 m beyond a station: which station, yard sizes and equipment layout are game assumptions (TSS
+  spacing could not be confirmed from an official source).
+- A10 drains: pipe culverts with headwalls where the line is on a bank over 0.6 m (only Konkan and Pamban have
+  such banks; at most one per 0.6–1.2 km), and concrete-lined side drains (60–220 m) on level ground in towns
+  and on station approaches. All placement is a game assumption.
+- A12 hoardings: in towns, set back at least their height + 3 m from the track centre, the clearance quoted in
+  a 2001 court record after a hoarding fell on the track at Guindy ([Indian Kanoon](https://future.indiankanoon.org/doc/192778061/));
+  turned ~35° towards the trains approaching on that side (assumption). Generic artwork from the wall-ad tiles, no brands.
+- Cost: cabins, hoardings, drains, culverts and power yards merge into the near scenery kits (0 draw calls).
+  A3 adds one instanced mesh per new road-user type in view (up to +5 draw calls; 690–920 triangles each).
 
 ## Sources used so far
 

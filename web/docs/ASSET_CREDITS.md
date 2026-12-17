@@ -271,6 +271,13 @@ behaviour (`src/game/audio/railAcoustics.js`).
 | Track, OHE, stations, scenery | 3D, procedural | `src/game/components/**` | Original |
 | Ground, ballast, platform, facade textures; station boards | Canvas-drawn | `src/game/world/textures.js` | Original |
 | Three-phase converter tone, transformer hum, fallbacks for every recording | Synthesized audio (Web Audio API) | `src/game/audio/audioEngine.js`, `railAcoustics.js` | Original |
+| Colour-light signal (4 hooded lamps, backplate, mast, ladder, platform), "Lineside models" | 3D, Blender 5.3 (script-built, 504 faces, one palette material) | `public/assets/models/lineside/signal-cls.glb`; source `incoming-models/signal-cls/` (not shipped) | Original |
+| OHE cantilever mast (BFB mast, tubular bracket and stay, porcelain insulators, register and steady arms) | 3D, Blender 5.3 (script-built, 378 faces, one palette material) | `public/assets/models/lineside/ohe-mast.glb`; source `incoming-models/ohe-mast/` (not shipped) | Original |
+| Track machines: yellow tamping machine (~24.8 m) and OHE tower car (~18.9 m), generic | 3D, Blender 5.3 (script-built, 1644 / 1120 faces, one palette material each) | `public/assets/models/lineside/tamping-machine.glb`, `tower-car.glb`; source `incoming-models/track-machines/` (not shipped) | Original |
+| Track gangs (A4: orange-clad trackmen, tools, lookout with flags) and litter (A11: refuse heaps, scraps) | 3D, procedural | `src/game/world/richScenery.js` §10d, §10e | Original |
+| Road users (A3: scooter with pillion, bicycle, cycle-rickshaw, bullock cart) | 3D, procedural | `src/game/world/models/roadVehicles.js` | Original |
+| Signal cabins (A6), traction substation and sectioning post (A7), culverts and side drains (A10), hoardings with generic art (A12) | 3D, procedural | `src/game/world/richScenery.js` §11b | Original |
+| Lineside boards and props (km/gradient posts, mast plates, location boxes, rail/sleeper stacks, ballast heaps, huts) | 3D, procedural + canvas atlas | `src/game/components/Environment/LinesideBoards.jsx`, `src/game/world/richScenery.js` | Original |
 | People (platform crowds, passengers), road vehicles, streetlights, coach interiors, door view, last-vehicle "X" and LV board | 3D, procedural | `src/game/world/models/people.js`, `roadVehicles.js`, `src/game/components/**` | Original |
 
 ## Candidates found but not used (owner can download them manually)

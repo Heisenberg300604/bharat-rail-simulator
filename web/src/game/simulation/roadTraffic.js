@@ -102,9 +102,16 @@ export function stepTraffic(traffic, dt, stops) {
     const lane = traffic.lanes[li];
     const list = laneList(traffic, sc.byId.get(lane.id)); // leader first
     const laneStops = (stops && stops[lane.id]) ?? NO_STOPS;
+    // Kerbside vehicles (`kerb: true`: bicycles, cycle-rickshaws, bullock carts) ride at the left edge
+    // of the lane: they follow only each other, and the rest of the traffic passes them. Without any
+    // kerb vehicle every leader is simply the one ahead, as before.
+    let lastMain;
+    let lastKerb;
     for (let i = 0; i < list.length; i++) {
       const veh = list[i];
-      const leader = i > 0 ? list[i - 1] : undefined;
+      const leader = veh.kerb ? lastKerb : lastMain;
+      if (veh.kerb) lastKerb = veh;
+      else lastMain = veh;
       let gap = leader ? leader.d - leader.length / 2 - (veh.d + veh.length / 2) : Infinity;
       let dv = leader ? veh.v - leader.v : 0;
       // closest stop line ahead that we can still stop for

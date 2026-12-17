@@ -183,6 +183,112 @@ function tractor() {
   return b.build();
 }
 
+// ---- A3 (docs/WORLD_AND_FLEET_PLAN.md §6), Rich scenery only: two-wheelers and slow road users ----
+const SKIN = '#8a5a3c';
+function rider(b, x, seatY, shirt, { legsForward = 0.3, lean = -0.2 } = {}) {
+  b.box([x - 0.17, x + 0.13], [seatY, seatY + 0.6], [-0.19, 0.19], shirt); // torso
+  b.box([x - 0.12, x + legsForward], [seatY - 0.08, seatY + 0.08], [-0.2, 0.2], '#2a2f3a'); // thighs
+  b.add(new THREE.BoxGeometry(0.5, 0.07, 0.07), { color: shirt, position: [x + 0.2, seatY + 0.42, 0.2], rotation: [0, 0, lean] });
+  b.add(new THREE.BoxGeometry(0.5, 0.07, 0.07), { color: shirt, position: [x + 0.2, seatY + 0.42, -0.2], rotation: [0, 0, lean] });
+  b.add(new THREE.SphereGeometry(0.12, 10, 8), { color: SKIN, position: [x - 0.02, seatY + 0.76, 0] }); // head
+  b.add(new THREE.SphereGeometry(0.125, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), { color: '#1b1b1b', position: [x - 0.03, seatY + 0.79, 0] }); // hair
+}
+
+/** Scooter with a rider and, on most, a pillion in a sari (paint = the scooter's body). */
+function scooter() {
+  const b = new ModelBuilder();
+  wheels(b, [-0.58, 0.6], [0], 0.24, 0.1);
+  b.box([-0.35, 0.45], [0.28, 0.36], [-0.16, 0.16], PAINT); // floorboard
+  b.box([-0.82, -0.25], [0.32, 0.72], [-0.2, 0.2], PAINT); // rear cowl over the engine
+  b.box([0.45, 0.6], [0.3, 0.95], [-0.2, 0.2], PAINT); // front apron
+  b.box([0.5, 0.72], [0.86, 1.02], [-0.12, 0.12], PAINT); // headset
+  b.box([-0.75, -0.1], [0.72, 0.8], [-0.15, 0.15], '#141414'); // seat
+  b.cylinder({ radius: 0.015, length: 0.6, axis: 'z', position: [0.58, 1.0, 0], color: '#222' }); // handlebar
+  rider(b, -0.25, 0.8, '#2f4f7f', { legsForward: 0.55 });
+  // pillion, side-saddle in a sari
+  b.box([-0.72, -0.48], [0.8, 1.35], [-0.18, 0.18], '#c2185b');
+  b.box([-0.7, -0.5], [0.42, 0.82], [0.18, 0.34], '#c2185b'); // legs to one side
+  b.add(new THREE.SphereGeometry(0.11, 10, 8), { color: SKIN, position: [-0.6, 1.47, 0] });
+  b.add(new THREE.SphereGeometry(0.12, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), { color: '#1b1b1b', position: [-0.61, 1.5, 0] });
+  lamps(b, 0.73, 0.94, [0], HEAD, 0.07);
+  lamps(b, -0.84, 0.6, [0], TAIL, 0.045);
+  return b.build();
+}
+
+/** Bicycle and rider (paint = the rider's shirt). */
+function bicycle() {
+  const b = new ModelBuilder();
+  for (const x of [-0.53, 0.53]) {
+    b.cylinder({ radius: 0.34, length: 0.04, axis: 'z', position: [x, 0.34, 0], color: TYRE, segments: 14 });
+    b.cylinder({ radius: 0.3, length: 0.045, axis: 'z', position: [x, 0.34, 0], color: '#9aa0a6', segments: 14 });
+  }
+  const bar = (x0, y0, x1, y1, color = '#1e1e1e') => {
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    b.add(new THREE.BoxGeometry(len, 0.035, 0.035), { color, position: [(x0 + x1) / 2, (y0 + y1) / 2, 0], rotation: [0, 0, Math.atan2(y1 - y0, x1 - x0)] });
+  };
+  bar(-0.53, 0.34, -0.1, 0.36); // chain stay
+  bar(-0.1, 0.36, -0.22, 0.86); // seat tube
+  bar(-0.22, 0.82, 0.42, 0.86); // top tube
+  bar(-0.1, 0.36, 0.42, 0.8); // down tube
+  bar(0.42, 0.95, 0.53, 0.34, '#9aa0a6'); // fork
+  bar(-0.53, 0.34, -0.22, 0.86);
+  b.box([-0.32, -0.12], [0.88, 0.93], [-0.08, 0.08], '#141414'); // saddle
+  b.cylinder({ radius: 0.013, length: 0.55, axis: 'z', position: [0.4, 1.0, 0], color: '#222' });
+  b.box([-0.7, -0.4], [0.75, 0.8], [-0.12, 0.12], '#3a3a3a'); // carrier
+  rider(b, -0.2, 0.92, PAINT, { legsForward: 0.25, lean: -0.5 });
+  b.box([-0.05, 0.08], [0.25, 0.85], [-0.2, -0.12], '#2a2f3a'); // a leg down to the pedal
+  b.box([-0.05, 0.08], [0.25, 0.85], [0.12, 0.2], '#2a2f3a');
+  return b.build();
+}
+
+/** Cycle-rickshaw: rider in front, a passenger under the folding hood (paint = the hood). */
+function cycleRickshaw() {
+  const b = new ModelBuilder();
+  b.cylinder({ radius: 0.33, length: 0.04, axis: 'z', position: [1.05, 0.33, 0], color: TYRE, segments: 14 });
+  for (const z of [-0.5, 0.5]) b.cylinder({ radius: 0.33, length: 0.05, axis: 'z', position: [-0.6, 0.33, z], color: TYRE, segments: 14 });
+  b.cylinder({ radius: 0.03, length: 1.05, axis: 'z', position: [-0.6, 0.33, 0], color: '#333' }); // rear axle
+  b.box([-0.25, 1.05], [0.5, 0.55], [-0.04, 0.04], '#1e1e1e'); // frame to the front wheel
+  b.box([0.35, 0.6], [0.9, 0.95], [-0.08, 0.08], '#141414'); // rider's saddle
+  b.box([-0.95, -0.25], [0.55, 0.75], [-0.55, 0.55], '#5c3b23'); // footboard and body
+  b.box([-1.0, -0.5], [0.75, 0.95], [-0.5, 0.5], '#2d5aa0'); // passenger seat
+  b.box([-1.05, -0.95], [0.95, 1.3], [-0.5, 0.5], '#2d5aa0'); // seat back
+  // folding hood: three bows covered by the paint
+  b.box([-1.1, -0.3], [1.85, 1.9], [-0.55, 0.55], PAINT);
+  b.box([-1.15, -1.05], [1.0, 1.9], [-0.55, 0.55], PAINT);
+  for (const z of [-0.55, 0.55]) {
+    b.box([-1.1, -0.75], [1.0, 1.9], [z - 0.01, z + 0.01], PAINT); // hood side, closed only at the back
+    b.box([-0.75, -0.3], [1.82, 1.9], [z - 0.02, z + 0.02], PAINT); // front bow
+    b.box([-0.36, -0.3], [1.3, 1.9], [z - 0.02, z + 0.02], '#2a2a2a'); // hood strut
+  }
+  rider(b, 0.45, 0.95, '#e8e3d3', { legsForward: 0.3, lean: -0.5 });
+  rider(b, -0.75, 0.88, '#7a4a8a', { legsForward: 0.45, lean: 0.4 }); // passenger
+  return b.build();
+}
+
+/** Bullock cart: a pair of white bullocks, wooden cart with big spoked wheels, a load of straw (paint = the load). */
+function bullockCart() {
+  const b = new ModelBuilder();
+  for (const z of [-0.42, 0.42]) {
+    b.box([1.15, 2.45], [0.75, 1.3], [z - 0.24, z + 0.24], '#e7e1d4'); // body
+    b.box([1.6, 1.95], [1.3, 1.5], [z - 0.14, z + 0.14], '#e7e1d4'); // hump
+    b.box([2.35, 2.85], [1.0, 1.35], [z - 0.13, z + 0.13], '#d9d2c4'); // head
+    b.add(new THREE.ConeGeometry(0.04, 0.35, 6), { color: '#3b2e25', position: [2.45, 1.48, z + Math.sign(z) * 0.1], rotation: [Math.sign(z) * 0.5, 0, 0] }); // horn
+    for (const lx of [1.3, 2.3]) for (const lz of [-0.13, 0.13]) b.box([lx - 0.06, lx + 0.06], [0, 0.78], [z + lz - 0.06, z + lz + 0.06], '#cfc7b8'); // legs
+  }
+  b.box([1.9, 2.0], [1.45, 1.55], [-0.75, 0.75], '#6b4a2a'); // yoke
+  b.box([-0.2, 1.95], [0.9, 0.98], [-0.05, 0.05], '#6b4a2a'); // pole
+  b.box([-2.3, 0.2], [0.85, 0.97], [-0.85, 0.85], '#7a5232'); // deck
+  for (const z of [-0.85, 0.85]) b.box([-2.3, 0.2], [0.97, 1.3], [z - 0.03, z + 0.03], '#6b4a2a'); // side rails
+  for (const z of [-0.98, 0.98]) {
+    b.cylinder({ radius: 0.72, length: 0.08, axis: 'z', position: [-1.0, 0.72, z], color: '#5a3d22', segments: 16 });
+    b.cylinder({ radius: 0.6, length: 0.09, axis: 'z', position: [-1.0, 0.72, z], color: '#8a6a48', segments: 16 });
+  }
+  b.cylinder({ radius: 0.05, length: 2.0, axis: 'z', position: [-1.0, 0.72, 0], color: '#3b2e25' });
+  b.box([-2.2, -0.2], [0.97, 1.75], [-0.8, 0.8], PAINT); // the load
+  rider(b, 0.05, 1.0, '#e8e3d3', { legsForward: 0.35, lean: -0.3 }); // driver on the pole end
+  return b.build();
+}
+
 /**
  * Vehicle catalogue. length = bumper to bumper (m) for spacing in traffic,
  * speed = typical cruising speed (km/h), weight = share of traffic,
@@ -196,6 +302,12 @@ export const VEHICLE_TYPES = {
   bus: { build: bus, length: 10.6, speed: [40, 55], weight: 6, colors: ['#b8321d', '#d2691e', '#2f7d3b', '#2459a3'] },
   truck: { build: truck, length: 8.6, speed: [30, 50], weight: 8, colors: ['#e3542a', '#2a6fb3', '#d63a8a', '#e3b01c', '#2f8a4a'] },
   tractor: { build: tractor, length: 6.8, speed: [18, 28], weight: 4, colors: ['#c4221a', '#2c6a3a', '#1f5aa8'] },
+  // A3, Rich scenery only (weight 0 keeps the Classic fleet exactly as it was; richWeight is used instead).
+  // kerb: rides at the left edge of the lane; faster traffic passes it (simulation/roadTraffic.js).
+  scooter: { build: scooter, length: 1.8, speed: [35, 55], weight: 0, richWeight: 12, colors: ['#e8e8e8', '#b3242b', '#1f4f8f', '#2c2f33', '#8fb7c9', '#e3b01c'] },
+  bicycle: { build: bicycle, length: 1.75, speed: [12, 18], weight: 0, richWeight: 7, kerb: true, colors: ['#f2f2f0', '#3b6ea8', '#c9b27a', '#7a3a3a', '#5f8a5a'] },
+  rickshaw: { build: cycleRickshaw, length: 2.7, speed: [9, 14], weight: 0, richWeight: 3, kerb: true, colors: ['#1f4f8f', '#2f7d3b', '#b3242b', '#2c2f33'] },
+  cart: { build: bullockCart, length: 5.3, speed: [6, 9], weight: 0, richWeight: 2, kerb: true, colors: ['#d8b866', '#c9a24e', '#b5a17a'] },
 };
 
 /** Body material: per-instance colour only on painted (white) vertices. */

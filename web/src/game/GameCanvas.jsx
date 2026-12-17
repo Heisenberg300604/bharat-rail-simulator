@@ -18,6 +18,7 @@ import Landmarks from './components/Environment/Landmarks.jsx';
 import Signals from './components/Environment/Signals.jsx';
 import SpeedBoards from './components/Environment/SpeedBoards.jsx';
 import LinesideBoards from './components/Environment/LinesideBoards.jsx';
+import TrackMachines from './components/Environment/TrackMachines.jsx';
 import IncidentBoards from './components/Environment/IncidentBoards.jsx';
 import PassDust from './components/Environment/PassDust.jsx';
 import DerailmentSite from './components/Environment/DerailmentSite.jsx';
@@ -45,6 +46,7 @@ function RouteWorld() {
       <Signals />
       <SpeedBoards />
       <LinesideBoards />
+      <TrackMachines />
       <IncidentBoards />
       <DerailmentSite />
       <PassDust />

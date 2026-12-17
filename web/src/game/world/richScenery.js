@@ -12,7 +12,8 @@
 // two layers: "far" (houses, trees, towers — drawn to the scenery distance) and
 // "near" (animals, small props, bushes, wires — drawn to the detail distance).
 // Placement is seeded: the same world every run.
-import { ROUTE, STATIONS, ROAD, LEVEL_CROSSINGS, DOUBLE_LINE, TRACK } from '../config/gameConfig.js';
+import { ROUTE, STATIONS, ROAD, LEVEL_CROSSINGS, DOUBLE_LINE, TRACK, SIGNALS, BRIDGES, TUNNELS } from '../config/gameConfig.js';
+import { pickNeutralSection } from './neutralSection.js';
 import { route } from '../state/gameStore.js';
 import { terrain } from './terrain.js';
 import { onRoad, highwayOffset, crossRoadSpan, CROSS_HALF_WIDTH } from './roadLayout.js';
@@ -21,7 +22,7 @@ import { biomeFor } from './biomes.js';
 import { lines } from './trackLayout.js';
 import { seededRandom } from './geometry.js';
 import { Kit } from './kit.js';
-import { TILE } from './sceneryAtlas.js';
+import { TILE, AD_COUNT } from './sceneryAtlas.js';
 import { Occupancy } from './occupancy.js';
 import { HOUSES } from './models/houses.js';
 import * as P from './models/props.js';
@@ -749,6 +750,158 @@ export function buildRichScenery(classic, density = 1) {
     }
   }
 
+  // ---- 10d. track gangs at work (A4, docs/WORLD_AND_FLEET_PLAN.md §6): every 3–6 km a gang of trackmen
+  // in orange stands on the cess beside one line with their tools, one or two carrying ballast baskets on
+  // their heads, and a lookout with a red and a green flag stands 150 m back, facing the trains that come
+  // towards them. The look, the spacing and the 150 m are game assumptions (no IR source found yet).
+  // Own random stream (9401). People go to the villager crowds, tools into the near kits (0 draw calls).
+  const gangs = [];
+  {
+    const gr = seededRandom(9401);
+    const yards = lines.filter((l) => l.id !== 'main' && l.id !== 'down');
+    const clearOf = (s, lat) =>
+      !overTunnelOrBridge(s) &&
+      !STATIONS.some((st) => s > st.platformStart - 300 && s < st.platformEnd + 300) &&
+      !yards.some((l) => s > l.from - 10 && s < l.to + 10 && Math.abs(lat - l.offsetAt(s)) < 8) &&
+      !onRoad(s, lat, 3, 0.5) &&
+      !T.underwater(s, lat) &&
+      occ.at(s, lat) < 2;
+    const ORANGE = ['#f26a1b', '#ff7a1a', '#e8601a'];
+    const trackman = (s, lat, faceDir, anim = ANIM.stand, extra = {}, load = 0) => {
+      const pos = place(s, lat);
+      const base = randomPerson(gr, 'man');
+      const person = { ...base, top: ORANGE[Math.floor(gr() * 3)], bottom: gr() < 0.6 ? '#2b3550' : '#4a4038', headLoad: load, bag: 0 };
+      people.push({ x: pos.x, y: T.groundY(s, lat), z: pos.z, yaw: personYaw(faceDir[0], faceDir[1]), person, anim, phase: gr(), ...extra });
+      return pos;
+    };
+    const tool = (s, lat, fn) => {
+      const pos = place(s, lat);
+      const kit = kitAt('near', pos.x, pos.z);
+      kit.place(pos.x, T.groundY(s, lat), pos.z, -heading(s) + (gr() - 0.5) * 0.8);
+      fn(kit);
+    };
+    for (let s = 1500 + gr() * 2000; s < L - 400; s += 3000 + gr() * 3000) {
+      const left = gr() < 0.5;
+      const track = left ? 0 : DOUBLE_LINE ? -5.3 : 0;
+      const out = left ? 1 : -1; // away from the track
+      const lat0 = track + out * 3.3;
+      const lookS = s + (left ? -150 : 150); // trains on this line come from here
+      if (!clearOf(s, lat0) || !clearOf(s + 10, lat0) || !clearOf(lookS, lat0)) continue;
+      route.sample(s, _p);
+      const toTrack = [-_p.lx * out, -_p.lz * out];
+      const along = [Math.cos(_p.heading), Math.sin(_p.heading)];
+      const n = 4 + Math.floor(gr() * 3);
+      for (let k = 0; k < n; k++) {
+        const ss = s + k * (2.2 + gr() * 1.6);
+        const ll = lat0 + out * gr() * 1.3;
+        if (k === n - 1 && gr() < 0.8) {
+          // carrying a basket of ballast along the cess
+          trackman(ss, lat0 + out * 1.6, gr() < 0.5 ? along : [-along[0], -along[1]], ANIM.walk, { speed: 0.7 + gr() * 0.2, range: 10 + gr() * 8 }, 1);
+        } else trackman(ss, ll, toTrack);
+      }
+      // tools on the cess: shovels, crowbars, a pickaxe, the gang's tool box
+      for (let k = 0; k < 4; k++) {
+        const ts = s + gr() * n * 3;
+        tool(ts, lat0 + out * (0.4 + gr() * 1.2), (kit) => {
+          const kind = k % 4;
+          if (kind === 0) {
+            kit.rod(-0.6, 0.03, 0, 0.45, 0.03, 0, 0.035, '#7a5a3a'); // shovel handle
+            kit.box(0.45, 0.75, 0.01, 0.05, -0.13, 0.13, '#5c5f62'); // blade
+          } else if (kind === 1) kit.rod(-0.8, 0.03, 0, 0.8, 0.03, 0.05, 0.03, '#3b3d40'); // crowbar
+          else if (kind === 2) {
+            kit.rod(-0.45, 0.03, 0, 0.45, 0.03, 0, 0.032, '#7a5a3a'); // pickaxe handle
+            kit.box(0.4, 0.48, 0.0, 0.07, -0.32, 0.32, '#4a4c4f'); // head
+          } else kit.box(-0.35, 0.35, 0, 0.32, -0.2, 0.2, '#2f5d9b'); // tool box
+        });
+      }
+      occ.mark(s + n * 1.5, lat0 + out * 0.8, n * 3 + 4, 3, 2);
+      // the lookout: faces the oncoming trains, a flag in each hand (red in the right, green in the left)
+      const away = left ? [-along[0], -along[1]] : along;
+      const pos = trackman(lookS, lat0 + out * 0.6, away);
+      const yaw = personYaw(away[0], away[1]);
+      const kit = kitAt('near', pos.x, pos.z);
+      kit.place(pos.x, T.groundY(lookS, lat0 + out * 0.6), pos.z, yaw);
+      for (const [z, col] of [
+        [0.27, '#d4231c'],
+        [-0.27, '#2f9a3a'],
+      ]) {
+        kit.rod(0.02, 0.86, z, 0.06, 1.75, z * 1.15, 0.012, '#6b4a2a'); // stick in the hand
+        kit.box(0.06, 0.4, 1.47, 1.73, z * 1.15 - 0.006, z * 1.15 + 0.006, col); // the flag
+      }
+      occ.mark(lookS, lat0 + out * 0.6, 1.5, 1.5, 2);
+      gangs.push({ s, lookS, left });
+    }
+  }
+
+  // ---- 10e. litter (A11, docs/WORLD_AND_FLEET_PLAN.md §6): rubbish heaps at the edge of the railway land
+  // in towns (and now and then near a village), and plastic bags, bottles and paper strewn along the cess
+  // in towns and on station approaches (never on the platforms). Where and how much is a game assumption.
+  // Own random stream (9501); merged into the near kits (0 draw calls).
+  {
+    const lr = seededRandom(9501);
+    const yards = lines.filter((l) => l.id !== 'main' && l.id !== 'down');
+    const BITS = ['#e8e6e0', '#e8e6e0', '#2f62b5', '#d9508a', '#1d1d1d', '#1d1d1d', '#3b8f3b', '#e4c43a', '#a8875a', '#b8322a', '#f0f0ea'];
+    const bit = () => BITS[Math.floor(lr() * BITS.length)];
+    const onPlatform = (s) => STATIONS.some((st) => s > st.platformStart - 40 && s < st.platformEnd + 40);
+    const nearYard = (s, lat, d) => yards.some((l) => s > l.from - 10 && s < l.to + 10 && Math.abs(lat - l.offsetAt(s)) < d);
+    const ok = (s, lat) => !overTunnelOrBridge(s) && !onPlatform(s) && !nearYard(s, lat, 2.6) && !onRoad(s, lat, 0.5, 0.3) && !T.underwater(s, lat) && occ.at(s, lat) < 2;
+    // a flat scrap lying on the ground (both faces, so it shows from any side)
+    const scrap = (s, lat) => {
+      const pos = place(s, lat);
+      const kit = kitAt('near', pos.x, pos.z);
+      kit.place(pos.x, T.groundY(s, lat) + 0.02, pos.z, lr() * Math.PI * 2);
+      const a = 0.12 + lr() * 0.22, b = 0.09 + lr() * 0.15, c = bit();
+      kit.tri(-a, 0, -b, a, 0, -b * 0.4, 0, lr() * 0.05, b, c);
+      kit.tri(-a, 0, -b, 0, lr() * 0.05, b, a, 0, -b * 0.4, c);
+    };
+    const town = (s) => townAt(s) > 0;
+    const approach = (s) => STATIONS.some((st) => (s > st.platformStart - 250 && s < st.platformStart - 40) || (s > st.platformEnd + 40 && s < st.platformEnd + 250));
+    const cess = DOUBLE_LINE ? [[0, 1], [-5.3, -1]] : [[0, 1], [0, -1]];
+    for (let s = 20; s < L - 20; s += 5) {
+      const dense = approach(s) ? 0.95 : town(s) ? 0.6 : 0;
+      if (dense === 0) continue;
+      for (const [track, out] of cess) {
+        if (lr() > dense) continue;
+        const n = 2 + Math.floor(lr() * (approach(s) ? 6 : 3));
+        for (let k = 0; k < n; k++) {
+          const ss = s + lr() * 5;
+          const lat = track + out * (2.9 + lr() * 3);
+          if (ok(ss, lat)) scrap(ss, lat);
+        }
+      }
+    }
+    // heaps: a low mound of refuse with bags and scraps on it
+    const heap = (s, lat) => {
+      const w = 2.8 + lr() * 2.8, d = 2 + lr() * 1.8, h = 0.5 + lr() * 0.45;
+      if (!ok(s, lat) || !ok(s - w / 2, lat) || !ok(s + w / 2, lat)) return;
+      const ys = [-w / 2, w / 2].flatMap((ds) => [-d / 2, d / 2].map((dl) => T.groundY(s + ds, lat + dl)));
+      if (Math.max(...ys) - Math.min(...ys) > 0.3) return;
+      const pos = place(s, lat);
+      const kit = kitAt('near', pos.x, pos.z);
+      kit.place(pos.x, Math.min(...ys), pos.z, -heading(s) + (lr() - 0.5) * 0.6);
+      const base = lr() < 0.5 ? '#4b4136' : '#56493b';
+      kit.hip(-w / 2, w / 2, 0, h, -d / 2, d / 2, base);
+      // a second, smaller mound overlapping the first, so the heap is not one neat pyramid
+      const ox = (lr() - 0.5) * w * 0.5, oz = (lr() - 0.5) * d * 0.4;
+      kit.hip(ox - w * 0.3, ox + w * 0.3, 0, h * 0.75, oz - d * 0.3, oz + d * 0.3, '#3f372e');
+      // bags and scraps pressed into the slopes: rounded lumps (hips), sunk a little into the heap
+      for (let k = 0; k < 18 + lr() * 12; k++) {
+        const x = (lr() - 0.5) * w * 0.85, z = (lr() - 0.5) * d * 0.85, r = 0.1 + lr() * 0.16;
+        // the hip's surface: side planes fall across z, end planes over the last `inset` metres of x
+        const inset = Math.min(w / 2 - 0.01, d / 2);
+        const y = h * Math.max(0, Math.min(1 - Math.abs(z) / (d / 2), (w / 2 - Math.abs(x)) / inset));
+        kit.hip(x - r, x + r, y - 0.05, y + r * 0.55, z - r * 0.8, z + r * 0.8, bit());
+      }
+      occ.mark(s, lat, w + 0.5, d + 0.5, 2);
+    };
+    for (let s = 200 + lr() * 200; s < L - 100; s += 120 + lr() * 220) {
+      const village = (ROUTE.scenery?.villages ?? []).some((v) => Math.abs(v - s) < 300);
+      if (!(town(s) || (village && lr() < 0.35))) continue;
+      const [track, out] = cess[Math.floor(lr() * 2)];
+      heap(s, track + out * (6.5 + lr() * 7));
+    }
+  }
+
   // ---- 11. herds in the fields (with egrets and a herder), farmers at work, cows on the verge
   const herdMix = HERD[biomeKey] ?? HERD.plains;
   for (const f of classic.fields) {
@@ -777,6 +930,271 @@ export function buildRichScenery(classic, density = 1) {
     }
   }
 
+  // ---- 11b. signal cabins and hoardings (A6, A12, docs/WORLD_AND_FLEET_PLAN.md §6). Own random stream (9601);
+  // merged into the near kits (0 draw calls). Every placement is tried on level, dry, unoccupied ground off
+  // the roads; anything that does not fit is skipped.
+  {
+    const cr = seededRandom(9601);
+    const yards = lines.filter((l) => l.id !== 'main' && l.id !== 'down');
+    const outerLat = (s, side) => {
+      let lat = side > 0 ? 0 : DOUBLE_LINE ? -5.3 : 0;
+      for (const l of yards) if (s > l.from - 5 && s < l.to + 5) lat = side > 0 ? Math.max(lat, l.offsetAt(s)) : Math.min(lat, l.offsetAt(s));
+      return lat;
+    };
+    const fitsHere = (s, lat, w, d, level = 0.5) => {
+      if (overTunnelOrBridge(s - w / 2) || overTunnelOrBridge(s + w / 2)) return false;
+      const ys = [];
+      for (const ds of [-w / 2, 0, w / 2]) {
+        for (const dl of [-d / 2, 0, d / 2]) {
+          if (onRoad(s + ds, lat + dl, 1, 0.8) || T.underwater(s + ds, lat + dl) || occ.at(s + ds, lat + dl) >= 2) return false;
+          ys.push(T.groundY(s + ds, lat + dl));
+        }
+      }
+      return Math.max(...ys) - Math.min(...ys) < level;
+    };
+    // the structure is built with the track on its local −z side; on the left of the line it is turned round
+    const build = (s, lat, fn) => {
+      const pos = place(s, lat);
+      const kit = kitAt('near', pos.x, pos.z);
+      const ys = [-3, 3].flatMap((ds) => [-2, 2].map((dl) => T.groundY(s + ds, lat + dl)));
+      kit.place(pos.x, Math.min(...ys), pos.z, -heading(s));
+      kit.sub(0, 0, 0, lat > 0 ? Math.PI : 0, 0, 0, () => fn(kit));
+    };
+
+    // A6 signal cabins: a two-storey cabin at each end of a station that has loop lines ("A" cabin at one end,
+    // "B" at the other, as in IR station working rules). Brick relay room below, the glazed operating floor
+    // above (windows all round, so the cabinman sees the whole yard), a hipped roof and an outside stair.
+    // Its exact distance from the platform end and its look are game assumptions.
+    const cabin = (k) => {
+      k.box(-3.8, 3.8, 0, 0.45, -2.5, 2.5, '#8d8a82'); // plinth
+      k.box(-3.6, 3.6, 0.45, 3.4, -2.3, 2.3, '#b9653f', { tile: TILE.BRICK, tw: 2 }); // relay room
+      k.box(-3.75, 3.75, 3.4, 3.6, -2.45, 2.45, '#d9d4c7'); // floor slab
+      k.box(-3.6, 3.6, 3.6, 4.3, -2.3, 2.3, '#e8dcc0'); // sill wall
+      k.box(-3.55, 3.55, 4.3, 5.7, -2.25, 2.25, '#26343c'); // glazing all round
+      for (const x of [-3.58, -1.8, 0, 1.8, 3.58]) for (const z of [-2.28, 2.28]) k.box(x - 0.06, x + 0.06, 4.3, 5.7, z - 0.04, z + 0.04, '#e8dcc0'); // mullions
+      for (const z of [-1.1, 0, 1.1]) for (const x of [-3.58, 3.58]) k.box(x - 0.04, x + 0.04, 4.3, 5.7, z - 0.06, z + 0.06, '#e8dcc0');
+      k.box(-3.6, 3.6, 5.7, 6.05, -2.3, 2.3, '#e8dcc0'); // lintel band
+      k.box(-4.3, 4.3, 6.05, 6.2, -3.0, 3.0, '#7a3a2a'); // eaves (deep overhang against the sun)
+      k.hip(-4.3, 4.3, 6.2, 7.4, -3.0, 3.0, '#8a3e2c', TILE.ROOF_TILES, 1.5);
+      // outside stair on the side away from the track, to a landing and the door
+      for (let i = 0; i < 12; i++) {
+        const x = -3.2 + i * 0.3;
+        const y = 0.45 + i * 0.26;
+        k.box(x, x + 0.32, y, y + 0.26, 2.3, 3.2, '#9a958b');
+      }
+      k.box(0.4, 1.9, 3.4, 3.6, 2.3, 3.3, '#9a958b'); // landing
+      k.box(1.0, 1.9, 3.6, 5.6, 2.27, 2.31, '#5a3a24'); // door
+      for (const x of [-3.2, 0.4, 1.9]) k.box(x - 0.03, x + 0.03, 0.45, 4.55, 3.22, 3.26, '#3f4448'); // handrail posts
+      k.box(-3.2, 1.9, 4.5, 4.55, 3.22, 3.26, '#3f4448');
+      k.box(-2.6, 2.6, 2.3, 2.9, -2.33, -2.3, '#f2c230'); // cabin name board (plain: lettering not drawn)
+      k.box(-2.4, 2.4, 2.4, 2.8, -2.34, -2.33, '#1d1d1d', { faces: 'z' });
+    };
+    for (const st of STATIONS) {
+      const loops = yards.some((l) => l.from < st.platformEnd && l.to > st.platformStart);
+      if (!loops) continue;
+      for (const [end, dir] of [[st.platformStart, -1], [st.platformEnd, 1]]) {
+        let done = false;
+        for (let tries = 0; tries < 8 && !done; tries++) {
+          const s = end + dir * (70 + cr() * 90);
+          if (s < 60 || s > L - 60) continue; // not off the ends of the route
+          const side = tries % 2 ? -1 : 1;
+          const lat = outerLat(s, side) + side * (7.5 + cr() * 3);
+          if (!fitsHere(s, lat, 9.5, 7, 0.6)) continue;
+          build(s, lat, cabin);
+          occ.mark(s, lat, 10, 7.5, 2);
+          done = true;
+        }
+      }
+    }
+
+    // A12 hoardings: big roadside-style billboards on railway land in towns, facing the line. Set back at
+    // least their height + 3 m from the track centre (the clearance quoted in a 2001 court record after a
+    // hoarding fell on the track at Guindy; see the plan doc). Generic artwork only (the wall-ad tiles, no brands).
+    const hoarding = (k, ad, h) => {
+      const top = h, bottom = h - 3.2;
+      for (const x of [-2.6, 2.6]) {
+        k.box(x - 0.15, x + 0.15, 0, 0.3, -0.35, 0.35, '#8d8a82'); // footing
+        k.box(x - 0.09, x + 0.09, 0, top, -0.09, 0.09, '#5d6266'); // post
+        k.box(x - 0.05, x + 0.05, 0.3, bottom, 0.1, 1.4, '#5d6266', { faces: 'xX' }); // back strut (seen from the side)
+      }
+      k.box(-3.3, 3.3, bottom - 0.12, top + 0.08, 0.1, 0.25, '#4b5054'); // steel frame
+      k.box(-3.2, 3.2, bottom, top, -0.05, 0.1, '#ffffff', { front: TILE.AD + ad, frontColor: '#ffffff', faces: 'zXxY' });
+      k.box(-3.3, 3.3, bottom - 0.35, bottom - 0.25, -0.55, 0.1, '#4b5054'); // walkway for the poster crew
+      for (const x of [-2.2, 0, 2.2]) k.box(x - 0.03, x + 0.03, top + 0.08, top + 0.5, -0.5, -0.44, '#3f4448'); // lamp arms
+    };
+    for (let s = 300 + cr() * 400; s < L - 200; s += 300 + cr() * 450) {
+      if (townAt(s) <= 0 || STATIONS.some((st) => s > st.platformStart - 60 && s < st.platformEnd + 60)) continue;
+      const side0 = cr() < 0.5 ? 1 : -1;
+      const h = 6.5 + cr() * 2; // top of the panel
+      const ad = Math.floor(cr() * AD_COUNT);
+      const far = cr() * 6;
+      let lat = null;
+      for (const [side, extra] of [[side0, far], [side0, far + 5], [-side0, far], [-side0, far + 5]]) {
+        const l = outerLat(s, side) + side * (h + 3 + 1 + extra);
+        if (fitsHere(s, l, 7.5, 2.5, 1.2)) {
+          lat = l;
+          break;
+        }
+      }
+      if (lat === null) continue;
+      // turned ~35° so the face looks back towards the trains approaching on that side (a game assumption)
+      const turn = 0.6 * (lat > 0 ? -1 : 1);
+      build(s, lat, (k) => k.sub(0, 0, 0, turn, 0, 0, () => hoarding(k, ad, h)));
+      occ.mark(s, lat, 7.5, 2.5, 2);
+    }
+
+    // A10 culverts: where the line runs on an embankment, now and then a pipe culvert passes under it for the
+    // rain water, with a concrete headwall, wing walls and a stone apron at each toe of the bank and a shallow
+    // drain leading off. Spacing (at most one per 0.6–1.2 km, wherever the bank is over 0.6 m high) is a game assumption.
+    const toeOf = (s, side) => {
+      const base = side > 0 ? 0 : DOUBLE_LINE ? -5.3 : 0;
+      const yTrack = T.groundY(s, base + side * 3.5);
+      for (let d = 4; d < 30; d += 0.5) {
+        const lat = base + side * d;
+        if (yTrack - T.groundY(s, lat) < 0.6) continue;
+        if (Math.abs(T.groundY(s, lat + side * 1.5) - T.groundY(s, lat)) < 0.12) return lat + side * 0.6; // flat ground: the toe
+      }
+      return null;
+    };
+    const headwall = (k) => {
+      k.box(-1.8, 1.8, 0, 1.3, -0.25, 0.1, '#a19c92', { tile: TILE.CONCRETE, tw: 2 }); // headwall
+      k.box(-0.5, 0.5, 0.15, 1.05, 0.08, 0.12, '#151515', { faces: 'Z' }); // pipe mouth
+      k.box(-0.6, 0.6, 1.05, 1.2, 0.08, 0.14, '#8d8a82'); // lintel
+      for (const x of [-1.8, 1.5]) k.box(x, x + 0.3, 0, 1.0, 0.1, 1.6, '#a19c92'); // wing walls
+      k.box(-1.5, 1.5, 0, 0.08, 0.1, 2.4, '#7b7468'); // stone apron
+      k.box(-0.55, 0.55, 0.0, 0.05, 2.4, 7, '#5f6a4f'); // drain channel, damp and weedy
+    };
+    let lastCulvert = -1e9;
+    for (let s = 300; s < L - 200; s += 50) {
+      if (s - lastCulvert < 600 + cr() * 600) continue;
+      if (overTunnelOrBridge(s - 20) || overTunnelOrBridge(s + 20) || STATIONS.some((st) => s > st.platformStart - 150 && s < st.platformEnd + 150)) continue;
+      const toes = [1, -1].map((side) => toeOf(s, side));
+      if (toes.some((t) => t === null)) continue;
+      if (!toes.every((lat) => fitsHere(s, lat + Math.sign(lat) * 2, 4, 5, 0.6))) continue;
+      for (const lat of toes) {
+        build(s, lat, headwall);
+        occ.mark(s, lat + Math.sign(lat) * 2.5, 4, 6, 2);
+      }
+      lastCulvert = s;
+    }
+    // A10 side drains: on level ground in towns and on station approaches, a concrete-lined drain runs along
+    // the cess for 60–220 m (two low kerbs with dark, stagnant water between). Where and how long: game assumption.
+    for (let s = 300 + cr() * 300; s < L - 300; s += 250 + cr() * 500) {
+      const near = STATIONS.some((st) => (s > st.platformStart - 500 && s < st.platformStart - 60) || (s > st.platformEnd + 60 && s < st.platformEnd + 500));
+      if (!near && townAt(s) <= 0) continue;
+      const len = 60 + cr() * 160;
+      const side = cr() < 0.5 ? 1 : -1;
+      const lat = outerLat(s, side) + side * (5.6 + cr() * 0.8);
+      let ok = true;
+      for (let ds = 0; ds <= len && ok; ds += 10) {
+        const ss = s + ds;
+        ok = !overTunnelOrBridge(ss) && !onRoad(ss, lat, 1, 1) && !T.underwater(ss, lat) && occ.at(ss, lat) < 2 && Math.abs(T.groundY(ss, lat) - T.groundY(ss, lat - side * 2)) < 0.2;
+        ok &&= !STATIONS.some((st) => ss > st.platformStart - 60 && ss < st.platformEnd + 60);
+        ok &&= Math.abs(outerLat(ss, side) - outerLat(s, side)) < 0.5; // no yard track swings over it
+      }
+      if (!ok) continue;
+      // in 10 m pieces, each laid along the track at its own heading (the line may curve)
+      for (let ds = 0; ds < len; ds += 10) {
+        const ss = s + ds + 5;
+        const pos = place(ss, lat);
+        const kit = kitAt('near', pos.x, pos.z);
+        kit.place(pos.x, T.groundY(ss, lat), pos.z, -heading(ss));
+        kit.box(-5.05, 5.05, -0.1, 0.16, -0.62, -0.47, '#9b968c'); // kerb
+        kit.box(-5.05, 5.05, -0.1, 0.16, 0.47, 0.62, '#9b968c');
+        kit.box(-5.05, 5.05, -0.1, 0.05, -0.47, 0.47, ds % 20 ? '#3c4232' : '#353b2d', { faces: 'Y' }); // water
+        occ.mark(ss, lat, 10, 1.4, 2);
+      }
+    }
+
+    // A7 traction power (AC Traction Manual): a sectioning and paralleling post (SP) stands midway between two
+    // feeding posts AT the neutral section, so it goes beside the neutral section the A2 boards mark (one per
+    // route at most). A traction substation (TSS) with its feeding post stands beside one station per route
+    // (which station, the yard sizes and the equipment layout are game assumptions). Both are fenced yards built
+    // in local metres: x along the track, the fence's track side at z = 0, the yard running away from the line.
+    const fence = (k, w, d) => {
+      for (let x = -w / 2; x <= w / 2 + 0.01; x += 2.5) for (const z of [0, d]) k.box(x - 0.04, x + 0.04, 0, 2.2, z - 0.04, z + 0.04, '#4b5054');
+      for (let z = 2.5; z < d; z += 2.5) for (const x of [-w / 2, w / 2]) k.box(x - 0.04, x + 0.04, 0, 2.2, z - 0.04, z + 0.04, '#4b5054');
+      for (const y of [0.3, 1.25, 2.15]) {
+        for (const z of [0, d]) k.box(-w / 2, w / 2, y, y + 0.03, z - 0.02, z + 0.02, '#6d7377');
+        for (const x of [-w / 2, w / 2]) k.box(x - 0.02, x + 0.02, y, y + 0.03, 0, d, '#6d7377');
+      }
+      k.box(-w / 2, w / 2, 0, 0.06, 0, d, '#8f8b84', { faces: 'Y' }); // gravel yard
+      k.box(-1.6, 1.6, 0.06, 1.9, -0.02, 0.02, '#c8a21c', { faces: 'zZ' }); // gate with the danger board colours
+      k.box(-0.5, 0.5, 2.25, 2.95, -0.05, -0.03, '#f2f2f2', { faces: 'z' }); // danger board
+      k.box(-0.42, 0.42, 2.33, 2.87, -0.06, -0.05, '#c62828', { faces: 'z' });
+    };
+    const transformer = (k, x, z) => {
+      k.box(x - 1.6, x + 1.6, 0, 0.5, z - 1.4, z + 1.4, '#9a958b'); // plinth
+      k.box(x - 1.2, x + 1.2, 0.5, 3.2, z - 1.0, z + 1.0, '#6f7f70'); // tank
+      for (let i = -3; i <= 3; i++) k.box(x - 1.55, x - 1.2, 0.8, 2.9, z + i * 0.28 - 0.05, z + i * 0.28 + 0.05, '#5f6f60'); // radiator fins
+      k.box(x - 0.6, x + 0.6, 3.2, 3.9, z - 0.4, z + 0.4, '#5f6f60'); // conservator
+      for (const bz of [-0.6, 0, 0.6]) k.rod(x + 0.6, 3.2, z + bz, x + 0.6, 4.4, z + bz, 0.09, '#7a4a32'); // bushings
+    };
+    const gantry = (k, x0, x1, z, h) => {
+      for (const x of [x0, x1]) k.box(x - 0.18, x + 0.18, 0, h, z - 0.18, z + 0.18, '#7b8186');
+      k.box(x0 - 0.2, x1 + 0.2, h - 0.35, h, z - 0.15, z + 0.15, '#7b8186');
+      for (let x = x0 + 1; x < x1; x += 1.6) k.rod(x, h - 0.35, z, x, h - 1.0, z, 0.07, '#7a4a32'); // hanging insulators
+    };
+    const controlRoom = (k, x, z, w, d) => {
+      k.box(x - w / 2, x + w / 2, 0, 3.2, z, z + d, '#e3dccb', { tile: TILE.WIN, tw: 4 });
+      k.box(x - w / 2 - 0.3, x + w / 2 + 0.3, 3.2, 3.45, z - 0.3, z + d + 0.3, '#c9c2b2'); // flat roof slab
+      k.box(x - 0.5, x + 0.5, 0, 2.2, z - 0.02, z, '#5a3a24', { faces: 'z' }); // door
+    };
+    const nsAt = pickNeutralSection(route, { stations: STATIONS, signals: SIGNALS, levelCrossings: LEVEL_CROSSINGS, bridges: BRIDGES, tunnels: TUNNELS });
+    if (nsAt !== null) {
+      // SP: two interrupter bays and a small control room, about 14 × 10 m
+      for (const side of [-1, 1]) {
+        const lat = outerLat(nsAt, side) + side * (9 + cr() * 3);
+        if (!fitsHere(nsAt, lat + side * 5, 15, 11, 0.6)) continue;
+        build(nsAt, lat, (k) => {
+          fence(k, 14, 10);
+          for (const x of [-3.5, 1.5]) {
+            k.box(x - 0.8, x + 0.8, 0, 0.4, 3, 5, '#9a958b');
+            k.box(x - 0.5, x + 0.5, 0.4, 1.9, 3.4, 4.6, '#8d9aa3'); // interrupter tank
+            k.rod(x, 1.9, 4, x, 3.0, 4, 0.1, '#7a4a32');
+          }
+          gantry(k, -5.5, 3.5, 2.2, 6.5);
+          controlRoom(k, 4.8, 6.3, 3.6, 3);
+        });
+        occ.mark(nsAt, lat + side * 5, 15, 11, 2);
+        break;
+      }
+    }
+    // TSS: two traction transformers, a gantry, a control room, ~36 × 26 m, near a station away from the platforms
+    {
+      const order = [...STATIONS].sort(() => cr() - 0.5);
+      let placed = false;
+      for (const st of order) {
+        for (const [end, dir] of [[st.platformEnd, 1], [st.platformStart, -1]]) {
+          for (const side of [-1, 1]) {
+            if (placed) break;
+            const s = end + dir * (250 + cr() * 250);
+            if (s < 100 || s > L - 100 || nsAt !== null && Math.abs(s - nsAt) < 2000) continue;
+            const lat = outerLat(s, side) + side * (14 + cr() * 8);
+            if (!fitsHere(s, lat + side * 13, 38, 27, 0.8)) continue;
+            build(s, lat, (k) => {
+              fence(k, 36, 26);
+              transformer(k, -8, 14);
+              transformer(k, 4, 14);
+              gantry(k, -16, 16, 6, 9);
+              gantry(k, -16, 16, 21, 9);
+              for (const x of [-12, -2, 9]) k.box(x - 0.6, x + 0.6, 0, 2.1, 9.5, 10.3, '#8d9aa3'); // circuit breakers
+              controlRoom(k, 12.5, 16, 7, 6);
+              // feeding post: the feeder leaves the gantry towards the line on two tall poles
+              for (const x of [-10, 10]) {
+                k.box(x - 0.15, x + 0.15, 0, 10.5, -1.5, -1.2, '#7b8186');
+                k.rod(x, 10.3, -1.35, x, 9.0, 6, 0.04, '#2a2a2a');
+              }
+            });
+            occ.mark(s, lat + side * 13, 38, 28, 2);
+            placed = true;
+          }
+        }
+        if (placed) break;
+      }
+    }
+  }
+
   // ---- 12. classic trees now standing inside a building are removed
   for (const list of [classic.roundTrees, classic.tallTrees, classic.palms]) {
     for (const t of list) if (!removed.has(t) && occ.at(t.s, t.lat) >= 2) removed.add(t);
@@ -784,7 +1202,7 @@ export function buildRichScenery(classic, density = 1) {
   // Turn every patch into its finished geometry now and drop the kits' working
   // arrays (kit.build() then returns the same geometry; see Kit.finish).
   for (const map of [far, near]) for (const kit of map.values()) kit.finish();
-  return { far, near, removed, people };
+  return { far, near, removed, people, gangs };
 }
 
 // The villagers list is read by Crowds.jsx (people are drawn by the crowd shader).
