@@ -191,6 +191,102 @@ export function makeBallastTexture() {
 }
 
 /**
+ * Rich-scenery ballast (T1, plan WORLD_AND_FLEET_PLAN.md): angular crushed
+ * granite with dark gaps, lit from the upper left, plus a matching height
+ * canvas used as a bump map so the stones read as 3D. Indian Railways track
+ * ballast is crushed hard stone graded 25–65 mm (RDSO IRS-GE-1); one
+ * tile here is 3 m along the track (uvScale 3) over 512 px, so a stone is
+ * ~4–10 cm across. No stain band: the rich ballast gets its dirt from vertex
+ * colours (TrackRoute.jsx), so the shoulders stay clean grey.
+ * @returns {{ map: THREE.Texture, bump: THREE.Texture }}
+ */
+export function makeRichBallastTexture() {
+  const size = 512;
+  const col = document.createElement('canvas');
+  const hgt = document.createElement('canvas');
+  col.width = col.height = hgt.width = hgt.height = size;
+  const g = col.getContext('2d');
+  const h = hgt.getContext('2d');
+  g.fillStyle = '#3a3632'; // the dark gaps between stones
+  g.fillRect(0, 0, size, size);
+  h.fillStyle = '#000';
+  h.fillRect(0, 0, size, size);
+  const rand = seededRandom(17);
+  // granite greys, a few bluish basalt and brownish weathered stones
+  const tones = [
+    [128, 124, 118], [112, 108, 103], [142, 138, 131], [98, 95, 92],
+    [120, 118, 116], [104, 106, 110], [135, 126, 114], [88, 85, 82], [150, 146, 139],
+  ];
+  const stone = (cx, cy, r) => {
+    const n = 5 + Math.floor(rand() * 3);
+    const rot = rand() * Math.PI * 2;
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = rot + (i / n) * Math.PI * 2 + (rand() - 0.5) * 0.6;
+      const rr = r * (0.7 + rand() * 0.45);
+      pts.push([cx + Math.cos(a) * rr, cy + Math.sin(a) * rr * (0.75 + rand() * 0.3)]);
+    }
+    const path = (ctx, k = 1) => {
+      ctx.beginPath();
+      pts.forEach(([x, y], i) => {
+        const px = cx + (x - cx) * k;
+        const py = cy + (y - cy) * k;
+        if (i) ctx.lineTo(px, py);
+        else ctx.moveTo(px, py);
+      });
+      ctx.closePath();
+    };
+    const [r0, g0, b0] = tones[Math.floor(rand() * tones.length)];
+    const v = 0.85 + rand() * 0.3;
+    const c = (m) => `rgb(${Math.min(255, r0 * v * m) | 0},${Math.min(255, g0 * v * m) | 0},${Math.min(255, b0 * v * m) | 0})`;
+    // body, a lit face toward the upper left, a darker rim
+    g.fillStyle = c(0.78);
+    path(g);
+    g.fill();
+    g.fillStyle = c(1.0);
+    g.save();
+    g.translate(-r * 0.12, -r * 0.12);
+    path(g, 0.78);
+    g.fill();
+    g.restore();
+    g.fillStyle = c(1.18);
+    g.save();
+    g.translate(-r * 0.25, -r * 0.25);
+    path(g, 0.4);
+    g.fill();
+    g.restore();
+    // height: rim low, centre high
+    h.fillStyle = 'rgb(90,90,90)';
+    path(h);
+    h.fill();
+    h.fillStyle = 'rgb(170,170,170)';
+    path(h, 0.7);
+    h.fill();
+    h.fillStyle = 'rgb(235,235,235)';
+    path(h, 0.35);
+    h.fill();
+  };
+  // draw each stone and its wrapped copies so the tile repeats without seams
+  const wrapped = (cx, cy, r) => {
+    for (const dx of [-size, 0, size]) {
+      for (const dy of [-size, 0, size]) {
+        if (cx + dx + r * 1.3 < 0 || cx + dx - r * 1.3 > size || cy + dy + r * 1.3 < 0 || cy + dy - r * 1.3 > size) continue;
+        stone(cx + dx, cy + dy, r);
+      }
+    }
+  };
+  // larger stones first, smaller ones fill the gaps
+  for (let i = 0; i < 1700; i++) wrapped(rand() * size, rand() * size, 6 + rand() * 6);
+  for (let i = 0; i < 1400; i++) wrapped(rand() * size, rand() * size, 3 + rand() * 3);
+  // fine dust in the gaps
+  for (let i = 0; i < 2500; i++) {
+    g.fillStyle = `rgba(${90 + rand() * 40},${80 + rand() * 30},${65 + rand() * 25},${0.25 + rand() * 0.3})`;
+    g.fillRect(rand() * size, rand() * size, 1 + rand() * 1.5, 1 + rand() * 1.5);
+  }
+  return { map: canvasTexture(col), bump: canvasTexture(hgt, { srgb: false }) };
+}
+
+/**
  * Building facade: rows of windows with sunshades and floor bands, on a white
  * base so per-instance colours can tint the plaster (pink, yellow, blue…).
  * One tile = one floor (3 m) × one bay (4 m).

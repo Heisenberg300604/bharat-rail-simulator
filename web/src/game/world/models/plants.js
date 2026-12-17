@@ -168,4 +168,22 @@ export function grass(kb, rand, sc = 1, color = '#8a9a52') {
   }
 }
 
-export const PLANTS = { peepal, banyan, mango, neem, areca, palmyra, banana, bamboo, scrub, bush, grass };
+/**
+ * Low verge grass by the track (doob grass and weeds, T2): a short clump of
+ * blades in mixed shades from `cols`, leaning outward. ~24 triangles.
+ */
+export function verge(kb, rand, sc = 1, cols = ['#7d9a45']) {
+  const n = 9 + Math.floor(rand() * 7);
+  for (let k = 0; k < n; k++) {
+    const a = rand() * Math.PI * 2;
+    const h = (0.22 + rand() * 0.45) * sc;
+    const bx = (rand() - 0.5) * 0.55 * sc, bz = (rand() - 0.5) * 0.55 * sc;
+    const x = bx + Math.cos(a) * 0.4 * h, z = bz + Math.sin(a) * 0.4 * h;
+    const w = 0.05 * sc;
+    const c = shade(rand, cols);
+    kb.tri(bx - w, 0, bz, bx + w, 0, bz, x, h, z, c);
+    kb.tri(bx + w, 0, bz, bx - w, 0, bz, x, h, z, c);
+  }
+}
+
+export const PLANTS = { peepal, banyan, mango, neem, areca, palmyra, banana, bamboo, scrub, bush, grass, verge };

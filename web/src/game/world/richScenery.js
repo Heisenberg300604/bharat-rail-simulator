@@ -12,14 +12,16 @@
 // two layers: "far" (houses, trees, towers — drawn to the scenery distance) and
 // "near" (animals, small props, bushes, wires — drawn to the detail distance).
 // Placement is seeded: the same world every run.
-import { ROUTE, STATIONS, ROAD, LEVEL_CROSSINGS } from '../config/gameConfig.js';
+import { ROUTE, STATIONS, ROAD, LEVEL_CROSSINGS, DOUBLE_LINE, TRACK } from '../config/gameConfig.js';
 import { route } from '../state/gameStore.js';
 import { terrain } from './terrain.js';
 import { onRoad, highwayOffset, crossRoadSpan, CROSS_HALF_WIDTH } from './roadLayout.js';
 import { inStationYard, townAt, onBridgeOrPortal, overTunnelOrBridge, place, footprint } from './placement.js';
 import { biomeFor } from './biomes.js';
+import { lines } from './trackLayout.js';
 import { seededRandom } from './geometry.js';
 import { Kit } from './kit.js';
+import { TILE } from './sceneryAtlas.js';
 import { Occupancy } from './occupancy.js';
 import { HOUSES } from './models/houses.js';
 import * as P from './models/props.js';
@@ -583,6 +585,168 @@ export function buildRichScenery(classic, density = 1) {
     kit.place(pos.x, T.groundY(s, lat), pos.z, rand() * 6.28);
     if (rand() < 0.3) PLANTS.bush(kit, rand, 0.7 + rand() * 0.6);
     else PLANTS.grass(kit, rand, 0.8 + rand() * 0.6, grassCol);
+  }
+
+  // ---- 10b. verge grass and weeds right by the line (T2, docs/WORLD_AND_FLEET_PLAN.md): low clumps on the
+  // cess from the ballast toe outward (densest near the track, as on Indian lines that are cut back only now
+  // and then), a few tall kans tufts, and weeds rooted in the ballast shoulder. Its own random stream, so
+  // nothing placed above or below moves.
+  {
+    const vr = seededRandom(9201);
+    const VERGE = {
+      bengal: ['#86ad4c', '#98b656', '#a9b862', '#b9b46e', '#7aa046'],
+      konkan: ['#80b04a', '#90b853', '#a2bb5c', '#b2b46a', '#74a444'],
+      ghats: ['#78a046', '#8aa84e', '#9eae5c', '#b0aa68', '#6c9440'],
+      coastal: ['#b8b072', '#c4b87c', '#a6ac66', '#cbbd86', '#98a35e'],
+      plains: ['#b0ae68', '#bfb474', '#cbbd84', '#9fa860', '#d2c28e'],
+    };
+    const cols = VERGE[biomeKey] ?? ['#9aad5e', '#aab466', '#8ea456', '#bcb874', '#c8bc82'];
+    const ballastTop = TRACK.ballastTop;
+    // outer ballast toes: left of the up line, right of the down (or only) line
+    const toes = [
+      { toe: 3.0, out: 1 },
+      { toe: (DOUBLE_LINE ? -5.3 : 0) - 3.0, out: -1 },
+    ];
+    // Tighter than inStationYard (450 m each side of a platform, which on a suburban route is most of the
+    // line): skip only the platforms and ground within 3.6 m of a yard or branch track.
+    const yards = lines.filter((l) => l.id !== 'main' && l.id !== 'down');
+    let near = [];
+    const ok = (s, lat) => !near.some((l) => Math.abs(lat - l.offsetAt(s)) < 3.6) && !onRoad(s, lat, 1, 0.5) && !T.underwater(s, lat) && occ.at(s, lat) < 2;
+    for (let s = -50; s < L + 50; s += 0.8) {
+      if (overTunnelOrBridge(s)) continue;
+      if (STATIONS.some((st) => s > st.platformStart - 60 && s < st.platformEnd + 60)) continue;
+      near = yards.filter((l) => s > l.from - 5 && s < l.to + 5);
+      for (const { toe, out } of toes) {
+        if (vr() < 0.85 * density) {
+          const d = 0.25 + Math.pow(vr(), 1.4) * 6;
+          const lat = toe + out * d;
+          if (ok(s, lat)) {
+            const pos = place(s, lat);
+            const kit = kitAt('near', pos.x, pos.z);
+            const y = T.groundY(s, lat);
+            if (d > 2 && vr() < 0.07) {
+              kit.place(pos.x, y, pos.z, vr() * 6.28);
+              PLANTS.grass(kit, vr, 0.6 + vr() * 0.5, cols[0]);
+            } else {
+              const n = 1 + Math.floor(vr() * 2);
+              for (let k = 0; k < n; k++) {
+                kit.place(pos.x + (vr() - 0.5) * 0.6, y, pos.z + (vr() - 0.5) * 0.6, vr() * 6.28);
+                PLANTS.verge(kit, vr, 0.8 + vr() * 0.7, cols);
+              }
+            }
+          }
+        }
+        // a weed rooted in the ballast slope now and then
+        if (vr() < 0.1 * density) {
+          const up = 0.1 + vr() * 0.8; // metres in from the toe, up the slope
+          const lat = toe - out * up;
+          if (ok(s, lat)) {
+            const pos = place(s, lat);
+            const kit = kitAt('near', pos.x, pos.z);
+            kit.place(pos.x, T.groundY(s, lat) + (up / 1.15) * ballastTop - 0.02, pos.z, vr() * 6.28);
+            PLANTS.verge(kit, vr, 0.55 + vr() * 0.4, cols);
+          }
+        }
+      }
+    }
+  }
+
+  // ---- 10c. lineside props (T3, docs/WORLD_AND_FLEET_PLAN.md): a relay location box at the foot of each
+  // signal, and now and then spare rails, a concrete-sleeper stack, a ballast heap or a trackman's hut on
+  // the cess. Sizes follow the real items (13 m rails, 2.75 m BG PSC sleepers); WHERE and HOW OFTEN they
+  // appear is a game assumption. Own random stream (9301); merged into the near kits (0 draw calls).
+  {
+    const pr = seededRandom(9301);
+    const yards = lines.filter((l) => l.id !== 'main' && l.id !== 'down');
+    const leftLat = 5.4; // beyond the up-side OHE masts (3.6 m)
+    const rightLat = (DOUBLE_LINE ? -5.3 : 0) - 5.4; // beyond the down-side masts
+    const free = (s, lat, w, d) => {
+      if (overTunnelOrBridge(s) || STATIONS.some((st) => s > st.platformStart - 80 && s < st.platformEnd + 80)) return false;
+      if (yards.some((l) => s > l.from - 10 && s < l.to + 10 && Math.abs(lat - l.offsetAt(s)) < 6)) return false;
+      for (const ds of [-w / 2, 0, w / 2]) {
+        for (const dl of [-d / 2, d / 2]) {
+          if (onRoad(s + ds, lat + dl, 1, 0.5) || T.underwater(s + ds, lat + dl) || occ.at(s + ds, lat + dl) >= 2) return false;
+        }
+      }
+      // level ground only (not halfway down an embankment)
+      const ys = [-w / 2, w / 2].flatMap((ds) => [-d / 2, d / 2].map((dl) => T.groundY(s + ds, lat + dl)));
+      return Math.max(...ys) - Math.min(...ys) < 0.25;
+    };
+    const at = (s, lat) => {
+      const pos = place(s, lat);
+      const kit = kitAt('near', pos.x, pos.z);
+      kit.place(pos.x, T.groundY(s, lat), pos.z, -heading(s)); // local +x along the track, +z to its right
+      return kit;
+    };
+    // relay location box beside every signal, on the side away from the track
+    for (const sig of ROUTE.signals ?? []) {
+      const out = Math.sign(sig.lat) || 1;
+      const lat = sig.lat + out * 0.9;
+      const s = sig.s - 2.5;
+      if (!free(s, lat, 1, 1)) continue;
+      const kit = at(s, lat);
+      kit.box(-0.4, 0.4, 0, 0.15, -0.32, 0.32, '#8d8a82'); // concrete plinth
+      kit.box(-0.32, 0.32, 0.15, 1.35, -0.24, 0.24, '#a7adb2'); // the cabinet
+      kit.box(-0.36, 0.36, 1.35, 1.42, -0.28, 0.28, '#8e949a'); // its lid
+      occ.mark(s, lat, 1, 1, 2);
+    }
+    const sides = [leftLat, rightLat];
+    // spare rails: two layers of 13 m rails on timber blocks
+    for (let s = 400 + pr() * 800; s < L - 100; s += 1400 + pr() * 1600) {
+      const lat = sides[Math.floor(pr() * 2)] + (pr() - 0.5) * 0.6;
+      if (!free(s, lat, 14, 1.2)) continue;
+      const kit = at(s, lat);
+      for (const bx of [-5.5, 0, 5.5]) kit.box(bx - 0.12, bx + 0.12, 0, 0.12, -0.5, 0.5, '#5b4532');
+      const n = 3 + Math.floor(pr() * 3);
+      for (let k = 0; k < n; k++) {
+        const layer = k < 3 ? 0 : 1;
+        const z = -0.36 + (layer ? k - 3 + 0.5 : k) * 0.32;
+        const y = 0.12 + layer * 0.16;
+        kit.box(-6.5, 6.5, y, y + 0.156, z - 0.07, z + 0.07, pr() < 0.5 ? '#6b4a36' : '#5e4636');
+      }
+      occ.mark(s, lat, 14, 1.4, 2);
+    }
+    // concrete (PSC) sleeper stacks, 2.75 m long, laid across the stack
+    for (let s = 900 + pr() * 1500; s < L - 100; s += 2500 + pr() * 2500) {
+      const lat = sides[Math.floor(pr() * 2)];
+      const ll = lat + (lat > 0 ? 1.2 : -1.2);
+      if (!free(s, ll, 3, 3)) continue;
+      const kit = at(s, ll);
+      const cols = 4 + Math.floor(pr() * 3);
+      const rows = 3 + Math.floor(pr() * 3);
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = (c - (cols - 1) / 2) * 0.3;
+          kit.box(x - 0.13, x + 0.13, r * 0.21, r * 0.21 + 0.2, -1.375, 1.375, r % 2 ? '#a29d93' : '#9a958b');
+        }
+      }
+      occ.mark(s, ll, cols * 0.3 + 0.4, 3, 2);
+    }
+    // ballast heaps dumped for the next tamping
+    for (let s = 600 + pr() * 1200; s < L - 100; s += 1800 + pr() * 2200) {
+      const lat = sides[Math.floor(pr() * 2)];
+      const ll = lat + (lat > 0 ? 0.8 : -0.8);
+      const len = 5 + pr() * 6;
+      if (!free(s, ll, len, 2.8)) continue;
+      const kit = at(s, ll);
+      kit.hip(-len / 2, len / 2, 0, 1.0 + pr() * 0.5, -1.3, 1.3, pr() < 0.5 ? '#5f5b56' : '#56534f');
+      occ.mark(s, ll, len, 2.8, 2);
+    }
+    // trackman's hut: brick walls, a tin roof, a door towards the line
+    for (let s = 2000 + pr() * 2500; s < L - 200; s += 4000 + pr() * 3000) {
+      const left = pr() < 0.5;
+      const lat = left ? 10 + pr() * 3 : rightLat - 4.5 - pr() * 3;
+      if (!free(s, lat, 3.4, 3)) continue;
+      const kit = at(s, lat);
+      // the door faces the track: local −z is the left side, so turn the hut round when it stands on the left
+      kit.sub(0, 0, 0, left ? Math.PI : 0, 0, 0, () => {
+        kit.box(-1.5, 1.5, 0, 0.25, -1.3, 1.3, '#8d8a82'); // plinth
+        kit.box(-1.4, 1.4, 0.25, 2.5, -1.2, 1.2, '#b05a3c', { tile: TILE.BRICK, tw: 2 });
+        kit.box(-0.4, 0.4, 0.25, 2.1, -1.24, -1.2, '#3f3a36'); // door
+        kit.slope(-1.6, 1.6, -1.45, 2.75, 1.45, 2.45, '#8f969b', TILE.TIN, 1.2);
+      });
+      occ.mark(s, lat, 3.6, 3.2, 2);
+    }
   }
 
   // ---- 11. herds in the fields (with egrets and a herder), farmers at work, cows on the verge

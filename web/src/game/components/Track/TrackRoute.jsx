@@ -5,17 +5,18 @@
 import { useEffect, useMemo } from 'react';
 import * as THREE from 'three';
 import { TRACK, JOURNEY, STATIONS, LEVEL_CROSSINGS, DOUBLE_LINE } from '../../config/gameConfig.js';
-import { tunnelAt } from '../../routes/activeRoute.js';
-import { buildRibbonGeometry, mergeGeometries } from '../../world/geometry.js';
-import { makeBallastTexture } from '../../world/textures.js';
+import { tunnelAt, bridgeAt } from '../../routes/activeRoute.js';
+import { buildRibbonGeometry, mergeGeometries, seededRandom } from '../../world/geometry.js';
+import { makeBallastTexture, makeRichBallastTexture } from '../../world/textures.js';
 import { lines, mainLine, branchLines } from '../../world/trackLayout.js';
+import { terrain } from '../../world/terrain.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
-import { useQuality } from '../../state/gameStore.js';
+import { useQuality, useGameValue } from '../../state/gameStore.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 
-const OHE_SPACING = 60;
-const MAST_UP = 3.6; // masts outside the double track: left of the up line…
-const MAST_DOWN = -5.3 - 3.6; // …and right of the down line
+export const OHE_SPACING = 60;
+export const MAST_UP = 3.6; // masts outside the double track: left of the up line…
+export const MAST_DOWN = -5.3 - 3.6; // …and right of the down line
 export const CONTACT_WIRE_HEIGHT = TRACK.railTop + 5.5;
 const MESSENGER_HEIGHT = CONTACT_WIRE_HEIGHT + 1.2;
 const half = TRACK.gauge / 2;
@@ -26,6 +27,95 @@ const ballastProfile = (top) => [
   [-1.85, top],
   [-3.0, 0],
 ];
+// Rich scenery (T1): the same cross-section with extra points across the top,
+// so vertex colours can darken the strip between and under the rails (brake
+// dust, rust and grime) while the shoulders stay clean grey.
+const richBallastProfile = (top) => [
+  [3.0, 0],
+  [1.85, top],
+  [1.0, top],
+  [0, top],
+  [-1.0, top],
+  [-1.85, top],
+  [-3.0, 0],
+];
+/** Colour multiplier for the rich ballast at lateral offset lat (from the track centre). */
+function ballastTint(lat) {
+  const a = Math.abs(lat);
+  if (a >= 2.9) return [0.9, 0.8, 0.66]; // toe: earth splashed up from the cess
+  if (a >= 1.8) return [1.0, 1.0, 1.0]; // shoulder: clean stone
+  if (a >= 0.9) return [0.6, 0.52, 0.45]; // outside the rails, under their edge
+  return [0.36, 0.27, 0.2]; // between the rails: rust-brown grime
+}
+/** Adds a per-vertex colour attribute to a ribbon built from `profile`, with a slow light/dark drift along the line. */
+function tintBallast(geo, profile, rand) {
+  const edges = profile.length - 1;
+  const n = geo.attributes.position.count;
+  const rows = n / (edges * 2);
+  const col = new Float32Array(n * 3);
+  let drift = 1;
+  for (let i = 0; i < rows; i++) {
+    drift = Math.min(1.08, Math.max(0.9, drift + (rand() - 0.5) * 0.06));
+    for (let e = 0; e < edges; e++) {
+      for (let k = 0; k < 2; k++) {
+        const v = (i * edges + e) * 2 + k;
+        const t = ballastTint(profile[e + k][0]);
+        col[v * 3] = t[0] * drift;
+        col[v * 3 + 1] = t[1] * drift;
+        col[v * 3 + 2] = t[2] * drift;
+      }
+    }
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+
+/**
+ * One 10 m patch of loose ballast spilled at the foot of the bank (rich
+ * scenery, T1). Local frame as the sleepers: +X along the track, +Z outward
+ * (the right-hand side; the left side is the same patch turned round),
+ * z = 0 at the ballast toe, y = 0 at formation level. ~140 small chips, most
+ * of them on the lower slope and the first half metre of the cess.
+ */
+function makeSpillPatch(top) {
+  const rand = seededRandom(31);
+  const chip = new THREE.OctahedronGeometry(1, 0).toNonIndexed();
+  const cp = chip.attributes.position;
+  const COUNT = 140;
+  const pos = new Float32Array(COUNT * cp.count * 3);
+  const col = new Float32Array(COUNT * cp.count * 3);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const v = new THREE.Vector3();
+  const tones = [[0.24, 0.23, 0.21], [0.19, 0.18, 0.17], [0.29, 0.27, 0.24], [0.22, 0.2, 0.18], [0.15, 0.15, 0.14]];
+  const slope = top / 1.15;
+  let o = 0;
+  for (let i = 0; i < COUNT; i++) {
+    const z = -0.6 + ((rand() + rand()) / 2) * 1.05; // most near the toe
+    const r = 0.02 + rand() * 0.025;
+    const y = (z < 0 ? -z * slope : 0) + r * 0.25; // half-buried
+    e.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
+    m.compose(v.set(-5 + rand() * 10, y, z), q.setFromEuler(e), new THREE.Vector3(r * (0.8 + rand() * 0.6), r * (0.4 + rand() * 0.25), r * (0.8 + rand() * 0.6)));
+    const [tr, tg, tb] = tones[Math.floor(rand() * tones.length)];
+    for (let k = 0; k < cp.count; k++, o += 3) {
+      v.fromBufferAttribute(cp, k).applyMatrix4(m);
+      pos[o] = v.x;
+      pos[o + 1] = v.y;
+      pos[o + 2] = v.z;
+      col[o] = tr;
+      col[o + 1] = tg;
+      col[o + 2] = tb;
+    }
+  }
+  chip.dispose();
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.computeVertexNormals(); // non-indexed: flat facets
+  return out;
+}
+
 const railProfile = (c) => [
   [c + 0.045, TRACK.sleeperTop],
   [c + 0.032, TRACK.railTop - 0.005],
@@ -45,7 +135,7 @@ const wireProfile = (y) => [
 ];
 
 /** Station zones (platforms + yard) where OHE portal frames span every track. */
-function stationZones() {
+export function stationZones() {
   return STATIONS.map((st) => {
     const yard = lines.filter((l) => l.id.startsWith(`${st.id}-`));
     const lats = st.layout.platforms.flatMap((pf) => pf.lat);
@@ -60,8 +150,11 @@ function stationZones() {
 
 export default function TrackRoute() {
   const quality = useQuality();
+  // Rich scenery (default) gets the T1 ballast; Classic and Ultra Low keep the original exactly
+  const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
 
   const meshes = useMemo(() => {
+    const tintRand = seededRandom(23);
     const ballast = [];
     const rails = [];
     const heads = [];
@@ -69,7 +162,13 @@ export default function TrackRoute() {
     for (const line of lines) {
       const isMain = line === mainLine;
       const opts = { from: line.from, to: line.to };
-      ballast.push(buildRibbonGeometry(line, ballastProfile(isMain ? TRACK.ballastTop : TRACK.ballastTop - 0.03), { ...opts, step: 5, uvScale: 3 }));
+      const top = isMain ? TRACK.ballastTop : TRACK.ballastTop - 0.03;
+      if (rich) {
+        const prof = richBallastProfile(top);
+        ballast.push(tintBallast(buildRibbonGeometry(line, prof, { ...opts, step: 5, uvScale: 3 }), prof, tintRand));
+      } else {
+        ballast.push(buildRibbonGeometry(line, ballastProfile(top), { ...opts, step: 5, uvScale: 3 }));
+      }
       rails.push(buildRibbonGeometry(line, railProfile(half), { ...opts, step: 3 }));
       rails.push(buildRibbonGeometry(line, railProfile(-half), { ...opts, step: 3 }));
       heads.push(buildRibbonGeometry(line, railHeadProfile(half), { ...opts, step: 3 }));
@@ -91,26 +190,65 @@ export default function TrackRoute() {
       heads: mergeGeometries(heads),
       wires: mergeGeometries(wires),
     };
-  }, []);
+  }, [rich]);
 
   // rough, non-metal surfaces: Lambert on presets with cheapMaterials (litMaterial.js), rebuilt on a preset switch
   const cheap = cheapFor(quality);
-  const rough = useMemo(
-    () => ({
-      ballast: litMaterial({ map: makeBallastTexture(), roughness: 1 }, cheap),
+  const rough = useMemo(() => {
+    let ballast;
+    if (rich) {
+      const tex = makeRichBallastTexture();
+      ballast = litMaterial({ map: tex.map, bumpMap: tex.bump, bumpScale: 1.5, vertexColors: true, roughness: 1 }, cheap);
+    } else {
+      ballast = litMaterial({ map: makeBallastTexture(), roughness: 1 }, cheap);
+    }
+    return {
+      ballast,
       sleeper: litMaterial({ color: '#a29d93', roughness: 0.95 }, cheap),
-    }),
-    [cheap],
-  );
+      spill: litMaterial({ vertexColors: true, flatShading: true, roughness: 1 }, cheap),
+    };
+  }, [cheap, rich]);
   useEffect(
     () => () => {
       Object.values(rough).forEach((m) => {
         m.map?.dispose();
+        m.bumpMap?.dispose();
         m.dispose();
       });
     },
     [rough],
   );
+
+  // Rich scenery (T1): loose ballast spilled at the foot of the bank on the open line, both outer sides,
+  // 10 m patches; none at stations/yards, on bridges, in tunnels or at level crossings
+  const spill = useMemo(() => {
+    if (!rich) return null;
+    const items = [];
+    const zones = stationZones();
+    const rand = seededRandom(41);
+    const p = {};
+    const sides = [
+      { lat: 3.0, out: 1, yawAdd: Math.PI }, // left of the up line (local +Z turned to the left)
+      { lat: (DOUBLE_LINE ? -5.3 : 0) - 3.0, out: -1, yawAdd: 0 }, // right of the down (or only) line
+    ];
+    for (let s = 15; s < mainLine.length - 15; s += 10) {
+      if (tunnelAt(s, 10) || bridgeAt(s, 10)) continue;
+      if (zones.some((z) => s > z.from - 40 && s < z.to + 40)) continue;
+      if (LEVEL_CROSSINGS.some((lc) => Math.abs(lc.s - s) < 14)) continue;
+      for (const side of sides) {
+        if (rand() < 0.15) continue; // gaps, so it never looks like a pattern
+        const ss = s + (rand() - 0.5) * 2;
+        mainLine.sample(ss, p);
+        // stay on the level formation: skip where the ground just beyond the toe drops or rises (bank, cutting)
+        const g = terrain.groundY(ss, side.lat + side.out * 0.5);
+        if (Math.abs(g - p.y) > 0.08) continue;
+        items.push({ x: p.x + p.lx * side.lat, y: p.y, z: p.z + p.lz * side.lat, yaw: -p.heading + side.yawAdd });
+      }
+    }
+    return items;
+  }, [rich]);
+  const spillGeo = useMemo(() => (rich ? makeSpillPatch(TRACK.ballastTop) : null), [rich]);
+  useEffect(() => () => spillGeo?.dispose(), [spillGeo]);
 
   // metal stays MeshStandardMaterial on every preset (rail heads, wires, masts)
   const materials = useMemo(
@@ -226,6 +364,7 @@ export default function TrackRoute() {
       <mesh geometry={meshes.heads} material={materials.head} />
       <mesh geometry={meshes.wires} material={materials.wire} />
       <ChunkedInstances items={sleepers} geometry={materials.sleeperBox} material={rough.sleeper}cellSize={150} maxDistance={quality.detailDistance} receiveShadow />
+      {spill && <ChunkedInstances items={spill} geometry={spillGeo} material={rough.spill} cellSize={150} maxDistance={Math.min(quality.detailDistance, 300)} receiveShadow />}
       <ChunkedInstances items={ohe} geometry={materials.unitBox} material={materials.steel} maxDistance={quality.sceneryDistance} />
       <ChunkedInstances items={buffers} geometry={materials.unitBox} material={materials.buffer} />
     </group>

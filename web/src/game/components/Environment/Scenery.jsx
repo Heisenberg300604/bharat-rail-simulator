@@ -350,7 +350,8 @@ export default function Scenery() {
       {data.rocks.length > 0 && <ChunkedInstances items={data.rocks} geometry={assets.rock} material={rough.rockMat} cellSize={CELL} maxDistance={far} />}
       <ChunkedInstances items={data.buildings} geometry={assets.unitBox} material={rough.buildingMat} cellSize={CELL} maxDistance={far} />
       <ChunkedInstances items={data.tanks} geometry={assets.tank} material={assets.tankMat} cellSize={CELL} maxDistance={quality.detailDistance} />
-      <ChunkedInstances items={data.kmPosts} geometry={assets.unitBox} material={assets.postMat} cellSize={CELL} maxDistance={quality.detailDistance} />
+      {/* Rich scenery draws proper km posts in LinesideBoards (T3) */}
+      {!rich && <ChunkedInstances items={data.kmPosts} geometry={assets.unitBox} material={assets.postMat} cellSize={CELL} maxDistance={quality.detailDistance} />}
       {richWorld && kitRes && (
         <>
           <ChunkedMeshes kits={richWorld.far} material={kitRes.material} maxDistance={far} />
