@@ -298,7 +298,7 @@ Tests are added for the pure parts (shot choice, drone limits, director).
 - [ ] **Interiors:** send the Blender files or re-export with images, plus photos (§4.4)
 - [ ] Chair car: you model it, or built in code?
 - [ ] Does "interior" include the **loco cab**?
-- [ ] LHB doors: **outward** *(recommended)* or the new inward design?
+- [x] LHB doors: the new **inward** design (owner, 2026-12-17; Door camera and boarding doors)
 - [ ] Which to build first: **C1 Drone** *(recommended)* or **I1 Interiors**?
 
 ---

@@ -340,12 +340,12 @@ export function doorEye(type = 'lhb') {
 //   - ICF: the model is scaled ×0.9883 lengthways (process-icf.mjs): bays 1.878 m
 //     apart, centres at 7.526 − 1.878·k, floor 1.31 m.
 // Doors (Door_FL = front-left, the doorway camera's door): hinged on the edge
-// towards the middle of the coach. LHB doors swing OUTWARD and fold back against
-// the body (RCF "LHB Coach Salient Features"; Wikipedia "LHB coach"). ICF doors
-// swing INTO the vestibule: game assumption, as widely reported when LHB doors
-// were redesigned to open inward (Free Press Journal, 26 Jan 2026).
+// towards the middle of the coach. Both swing INTO the vestibule (owner, 2026-12-17). The original LHB doors swung
+// OUTWARD and folded back against the body (RCF "LHB Coach Salient Features"; Wikipedia "LHB coach"); LHB doors were
+// reported redesigned to open inward (Free Press Journal, 26 Jan 2026), which the game follows. ICF inward: game
+// assumption.
 export const MODEL_LAYOUTS = {
-  lhb: { floor: 1.32, bays: 9, first: 7.595, pitch: 1.899, berth: 0.63, eyeHeight: 1.2, swingDeg: 170, hinge: 'outer' },
+  lhb: { floor: 1.32, bays: 9, first: 7.595, pitch: 1.899, berth: 0.63, eyeHeight: 1.2, swingDeg: -90, hinge: 'inner' },
   icf: { floor: 1.31, bays: 9, first: 7.526, pitch: 1.878, berth: 0.62, eyeHeight: 1.12, swingDeg: -90, hinge: 'inner' },
   // Vande Bharat chair car (vb-mid.glb + vb-mid-interior.glb, incoming-models/vb-interior): 3+2 chairs all facing
   // forward, 16 rows at 0.93 m (the last one 3 seats: 78, as on ICF's GA [IRIMEE-T18]); the plug door is pushed

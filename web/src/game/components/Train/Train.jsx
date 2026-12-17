@@ -757,7 +757,7 @@ export default function Train() {
             fixed: dc.fixed.map((p) => ({ ...p, material: matMap.get(p.material) ?? p.material })),
             door: dc.door.map((p) => ({ ...p, material: matMap.get(p.material) ?? p.material })),
             // hinged on the edge towards the middle of the coach: on the outer face for an
-            // outward-swinging LHB door, the inner face for an inward ICF door
+            // door swinging outward (hinge: outer), the inner face for an inward one (LHB, ICF)
             // (a sliding plug door, Vande Bharat, has no hinge: the pivot stays at the origin and moves)
             hinge: spec.interiorFile ? [0, 0, 0] : [dc.box.min.x, 0, MODEL_LAYOUTS[spec.file.startsWith('icf') ? 'icf' : 'lhb'].hinge === 'outer' ? dc.box.min.z : dc.box.max.z],
             doorX: dc.doorX,
@@ -1554,7 +1554,7 @@ export default function Train() {
     updateAll(false);
     updateBoardingDoors(delta, isPlaying, isCab);
     updateBoardingWalkers(state.clock.elapsedTime);
-    // the door you stand in swings open when you get there (LHB outward, ICF inward)
+    // the door you stand in swings open when you get there (LHB and ICF inward; Vande Bharat slides)
     mv.doorOpen = isDoor && mv.door ? Math.min(1, mv.doorOpen + delta / 1.4) : 0;
     const slide = MODEL_LAYOUTS[modelType].slide;
     if (doorPivot.current && slide) {
