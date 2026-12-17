@@ -23,7 +23,7 @@ and serves the vercel.app address (308 redirect to the domain).
 
 ```bash
 npm run dev      # http://localhost:5173
-npm test         # node --test — 191 tests, all passing; run before claiming done
+npm test         # node --test — 205 tests, all passing; run before claiming done
 npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 ```
 
@@ -106,6 +106,7 @@ can be unit-tested with `node --test`. Keep it that way.
 | `simulation/signalling.js` | Live MACLS aspects (chain, starters held until right-away, held homes, AI occupancy on the down line), SPAD + passed events, `nextSignal` |
 | `simulation/kavach.js` | Simplified Kavach ATP: permitted speed, braking curve to EoA/PSR, warn/service/full/emergency/trip. Speed limits: warn > +5, throttle off (`throttleOff` → `stepTrain` env) + service brake > +10 until back at the limit (owner's rule 2026-12-10); end of authority keeps the RDSO ladder (`docs/DRIVING_RULES.md` §5) |
 | `simulation/weatherTimeline.js` | L2 Changing weather: seeded fog/rain/cloud keyframes per climate (`climateFor` route/biome), `weatherAt`, crew toasts (`weatherNews`), `weatherParams` (live mix → environment numbers), `viewHidden` (+test) |
+| `simulation/boarding.js` | L4 Doors and boarding, step B1: `boardingState(journey, cfg, platformsOf)` → door target + alight/board progress at a halt (open after 1.5 s, shut 5 s before the right-away; open at the terminus), `platformSide` (door side from the platform edge next to lat 0). SimulationDriver writes `game.boarding` each physics step. B2 `doorPose(door, x, zSign, open)`: doorway + leaf per door (LHB and ICF open inward: doorway + the leaf's edge at the end-side jamb (owner, 2026-12-17); Vande Bharat plug slide; door data `COACH_DOORS` in gameConfig). Train.jsx `updateBoardingDoors` draws them: 2 instanced boxes (doorways, leaf edges in livery colour); Vande Bharat slides the model's own leaves (`vbLeaves`: vb-mid.glb `Door_*` nodes, one InstancedMesh per node and material; the driving car reuses `Door_RL/RR`); only while open (+2 draw calls, +4 on Vande Bharat). B3 `planWalkers`/`walkerPose` (`WALK`): people step off, stand aside, then others walk in and vanish before the doors shut; `updateBoardingWalkers` draws them as ONE v2 near-person mesh (`WALK_IN_PLACE` pose, mode 13; 36 × preset `crowdDensity`, no shadow; +1 draw call during a halt) (+test) |
 | `simulation/vcd.js` | Vigilance control device (60 s / 8 s / penalty / 160 s reset) |
 | `simulation/runStats.js` | Run-card stats: energy, regen, comfort (peak accel/jerk), safety counters |
 | `simulation/driverSchool.js` | Lessons (steps with checks) for the driver school |
@@ -313,8 +314,11 @@ everywhere; High dips to 38.5 FPS (Howrah–Bandel orbit) and 49.7 (Bhor Ghat or
   voices (Hindi only if the system has one).
 - D4 Doppler is applied to the AI train's rolling bed and horn; the recorded
   passby one-shot keeps the Doppler baked into the recording.
-- **No boarding yet:** at a stop no train's doors open and nobody gets on or off (living-world L4, planned, not built).
-  Only the Door camera opens the one door you stand at.
+- **Boarding is partial** (player's train only; AI and parked trains never open their doors) (living-world L4). B1 (the timing,
+  `game.boarding`), B2 (platform-side doors open on every coach of the player's train) and B3 (people walk off and on)
+  are built; B4 (coach-view seats change) and B5 (polish) are not. LHB/ICF show only the open doorway and the leaf's edge (the
+  leaf itself is inside, hidden by the body). Walkers are separate from the station crowd (nobody in it walks to the train), vanish the
+  moment the right-away is given, and at the final stop alighters appear already standing aside. Only the Door camera opens the one door you stand at.
 - WAP-5 has physics but no model yet (stand-in body, hidden by default). The
   WCAM-1 model is ~18.3 m (artist's proportions) vs the real 20.95 m.
 - Locos may set `length` (formation uses it) and `ownRunningGear` (procedural

@@ -12,6 +12,8 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { game, formation, useGameValue, useQuality, setLocoModelAvailable, kavachActive } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
+import { COACH_DOORS } from '../../config/gameConfig.js';
+import { doorPose, planWalkers, walkerPose, WALK } from '../../simulation/boarding.js';
 import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RADIUS_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, TRACK, LOCOMOTIVES, STATIONS, consistFor, locoLength, firstCoachGap } from '../../config/gameConfig.js';
 import { neededModelKeys, modelLoadRadius } from '../../state/modelNeeds.js';
 import { useStickyKeys } from '../../state/useStickyKeys.js';
@@ -23,7 +25,7 @@ import { buildCabInterior, buildCabMoving } from './CabInterior.jsx';
 import { cheapFor } from '../../world/litMaterial.js';
 import { buildCoachInterior, createInteriorMaterials, coachEye, COACH_LAYOUTS, INTERIOR_FLOOR, buildDoorway, doorEye, MODEL_LAYOUTS, modelCoachEye, modelDoorEye, modelSeats } from './CoachInterior.jsx';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM, SEATED } from '../../world/models/people.js';
+import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM, SEATED, WALK_IN_PLACE } from '../../world/models/people.js';
 import { buildPersonGeometryNear } from '../../world/models/peopleGeometry.js';
 import { seededRandom } from '../../world/geometry.js';
 import { loadMergedModel, measureLampAnchors, ensureIndexed } from '../../world/models/loadGlbModel.js';
@@ -159,6 +161,24 @@ function nearNow() {
     radius: modelLoadRadius(game.screen, MODEL_LOAD_RADIUS_M),
     aiFrontOf: (i) => game.aiTrains?.[i]?.front ?? AI_TRAINS[i]?.startFront,
   };
+}
+
+// L4 B2: boarding doors on the player's train (docs/LIVING_WORLD_PLAN.md §7). One instanced box mesh for the
+// dark doorways and one for the door leaves (livery colour per instance): 2 draw calls, only while doors are open.
+const DOOR_SLOTS = 64;
+const DOOR_OPEN_S = 1.4; // seconds for a door to open or shut
+const _dq = new THREE.Quaternion();
+const _dp = new THREE.Vector3();
+const _ds = new THREE.Vector3();
+const _dm = new THREE.Matrix4();
+const _dc = new THREE.Color();
+
+/** COACH_DOORS entry of a vehicle of the player's train, or null (vans, wagons, ordinary locos). */
+function boardingDoorsOf(v) {
+  if (!v.isPlayer && !v.isRearCab) return null;
+  if (v.kind === 'coach') return COACH_DOORS[v.type] ?? null;
+  if (v.kind === 'locomotive' && LOCOMOTIVES[v.model]?.trainset) return COACH_DOORS.vbCab;
+  return null;
 }
 
 export const FRAME_PRIORITY_TRAIN = -2; // after the simulation (-3), before cameras (-1)
@@ -849,6 +869,213 @@ export default function Train() {
   const doorCoach = modelOf(vehicles[2]);
   const soloModel = cameraMode === 'interior' ? insideCoach : cameraMode === 'door' ? doorCoach : null;
   const modelView = useRef({ interior: false, door: false, doorOpen: 0 });
+  const boardDoors = useMemo(() => {
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    const doorway = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: '#1c1d20' }), DOOR_SLOTS);
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45, metalness: 0.1 });
+    const leaf = new THREE.InstancedMesh(box, leafMat, DOOR_SLOTS);
+    leaf.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(DOOR_SLOTS * 3), 3);
+    for (const m of [doorway, leaf]) {
+      m.count = 0;
+      m.visible = false;
+      m.frustumCulled = false; // spread along the whole train; only drawn while stopped at a platform
+      m.renderOrder = ORDER_TRAIN;
+    }
+    return { doorway, leaf, open: 0 };
+  }, []);
+  useEffect(
+    () => () => {
+      boardDoors.doorway.geometry.dispose();
+      boardDoors.doorway.material.dispose();
+      boardDoors.leaf.material.dispose();
+    },
+    [boardDoors],
+  );
+
+  // B3: people getting off and on at the open doors. Their number follows the preset's crowd density
+  // (Ultra Low 9 … High 36); ONE draw call (the detailed person mesh), no shadow, drawn only during a halt.
+  const walkerMax = Math.round(36 * (quality.crowdDensity ?? 1));
+  const boardWalkers = useMemo(() => {
+    let doorCount = 0;
+    for (const v of vehicles) doorCount += boardingDoorsOf(v)?.xs.length ?? 0;
+    const rand = seededRandom(91);
+    const plan = planWalkers(doorCount, walkerMax, rand);
+    if (!plan.length) return null;
+    const people = plan.map((w) => ({
+      x: 0, y: 0, z: 0, yaw: 0, anim: ANIM.stand, speed: WALK.speed, range: 0, phase: rand(),
+      person: randomPerson(rand, w.alight && rand() < 0.15 ? 'porter' : undefined),
+    }));
+    const mat = createPeopleMaterial({ v2: true, near: true });
+    const mesh = makeCrowdMesh(people, assets.personGeoV2, mat, { v2: true, script: STATIONS[0]?.regionalScript });
+    mesh.frustumCulled = false; // a few people along the train, only during a halt
+    mesh.visible = false;
+    mesh.count = 0;
+    const attrs = ['aTop', 'aBottom', 'aSkin', 'aFlags', 'aStyle'].map((n) => mesh.geometry.getAttribute(n));
+    const source = attrs.map((a) => a.array.slice()); // per walker; copied into the first slots when they show
+    return { mesh, plan, people, attrs, source, active: '' };
+  }, [vehicles, walkerMax, assets]);
+  useEffect(
+    () => () => {
+      if (!boardWalkers) return;
+      boardWalkers.mesh.geometry.dispose();
+      boardWalkers.mesh.material.dispose();
+    },
+    [boardWalkers],
+  );
+
+  /** B3: place the walkers of this halt (game.boarding) beside the open doors. */
+  function updateBoardingWalkers(time) {
+    const bw = boardWalkers;
+    if (!bw) return;
+    const b = game.boarding;
+    const mesh = bw.mesh;
+    if (!b || b.phase === 'none' || !b.side) {
+      if (mesh.visible) {
+        mesh.visible = false;
+        mesh.count = 0;
+        bw.active = '';
+      }
+      return;
+    }
+    const anim = mesh.geometry.getAttribute('aAnim');
+    let doorIdx = 0;
+    let n = 0;
+    let ids = '';
+    for (const v of vehicles) {
+      const door = boardingDoorsOf(v);
+      if (!door || !v.mat) continue;
+      const zSign = -b.side * (v.reverseHeading ? -1 : 1);
+      _m.fromArray(v.mat);
+      for (const x of door.xs) {
+        for (let i = 0; i < bw.plan.length; i++) {
+          const w = bw.plan[i];
+          if (w.door !== doorIdx) continue;
+          const p = walkerPose(w, door, x, zSign, b);
+          if (!p) continue;
+          const sc = bw.people[i].person.scale;
+          _dq.setFromAxisAngle(_up, p.yaw);
+          _dm.compose(_dp.set(p.x, p.y, p.z), _dq, _ds.set(sc, sc, sc));
+          mesh.setMatrixAt(n, _dm.premultiply(_m));
+          anim.setXYZW(n, WALK.speed, 0, bw.people[i].phase, p.moving ? WALK_IN_PLACE : ANIM.stand);
+          ids += i + ',';
+          // this walker's colours and style into slot n (uploaded only when who is shown changes)
+          bw.attrs.forEach((a, k) => {
+            const size = a.itemSize;
+            a.array.set(bw.source[k].subarray(i * size, i * size + size), n * size);
+          });
+          n++;
+        }
+        doorIdx++;
+      }
+    }
+    if (bw.active !== ids) {
+      bw.active = ids;
+      bw.attrs.forEach((a) => (a.needsUpdate = true));
+    }
+    mesh.count = n;
+    mesh.visible = n > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    anim.needsUpdate = true;
+    const u = mesh.material.userData.uniforms;
+    u.uTime.value = time;
+    u.uFill.value = 0.07 - 0.04 * envState.night;
+    if (u.uLamp) u.uLamp.value = 0.34 * envState.lamps * envState.night;
+  }
+
+  // Vande Bharat plug doors drawn with the model's own leaves (vb-mid.glb Door_FL/FR/RL/RR, navy with the window):
+  // one InstancedMesh per door node and material; the driving car's passenger door is the same leaf as the chair
+  // car's rear door (same position and size), so it reuses Door_RL / Door_RR. Drawn only while open.
+  const vbModel = coachModels['vb-white'];
+  const vbLeaves = useMemo(() => {
+    const nodes = vbModel?.nodes;
+    if (!nodes?.Door_FL) return null;
+    const out = {};
+    for (const k of ['FL', 'FR', 'RL', 'RR']) {
+      out[k] = (nodes[`Door_${k}`] ?? []).map((p) => {
+        const mesh = new THREE.InstancedMesh(p.geometry, p.material, DOOR_SLOTS);
+        mesh.count = 0;
+        mesh.visible = false;
+        mesh.frustumCulled = false;
+        mesh.renderOrder = ORDER_TRAIN;
+        return mesh;
+      });
+    }
+    out.all = Object.values(out).flat();
+    return out;
+  }, [vbModel]);
+  useEffect(() => () => vbLeaves?.all.forEach((m) => m.dispose()), [vbLeaves]); // geometry/material belong to the model
+
+  /** B2: open/shut the platform-side doors of every coach of the player's train from game.boarding. */
+  function updateBoardingDoors(delta, playing, isCab) {
+    const b = game.boarding;
+    const target = playing && b?.doors > 0 && b.side ? 1 : 0;
+    const bd = boardDoors;
+    sceneRefs.boardingDoors = bd; // dev inspection (the mounted one)
+    const step = Math.min(delta, 0.1) / DOOR_OPEN_S;
+    bd.open = target > bd.open ? Math.min(1, bd.open + step) : Math.max(0, bd.open - step);
+    if (bd.open > 0.01 && b?.side) bd.side = b.side; // keep the side while the doors shut
+    if (bd.open <= 0.01) {
+      if (bd.doorway.visible) {
+        bd.doorway.visible = bd.leaf.visible = false;
+        bd.doorway.count = bd.leaf.count = 0;
+        vbLeaves?.all.forEach((m) => ((m.visible = false), (m.count = 0)));
+      }
+      return;
+    }
+    const open = bd.open * bd.open * (3 - 2 * bd.open); // smoothstep
+    let nW = 0;
+    let nL = 0;
+    const nReal = { FL: 0, FR: 0, RL: 0, RR: 0 };
+    for (const v of vehicles) {
+      const door = boardingDoorsOf(v);
+      if (!door || !v.mat) continue;
+      if (isCab && v.isPlayer && v.kind === 'locomotive') continue; // its body is hidden in the cab view
+      // platform on the left of the track (positive lat) = the vehicle's −z, mirrored for a turned-round car
+      const zSign = -bd.side * (v.reverseHeading ? -1 : 1);
+      _m.fromArray(v.mat);
+      const paint = door.paint ?? LIVERIES[v.livery]?.paint ?? '#6b6f75';
+      for (const x of door.xs) {
+        const p = doorPose(door, x, zSign, open);
+        if (p.doorway && nW < DOOR_SLOTS) {
+          _dm.compose(_dp.set(p.doorway.x, p.doorway.y, p.doorway.z), _dq.identity(), _ds.set(p.doorway.w, p.doorway.h, 0.012));
+          bd.doorway.setMatrixAt(nW++, _dm.premultiply(_m));
+        }
+        if (p.leaf && door.style === 'slide' && vbLeaves) {
+          // the model's own leaf, moved from where it sits closed (local frame) by the plug-and-slide offset
+          const key = (x > 0 ? 'F' : 'R') + (zSign < 0 ? 'L' : 'R');
+          const meshes = vbLeaves[key];
+          if (meshes.length && nReal[key] < DOOR_SLOTS) {
+            _dm.makeTranslation(p.leaf.x - x, 0, p.leaf.z - zSign * (door.z + 0.02)).premultiply(_m);
+            for (const mesh of meshes) mesh.setMatrixAt(nReal[key], _dm);
+            nReal[key]++;
+            continue;
+          }
+        }
+        if (p.leaf && nL < DOOR_SLOTS) {
+          _dq.setFromAxisAngle(_up, p.leaf.yaw);
+          _dm.compose(_dp.set(p.leaf.x, p.leaf.y, p.leaf.z), _dq, _ds.set(p.leaf.w, p.leaf.h, 0.045));
+          bd.leaf.setMatrixAt(nL, _dm.premultiply(_m));
+          bd.leaf.setColorAt(nL++, _dc.set(paint).multiplyScalar(0.8)); // a shade darker, so the open leaf reads against the body
+        }
+      }
+    }
+    bd.doorway.count = nW;
+    bd.leaf.count = nL;
+    if (vbLeaves) {
+      for (const k of ['FL', 'FR', 'RL', 'RR']) {
+        for (const mesh of vbLeaves[k]) {
+          mesh.count = nReal[k];
+          mesh.visible = nReal[k] > 0;
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+      }
+    }
+    bd.doorway.visible = nW > 0;
+    bd.leaf.visible = nL > 0;
+    bd.doorway.instanceMatrix.needsUpdate = true;
+    bd.leaf.instanceMatrix.needsUpdate = true;
+    if (bd.leaf.instanceColor) bd.leaf.instanceColor.needsUpdate = true;
+  }
   modelView.current.interior = !!insideCoach;
   modelView.current.door = !!doorCoach;
   const soloCoachGroup = useRef();
@@ -1325,6 +1552,8 @@ export default function Train() {
     if (doorGroup.current) doorGroup.current.visible = isDoor && !mv.door; // classic doorway frame
     if (soloCoachGroup.current) soloCoachGroup.current.visible = (isDoor && mv.door) || (isInterior && mv.interior);
     updateAll(false);
+    updateBoardingDoors(delta, isPlaying, isCab);
+    updateBoardingWalkers(state.clock.elapsedTime);
     // the door you stand in swings open when you get there (LHB outward, ICF inward)
     mv.doorOpen = isDoor && mv.door ? Math.min(1, mv.doorOpen + delta / 1.4) : 0;
     const slide = MODEL_LAYOUTS[modelType].slide;
@@ -1443,6 +1672,10 @@ export default function Train() {
 
   return (
     <group>
+      <primitive object={boardDoors.doorway} />
+      <primitive object={boardDoors.leaf} />
+      {boardWalkers && <primitive object={boardWalkers.mesh} />}
+      {vbLeaves?.all.map((m) => <primitive key={m.uuid} object={m} />)}
       {/* Player locomotive: regular meshes (for cab view and headlight) */}
       <group ref={locoGroup}>
         <group ref={exteriorGroup}>

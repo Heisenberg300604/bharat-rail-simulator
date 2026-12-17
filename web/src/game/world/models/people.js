@@ -212,6 +212,8 @@ export const ANIM2 = { ...ANIM, phone: 4, hips: 5, chat: 6, watch: 7 };
  * reading a phone, looking out of the window to their left (−z) or right (+z), dozing, arms folded.
  */
 export const SEATED = { phone: 8, lookLeft: 9, lookRight: 10, doze: 11, fold: 12 };
+/** v2 only: walking legs and arms without travel; the instance matrix moves the person (boarding, B3). */
+export const WALK_IN_PLACE = 13;
 
 const vertexCommonV2 = /* glsl */ `
   attribute vec3 aTop;
@@ -264,16 +266,18 @@ const vertexSetupV2 = /* glsl */ `
   float headA = 0.35 * sin(t * 0.23 + ph * 9.0);
   float headT = 0.0;
   float headR = 0.0;
-  if (mode == 1.0) {
+  if (mode == 1.0 || mode == 13.0) {
+    float gait = 1.0;
+    if (mode == 1.0) {
     // walk the beat, slow down, turn round over 0.9 s, walk back (no instant flip)
     float tw = range / max(speed, 0.1);
     float tt = 0.9;
     float u = mod(t, 2.0 * (tw + tt));
-    float gait = 1.0;
     if (u < tw) travel = u * speed;
     else if (u < tw + tt) { travel = range; yaw = 3.14159 * ease((u - tw) / tt); gait = 0.35; }
     else if (u < 2.0 * tw + tt) { travel = range - (u - tw - tt) * speed; yaw = 3.14159; }
     else { yaw = 3.14159 * (1.0 + ease((u - 2.0 * tw - tt) / tt)); gait = 0.35; }
+    } // mode 13 (WALK_IN_PLACE): legs and arms walk, the position is set from JS (boarding walkers)
     float stride = t * speed * 4.4;
     legA = 0.42 * gait * sin(stride);
     kneeL = -0.55 * gait * max(0.0, sin(stride + 1.7));
@@ -321,7 +325,7 @@ const vertexSetupV2 = /* glsl */ `
     vec3 sh = vec3(0.0, 1.43, 0.235 * sd);
     vec3 el = vec3(0.0, 1.13, 0.235 * sd);
     mat3 Ru = rotZ(left ? armA : -armA);
-    mat3 Re = rotZ(mode == 1.0 ? 0.3 : 0.12);
+    mat3 Re = rotZ(mode == 1.0 || mode == 13.0 ? 0.3 : 0.12);
     if (!left && aFlags.z > 0.5) { Ru = mat3(1.0); Re = rotZ(0.1); }                     // hand on the suitcase
     if (aFlags.y > 0.5) { Ru = rotX(left ? 2.75 : -2.75); Re = rotX(left ? 0.75 : -0.75); }   // both hands steadying the head-load
     if (!left && waving) { Ru = rotX(-2.55 + 0.35 * sin(uTime * 9.0 + ph * 6.0)); Re = rotX(-0.3 * sin(uTime * 9.0 + ph * 6.0)); }

@@ -22,6 +22,7 @@ import { updateKavach } from './simulation/kavach.js';
 import { updateVcd } from './simulation/vcd.js';
 import { kavachActive } from './state/gameStore.js';
 import { updateJourney, JOURNEY_STATE, stopsOf } from './simulation/journeyManager.js';
+import { boardingState } from './simulation/boarding.js';
 import { TRAIN, JOURNEY, FIXED_TIMESTEP, MAX_FRAME_DELTA, STATIONS, SPEED_LIMITS, ROAD, ROUTE, LOCOMOTIVES, consistFor } from './config/gameConfig.js';
 import { tunnelAt, bridgeAt } from './routes/activeRoute.js';
 import { terrain } from './world/terrain.js';
@@ -65,6 +66,11 @@ function stationProximity(s) {
   return best;
 }
 const MAX_SPEED_MPS = TRAIN.sectionalSpeedKmh / 3.6;
+
+/** Platform list of a station on the active route (L4 boarding: which side the doors open). */
+function platformsOf(stationId) {
+  return STATIONS.find((st) => st.id === stationId)?.layout?.platforms ?? null;
+}
 
 /** Which horn recording plays: the player's pick, or the locomotive's own. */
 function hornChoice(settings) {
@@ -410,6 +416,8 @@ export default function SimulationDriver() {
         env.bankerTE_kN = bankerTE;
         stepTrain(train, game.input, dt, game.trainCfg, env);
         updateJourney(game.journey, train, dt, journeyCfg, currentSpeedLimit(train));
+        // L4 boarding: doors and passengers at a halt (Train.jsx draws the doors and walkers from it)
+        game.boarding = boardingState(game.journey, journeyCfg, platformsOf);
         updateRunStats(game.stats, train, dt);
         // horn codes (IRFCA notation) and the incidents that listen for them
         const hornCode = updateHornReader(r.horn, game.input.horn, dt);

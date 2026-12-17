@@ -385,6 +385,23 @@ export const MODEL_LOAD_RADIUS_M = { title: 800, playing: Infinity };
 
 // Livery colours (primary body, secondary band). Applied per vehicle instance,
 // so one coach model serves every scheme.
+/**
+ * L4 B2 boarding doors, per coach type, in the vehicle frame (x forward from the centre, y up from rail top,
+ * z right). Measured from the models' Door_* nodes (lhb-red.glb, icf-blue.glb, vb-mid.glb, 2026-12-17).
+ * `xs`: door centres along the coach (both ends; one door per end on each side). `z`: outer face.
+ * `inward`: opens into the vestibule, the doorway and the leaf's edge show (LHB, ICF); `swing`: hinged leaf opening
+ * outward (unused since 2026-12-17); `slide`: plug door, out `plug` m then `along` m towards the middle of the car
+ * (Vande Bharat: drawn with the real Door_* parts of vb-mid.glb once loaded, else a box).
+ * Game approximations of the real door sizes; the leaf takes `paint`, else the vehicle's livery `paint` colour.
+ */
+export const COACH_DOORS = {
+  lhb: { xs: [9.565, -9.565], w: 0.8, y0: 1.35, y1: 3.24, z: 1.62, style: 'inward' }, // IR coach doors open into the vestibule (owner, 2026-12-17)
+  icf: { xs: [8.962, -8.962], w: 0.74, y0: 1.35, y1: 3.27, z: 1.615, style: 'inward' },
+  vb: { xs: [10.73, -10.73], w: 1.01, y0: 1.15, y1: 3.4, z: 1.633, style: 'slide', plug: 0.065, along: 1.03 },
+  // the Vande Bharat driving car: one passenger door per side, behind the cab (its rear end)
+  vbCab: { xs: [-10.73], w: 1.01, y0: 1.15, y1: 3.4, z: 1.633, style: 'slide', plug: 0.065, along: 1.03, paint: '#0a2e7a' },
+};
+
 export const LIVERIES = {
   wap7: { paint: '#f2f2ee', paint2: '#d8232a' }, // white body, red waist band (procedural fallback only)
   wap5: { paint: '#ecebe6', paint2: '#e0552d' }, // off-white body, red-orange bands (Ghaziabad shed scheme)
