@@ -64,9 +64,9 @@
   "plugins": {
     "updater": {
       "endpoints": [
-        "https://github.com/nibedanpati/Rail_Sim/releases/latest/download/latest.json"
+        "https://github.com/Heisenberg300604/bharat-rail-simulator/releases/latest/download/latest.json"
       ],
-      "pubkey": ""
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEU4RDM4QTFGRTFBRjQwQjgKUldTNFFLL2hINHJUNklTdmhBWDU4bGg4eTNvNElybk03WS9BbUZib2hNTTVBUnZ6ZUg1T3BEbUoK"
     }
   }
 }

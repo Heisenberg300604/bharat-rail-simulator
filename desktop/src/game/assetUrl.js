@@ -8,7 +8,10 @@
 // before page scripts run. This file must stay importable from Node (no Tauri imports).
 
 const TAURI = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
-const BASE = TAURI ? 'http://brs.localhost/' : '/assets/';
+// WebView2 (Windows) reaches custom schemes as http://<scheme>.localhost/; WKWebView (macOS) and
+// WebKitGTK (Linux) use <scheme>://localhost/.
+const WINDOWS = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
+const BASE = !TAURI ? '/assets/' : WINDOWS ? 'http://brs.localhost/' : 'brs://localhost/';
 
 /** @param {string} path  path under desktop/assets/, e.g. 'models/stock/bvzi.glb' */
 export function assetUrl(path) {
