@@ -249,7 +249,7 @@ export function makeFacadeGlowTexture() {
  */
 export const LHB_SIDE = { length: 23.54, bottom: 1.05, top: 3.65 };
 
-export function makeLhbSideTexture({ primary, secondary = '#b9bdc1', label = 'AC 3 TIER', hindi = 'वातानुकूलित 3-टियर', route = ['NEW DELHI', 'GHAZIABAD'], routeHi = 'नई दिल्ली ⇄ गाज़ियाबाद' }) {
+export function makeLhbSideTexture({ primary, secondary = '#b9bdc1', label = 'AC 3 TIER', hindi = 'वातानुकूलित 3-टियर', route = ['NEW DELHI', 'GHAZIABAD'], routeHi = 'नई दिल्ली ⇄ गाज़ियाबाद', stripes = [] }) {
   const W = 4096;
   const H = 512;
   const c = document.createElement('canvas');
@@ -274,6 +274,11 @@ export function makeLhbSideTexture({ primary, secondary = '#b9bdc1', label = 'AC
   g.fillRect(...rect(0, 1.79, L, 3.65));
   g.fillStyle = secondary;
   g.fillRect(...rect(0, 1.05, L, 1.79));
+  // optional extra bands [y0, y1, colour] in metres above rail (Vande Bharat stand-in)
+  for (const [y0, y1, col] of stripes) {
+    g.fillStyle = col;
+    g.fillRect(...rect(0, y0, L, y1));
+  }
   // soft shading: lighter near the top (sun), grime towards the bottom
   let grad = g.createLinearGradient(0, 0, 0, H);
   grad.addColorStop(0, 'rgba(255,255,255,0.10)');

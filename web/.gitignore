@@ -6,3 +6,5 @@ incoming-models/
 /*.zip
 .wrangler/
 refrence
+# reference photos for modelling only (licences vary; never shipped)
+docs/train-refs/

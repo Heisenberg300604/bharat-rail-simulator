@@ -268,6 +268,20 @@ fixed ones stay exactly as they are.
 - On the GPU crowd this is one small buffer update per stop, not per frame.
 - On Low, doors only, no boarding walk.
 
+**Build plan (owner asked 2026-12-17; not started, each step needs a yes):**
+
+| Step | What | Where | Cost |
+|:-:|---|---|:-:|
+| B1 | **Stop logic (pure, tested):** `boardingAt(journey, stop)` gives the timeline of a halt: doors open 2 s after the hold, boarding window = dwell − 8 s, doors close 5 s before the right-away. Which side the platform is on comes from the station layout. No drawing yet. | new `simulation/boarding.js` + test, `journeyManager.js` reads it | 0 calls |
+| B2 | **Doors open on every coach, platform side:** LHB/ICF doors swing out (instanced doorway + leaf per door, packed with `mesh.count`); **Vande Bharat** plug doors slide (the `Door_*` nodes already in `vb-mid.glb`, plus the cab cars). | `Train.jsx` (door instances), `CoachInterior.jsx` layouts | +1 (instanced doors), VB +0 |
+| B3 | **People walk to the doors and in:** waiting platform people nearest each open door get a walk target (door step), then hide; a few new ones appear at doors and walk off along the platform. Done as one crowd-buffer update per stop (start time + target per person), animated in the existing shader. | `Crowds.jsx`, `people.js` shader (walk-to-target mode) | +0 (same crowd) |
+| B4 | **Coach view:** seats fill / empty a little at each stop (re-seed `modelSeats` occupancy per stop). | `Train.jsx` | 0 |
+| B5 | Polish: door chime for Vande Bharat (needs a licence-clean sound), HUD "doors closed" before right-away, Low = doors only. | audio, HUD | 0 |
+
+Check per step: NDLS platform camera screenshots (stopped, doors open, people boarding), Low 58+ FPS, `npm test`.
+Risks: walkers must not path through platform furniture (use the floor plan lanes); the near-crowd copy
+(`updateNearCrowd`) must carry the new per-person attributes.
+
 <a id="l5"></a>
 
 ## 8. L5 · Realistic cameras (C2)

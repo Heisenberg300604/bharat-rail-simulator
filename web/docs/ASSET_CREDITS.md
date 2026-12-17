@@ -353,6 +353,25 @@ Found through the Freesound API (search plus geotag filter for India), shortlist
   - Cost: 1 texture fetch per pixel, a 2048×256 texture (~2.8 MB on the GPU), painted in 3–55 ms on first use. Same draw calls and triangles as the red rake.
 - Blue ICF model, Utkrisht: `icf-utkrisht` uses `icf-blue.glb` with its blue body and band repainted cream with a maroon stripe (after the owner's photo). Its teal window frames and shutters become grey and its gold lettering blue.
 
+## Vande Bharat cab car, chair car and saloon (`locomotive/vb-cab.glb`, `stock/vb-mid.glb`, `stock/vb-mid-interior.glb`, added 2026-12-17)
+
+- Source: **original models made for this project** in Blender 5.3 with Python generator scripts (Claude, working for the owner, who reviewed and approved each stage). No third-party geometry, textures or licence. Built from the cited research in `docs/train-research/vande-bharat-spec.md`. The main source is the ICF general-arrangement drawings in the IRIMEE "Introduction to Train 18" deck: 23.1 m body, 24.0 m pitch, 3.24 m wide, 4.14 m high, 952 mm wheels, bogie centres 14.9 m. The look follows the owner's reference photos and target renders. Reference photos were used only by eye and are not shipped (`docs/train-refs/`, git-ignored).
+- Re-runnable sources (in `incoming-models/`, git-ignored like the other source models):
+  - generators `vb-cab/vb-cab.py` (driving trailer car), `vb-mid/vb-mid.py` (chair car), `vb-cab/vb-pass2.py` (lettering, review scenery) and `vb-interior/vb-interior.py` (both saloons; the chair car's is exported as `vb-mid-interior.glb`);
+  - `vb-cab/vb-export.py` (export) and `vb-cab/process-vb.mjs` (gltf-transform 4 + meshoptimizer: clearcoat/transmission dropped, palette-merged, joined, welded, simplified at 0.04 % error, meshopt);
+  - scene `vb-cab/vb-cab.blend`.
+- Exported: the train, and (second pass, same day) the chair-car saloon as its own file. Track, overhead wires, studio, the cab-car saloon and the door animation stay in Blender. Subdivision level 1 (Blender view: 2). See-through saloon glass becomes dark glass.
+- Licence notes beside the files: `locomotive/vb-cab-LICENSE.txt`, `stock/vb-mid-LICENSE.txt`.
+- Results:
+  - `vb-cab.glb`: 0.26 MB (87 KB gzipped), **22.1k triangles**, 4 materials, 23.99 m long over the nose and gangway. It is used at both ends of the set; the rear one is turned round.
+  - `vb-mid.glb`: 0.23 MB (60 KB gzipped), **19.4k triangles**, 2 materials, 24.0 m over gangways. Its four plug doors are separate nodes `Door_FL/FR/RL/RR` (game frame), so the Door camera can slide one open.
+  - `vb-mid-interior.glb`: 0.20 MB (16 KB gzipped), **14.9k triangles**, 5 materials (one see-through glass): the chair-car saloon from `vb-interior.py` (78 seats 3+2, racks, ceiling with LED strip, glass end doors, info screens with generic text, toilets, pantry). Seats swapped for a bevel-free version (~190 triangles each instead of 924); double-sided (seen from inside only); two 5 cm marker triangles at vb-mid's bounding-box corners keep it aligned with vb-mid when the loader centres it. Downloaded only when the Coach or Door camera is first used with a Vande Bharat.
+- Lettering is generic on purpose:
+  - "INDIAN RAILWAYS" on a yellow-on-black board, "ICF" and "VANDE BHARAT EXPRESS" as plain text;
+  - a plain red roundel stands in for the emblem (no real logo is reproduced);
+  - no fleet numbers.
+- Game assumptions in the model: the window band is 1.0 m tall (the real glass is 0.8 m), to match the owner's target renders. The roof AC units reach 4.34 m, about 7 cm over the 4.265 m limit. The roof antenna positions are guesses, because no roof photos were found. The door slide direction is also a guess.
+
 ## Retired: "IR Hamsafar LHB 3AC" (was `stock/lhb.glb`, 2026-11-21, same day)
 
 Superseded by the owner's own LHB model above. It is no longer in the game or the About screen, and the file was removed from `public/`. The original stays in `incoming-models/`. Former entry, kept for the record:

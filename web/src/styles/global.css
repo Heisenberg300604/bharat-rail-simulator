@@ -311,6 +311,20 @@ kbd {
   font-weight: 400;
   color: var(--ink-dim);
 }
+/* "NEW" tag on a newly added train (option `isNew`) */
+.cselect__new {
+  display: inline-block;
+  margin-left: 0.45em;
+  padding: 0.05em 0.4em;
+  border-radius: 3px;
+  background: #f07c22;
+  color: #1a1208;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  vertical-align: 0.12em;
+  line-height: 1.4;
+}
 .cselect__opt-meta {
   flex: none;
   font-size: 0.72rem;

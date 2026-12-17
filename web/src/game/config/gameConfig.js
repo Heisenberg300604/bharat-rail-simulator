@@ -118,6 +118,29 @@ export const LOCOMOTIVES = {
     // Co-Co, 112.8 t; AC: 331.9 kN starting TE, 2,714 kW continuous, 120 km/h; no dynamic brakes
     physics: { loco: { massT: 112.8, rotFactor: 1.15, axles: 6 }, startingTE_kN: 331.9, power_kW: 2714, regenMax_kN: 0, locoMaxKmh: 120, teRamp_kNps: 35 },
   },
+  // Vande Bharat (Train 18) chair-car trainset, 8 cars (VB 2.0 "mini"): an EMU, no locomotive. The game
+  // draws it as this "loco" (the driving trailer car, vb-cab.glb) + the `vandeBharat` consist of chair cars
+  // (vb-mid.glb) + a second driving car at the rear, turned round (`rearCab` in CONSISTS). Choosing it
+  // also chooses its own cars (pairTrain). Sources: docs/train-research/vande-bharat-spec.md.
+  vb: {
+    label: 'Vande Bharat · 8-car trainset',
+    model: 'vb-cab.glb', // original model made for this project (ASSET_CREDITS)
+    isNew: true, // "NEW" tag in the pickers; remove when it is no longer new
+    trainset: 'vandeBharat', // the only consist it runs with
+    livery: 'vandeBharat', // procedural stand-in body (before the model loads / far away)
+    length: 23.54, // 24.0 m car pitch (ICF GA drawings) less the inter-car gap, as the chair cars
+    bogieSpacing: 14.9, // bogie centres (ICF GA drawings)
+    couplerReach: 0.23, // the model is 23.99 m over nose tip and gangway (as the chair cars: 24.0 m pitch)
+    treadDrop: 0.028, // wheel flanges 28 mm below the rail top (the loader sits the lowest point on the rail)
+    ownRunningGear: true,
+    horn: null,
+    // 8-car VB 2.0: 3,360 kW (16 x 210 kW motors) [WP], 160 km/h service [IR spec 2022], ~196 t tare (half
+    // of the 392 t 16-car set [PIB 2022]). Game assumptions: physics treats the 4 motor cars (4 x 27 t)
+    // as the "loco" (its mass is the adhesive weight; the 2 driving cars and 2 trailer cars are the
+    // remaining 88 t, spread over the 6 middle cars in CONSISTS.vandeBharat). Starting TE and regen are
+    // set for the sourced 0.8 m/s² acceleration and service deceleration [IRIMEE-SSB].
+    physics: { loco: { massT: 108, rotFactor: 1.08, axles: 16 }, startingTE_kN: 175, power_kW: 3360, regenMax_kN: 160, locoMaxKmh: 160, teRamp_kNps: 80 },
+  },
 };
 
 /**
@@ -143,7 +166,29 @@ export const CONSISTS = {
   // new, additive: ICF rakes with a luggage-cum-guard's van (SLR) at the rear
   icfBrick: { label: 'Heritage brick-red ICF (1955–1990s) + SLR', type: 'icf', livery: 'icfBrick', count: 8, massT: 50, passenger: true, slr: true },
   icfUtkrisht: { label: 'Utkrisht ICF, beige & maroon (2018) + SLR', type: 'icf', livery: 'icfUtkrisht', count: 8, massT: 50, passenger: true, slr: true },
+  // new, additive: the 8-car Vande Bharat set = `vb` (front driving car) + 6 chair cars + `rearCab` turned
+  // round. massT 14.67: the 88 t of non-motor cars spread over the 6 middle cars (see LOCOMOTIVES.vb).
+  vandeBharat: { label: 'Vande Bharat chair cars (white & blue)', type: 'vb', livery: 'vandeBharat', count: 6, massT: 14.67, passenger: true, loco: 'vb', rearCab: 'vb', isNew: true, noDoorView: true },
 };
+
+/**
+ * A trainset (Vande Bharat) runs only with its own cars, and its cars only behind it. Given the
+ * loco and consist the player has, and which of the two was just chosen, returns a matching pair:
+ * choosing a trainset (or its cars) brings the other half along; choosing an ordinary loco or rake
+ * while a trainset is set falls back to the WAP-7 / red-grey LHB. Ordinary pairs are unchanged.
+ */
+export function pairTrain(locoId, consistId, changed = 'loco') {
+  const loco = LOCOMOTIVES[locoId];
+  const consist = CONSISTS[consistId];
+  if (changed === 'loco') {
+    if (loco?.trainset) return { locomotive: locoId, coachLivery: loco.trainset };
+    if (consist?.loco) return { locomotive: locoId, coachLivery: 'red' };
+  } else {
+    if (consist?.loco) return { locomotive: consist.loco, coachLivery: consistId };
+    if (loco?.trainset) return { locomotive: 'wap7', coachLivery: consistId };
+  }
+  return { locomotive: locoId, coachLivery: consistId };
+}
 /**
  * Gap between a locomotive and the first vehicle behind it, as drawn. The coach gap assumes
  * the loco's couplers reach past its length (WAP-7/WAG-9 do); behind a loco whose model ends
@@ -266,6 +311,10 @@ export const COACH_TYPES = {
   // proportions match: scaled to 12.42 m its barrel is ~2.8 m. Bogie centres measured on the
   // model (8.43 m); the length already includes the couplers, hence the small gap.
   btpn: { length: 12.42, bogieSpacing: 8.43, wheelRadius: 0.5, axleOffsets: [-1.0, 1.0], gap: 0.1, model: 'btpn.glb' },
+  // Vande Bharat chair car (ICF GA drawings: 23.1 m body, 24.0 m pitch, bogie centres 14.9 m, 952 mm wheels;
+  // wheelbase ~2.5 m scaled from the drawing). The 23.54 m slot + 0.46 m gap keeps the sourced 24.0 m pitch;
+  // vb-mid.glb is 24.0 m over its gangways. Procedurally it is drawn on the LHB body (`vb-white` variant).
+  vb: { length: 23.54, bogieSpacing: 14.9, wheelRadius: 0.476, axleOffsets: [-1.25, 1.25], gap: 0.46, couplerReach: 0.23 },
 };
 
 // GLB bodies that replace a procedural coach variant (coaches.js) once loaded; the
@@ -310,6 +359,10 @@ export const COACH_MODELS = {
   // Tejas and Duronto: the whole side takes painted artwork (world/models/liveryArt.js)
   'lhb-tejas': { file: 'lhb-red.glb', treadDrop: 0.028, lodM: 100, livery: 'tejas', recolour: [LHB_RED, LHB_GREY_BAND] },
   'lhb-duronto': { file: 'lhb-red.glb', treadDrop: 0.028, lodM: 100, livery: 'duronto', recolour: [LHB_RED, LHB_GREY_BAND] },
+  // Vande Bharat chair car (original model, ASSET_CREDITS): 18.8k triangles, own colours
+  // interiorFile: the saloon for the Coach/Door cameras (always on the model, whatever the `interior` setting), fetched
+  // the first time one of those cameras is used with this rake (CDN budget); same frame as `file`
+  'vb-white': { file: 'vb-mid.glb', treadDrop: 0.028, interiorFile: 'vb-mid-interior.glb' },
 };
 // The GLB body (tens of thousands of triangles) is drawn only for coaches this close to the
 // camera; further away the procedural body (a few hundred) stands in. Every ICF in the world
@@ -338,6 +391,7 @@ export const LIVERIES = {
   wap4: { paint: '#7a1f22', paint2: '#e9d27a' }, // deep red/maroon body, yellow-cream waist band
   lhb: { paint: '#d8262b', paint2: '#b9bdc1' }, // standard red-grey LHB scheme
   lhbBlue: { paint: '#3a8ee2', paint2: '#bcc1c6' }, // sky blue over grey (Shatabdi/Gatimaan LHB chair cars; owner's photo 2026-11-21)
+  vandeBharat: { paint: '#0a2e7a', paint2: '#eaecef' }, // Vande Bharat: royal blue bands on off-white (procedural stand-in)
   tejas: { paint: '#f6a326', paint2: '#ec7a1b' }, // golden orange (procedural stand-in beyond the LOD distance)
   duronto: { paint: '#9cbd3a', paint2: '#b9bcbe' }, // meadow green-yellow over a grey foot (stand-in)
   humsafar: { paint: '#27b2d3', paint2: '#ec9a35' }, // turquoise body, orange/yellow foot (procedural stand-in beyond the LOD distance)

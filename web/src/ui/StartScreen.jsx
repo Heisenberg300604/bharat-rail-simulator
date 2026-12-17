@@ -246,7 +246,7 @@ export default memo(function StartScreen() {
       pickableLocos(locoModels, settings.showStandIns).map(([id, l]) => {
         const [name, role] = l.label.split(' · ');
         const maxSpeed = l.physics?.locoMaxKmh ?? 140;
-        return { value: id, label: name, sub: role, meta: `${maxSpeed} km/h` };
+        return { value: id, label: name, sub: role, meta: `${maxSpeed} km/h`, isNew: !!l.isNew };
       }),
     [locoModels, settings.showStandIns],
   );
@@ -256,7 +256,8 @@ export default memo(function StartScreen() {
       Object.entries(CONSISTS).map(([id, c]) => ({
         value: id,
         label: c.label,
-        meta: `${c.count} ${c.passenger ? 'cars' : 'wagons'}`,
+        meta: `${c.count + (c.rearCab ? 2 : 0)} ${c.passenger ? 'cars' : 'wagons'}`, // a trainset's two driving cars count too
+        isNew: !!c.isNew,
       })),
     [],
   );
@@ -384,13 +385,11 @@ export default memo(function StartScreen() {
               <span>Made by {CREATOR.name}</span>
               <span aria-hidden="true">↗</span>
             </a>
-            <a className="corner-link corner-link--coffee" href={SUPPORT_URL} target="_blank" rel="noopener" title="This game is free. A coffee keeps the servers running.">
+            <a className="corner-link corner-link--coffee" href={SUPPORT_URL} target="_blank" rel="noopener" title="This game is free. Your support keeps the servers running and new trains coming.">
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Z" fill="currentColor" />
-                <path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16" fill="none" stroke="currentColor" strokeWidth="2" />
-                <path d="M8 3.5c-.6.8-.6 1.7 0 2.5M12 3.5c-.6.8-.6 1.7 0 2.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
+                <path d="M12 20.5s-7.5-4.6-7.5-10.1A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8c0 5.5-7.5 10.1-7.5 10.1Z" fill="currentColor" />
               </svg>
-              <span>Buy me a coffee</span>
+              <span>Support the game</span>
             </a>
           </nav>
 

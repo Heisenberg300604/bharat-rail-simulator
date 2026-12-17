@@ -157,6 +157,8 @@ const SIDE_VARIANTS = {
   'lhb-humsafar': ['lhb', 'humsafar', 'AC 3 TIER'],
   'lhb-tejas': ['lhb', 'tejas', 'AC CHAIR CAR'],
   'lhb-duronto': ['lhb', 'duronto', 'AC 3 TIER'],
+  // Vande Bharat chair car stand-in (far away / Ultra Low / before vb-mid.glb loads): the LHB body in white with blue bands
+  'vb-white': ['lhb', 'vandeBharat', 'AC CHAIR CAR'],
 };
 for (const [key, liv] of Object.entries(ICF_VARIANTS)) {
   SIDE_VARIANTS[key] = ['icf', liv];
@@ -166,6 +168,7 @@ for (const [key, liv] of Object.entries(ICF_VARIANTS)) {
 function sideTexture(key) {
   const [type, liv] = SIDE_VARIANTS[key];
   const l = LIVERIES[liv];
+  if (key === 'vb-white') return makeLhbSideTexture({ primary: l.paint2, secondary: l.paint2, label: SIDE_VARIANTS[key][2], ...boards, stripes: [[1.8, 1.93, l.paint], [3.4, 3.52, l.paint]] });
   if (type === 'lhb') return makeLhbSideTexture({ primary: l.paint, secondary: l.paint2, label: SIDE_VARIANTS[key][2], ...boards });
   // ICF sleeper sides pass no `kind` (the texture's default); the SLR passes 'slr'
   if (key.endsWith('-slr')) return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes, kind: 'slr' });
@@ -251,6 +254,7 @@ export function coachVariantKey(type, livery, slr = false) {
     const key = livery === 'icfBrick' ? 'icf-brick' : livery === 'icfUtkrisht' ? 'icf-utkrisht' : 'icf-blue';
     return slr ? `${key}-slr` : key;
   }
+  if (type === 'vb' || livery === 'vandeBharat') return 'vb-white';
   if (livery === 'humsafar' || livery === 'tejas' || livery === 'duronto') return `lhb-${livery}`;
   return livery === 'lhbBlue' || livery === 'blue' ? 'lhb-blue' : 'lhb-red';
 }

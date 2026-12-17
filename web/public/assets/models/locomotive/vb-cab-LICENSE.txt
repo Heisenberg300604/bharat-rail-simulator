@@ -1,0 +1,7 @@
+vb-cab.glb — Vande Bharat driving trailer car (Bharat Rail Simulator)
+
+Original model made for this project in Blender 5.3 from Python generator scripts
+(incoming-models/vb-cab/), built from cited public dimensions and the owner's reference photos.
+No third-party geometry, textures or other assets. Same terms as the rest of the project.
+Lettering is generic; no real logos or fleet numbers are reproduced.
+Details: docs/ASSET_CREDITS.md, section "Vande Bharat cab car, chair car and saloon".

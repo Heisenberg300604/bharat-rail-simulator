@@ -5,7 +5,7 @@
 // immutable *snapshot* that we publish only when needed — ~10×/s for the HUD,
 // immediately for menu/screen changes.
 import { useSyncExternalStore } from 'react';
-import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, trainConfigFor, difficultyFor, locoLength } from '../config/gameConfig.js';
+import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
 import { createRunStats, summarizeRunStats } from '../simulation/runStats.js';
 import { createRecords } from './records.js';
 import { createTrips, timeOfDayAt } from '../network/trip.js';
@@ -56,6 +56,8 @@ function formationFor(consistId, locoId = 'wap7') {
   const f = computeFormation({ locomotive: { ...FORMATION.locomotive, length: locoLength(locoId) }, coach: ct, coachCount: c.count, couplingGap: ct.gap ?? FORMATION.couplingGap });
   // goods trains end with a brake van (the guard's van)
   if (c.brakeVan) f.totalLength += (ct.gap ?? FORMATION.couplingGap) + COACH_TYPES[c.brakeVan].length;
+  // trainsets (Vande Bharat) end with a second driving car
+  if (c.rearCab) f.totalLength += firstCoachGap(c.rearCab, c.type) + locoLength(c.rearCab);
   return f;
 }
 export let formation = formationFor('red');
@@ -163,6 +165,7 @@ function loadSettings() {
     if (!WEATHER[merged.weather]) merged.weather = defaults.weather;
     if (!LOCOMOTIVES[merged.locomotive]) merged.locomotive = defaults.locomotive;
     if (!CONSISTS[merged.coachLivery]) merged.coachLivery = defaults.coachLivery; // e.g. the retired blue LHB option
+    Object.assign(merged, pairTrain(merged.locomotive, merged.coachLivery, 'loco')); // a trainset only with its own cars
     if (!isRouteId(merged.route)) merged.route = defaults.route;
     if (!DIFFICULTY[merged.difficulty]) merged.difficulty = defaults.difficulty;
     if (!['auto', 'on', 'off'].includes(merged.kavach)) merged.kavach = 'auto'; // was an unused boolean
@@ -784,7 +787,9 @@ const CAMERA_ORDER = ['cab', 'interior', 'door', 'rear', 'orbit', 'trackside']; 
 export const EXTRA_CAMERAS = ['drone', 'chase'];
 /** Cameras available with the current consist (no coach interior/doorway on a freight train). */
 function cameraAvailable(mode) {
-  return consistFor(game.settings.coachLivery).passenger || (mode !== 'interior' && mode !== 'door');
+  const c = consistFor(game.settings.coachLivery);
+  if (mode === 'door' && c.noDoorView) return false; // Vande Bharat: no door camera (owner, 2026-12-17)
+  return c.passenger || (mode !== 'interior' && mode !== 'door');
 }
 export function toggleCamera() {
   let i = CAMERA_ORDER.indexOf(game.cameraMode);
@@ -875,6 +880,11 @@ export function cycleDirection() {
 
 export function updateSettings(patch) {
   const prev = game.settings;
+  // a trainset (Vande Bharat) and its own cars always go together (pairTrain); ordinary pairs are untouched
+  if ('locomotive' in patch || 'coachLivery' in patch) {
+    const changed = 'locomotive' in patch && patch.locomotive !== prev.locomotive ? 'loco' : 'consist';
+    patch = { ...patch, ...pairTrain(patch.locomotive ?? prev.locomotive, patch.coachLivery ?? prev.coachLivery, changed) };
+  }
   game.settings = { ...game.settings, ...patch };
   // driving physics follow the chosen loco and what it hauls
   game.trainCfg = trainCfgWithBanker(game.settings.locomotive, game.settings.coachLivery);
@@ -886,6 +896,7 @@ export function updateSettings(patch) {
     game.train.minDistance = formation.totalLength + 5;
     // a freight train has no coach to sit in or doorway to stand in
     if (!c.passenger && (game.cameraMode === 'interior' || game.cameraMode === 'door')) game.cameraMode = 'cab';
+    if (c.noDoorView && game.cameraMode === 'door') game.cameraMode = 'interior';
   }
   if (prev.difficulty !== game.settings.difficulty) refreshJourneyCfg(game.settings.difficulty);
   audioEngine.setVolume(game.settings.volume, game.settings.muted);

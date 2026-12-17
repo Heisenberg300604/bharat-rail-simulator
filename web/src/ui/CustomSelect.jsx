@@ -225,7 +225,7 @@ export default function CustomSelect({
         onKeyDown={handleTriggerKeyDown}
       >
         <span className="cselect__value">
-          <span className="cselect__label">{selected ? selected.label : placeholder}</span>
+          <span className="cselect__label">{selected ? selected.label : placeholder}{selected?.isNew && <span className="cselect__new">NEW</span>}</span>
           {selected?.meta && <span className="cselect__meta">{selected.meta}</span>}
         </span>
         <IconChevron open={open} />
@@ -271,7 +271,7 @@ export default function CustomSelect({
                 {isSelected && <IconCheck size={13} />}
               </span>
               <span className="cselect__opt-text">
-                <span>{opt.label}</span>
+                <span>{opt.label}{opt.isNew && <span className="cselect__new">NEW</span>}</span>
                 {opt.sub && <small className="cselect__opt-sub">{opt.sub}</small>}
               </span>
               {opt.meta && <span className="cselect__opt-meta num">{opt.meta}</span>}

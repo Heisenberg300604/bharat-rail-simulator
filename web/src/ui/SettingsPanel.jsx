@@ -113,11 +113,11 @@ export default function SettingsPanel({ settings, inRun = false }) {
     [horns],
   );
   const locoOpts = useMemo(
-    () => pickableLocos(locoModels, settings.showStandIns).map(([id, l]) => ({ value: id, label: l.label })),
+    () => pickableLocos(locoModels, settings.showStandIns).map(([id, l]) => ({ value: id, label: l.label, isNew: !!l.isNew })),
     [locoModels, settings.showStandIns],
   );
   const consistOpts = useMemo(
-    () => Object.entries(CONSISTS).map(([id, c]) => ({ value: id, label: c.label })),
+    () => Object.entries(CONSISTS).map(([id, c]) => ({ value: id, label: c.label, isNew: !!c.isNew })),
     [],
   );
 
