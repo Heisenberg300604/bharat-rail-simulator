@@ -10,15 +10,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { game, formation, useGameValue, useQuality, setLocoModelAvailable, kavachActive } from '../../state/gameStore.js';
+import { game, formation, useGameValue, useQuality, setLocoModelAvailable, kavachActive, richWorldOn } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { COACH_DOORS } from '../../config/gameConfig.js';
 import { doorPose, planWalkers, walkerPose, WALK } from '../../simulation/boarding.js';
-import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RADIUS_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, TRACK, LOCOMOTIVES, STATIONS, consistFor, locoLength, firstCoachGap } from '../../config/gameConfig.js';
+import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RADIUS_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, EXTRA_TRAFFIC, TRACK, LOCOMOTIVES, STATIONS, consistFor, locoLength, firstCoachGap } from '../../config/gameConfig.js';
 import { neededModelKeys, modelLoadRadius } from '../../state/modelNeeds.js';
 import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { vehiclePose } from '../../simulation/routeMath.js';
-import { lines, mainLine, downLine } from '../../world/trackLayout.js';
+import { lines, mainLine, downLine, extraLines } from '../../world/trackLayout.js';
 import { buildLocomotive, buildBogieFrame, buildWheelset, buildCoachExtras, buildRearEndIndicators, tailLampPosition, buildWagonProxy } from '../../world/models/trainModels.js';
 import { getCoachVariants, coachVariantKey } from '../../world/models/coaches.js';
 import { buildCabInterior, buildCabMoving } from './CabInterior.jsx';
@@ -339,6 +339,27 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
       back += ct.length;
     }
     if (def.type === 'boxn') list.push({ kind: 'glb', isVan: true, type: 'bvzi', line: downLine, dynamic: true, isAi: true, aiIndex: aiIdx, offsetFromFront: back + gap + COACH_TYPES.bvzi.length / 2, reverseHeading: true });
+  });
+
+  // 4. MT2: AI trains on the extra running lines, either direction (drawn with Rich scenery only;
+  // hidden while waiting/gone). `centerS` is only where modelNeeds looks for them.
+  EXTRA_TRAFFIC.forEach((def, xi) => {
+    const line = extraLines[def.line];
+    if (!line) return;
+    const ct = COACH_TYPES[def.type] || COACH_TYPES.lhb;
+    const gap = ct.gap ?? 0.5;
+    const loco = def.loco ?? 'wap7';
+    const L = locoLength(loco);
+    const rev = def.dir !== 1; // running down: turned round, like the down-line AI trains
+    const common = { line, dynamic: true, isExtra: true, aiIndex: xi, centerS: def.startFront, reverseHeading: rev };
+    list.push({ ...common, kind: 'locomotive', type: 'locomotive', offsetFromFront: L / 2, livery: 'wap7', model: loco });
+    let back = L;
+    for (let i = 0; i < def.coaches; i++) {
+      back += i === 0 ? firstCoachGap(loco, def.type) : gap;
+      list.push({ ...common, kind: 'coach', type: def.type, offsetFromFront: back + ct.length / 2, livery: def.livery });
+      back += ct.length;
+    }
+    if (def.type === 'boxn') list.push({ ...common, kind: 'glb', isVan: true, type: 'bvzi', offsetFromFront: back + gap + COACH_TYPES.bvzi.length / 2 });
   });
 
   return list;
@@ -1289,6 +1310,13 @@ export default function Train() {
    * A vehicle's body matrix (`v.mat`, position `v.pos`), recomputed only when its position inputs
    * changed: a stopped player train, a waiting AI train and every parked train cost nothing here.
    */
+  /** MT2: an extra-line train that is not on the line: its fixed procedural slots hold nothing. */
+  function hideVehicle(v) {
+    const idx = v.kind === 'locomotive' ? v.modelIndex : v.kind === 'glb' ? v.glbIndex : v.variantIndex;
+    for (const m of v.procMeshes ?? []) writeSlot(m, idx, ZERO, -1, 0);
+    if (v.extrasMesh) writeSlot(v.extrasMesh, v.typeIndex, ZERO, -1, 0);
+  }
+
   function poseVehicle(v, centerS, dist) {
     if (centerS === v.cS && dist === v.cD) return;
     v.cS = centerS;
@@ -1349,13 +1377,13 @@ export default function Train() {
   function addLocoGlows(v, idx) {
     if (idx > 60) return idx;
     const a = anchors[v.model] ?? DEFAULT_ANCHORS;
-    if (v.isAi) {
+    if (v.isAi || v.isExtra) {
       _v.set(...a.head).applyMatrix4(_m);
       setGlow(lamps.others, idx++, _v.x, _v.y, _v.z, 2.4, '#fff4dc');
     }
     for (const mk of a.markers) {
       _v.set(...mk).applyMatrix4(_m);
-      setGlow(lamps.others, idx++, _v.x, _v.y, _v.z, 0.7, v.isAi ? '#fff2d0' : '#ff3b2a');
+      setGlow(lamps.others, idx++, _v.x, _v.y, _v.z, 0.7, v.isAi || v.isExtra ? '#fff2d0' : '#ff3b2a');
     }
     return idx;
   }
@@ -1396,11 +1424,20 @@ export default function Train() {
     const cam = camera.position;
     // beyond the far plane (+ the longest vehicle and a margin for shadows) a vehicle takes no packed slot
     const farM = camera.far + 60;
+    const richOn = richWorldOn(); // MT2: extra-line trains only with Rich scenery
 
     for (const v of vehicles) {
       let centerS;
       let dist;
-      if (v.isAi) {
+      if (v.isExtra) {
+        const tr = game.extraAi?.[v.aiIndex];
+        if (!tr || !richOn || tr.state === 'waiting' || tr.state === 'gone') {
+          hideVehicle(v);
+          continue;
+        }
+        centerS = tr.front - tr.dir * v.offsetFromFront;
+        dist = tr.front;
+      } else if (v.isAi) {
         const aiTrain = game.aiTrains?.[v.aiIndex];
         const front = aiTrain ? aiTrain.front : AI_TRAINS[v.aiIndex]?.startFront ?? 0;
         centerS = front + v.offsetFromFront;

@@ -19,7 +19,7 @@ import { terrain } from './terrain.js';
 import { onRoad, highwayOffset, crossRoadSpan, CROSS_HALF_WIDTH } from './roadLayout.js';
 import { inStationYard, townAt, onBridgeOrPortal, overTunnelOrBridge, place, footprint } from './placement.js';
 import { biomeFor } from './biomes.js';
-import { lines } from './trackLayout.js';
+import { lines, extraLines } from './trackLayout.js';
 import { seededRandom } from './geometry.js';
 import { Kit } from './kit.js';
 import { TILE, AD_COUNT } from './sceneryAtlas.js';
@@ -214,6 +214,14 @@ export function buildRichScenery(classic, density = 1) {
   };
 
   // ---- 0. what's already there: classic fields and ponds (soft), houses (solid)
+  // MT1 extra running lines: their ballast and outer masts are solid ground for everything placed below
+  for (const l of extraLines) {
+    const out = Math.sign(l.extra.offset - l.extra.base);
+    for (let s = l.from; s < l.to; s += 6) {
+      const o = l.offsetAt(s);
+      occ.mark(s, o + out * 1.4, 7, 11, 2); // ballast ±3 m, outer mast at 3.6 m, room for tree crowns
+    }
+  }
   for (const f of classic.fields) occ.mark(f.s, f.lat, f.sx, f.sz, 1);
   for (const pd of classic.ponds) occ.mark(pd.s, pd.lat, pd.rad * 2.2, pd.rad * 2.2, 2);
 
@@ -245,7 +253,6 @@ export function buildRichScenery(classic, density = 1) {
       [st.platformStart - 1500, st.platformStart - 455],
     ]) {
       for (const side of [1, -1]) {
-        const lat = side * 19;
         let k = 0;
         for (let s = Math.max(-200, from); s < Math.min(L + 200, to); ) {
           const ad = k % 9 === 4 ? Math.floor(rand() * 4) : -1;
@@ -253,6 +260,9 @@ export function buildRichScenery(classic, density = 1) {
           const sc = s + len / 2;
           k++;
           s += len;
+          // MT1: the wall stands beyond an extra running line (and its masts) on this side
+          let lat = side * 19;
+          for (const l of extraLines) if (sc > l.from && sc < l.to && Math.sign(l.extra.offset) === side) lat = side * Math.max(Math.abs(lat), Math.abs(l.offsetAt(sc)) + 6.2);
           if (overTunnelOrBridge(sc) || onBridgeOrPortal(sc, lat) || onRoad(sc, lat, len / 2, 1) || T.underwater(sc, lat)) continue;
           if (Math.abs(T.groundY(sc, lat) - T.groundY(sc, side * 8)) > 2.5) continue; // cutting / embankment
           const pos = place(sc, lat);
@@ -610,14 +620,18 @@ export function buildRichScenery(classic, density = 1) {
     ];
     // Tighter than inStationYard (450 m each side of a platform, which on a suburban route is most of the
     // line): skip only the platforms and ground within 3.6 m of a yard or branch track.
-    const yards = lines.filter((l) => l.id !== 'main' && l.id !== 'down');
+    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines]; // + MT1 extra lines
     let near = [];
     const ok = (s, lat) => !near.some((l) => Math.abs(lat - l.offsetAt(s)) < 3.6) && !onRoad(s, lat, 1, 0.5) && !T.underwater(s, lat) && occ.at(s, lat) < 2;
     for (let s = -50; s < L + 50; s += 0.8) {
       if (overTunnelOrBridge(s)) continue;
       if (STATIONS.some((st) => s > st.platformStart - 60 && s < st.platformEnd + 60)) continue;
       near = yards.filter((l) => s > l.from - 5 && s < l.to + 5);
-      for (const { toe, out } of toes) {
+      for (const t of toes) {
+        const out = t.out;
+        let toe = t.toe;
+        // MT1: the verge starts at the outer toe of an extra line where there is one
+        for (const l of near) if (l.extra && Math.sign(l.extra.offset - l.extra.base) === out) toe = out > 0 ? Math.max(toe, l.offsetAt(s) + 3.0) : Math.min(toe, l.offsetAt(s) - 3.0);
         if (vr() < 0.85 * density) {
           const d = 0.25 + Math.pow(vr(), 1.4) * 6;
           const lat = toe + out * d;
@@ -658,7 +672,7 @@ export function buildRichScenery(classic, density = 1) {
   // appear is a game assumption. Own random stream (9301); merged into the near kits (0 draw calls).
   {
     const pr = seededRandom(9301);
-    const yards = lines.filter((l) => l.id !== 'main' && l.id !== 'down');
+    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines]; // + MT1 extra lines
     const leftLat = 5.4; // beyond the up-side OHE masts (3.6 m)
     const rightLat = (DOUBLE_LINE ? -5.3 : 0) - 5.4; // beyond the down-side masts
     const free = (s, lat, w, d) => {
@@ -758,7 +772,7 @@ export function buildRichScenery(classic, density = 1) {
   const gangs = [];
   {
     const gr = seededRandom(9401);
-    const yards = lines.filter((l) => l.id !== 'main' && l.id !== 'down');
+    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines]; // + MT1 extra lines
     const clearOf = (s, lat) =>
       !overTunnelOrBridge(s) &&
       !STATIONS.some((st) => s > st.platformStart - 300 && s < st.platformEnd + 300) &&
@@ -839,7 +853,7 @@ export function buildRichScenery(classic, density = 1) {
   // Own random stream (9501); merged into the near kits (0 draw calls).
   {
     const lr = seededRandom(9501);
-    const yards = lines.filter((l) => l.id !== 'main' && l.id !== 'down');
+    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines]; // + MT1 extra lines
     const BITS = ['#e8e6e0', '#e8e6e0', '#2f62b5', '#d9508a', '#1d1d1d', '#1d1d1d', '#3b8f3b', '#e4c43a', '#a8875a', '#b8322a', '#f0f0ea'];
     const bit = () => BITS[Math.floor(lr() * BITS.length)];
     const onPlatform = (s) => STATIONS.some((st) => s > st.platformStart - 40 && s < st.platformEnd + 40);
@@ -935,7 +949,7 @@ export function buildRichScenery(classic, density = 1) {
   // the roads; anything that does not fit is skipped.
   {
     const cr = seededRandom(9601);
-    const yards = lines.filter((l) => l.id !== 'main' && l.id !== 'down');
+    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines]; // + MT1 extra lines
     const outerLat = (s, side) => {
       let lat = side > 0 ? 0 : DOUBLE_LINE ? -5.3 : 0;
       for (const l of yards) if (s > l.from - 5 && s < l.to + 5) lat = side > 0 ? Math.max(lat, l.offsetAt(s)) : Math.min(lat, l.offsetAt(s));

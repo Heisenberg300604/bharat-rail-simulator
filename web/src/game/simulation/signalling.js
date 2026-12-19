@@ -108,7 +108,8 @@ function chain(next, four) {
  * Advance one step.
  * ctx: { front, speed, dt, stopIndex, dwellDone (bool for the current stop),
  *        rightAway: [halt indexes dispatched by the guard],
- *        aiSpans: [[sMin, sMax], …] for trains on the opposite line }
+ *        aiSpans: [[sMin, sMax], …] for trains on the opposite line,
+ *        aheadSpans: [[sMin, sMax], …] for trains on the player's own line (MT3) }
  * Returns events: [{ type: 'spad', signal }, { type: 'passed', signal }, { type: 'cleared', signal }]
  */
 export function updateSignalling(st, ctx) {
@@ -147,9 +148,15 @@ export function updateSignalling(st, ctx) {
 
   // player's direction: walk back from the end of the line
   let next = ASPECT.RED; // the buffer stop beyond the last signal
+  const ahead = ctx.aheadSpans ?? [];
   for (let i = st.up.length - 1; i >= 0; i--) {
     const sig = st.up[i];
     let danger = sig.held || sig.failed;
+    // MT3: a train in the block this signal protects (up to the next signal) holds it at danger
+    if (ahead.length) {
+      const blockEnd = i + 1 < st.up.length ? st.up[i + 1].s : Infinity;
+      for (const [a, b] of ahead) if (b >= sig.s && a < blockEnd) danger = true;
+    }
     // the starter at a booked halt stays at danger until the right-away
     // (leaving early or running through doesn't clear it — passing it then is a SPAD)
     if (sig.kind === 'starter' && sig.stopIdx >= 0) {

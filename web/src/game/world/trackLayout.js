@@ -7,7 +7,7 @@
 import { route, onRouteChange } from '../routes/activeRoute.js';
 import { yardTrackSpans, junctionBranchSpans, branchOffset, YARD_TRANSITION } from '../routes/buildRoute.js';
 import { terrain } from './terrain.js';
-import { DOWN_LINE_OFFSET } from '../routes/stationLayouts.js';
+import { DOWN_LINE_OFFSET, EXTRA_UP_OFFSET, EXTRA_DOWN_OFFSET } from '../routes/stationLayouts.js';
 
 const smoothstep = (a, b, x) => {
   const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
@@ -63,7 +63,41 @@ function buildLines(r) {
   return list;
 }
 
+/**
+ * MT1 extra running lines (Rich scenery only; kept out of `lines` so Classic is untouched).
+ * Paired by direction, a game assumption: UP slow | UP main | DN main | DN slow. Each slow line
+ * leaves its own direction's main through a turnout curve (`fan` m long) and joins it again at the
+ * far end, so no train ever crosses another line. 9 m track centres leave room for the existing
+ * masts, signals and boards between the lines (IR's minimum is 5.3 m; wider gaps are common where a
+ * line was added later: game assumption).
+ */
+export const EXTRA_LINE = { up: EXTRA_UP_OFFSET, down: EXTRA_DOWN_OFFSET, fan: 260 };
+
+function buildExtraLines(r) {
+  if (!r.double) return [];
+  return (r.extraLines ?? []).map((x, i) => {
+    const up = x.side === 'up';
+    const base = up ? 0 : DOWN_LINE_OFFSET;
+    const o = up ? EXTRA_LINE.up : EXTRA_LINE.down;
+    const a0 = x.from - EXTRA_LINE.fan;
+    const b1 = x.to + EXTRA_LINE.fan;
+    const offsetFn = (s) => base + (o - base) * Math.min(smoothstep(a0, x.from, s), 1 - smoothstep(x.to, b1, s));
+    const line = createLine(`${up ? 'xup' : 'xdn'}-${i}`, offsetFn, a0, b1, r.geometry);
+    line.extra = { index: i, side: x.side, dir: up ? 1 : -1, base, offset: o, from: x.from, to: x.to };
+    return line;
+  });
+}
+
+/** Lateral offsets of the extra lines that exist at route distance s (any part of them, fans included). */
+export function extraOffsetsAt(s, pad = 0) {
+  const out = [];
+  for (const l of extraLines) if (s > l.from - pad && s < l.to + pad) out.push(l.offsetAt(s));
+  return out;
+}
+
 export let lines = [];
+/** MT1 extra running lines (see EXTRA_LINE); [] on routes without them. Not part of `lines`. */
+export let extraLines = [];
 /** Junction branch lines only (scenery keeps clear of them: placement.inStationYard). */
 export let branchLines = [];
 export let mainLine = null;
@@ -74,4 +108,5 @@ onRouteChange((r) => {
   mainLine = lines[0];
   downLine = lines.find((l) => l.id === 'down') ?? null;
   branchLines = lines.filter((l) => l.branch);
+  extraLines = buildExtraLines(r);
 });

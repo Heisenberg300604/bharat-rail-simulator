@@ -8,7 +8,7 @@ import { TRACK, JOURNEY, STATIONS, LEVEL_CROSSINGS, DOUBLE_LINE } from '../../co
 import { tunnelAt, bridgeAt } from '../../routes/activeRoute.js';
 import { buildRibbonGeometry, mergeGeometries, seededRandom } from '../../world/geometry.js';
 import { makeBallastTexture, makeRichBallastTexture } from '../../world/textures.js';
-import { lines, mainLine, branchLines } from '../../world/trackLayout.js';
+import { lines, mainLine, branchLines, extraLines } from '../../world/trackLayout.js';
 import { terrain } from '../../world/terrain.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { useQuality, useGameValue } from '../../state/gameStore.js';
@@ -168,7 +168,8 @@ export default function TrackRoute() {
     const rails = [];
     const heads = [];
     const wires = [];
-    for (const line of lines) {
+    // MT1: the extra running lines exist only with Rich scenery (Classic keeps the double line exactly)
+    for (const line of rich ? [...lines, ...extraLines] : lines) {
       const isMain = line === mainLine;
       const opts = { from: line.from, to: line.to };
       const top = isMain ? TRACK.ballastTop : TRACK.ballastTop - 0.03;
@@ -185,8 +186,9 @@ export default function TrackRoute() {
       wires.push(buildRibbonGeometry(line, wireProfile(CONTACT_WIRE_HEIGHT), { ...opts, step: 10 }));
       wires.push(buildRibbonGeometry(line, wireProfile(MESSENGER_HEIGHT), { ...opts, step: 10 }));
       // level crossings: check rails inside each running rail (51 mm flangeway) under the road
-      if (line.id === 'main' || line.id === 'down') {
+      if (line.id === 'main' || line.id === 'down' || line.extra) {
         for (const lc of LEVEL_CROSSINGS) {
+          if (lc.s < line.from + 8 || lc.s > line.to - 8) continue;
           for (const c of [half - 0.12, -(half - 0.12)]) {
             rails.push(buildRibbonGeometry(line, railProfile(c), { from: lc.s - 6.5, to: lc.s + 6.5, step: 1 }));
           }
@@ -247,6 +249,8 @@ export default function TrackRoute() {
       for (const side of sides) {
         if (rand() < 0.15) continue; // gaps, so it never looks like a pattern
         const ss = s + (rand() - 0.5) * 2;
+        // MT1: no loose chips under an extra line (the random draws above stay, so nothing else moves)
+        if (extraLines.some((l) => ss > l.from && ss < l.to && Math.abs(l.offsetAt(ss) - side.lat) < 4.2)) continue;
         mainLine.sample(ss, p);
         // stay on the level formation: skip where the ground just beyond the toe drops or rises (bank, cutting)
         const g = terrain.groundY(ss, side.lat + side.out * 0.5);
@@ -287,14 +291,14 @@ export default function TrackRoute() {
   const sleepers = useMemo(() => {
     const items = [];
     const p = {};
-    for (const line of lines) {
+    for (const line of rich ? [...lines, ...extraLines] : lines) {
       for (let s = line.from + 0.4; s < line.to; s += TRACK.sleeperSpacing) {
         line.sample(s, p);
         items.push({ x: p.x, y: TRACK.sleeperTop - 0.1 + p.y, z: p.z, yaw: -p.heading });
       }
     }
     return items;
-  }, []);
+  }, [rich]);
 
   // OHE steel: single cantilever masts on open line, portal frames over station
   // yards, nothing inside tunnels (the wire hangs from the roof there)
@@ -330,7 +334,35 @@ export default function TrackRoute() {
         items.push(at(s, farLat, 4.6, 0.45, 9.2, 0.45));
         items.push(at(s, (zone.nearLat + farLat) / 2, MESSENGER_HEIGHT + 0.9, 0.35, 0.6, span));
       } else {
-        for (const [mast, track] of sides) {
+        for (const [mast0, track] of sides) {
+          const mast = mast0;
+          // MT1: an extra line on this side of the double line
+          const xl = rich ? extraLines.find((l) => l.extra.base === track && s > l.from && s < l.to) : null;
+          if (xl) {
+            const e = xl.offsetAt(s);
+            const out = Math.sign(mast0 - track); // +1: masts stand on the +lat side of this track
+            const sep = Math.abs(e - track);
+            if (sep >= 1.5 && sep < 6) {
+              // over the turnout: the mast moves out beyond the extra line and one long box cantilever
+              // carries both contact wires (the three-box style, so its length can follow the gap)
+              const far = e + out * 3.6;
+              items.push(at(s, far, 4.15, 0.32, 8.3, 0.32));
+              items.push(at(s, (far + track) / 2, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, Math.abs(far - track) + 0.6));
+              items.push(at(s, track, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+              items.push(at(s, e, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+              continue;
+            }
+            if (sep >= 6) {
+              // its own cantilever mast on the outer side of the extra line
+              const xm = e + out * 3.6;
+              cant.push(at(s, xm, 4.15, 0.32, 8.3, 0.32));
+              cant.push(at(s, (xm + e) / 2, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, 4.2));
+              cant.push(at(s, e, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+              const xmm = at(s, xm, 0, 1, 1, 1);
+              if (e > xm) xmm.yaw += Math.PI;
+              masts.push(xmm);
+            }
+          }
           cant.push(at(s, mast, 4.15, 0.32, 8.3, 0.32));
           cant.push(at(s, (mast + track) / 2, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, Math.abs(mast - track) + 0.6));
           cant.push(at(s, track, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
@@ -356,7 +388,7 @@ export default function TrackRoute() {
       }
     }
     return { portals: items, all: [...items, ...cant], masts };
-  }, []);
+  }, [rich]);
 
   // Rich scenery: the Blender cantilever mast replaces the three boxes once it has loaded
   const [mastModel, setMastModel] = useState(null);

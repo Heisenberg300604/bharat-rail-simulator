@@ -4,6 +4,10 @@
 // brake in time for lower limits ahead, stop at their platform — and, when the
 // def lists `halts` ([{ front, dwell }]), call at intermediate stations on the
 // down-side platform first, wait `dwell` seconds, then carry on.
+// MT2: a def may set `dir: 1` to run UP (towards higher s, front = the highest-s end) — the extra
+// slow lines use both directions. `appear: 'start'` puts it on the line at `departAt` wherever the
+// player is (for a train already running when the journey begins, far ahead); `vanish: true` takes an
+// arrived train off the line once the player is over 2.5 km away (state 'gone').
 // Pure logic — unit-tested in simulation.test.js.
 import { speedLimitFor } from './trainSimulation.js';
 
@@ -19,7 +23,10 @@ export function createAiTrains(defs, lengthOf) {
     front: def.startFront, // leading end (lowest route distance, since it runs towards s = 0)
     speed: 0,
     hornSounded: false,
-    halts: (def.halts ?? []).filter((h) => h.front > def.stopFront && h.front < def.startFront).sort((a, b) => b.front - a.front),
+    dir: def.dir === 1 ? 1 : -1,
+    halts: (def.dir === 1
+      ? (def.halts ?? []).filter((h) => h.front < def.stopFront && h.front > def.startFront).sort((a, b) => a.front - b.front)
+      : (def.halts ?? []).filter((h) => h.front > def.stopFront && h.front < def.startFront).sort((a, b) => b.front - a.front)),
     haltIndex: 0,
     dwellLeft: 0, // > 0 while standing at an intermediate halt
   }));
@@ -33,11 +40,14 @@ export function createAiTrains(defs, lengthOf) {
  */
 export function stepAiTrains(trains, dt, t, { limits, playerFront }) {
   for (const tr of trains) {
+    const dir = tr.dir ?? -1;
     if (tr.state === 'waiting') {
-      // Only appear at Ghaziabad while the player is far away (out of sight).
-      if (t >= tr.departAt && playerFront < tr.startFront - 2500) tr.state = 'running';
+      // Only appear while the player is far away (out of sight), or at once when asked to.
+      const away = dir < 0 ? playerFront < tr.startFront - 2500 : Math.abs(playerFront - tr.startFront) > 2500;
+      if (t >= tr.departAt && (away || tr.appear === 'start')) tr.state = 'running';
       continue;
     }
+    if (tr.state === 'arrived' && tr.vanish && Math.abs(playerFront - tr.front) > 2500) tr.state = 'gone';
     if (tr.state !== 'running') continue;
     if (tr.dwellLeft > 0) {
       // standing at a halt (state stays 'running': it still occupies the line)
@@ -50,26 +60,24 @@ export function stepAiTrains(trains, dt, t, { limits, playerFront }) {
       continue;
     }
     const halts = tr.halts ?? [];
-    while (tr.haltIndex < halts.length && tr.front < halts[tr.haltIndex].front - 1) tr.haltIndex++; // already past it
+    while (tr.haltIndex < halts.length && dir * (tr.front - halts[tr.haltIndex].front) > 1) tr.haltIndex++; // already past it
     const halt = halts[tr.haltIndex];
     const stopAt = halt ? halt.front : tr.stopFront;
 
-    const rear = tr.front + tr.length;
-    let target = Math.min(tr.maxKmh, speedLimitFor(limits, tr.front, rear)) / 3.6;
-    // lower restrictions ahead (ahead = lower s for this direction)
+    const lo = dir < 0 ? tr.front : tr.front - tr.length;
+    let target = Math.min(tr.maxKmh, speedLimitFor(limits, lo, lo + tr.length)) / 3.6;
+    // lower restrictions ahead (ahead = lower s going down, higher s going up)
     for (const l of limits) {
-      if (l.to <= tr.front && l.kmh / 3.6 < target) {
-        const d = tr.front - l.to;
-        target = Math.min(target, Math.sqrt((l.kmh / 3.6) ** 2 + 2 * PLAN * d));
-      }
+      const d = dir < 0 ? tr.front - l.to : l.from - tr.front;
+      if (d >= 0 && l.kmh / 3.6 < target) target = Math.min(target, Math.sqrt((l.kmh / 3.6) ** 2 + 2 * PLAN * d));
     }
-    // stop at the platform
-    const toStop = tr.front - stopAt;
+    // stop at the platform (or the signal at the end of the line)
+    const toStop = dir * (stopAt - tr.front);
     target = Math.min(target, Math.sqrt(2 * PLAN * Math.max(0, toStop)) + (toStop > 1 ? 0.3 : 0));
 
     if (tr.speed < target) tr.speed = Math.min(target, tr.speed + ACCEL * dt);
     else tr.speed = Math.max(target, tr.speed - BRAKE * dt);
-    tr.front -= tr.speed * dt;
+    tr.front += dir * tr.speed * dt;
 
     if (toStop < 0.5 && tr.speed < 0.3) {
       tr.speed = 0;
@@ -81,6 +89,37 @@ export function stepAiTrains(trains, dt, t, { limits, playerFront }) {
 }
 
 /** Route-distance span [min, max] occupied by a train that is on the track. */
+/**
+ * MT3: an extra line shares its main line beyond its turnouts (world/trackLayout.js: offset smoothsteps
+ * from the main over EXTRA_LINE.fan = 260 m). The tracks are clear of each other once 2.5 m apart,
+ * about 0.64 × 260 m inside each end of the diverged span (the fouling point).
+ */
+export const EXTRA_FOUL_M = 170;
+
+/**
+ * The part of a train on an extra line that still stands on its main line (before the fouling point
+ * where the line leaves, or after the one where it rejoins), as [sMin, sMax], or null.
+ * `line` = { from, to } (the fully diverged span). Signals on that main treat this part as occupying.
+ */
+export function mainSpan(tr, line, out = [0, 0]) {
+  const sp = aiSpan(tr);
+  if (!sp) return null;
+  const a = line.from - EXTRA_FOUL_M; // leaves the main here
+  const b = line.to + EXTRA_FOUL_M; // back on the main from here
+  if (sp[0] < a) {
+    out[0] = sp[0];
+    out[1] = Math.min(sp[1], a);
+    return out;
+  }
+  if (sp[1] > b) {
+    out[0] = Math.max(sp[0], b);
+    out[1] = sp[1];
+    return out;
+  }
+  return null;
+}
+
 export function aiSpan(tr) {
-  return tr.state === 'waiting' ? null : [tr.front, tr.front + tr.length];
+  if (tr.state === 'waiting' || tr.state === 'gone') return null;
+  return tr.dir === 1 ? [tr.front - tr.length, tr.front] : [tr.front, tr.front + tr.length];
 }

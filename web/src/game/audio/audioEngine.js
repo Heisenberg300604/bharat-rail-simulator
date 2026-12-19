@@ -598,7 +598,7 @@ class AudioEngine {
     if (!asked.has('road') && (env.lcBell || (env.lcDistance ?? Infinity) < 2000 || this.roadNear(env, L.s, now))) this.loadOnDemand('road');
     // pass-by recordings and distant horns: an opposing train within 4 km (it starts
     // running only ≥ 2.5 km from the train, so there are always tens of seconds to spare)
-    if (!asked.has('aiPass') && this.aiTrainNear(env.aiTrains, front, L.s, 4000)) this.loadOnDemand('aiPass');
+    if (!asked.has('aiPass') && (this.aiTrainNear(env.aiTrains, front, L.s, 4000) || this.aiTrainNear(env.extraAi, front, L.s, 4000))) this.loadOnDemand('aiPass');
   }
 
   /**
@@ -621,8 +621,8 @@ class AudioEngine {
   aiTrainNear(trains, front, s, range) {
     for (const tr of trains ?? []) {
       if (tr.state !== 'running') continue;
-      const a = tr.front;
-      const b = tr.front + tr.length;
+      const a = tr.dir === 1 ? tr.front - tr.length : tr.front;
+      const b = a + tr.length;
       if (Math.abs(s - nearestOnSpan(s, a, b)) < range || Math.abs(front - nearestOnSpan(front, a, b)) < range) return true;
     }
     return false;
@@ -1348,14 +1348,18 @@ class AudioEngine {
     let best = null;
     let bestS = 0;
     let bestD = Infinity;
-    for (const tr of env.aiTrains ?? []) {
-      if (tr.state !== 'running' || tr.speed < 1) continue;
-      const sN = nearestOnSpan(L.s, tr.front, tr.front + tr.length);
-      const d = Math.hypot(L.s - sN, L.lat - LAT, (L.h ?? 2) - 1);
-      if (d < bestD) {
-        bestD = d;
-        best = tr;
-        bestS = sN;
+    // the down-line trains, then (MT2) those on the extra lines: each at its own lateral, either direction
+    for (const list of [env.aiTrains, env.extraAi]) {
+      for (const tr of list ?? []) {
+        if (tr.state !== 'running' || tr.speed < 1) continue;
+        const lo = tr.dir === 1 ? tr.front - tr.length : tr.front;
+        const sN = nearestOnSpan(L.s, lo, lo + tr.length);
+        const d = Math.hypot(L.s - sN, L.lat - (tr.lat ?? LAT), (L.h ?? 2) - 1);
+        if (d < bestD) {
+          bestD = d;
+          best = tr;
+          bestS = sN;
+        }
       }
     }
     // start on synthesized noise; switch to a recorded rolling bed once the rail recordings have loaded
@@ -1379,15 +1383,17 @@ class AudioEngine {
     const lisVel = (this._lv ??= { x: 0, z: 0 });
     lisVel.x = still ? 0 : lis.fx * vSigned;
     lisVel.z = still ? 0 : lis.fz * vSigned;
-    const src = this.worldAt(route, bestS, LAT, (this._ds ??= {}));
+    const bLat = best.lat ?? LAT;
+    const bDir = best.dir ?? -1;
+    const src = this.worldAt(route, bestS, bLat, (this._ds ??= {}));
     const vel = (this._sv ??= { x: 0, z: 0 });
-    vel.x = -src.fx * best.speed;
-    vel.z = -src.fz * best.speed;
+    vel.x = bDir * src.fx * best.speed;
+    vel.z = bDir * src.fz * best.speed;
     const doppler = dopplerFactor(src, vel, lis, lisVel);
     // the horn comes from the locomotive at the train's leading end
-    const loco = this.worldAt(route, best.front, LAT, (this._dh ??= {}));
-    vel.x = -loco.fx * best.speed;
-    vel.z = -loco.fz * best.speed;
+    const loco = this.worldAt(route, best.front, bLat, (this._dh ??= {}));
+    vel.x = bDir * loco.fx * best.speed;
+    vel.z = bDir * loco.fz * best.speed;
     this.aiHornRate = dopplerFactor(loco, vel, lis, lisVel);
     if (this.aiHornSrc) setT(this.aiHornSrc.playbackRate, this.aiHornRate, now, 0.03, REL_PITCH);
     const rate = clamp((best.speed * 3.6) / this.aiRoll.recordedKmh, 0.6, 1.4) * doppler;

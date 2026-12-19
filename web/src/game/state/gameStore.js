@@ -5,7 +5,7 @@
 // immutable *snapshot* that we publish only when needed — ~10×/s for the HUD,
 // immediately for menu/screen changes.
 import { useSyncExternalStore } from 'react';
-import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
+import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, EXTRA_TRAFFIC, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
 import { createRunStats, summarizeRunStats } from '../simulation/runStats.js';
 import { createRecords } from './records.js';
 import { createTrips, timeOfDayAt } from '../network/trip.js';
@@ -98,6 +98,14 @@ function lengthOfAiTrain(def) {
 
 export function initAiTrains() {
   return createAiTrains(AI_TRAINS, lengthOfAiTrain);
+}
+/** MT2: AI trains on the extra running lines (stepped and drawn only with Rich scenery: richWorldOn). */
+export function initExtraAi() {
+  return createAiTrains(EXTRA_TRAFFIC ?? [], lengthOfAiTrain);
+}
+/** Rich scenery is drawn (the extra lines and their trains exist): setting + preset, read per frame. */
+export function richWorldOn() {
+  return game.settings.scenery !== 'classic' && !QUALITY_PRESETS[game.settings.quality]?.forceClassic;
 }
 
 /**
@@ -203,6 +211,7 @@ export const game = {
   train: newTrain(initialTrainCfg, initialSettings.coachLivery),
   journey: createJourney(),
   aiTrains: initAiTrains(),
+  extraAi: initExtraAi(),
   renderDistance: JOURNEY.startDistance, // smoothed distance used for drawing
   input: { leverUp: false, leverDown: false, brakeApply: false, brakeRelease: false, horn: false, sand: false },
   kavach: createKavach(), // ATP state (simulation/kavach.js)
@@ -588,6 +597,7 @@ export function resetJourney() {
   game.train = newTrain();
   game.journey = createJourney();
   game.aiTrains = initAiTrains();
+  game.extraAi = initExtraAi();
   game.renderDistance = game.train.routeDistance;
   game.toast = null;
   stopAnnouncements();

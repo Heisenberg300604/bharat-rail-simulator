@@ -8,7 +8,7 @@ export const KMH_PER_MPS = 3.6;
 // re-exports of the active route: they change when the player picks another
 // route, and every importer sees the new values (ES-module live bindings).
 // ---------------------------------------------------------------------------
-export { ROUTE, ROUTE_SEGMENTS, STATIONS, JOURNEY, SPEED_LIMITS, AI_TRAINS, PARKED_TRAINS, ROAD, LEVEL_CROSSINGS, SIGNALS, BRIDGES, TUNNELS, DOUBLE_LINE } from '../routes/activeRoute.js';
+export { ROUTE, ROUTE_SEGMENTS, STATIONS, JOURNEY, SPEED_LIMITS, AI_TRAINS, EXTRA_TRAFFIC, PARKED_TRAINS, ROAD, LEVEL_CROSSINGS, SIGNALS, BRIDGES, TUNNELS, DOUBLE_LINE } from '../routes/activeRoute.js';
 export { DOWN_LINE_OFFSET } from '../routes/stationLayouts.js';
 export { YARD_TRANSITION } from '../routes/buildRoute.js';
 import ndlsGzb from '../routes/ndls-gzb.js';

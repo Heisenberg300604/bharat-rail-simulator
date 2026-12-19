@@ -260,3 +260,36 @@ test('terrain: level formation under the track, ground below bridge decks, hill 
   }
   setActiveRoute('ndls-gzb');
 });
+
+// MT1/MT2: extra running lines stay on open line, and their trains fit on them
+test('extra running lines keep clear of stations, bridges and tunnels; their trains fit', () => {
+  const FAN = 260; // world/trackLayout.js EXTRA_LINE.fan
+  for (const r of built) {
+    for (const x of r.extraLines) {
+      assert.ok(r.double, `${r.id}: extra lines need a double line`);
+      assert.ok(x.side === 'up' || x.side === 'down', `${r.id}: side`);
+      const a = x.from - FAN;
+      const b = x.to + FAN;
+      assert.ok(a > 0 && b < r.length && x.to > x.from, `${r.id}: extra line inside the route`);
+      for (const st of r.stations) {
+        assert.ok(b < st.platformStart - 450 || a > st.platformEnd + 450, `${r.id}: extra line ${x.from}-${x.to} runs into ${st.id}`);
+      }
+      for (const z of [...r.bridges, ...r.tunnels]) assert.ok(b < z.from - 60 || a > z.to + 60, `${r.id}: extra line over a bridge/tunnel`);
+    }
+    for (const t of r.extraTraffic) {
+      const x = r.extraLines[t.line];
+      const len = 30 + t.coaches * (t.type === 'boxn' ? 11 : 24.5); // loco + coaches/wagons (+ van)
+      const lo = Math.min(t.startFront, t.stopFront) - (t.dir === 1 ? len : 0);
+      const hi = Math.max(t.startFront, t.stopFront) + (t.dir === 1 ? 0 : len);
+      // it may start on its own main (MT3), but it must end clear of it, on the diverged line
+      const restLo = t.stopFront - (t.dir === 1 ? len : 0);
+      const restHi = t.stopFront + (t.dir === 1 ? 0 : len);
+      assert.ok(restLo > x.from - FAN * 0.6 && restHi < x.to + FAN * 0.6, `${r.id}/${t.id}: comes to rest on the main (${Math.round(restLo)}–${Math.round(restHi)})`);
+      assert.ok((t.dir === 1) === (x.side === 'up'), `${r.id}/${t.id}: runs against its line's direction`);
+      for (const st of r.stations) {
+        assert.ok(hi < st.platformStart - 300 || lo > st.platformEnd + 300, `${r.id}/${t.id}: runs through ${st.id}'s platforms`);
+      }
+      assert.ok(t.dir * (t.stopFront - t.startFront) > 0, `${r.id}/${t.id}: stop lies ahead in its direction`);
+    }
+  }
+});

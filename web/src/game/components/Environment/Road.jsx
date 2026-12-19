@@ -18,7 +18,8 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { game, formation, useQuality, useGameValue } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
-import { mainLine } from '../../world/trackLayout.js';
+import { mainLine, extraLines } from '../../world/trackLayout.js';
+import { DOWN_LINE_OFFSET } from '../../routes/stationLayouts.js';
 import { ROAD, LEVEL_CROSSINGS, TRACK, STATIONS } from '../../config/gameConfig.js';
 import { terrain } from '../../world/terrain.js';
 import { highwayOffset, crossRoadSpan, ROAD_END_VEER } from '../../world/roadLayout.js';
@@ -289,7 +290,7 @@ function buildWhistleBoard() {
 }
 
 /** Lanes (India drives on the left) and the road surfaces built from them. */
-function buildRoadNetwork() {
+function buildRoadNetwork(rich = false) {
   const p = {};
   const lanes = {};
   const surfaces = [];
@@ -325,9 +326,20 @@ function buildRoadNetwork() {
     surfaces.push(ribbon(pts, 3.8, (k) => crossingY(lats[k])));
     markings.push(...dashes(pts.filter((_, k) => Math.abs(lats[k]) > 14)));
     // stop lines in front of each boom while the gates are down
-    stops[a] = [hi - (GATE_UP + 3.2)];
-    stops[b] = [-(GATE_DOWN - 3.2) + lo];
-    return { ...lc, index: i, x: p.x, z: p.z, lx: p.lx, lz: p.lz, heading: p.heading, laneA: a, laneB: b };
+    // MT1 (Rich scenery): the booms stand beyond any extra line that crosses here
+    let gateUp = GATE_UP;
+    let gateDown = GATE_DOWN;
+    if (rich) {
+      for (const l of extraLines) {
+        if (lc.s < l.from || lc.s > l.to) continue;
+        const e = l.offsetAt(lc.s);
+        if (l.extra.side === 'up') gateUp = Math.max(gateUp, e + GATE_UP);
+        else gateDown = Math.min(gateDown, e + (GATE_DOWN - DOWN_LINE_OFFSET));
+      }
+    }
+    stops[a] = [hi - (gateUp + 3.2)];
+    stops[b] = [-(gateDown - 3.2) + lo];
+    return { ...lc, index: i, x: p.x, z: p.z, lx: p.lx, lz: p.lz, heading: p.heading, laneA: a, laneB: b, gateUp, gateDown };
   });
   // streetlights on the track side of the highway, arm reaching over the road
   const lights = [];
@@ -394,7 +406,8 @@ function crossingFurniture(crossings) {
     STATIONS.some((st) => s > st.platformStart - 5 && s < st.platformEnd + 5 && st.layout.platforms.some((pf) => lat <= Math.max(...pf.lat) + 1 && lat >= Math.min(...pf.lat) - 1));
   return crossings.map((lc) => {
     mainLine.sample(lc.s - 14, p);
-    const cabin = { x: p.x + p.lx * 10.5, z: p.z + p.lz * 10.5, yaw: -p.heading + Math.PI / 2 };
+    const cabinLat = Math.max(10.5, lc.gateUp + 5.9); // MT1: beyond an up slow line
+    const cabin = { x: p.x + p.lx * cabinLat, z: p.z + p.lz * cabinLat, yaw: -p.heading + Math.PI / 2 };
     const boards = [];
     if (!onPlatform(lc.s - lc.whistleBoard, 3.8)) {
       mainLine.sample(lc.s - lc.whistleBoard, p);
@@ -406,8 +419,8 @@ function crossingFurniture(crossings) {
     }
     const fx = Math.cos(lc.heading);
     const fz = Math.sin(lc.heading);
-    const postUp = { x: lc.x + lc.lx * GATE_UP + fx * 3.5, z: lc.z + lc.lz * GATE_UP + fz * 3.5, yaw: -lc.heading };
-    const postDown = { x: lc.x + lc.lx * GATE_DOWN - fx * 3.5, z: lc.z + lc.lz * GATE_DOWN - fz * 3.5, yaw: -lc.heading + Math.PI };
+    const postUp = { x: lc.x + lc.lx * lc.gateUp + fx * 3.5, z: lc.z + lc.lz * lc.gateUp + fz * 3.5, yaw: -lc.heading };
+    const postDown = { x: lc.x + lc.lx * lc.gateDown - fx * 3.5, z: lc.z + lc.lz * lc.gateDown - fz * 3.5, yaw: -lc.heading + Math.PI };
     return { cabin, boards, postUp, postDown };
   });
 }
@@ -452,9 +465,9 @@ export default function Road() {
     [surface],
   );
 
-  const net = useMemo(buildRoadNetwork, []);
-  const furniture = useMemo(() => crossingFurniture(net.crossings), [net]);
   const rich = useGameValue((st) => st.settings.scenery) !== 'classic' && !quality.forceClassic;
+  const net = useMemo(() => buildRoadNetwork(rich), [rich]);
+  const furniture = useMemo(() => crossingFurniture(net.crossings), [net]);
   const traffic = useMemo(() => buildFleet(net.lanes, quality.sceneryDensity, rich), [net, quality.sceneryDensity, rich]);
 
   // One InstancedMesh per vehicle type. Only the vehicles near the camera are
@@ -623,6 +636,15 @@ export default function Road() {
           if (aiDist > -ai.length - 30 && aiDist < lc.closeAhead) closing = true;
         }
       }
+      // MT2: trains on the extra running lines (Rich scenery), either direction
+      if (rich && game.extraAi) {
+        for (let a = 0; a < game.extraAi.length; a++) {
+          const ai = game.extraAi[a];
+          if (ai.state !== 'running') continue;
+          const ahead = ai.dir * (lc.s - ai.front); // the crossing's distance ahead of its front
+          if (ahead > -ai.length - 30 && ahead < lc.closeAhead) closing = true;
+        }
+      }
       const g = gates.current[i];
       g.closing = closing;
       g.angle += ((closing ? 0 : 1.35) - g.angle) * Math.min(1, dt * 1.8);
@@ -640,14 +662,14 @@ export default function Road() {
       const fz = Math.sin(lc.heading);
       const up = booms.current[i * 2];
       if (up) {
-        up.position.set(lc.x + lc.lx * GATE_UP + fx * 3.5, 1.25, lc.z + lc.lz * GATE_UP + fz * 3.5);
+        up.position.set(lc.x + lc.lx * lc.gateUp + fx * 3.5, 1.25, lc.z + lc.lz * lc.gateUp + fz * 3.5);
         _quat.setFromAxisAngle(_up, -lc.heading + Math.PI);
         _qRot.setFromAxisAngle(_zAxis, g.angle);
         up.quaternion.copy(_quat).multiply(_qRot);
       }
       const down = booms.current[i * 2 + 1];
       if (down) {
-        down.position.set(lc.x + lc.lx * GATE_DOWN - fx * 3.5, 1.25, lc.z + lc.lz * GATE_DOWN - fz * 3.5);
+        down.position.set(lc.x + lc.lx * lc.gateDown - fx * 3.5, 1.25, lc.z + lc.lz * lc.gateDown - fz * 3.5);
         _quat.setFromAxisAngle(_up, -lc.heading);
         _qRot.setFromAxisAngle(_zAxis, -g.angle);
         down.quaternion.copy(_quat).multiply(_qRot);

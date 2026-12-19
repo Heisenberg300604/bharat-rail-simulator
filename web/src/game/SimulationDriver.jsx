@@ -20,7 +20,7 @@ import { markLessonDone } from './state/gameStore.js';
 import { stepTrain, createFixedStepper, maxTractiveEffort, adhesionMu, applyEmergency } from './simulation/trainSimulation.js';
 import { updateKavach } from './simulation/kavach.js';
 import { updateVcd } from './simulation/vcd.js';
-import { kavachActive } from './state/gameStore.js';
+import { kavachActive, richWorldOn } from './state/gameStore.js';
 import { updateJourney, JOURNEY_STATE, stopsOf } from './simulation/journeyManager.js';
 import { boardingState } from './simulation/boarding.js';
 import { TRAIN, JOURNEY, FIXED_TIMESTEP, MAX_FRAME_DELTA, STATIONS, SPEED_LIMITS, ROAD, ROUTE, LOCOMOTIVES, consistFor } from './config/gameConfig.js';
@@ -30,7 +30,7 @@ import { sceneRefs } from './state/sceneRefs.js';
 import { envState } from './world/environment.js';
 import { weatherAt, weatherNews, viewHidden } from './simulation/weatherTimeline.js';
 import { KID_SPOTS } from './components/People/Crowds.jsx';
-import { stepAiTrains } from './simulation/aiTraffic.js';
+import { stepAiTrains, mainSpan } from './simulation/aiTraffic.js';
 import { audioEngine } from './audio/audioEngine.js';
 import { arrivalAnnouncement, speakAnnouncement } from './audio/announcements.js';
 import { origin as originStation, destination as destinationStation } from './state/gameStore.js';
@@ -140,7 +140,9 @@ const RED_AHEAD = { distance: 0, name: '' };
 const KAVACH_CTX = { speedMps: 0, front: 0, lineLimitKmh: 0, limitsAhead: LIMITS_AHEAD, redAhead: RED_AHEAD, passedRedBy: 0 };
 const AI_SPANS = [];
 const SPAN_POOL = [];
-const SIGNAL_CTX = { front: 0, speed: 0, dt: 0, stopIndex: 0, rightAway: null, dwellDone: false, aiSpans: AI_SPANS };
+const AHEAD_SPANS = [];
+const AHEAD_POOL = [];
+const SIGNAL_CTX = { front: 0, speed: 0, dt: 0, stopIndex: 0, rightAway: null, dwellDone: false, aiSpans: AI_SPANS, aheadSpans: AHEAD_SPANS };
 const AI_OPTS = { limits: null, playerFront: 0 };
 const EMPTY = [];
 const AUDIO_ENV = {};
@@ -443,7 +445,24 @@ export default function SimulationDriver() {
             span[1] = ai.front + ai.length;
             AI_SPANS[n++] = span;
           }
+          // MT2/MT3: the parts of extra-line trains still on a main line (Rich scenery only; drawn only then)
+          let m = 0;
+          if (game.extraAi?.length && richWorldOn()) {
+            for (const ai of game.extraAi) {
+              const line = ROUTE.extraLines?.[ai.line];
+              const span = line && mainSpan(ai, line, (AHEAD_POOL[m] ??= [0, 0]));
+              if (!span) continue;
+              if (ai.dir === 1) AHEAD_SPANS[m++] = span; // on the player's line
+              else {
+                const copy = (SPAN_POOL[n] ??= [0, 0]); // on the down main: an opposing train
+                copy[0] = span[0];
+                copy[1] = span[1];
+                AI_SPANS[n++] = copy;
+              }
+            }
+          }
           AI_SPANS.length = n;
+          AHEAD_SPANS.length = m;
           const sc = SIGNAL_CTX;
           sc.front = train.routeDistance;
           sc.speed = train.speedMps;
@@ -460,6 +479,8 @@ export default function SimulationDriver() {
           AI_OPTS.playerFront = train.routeDistance;
           stepAiTrains(game.aiTrains, dt, game.journey.elapsed, AI_OPTS);
         }
+        // MT2: trains on the extra running lines (their own lines: no signals or occupancy on ours)
+        if (game.extraAi?.length && richWorldOn()) stepAiTrains(game.extraAi, dt, game.journey.elapsed, AI_OPTS);
         if (train.hitBufferStop && speedBefore > 0.5) showToast('End of the line — the train hit the buffer stop');
       });
       // Interpolate between the last two physics states for silky motion
@@ -596,6 +617,7 @@ export default function SimulationDriver() {
     a.lcDistance = lcDistance;
     a.passingAiTrain = passingAiTrain;
     a.aiTrains = game.aiTrains;
+    a.extraAi = richWorldOn() ? game.extraAi : null; // MT2: trains on the extra running lines
     a.cameraMode = game.cameraMode;
     a.listenerHintS = game.cameraMode === 'drone' && game.drone.ready ? game.drone.s : null; // the drone can be km from the train
     a.coachType = consist.type;

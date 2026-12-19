@@ -8,6 +8,9 @@
 // canopy:    platform shelter length (m)
 // building:  'grand' (big terminus block) | 'small' (wayside station)
 export const DOWN_LINE_OFFSET = -5.3;
+/** MT1 extra running lines: lateral of the up slow and down slow lines (see world/trackLayout.js EXTRA_LINE). */
+export const EXTRA_UP_OFFSET = 9.0;
+export const EXTRA_DOWN_OFFSET = DOWN_LINE_OFFSET - 9.0;
 
 export const STATION_LAYOUTS = {
   // Big station: PF1 | UP main | DOWN main | island PF2/3 | T3 | T4 | PF4

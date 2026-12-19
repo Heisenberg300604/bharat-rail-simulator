@@ -464,3 +464,64 @@ test('Tejas and Duronto rakes are LHB consists painted on the owner\'s LHB model
     assert.ok(LIVERIES[id], 'procedural stand-in livery');
   }
 });
+
+test('MT2: an up-direction AI train runs towards higher s, stops at its end and can vanish', () => {
+  const [tr] = createAiTrains([{ id: 'u', dir: 1, appear: 'start', vanish: true, departAt: 0, startFront: 3000, stopFront: 5400, maxKmh: 60 }], () => 300);
+  assert.equal(tr.dir, 1);
+  for (let t = 0; t < 400; t += DT) stepAiTrains([tr], DT, t, { limits: SPEED_LIMITS, playerFront: 3200 });
+  assert.equal(tr.state, 'arrived');
+  assert.ok(Math.abs(tr.front - 5400) < 1.5, `stops at its signal, got ${tr.front}`);
+  // the player is still near: it stays; once the player is far it leaves the line
+  stepAiTrains([tr], DT, 401, { limits: SPEED_LIMITS, playerFront: 5000 });
+  assert.equal(tr.state, 'arrived');
+  stepAiTrains([tr], DT, 402, { limits: SPEED_LIMITS, playerFront: 8000 });
+  assert.equal(tr.state, 'gone');
+});
+
+test('MT2: an up train never exceeds its own max speed or a restriction it is in', () => {
+  const [tr] = createAiTrains([{ id: 'u2', dir: 1, appear: 'start', departAt: 0, startFront: 100, stopFront: 7000, maxKmh: 100 }], () => 200);
+  let peakInYard = 0;
+  let peak = 0;
+  for (let t = 0; t < 600; t += DT) {
+    stepAiTrains([tr], DT, t, { limits: [{ from: 0, to: 900, kmh: 30 }], playerFront: 0 });
+    if (tr.front - tr.length < 900) peakInYard = Math.max(peakInYard, tr.speed);
+    peak = Math.max(peak, tr.speed);
+  }
+  assert.ok(peakInYard <= 30 / 3.6 + 0.01, `rear still in the 30 km/h zone: ${peakInYard * 3.6}`);
+  assert.ok(peak <= 100 / 3.6 + 0.01);
+});
+
+// MT3: a train ahead on the player's line
+test('MT3: mainSpan is the part of an extra-line train still on its main', async () => {
+  const { mainSpan, EXTRA_FOUL_M } = await import('./aiTraffic.js');
+  const line = { from: 2450, to: 5550 };
+  const tr = { state: 'running', dir: 1, front: 1700, length: 350 };
+  assert.deepEqual(mainSpan(tr, line), [1350, 1700]);
+  tr.front = 2450; // half way through the turnout: the rear is still on the main up to the fouling point
+  assert.deepEqual(mainSpan(tr, line), [2100, 2450 - EXTRA_FOUL_M]);
+  tr.front = 3000; // all of it past the fouling point
+  assert.equal(mainSpan(tr, line), null);
+  tr.state = 'waiting';
+  assert.equal(mainSpan(tr, line), null);
+});
+
+test('MT3: a train ahead on the player\'s line holds the signal behind it at red, the one before at caution', async () => {
+  const { createSignalling, updateSignalling, ASPECT } = await import('./signalling.js');
+  const route = {
+    double: true,
+    stations: [],
+    journey: { stops: [], destinationId: null, bufferStop: 9000 },
+    signals: [1000, 2000, 3000, 4000, 5000].map((s) => ({ s, lat: 3.8 })),
+  };
+  const st = createSignalling(route, { holdChance: 0 });
+  const ctx = { front: 0, speed: 0, dt: 0.1, stopIndex: 0, rightAway: [], dwellDone: false, aiSpans: [], aheadSpans: [[2400, 2700]] };
+  updateSignalling(st, ctx);
+  const at = (s) => st.up.find((x) => x.s === s).aspect;
+  assert.equal(at(2000), ASPECT.RED); // its block 2000–3000 is occupied
+  assert.equal(at(1000), ASPECT.YELLOW);
+  assert.equal(at(3000), ASPECT.GREEN); // ahead of the train: as without it
+  ctx.aheadSpans = []; // it has left the main
+  updateSignalling(st, ctx);
+  assert.notEqual(at(2000), ASPECT.RED);
+  assert.notEqual(at(1000), ASPECT.YELLOW);
+});
