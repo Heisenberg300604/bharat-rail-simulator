@@ -8,7 +8,8 @@ import { TRACK, JOURNEY, STATIONS, LEVEL_CROSSINGS, DOUBLE_LINE } from '../../co
 import { tunnelAt, bridgeAt } from '../../routes/activeRoute.js';
 import { buildRibbonGeometry, mergeGeometries, seededRandom } from '../../world/geometry.js';
 import { makeBallastTexture, makeRichBallastTexture } from '../../world/textures.js';
-import { lines, mainLine, branchLines, extraLines } from '../../world/trackLayout.js';
+import { lines, mainLine, branchLines, extraLines, crossoverLines } from '../../world/trackLayout.js';
+import { DOWN_LINE_OFFSET } from '../../routes/stationLayouts.js';
 import { terrain } from '../../world/terrain.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { useQuality, useGameValue } from '../../state/gameStore.js';
@@ -169,7 +170,7 @@ export default function TrackRoute() {
     const heads = [];
     const wires = [];
     // MT1: the extra running lines exist only with Rich scenery (Classic keeps the double line exactly)
-    for (const line of rich ? [...lines, ...extraLines] : lines) {
+    for (const line of rich ? [...lines, ...extraLines, ...crossoverLines] : lines) {
       const isMain = line === mainLine;
       const opts = { from: line.from, to: line.to };
       const top = isMain ? TRACK.ballastTop : TRACK.ballastTop - 0.03;
@@ -291,9 +292,11 @@ export default function TrackRoute() {
   const sleepers = useMemo(() => {
     const items = [];
     const p = {};
-    for (const line of rich ? [...lines, ...extraLines] : lines) {
+    for (const line of rich ? [...lines, ...extraLines, ...crossoverLines] : lines) {
       for (let s = line.from + 0.4; s < line.to; s += TRACK.sleeperSpacing) {
         line.sample(s, p);
+        // MT4 crossover: where it still lies over a main line, that line's sleepers carry it
+        if (line.crossover && (Math.abs(p.offset) < 2 || Math.abs(p.offset - DOWN_LINE_OFFSET) < 2)) continue;
         items.push({ x: p.x, y: TRACK.sleeperTop - 0.1 + p.y, z: p.z, yaw: -p.heading });
       }
     }

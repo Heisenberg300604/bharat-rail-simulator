@@ -13,6 +13,7 @@ import LessonPanel from '../ui/LessonPanel.jsx';
 import { sceneRefs } from '../game/state/sceneRefs.js';
 import { audioEngine } from '../game/audio/audioEngine.js';
 import * as gameConfig from '../game/config/gameConfig.js';
+import { playerPath } from '../game/world/trackLayout.js';
 
 // Development-only helper for testing in the browser console, e.g.
 //   __BRS__.teleport(7300, 40)   → jump 7.3 km down the line at 40 km/h
@@ -23,6 +24,7 @@ if (import.meta.env.DEV) {
     get route() {
       return route;
     },
+    playerPath, // MT4: __BRS__.playerPath.diversions = [{ from, to, offsetAt(s) }] moves the player's train off the main
     selectRoute,
     startJourney,
     updateSettings,

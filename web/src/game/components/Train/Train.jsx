@@ -18,7 +18,7 @@ import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RAD
 import { neededModelKeys, modelLoadRadius } from '../../state/modelNeeds.js';
 import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { vehiclePose } from '../../simulation/routeMath.js';
-import { lines, mainLine, downLine, extraLines } from '../../world/trackLayout.js';
+import { lines, mainLine, downLine, extraLines, playerLine } from '../../world/trackLayout.js';
 import { buildLocomotive, buildBogieFrame, buildWheelset, buildCoachExtras, buildRearEndIndicators, tailLampPosition, buildWagonProxy } from '../../world/models/trainModels.js';
 import { getCoachVariants, coachVariantKey } from '../../world/models/coaches.js';
 import { buildCabInterior, buildCabMoving } from './CabInterior.jsx';
@@ -232,7 +232,7 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
   list.push({
     kind: 'locomotive',
     type: 'locomotive',
-    line: mainLine,
+    line: playerLine,
     offset: L / 2,
     dynamic: true,
     isPlayer: true,
@@ -249,7 +249,7 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
     list.push({
       kind: playerSpec.model ? 'glb' : 'coach', // wagons with a licensed model (e.g. BCNA) are drawn from it
       type: playerType,
-      line: mainLine,
+      line: playerLine,
       offset: playerBack + playerSpec.length / 2,
       dynamic: true,
       isPlayer: true,
@@ -264,13 +264,13 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
   if (consist.rearCab) {
     const RL = locoLength(consist.rearCab);
     playerBack += firstCoachGap(consist.rearCab, playerType);
-    list.push({ kind: 'locomotive', type: 'locomotive', line: mainLine, offset: playerBack + RL / 2, dynamic: true, isRearCab: true, livery: LOCOMOTIVES[consist.rearCab].livery ?? 'wap7', model: consist.rearCab, reverseHeading: true });
+    list.push({ kind: 'locomotive', type: 'locomotive', line: playerLine, offset: playerBack + RL / 2, dynamic: true, isRearCab: true, livery: LOCOMOTIVES[consist.rearCab].livery ?? 'wap7', model: consist.rearCab, reverseHeading: true });
     playerBack += RL;
   }
   // goods trains end with the guard's brake van
   if (consist.brakeVan) {
     const van = COACH_TYPES[consist.brakeVan];
-    list.push({ kind: 'glb', isVan: true, type: consist.brakeVan, line: mainLine, offset: playerBack + playerGap + van.length / 2, dynamic: true, isPlayer: true, reverseHeading: false });
+    list.push({ kind: 'glb', isVan: true, type: consist.brakeVan, line: playerLine, offset: playerBack + playerGap + van.length / 2, dynamic: true, isPlayer: true, reverseHeading: false });
   }
 
   // 2. Parked trains at station yards
@@ -1393,7 +1393,7 @@ export default function Train() {
     if (g.userData.atS === s && g.userData.list === vehicles) return;
     g.userData.atS = s;
     g.userData.list = vehicles;
-    vehiclePose(mainLine, s, spec.bogieSpacing, pose);
+    vehiclePose(playerLine, s, spec.bogieSpacing, pose);
     g.position.set(pose.x, TRACK.railTop + pose.y, pose.z);
     g.rotation.set(0, pose.yaw, pose.pitch);
     g.updateMatrixWorld();

@@ -108,6 +108,32 @@ it, as there is no collision model.
   switches allow about 50 km/h; many loops are limited lower). The rule and figure will be taken from
   IRPWM 2024 / G&SR before building, or labelled a game assumption.
 
+**Build steps (planned 2026-12-19):**
+- **MT4a · Player path — built.** `trackLayout.playerLine` / `playerPath.diversions` ([{ from, to, offsetAt }]):
+  the main line except through a diversion. The player's loco, coaches, rear cab, brake van, the coach camera
+  and coach interiors sample it (the cab camera rides on the drawn loco). No diversion yet, so nothing
+  changes in play; tested in the browser by diverting the train 9 m sideways (`__BRS__.playerPath`).
+- **MT4b/c · Loop reception — built (2026-12-19), at the destination only.** `simulation/reception.js` (pure, +test):
+  half the Rich-scenery runs (`RECEPTION.chance`), when a free loop beside a platform exists and the standing train
+  clears the down main by ≥ 4.5 m, the home signal routes the train over a crossover (up main → down main, 130 m,
+  kept 20 m clear of level crossings, bridges and tunnels) into that loop. On Delhi: Ghaziabad platform 3 (T3; T4 holds
+  the parked rake). 30 km/h from the crossover to the platform end (`runLimits`), a toast ~700 m before, doors and
+  the guard on the loop's platform side, train sound measured from its own track. An opposing train on the down main
+  near the crossover holds the home signal. Crossovers are drawn at every station with down-side loops (Rich only,
+  merged into the track meshes: 0 draw calls). Classic routes' intermediate halts have no loops, so MT4d (being
+  overtaken while you wait) has nowhere to happen yet.
+- **Planned originally as MT4b · Loop reception at halts.** Per run, at some halts with a platform loop, the home signal routes
+  the train into the loop next to the platform: a diversion along that yard track's offset; speed limit
+  over the points from the facing points to the trailing points joins `runLimits` (Kavach, HUD).
+  **Speed: 30 km/h, a GAME ASSUMPTION** — no official figure found; the IRFCA permanent-way FAQ
+  (https://irfca.org/faq/faq-pway.html) lists RDSO-proposed limits of 10–25 km/h over 1 in 8.5 and 15 km/h
+  (straight switch) to 40–50 km/h (curved/thick-web switch) over 1 in 12 turnouts.
+- **MT4c · What follows the player off the main:** platform side for doors and boarding walkers, the guard,
+  audio listener/joints (turnout clatter at the points), pantograph wire height, Kavach distances.
+- **MT4d · The overtake.** An up express from behind passes on the main while you stand in the loop; the
+  loop starter clears after it has gone (+ a margin). HUD/toast: "Loop line · 30 km/h".
+- **MT4e · Signal route indicator** on the home signal (lit when routing to the loop), tests, measurements.
+
 ### MT5 · Open-line crossovers and wrong-road working
 - Builds on MT4: a crossover between up and down on the open line, used for a diversion around
   an obstruction or engineering block, with a written caution order and a low speed limit.

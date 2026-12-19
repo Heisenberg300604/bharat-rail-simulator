@@ -1133,7 +1133,7 @@ class AudioEngine {
         st.next = nextJoint(j.s, dir, RAIL_JOINTS, SPECIALS);
         // listener distance at the moment of impact
         const along = j.s - L.s;
-        const d = Math.hypot(along, L.lat, L.h);
+        const d = Math.hypot(along, L.lat - (L.ext ? L.pLat ?? 0 : 0), L.h);
         const kindGain = j.kind === 'frog' ? MIX.frog : j.kind === 'heel' ? MIX.heel : j.kind === 'lc' ? MIX.lc : 1;
         const heavy = ax.kind === 'loco' ? 1.12 : 1;
         const g = (MIX.joint * kindGain * hard * heavy) / (1 + Math.pow(d / 4.5, 1.6));
@@ -1211,8 +1211,10 @@ class AudioEngine {
 
     // the rest of the train relative to the listener (for outside views)
     const rear = front - (this.axles.at(-1)?.offset ?? 200);
-    const dTrain = L.ext ? Math.hypot(Math.max(0, L.s - front, rear - L.s), L.lat) : 0;
-    const dLoco = L.ext ? Math.hypot(L.s - (front - 10), L.lat, L.h - 3) : 0;
+    L.pLat = L.ext ? env.playerLat ?? 0 : 0; // MT4: the player's own track (off the main in a loop)
+    const pLat = L.lat - L.pLat;
+    const dTrain = L.ext ? Math.hypot(Math.max(0, L.s - front, rear - L.s), pLat) : 0;
+    const dLoco = L.ext ? Math.hypot(L.s - (front - 10), pLat, L.h - 3) : 0;
     const trainAtten = L.ext ? 1 / (1 + dTrain / 22) : 1;
     const locoAtten = L.ext ? 1 / (1 + dLoco / 14) : 1;
 

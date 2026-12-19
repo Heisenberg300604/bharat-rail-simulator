@@ -23,7 +23,7 @@ and serves the vercel.app address (308 redirect to the domain).
 
 ```bash
 npm run dev      # http://localhost:5173
-npm test         # node --test — 217 tests, all passing; run before claiming done
+npm test         # node --test — 222 tests, all passing; run before claiming done
 npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 ```
 
@@ -272,6 +272,7 @@ can be unit-tested with `node --test`. Keep it that way.
 - Pass-by recordings that already contain a horn are tagged `"containsHorn": true` in `rail/sounds.json`; while one plays, `playAiHorn()` stays silent (otherwise the player hears two horns). Tag any new pass-by clip that has a horn.
 - Cab instruments: panel faces are UV-mapped regions of the `cabDisplays.js` canvas (`REGIONS`, 610 px/m); 3D parts that sit on a panel (E-stop, toggles) use the same pixel coordinates via `FRAMES[x].at(px, py)`. Move both together.
 - **MT1/MT2 extra running lines** (Rich scenery only; `richWorldOn()` in gameStore): a route's `extraLines` adds slow lines at lat `EXTRA_UP_OFFSET` 9.0 / `EXTRA_DOWN_OFFSET` −14.3 (`stationLayouts.js`), paired by direction, each fanning out of its own main over 260 m. They are kept out of `trackLayout.lines` (Classic unchanged); TrackRoute, Road (gates beyond them), richScenery (keep-out, walls, grass) read `extraLines`. On Delhi, Gatimaan, Howrah–Bandel, Bhor Ghat and generated network legs (`planExtraLines`); every one must pass `extraLineProblems` (450 m off platforms, clear of bridges/tunnels/branches, ground level beside them: the terrain is not widened for them). Their trains (`extraTraffic` → `game.extraAi`) never affect the player's signals.
+- **The player's train follows `playerLine`** (`world/trackLayout.js`, MT4): the main line except through `playerPath.diversions` (cleared on every route change). MT4 loop reception (`simulation/reception.js`, `game.reception`, set in `resetJourney`, cleared for lessons): Rich scenery, at the destination, over a crossover (`trackLayout.crossoverLines`, Rich only, clear of level crossings/bridges/tunnels) into a free platform loop; 30 km/h limit in `runLimits`; `platformsOf` (SimulationDriver) gives the loop's platform side; the audio env gets `playerLat`. Anything that draws or films the player's train must sample `playerLine`, never `mainLine`; scenery that belongs to the main line keeps `mainLine`.
 - Setting **`scenery`**: `'rich'` (default) | `'classic'`. Classic = exactly the original `Scenery.jsx` output. Rich builds on it (`buildRichScenery(classic, density)`): classic items it converts are filtered out via `removed`; its random stream is separate (seed 9001), so Classic placement never changes. Rich villagers reach `Crowds.jsx` through `setRichPeople` / `subscribeRichPeople`.
 - Level-crossing gates stay down until the player's **rear** clears (`formation.totalLength`); scenery walkers must never path across the track.
 - **Drone camera** (`drone.js`, plan C1): limits are ground + 1.5 m, rail + 7.5 m within 3.6 m of the line (above train and OHE), ground + 250 m, ±1.5 km and 300 m inside `terrain.corridorLimit`. Only in **Fly** does it take W A S D / Q Z / Page Up/Down / Shift from driving; ↑ ↓ still move the TE/BE lever, and E, Space, H are never taken. Hover and Follow leave every driving key alone. The audio listener searches around `game.drone.s` (`env.listenerHintS`), because the drone can be km from the train.
@@ -391,7 +392,7 @@ Don't read these speculatively — each costs real context. Read on demand:
 | `docs/NETWORK_SOURCES.md` | Checking where a Bharat Network fact (distance, station, bridge, ghat, speed) comes from; the data assumptions |
 | `docs/MOBILE_DEV_PLAN.md` | Unity 6 native mobile port: shared data strategy, golden tests, folder structure, agent prompt, U0–U7 phases, touch controls, quality tiers, performance budgets |
 | `docs/GENERATION_PERF_PLAN.md` | Performance and quality of world generation and drawing (plan only, 2026-12-11): measured baseline (65–166 draw calls, 0.6–1.2 M triangles at Mecheda), packed instances, HUD split, visible-span track, smaller kit vertices, near/far sleepers, Medium/High quality steps, how to measure |
-| `docs/WORLD_AND_FLEET_PLAN.md` | Track/lineside realism (ballast stones, grass, lineside furniture, more track), the Blender MCP asset pipeline, the custom rake builder, and the diesel model survey (plan only, 2026-12-17) |
+| `docs/WORLD_AND_FLEET_PLAN.md` | Track/lineside realism (ballast stones, grass, lineside furniture, more track), the Blender MCP asset pipeline, the custom rake builder, the diesel model survey, realistic trees TR1–TR6 (§7, plan only) |
 | `docs/MULTI_TRACK_AND_TRAFFIC_PLAN.md` | Extra running lines (3rd/4th line), AI trains on them and in your direction, loop-line reception and crossovers for the player (MT1–MT2 built 2026-12-19 on Delhi; MT3–MT6 planned) |
 | `docs/DRIVING_RULES.md` | Signals, SPAD, Kavach, VCD, adhesion, speed boards: the sourced rules and how the game implements them |
 | `docs/ASSET_CREDITS.md` | Sourcing, adding or crediting any asset; the loco candidate list |

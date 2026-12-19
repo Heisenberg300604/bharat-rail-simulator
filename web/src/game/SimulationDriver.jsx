@@ -23,6 +23,7 @@ import { updateVcd } from './simulation/vcd.js';
 import { kavachActive, richWorldOn } from './state/gameStore.js';
 import { updateJourney, JOURNEY_STATE, stopsOf } from './simulation/journeyManager.js';
 import { boardingState } from './simulation/boarding.js';
+import { playerOffsetAt } from './world/trackLayout.js';
 import { TRAIN, JOURNEY, FIXED_TIMESTEP, MAX_FRAME_DELTA, STATIONS, SPEED_LIMITS, ROAD, ROUTE, LOCOMOTIVES, consistFor } from './config/gameConfig.js';
 import { tunnelAt, bridgeAt } from './routes/activeRoute.js';
 import { terrain } from './world/terrain.js';
@@ -69,8 +70,17 @@ const MAX_SPEED_MPS = TRAIN.sectionalSpeedKmh / 3.6;
 
 /** Platform list of a station on the active route (L4 boarding: which side the doors open). */
 function platformsOf(stationId) {
-  return STATIONS.find((st) => st.id === stationId)?.layout?.platforms ?? null;
+  const list = STATIONS.find((st) => st.id === stationId)?.layout?.platforms ?? null;
+  const rec = game.reception;
+  if (!list || rec?.stationId !== stationId) return list;
+  // MT4: received on a loop: the platform edges as seen from that track (nearest edge first)
+  if (loopPlatforms.rec !== rec) {
+    loopPlatforms.rec = rec;
+    loopPlatforms.list = list.map((p) => ({ ...p, lat: (p.lat ?? []).map((e) => e - rec.lat).sort((a, b) => Math.abs(a) - Math.abs(b)) }));
+  }
+  return loopPlatforms.list;
 }
+const loopPlatforms = { rec: null, list: null };
 
 /** Which horn recording plays: the player's pick, or the locomotive's own. */
 function hornChoice(settings) {
@@ -426,6 +436,12 @@ export default function SimulationDriver() {
         const fs = game.incidents?.failedSignal;
         const waitingAtFailed = !!fs && !fs.passed && fs.s - train.routeDistance > 0 && fs.s - train.routeDistance < 450 && train.speedMps < 0.5;
         for (const ev of updateIncidents(game.incidents, { front: train.routeDistance, rear: train.routeDistance - formation.totalLength, speed: train.speedMps, dt, hornCode, waitingAtFailed })) handleIncidentEvent(ev);
+        // MT4: the home signal ahead is set for the loop (told once, about 700 m before the crossover)
+        const recp = game.reception;
+        if (recp && !recp.told && train.routeDistance > recp.xFrom - 700 && train.routeDistance < recp.xFrom) {
+          recp.told = true;
+          showToast(`Home signal set for the loop line · PF ${recp.platform ?? recp.trackId} · ${recp.kmh} km/h over the points`, 5000);
+        }
         // D1: the driver acknowledges the guard's right-away with a long blast ('--', IRFCA)
         if (r.depart) {
           if (hornCode && hasLongBlast(hornCode)) {
@@ -447,6 +463,21 @@ export default function SimulationDriver() {
           }
           // MT2/MT3: the parts of extra-line trains still on a main line (Rich scenery only; drawn only then)
           let m = 0;
+          // MT4: an opposing train on the down main over the crossover holds the home signal before it
+          const rec = game.reception;
+          if (rec) {
+            const a = rec.xFrom - 60;
+            const b = rec.xTo + 300;
+            for (let k = 0; k < n; k++) {
+              if (AI_SPANS[k][1] > a && AI_SPANS[k][0] < b) {
+                const span = (AHEAD_POOL[m] ??= [0, 0]);
+                span[0] = rec.xFrom;
+                span[1] = rec.xTo;
+                AHEAD_SPANS[m++] = span;
+                break;
+              }
+            }
+          }
           if (game.extraAi?.length && richWorldOn()) {
             for (const ai of game.extraAi) {
               const line = ROUTE.extraLines?.[ai.line];
@@ -619,6 +650,7 @@ export default function SimulationDriver() {
     a.aiTrains = game.aiTrains;
     a.extraAi = richWorldOn() ? game.extraAi : null; // MT2: trains on the extra running lines
     a.cameraMode = game.cameraMode;
+    a.playerLat = playerOffsetAt(game.renderDistance); // MT4: the train's own track, off the main in a loop
     a.listenerHintS = game.cameraMode === 'drone' && game.drone.ready ? game.drone.s : null; // the drone can be km from the train
     a.coachType = consist.type;
     a.coachCount = consist.count;

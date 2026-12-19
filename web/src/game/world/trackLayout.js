@@ -8,6 +8,7 @@ import { route, onRouteChange } from '../routes/activeRoute.js';
 import { yardTrackSpans, junctionBranchSpans, branchOffset, YARD_TRANSITION } from '../routes/buildRoute.js';
 import { terrain } from './terrain.js';
 import { DOWN_LINE_OFFSET, EXTRA_UP_OFFSET, EXTRA_DOWN_OFFSET } from '../routes/stationLayouts.js';
+import { crossoverSpan, crossoverOffset, crossoverAvoid } from '../simulation/reception.js';
 
 const smoothstep = (a, b, x) => {
   const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
@@ -88,6 +89,30 @@ function buildExtraLines(r) {
   });
 }
 
+/**
+ * MT4 crossovers (Rich scenery only, like the extra lines): at every station with loops on the down
+ * side, a crossover from the up main to the down main just before its first yard turnout. It is the
+ * way into those loops for an up train (`simulation/reception.js`); drawn whether or not a run uses it.
+ */
+function buildCrossovers(r) {
+  if (!r.double) return [];
+  const out = [];
+  const byStation = new Map();
+  const avoid = crossoverAvoid(r);
+  for (const sp of yardTrackSpans(r)) {
+    if (sp.track.offset >= 0 || sp.atStart) continue;
+    byStation.set(sp.station, Math.min(byStation.get(sp.station) ?? Infinity, sp.fanStart));
+  }
+  for (const [st, fan] of byStation) {
+    const span = crossoverSpan(fan, avoid);
+    if (span.from < 10) continue;
+    const line = createLine(`xo-${st.id}`, crossoverOffset(span, DOWN_LINE_OFFSET), span.from - 2, span.to + 2, r.geometry);
+    line.crossover = { stationId: st.id, ...span };
+    out.push(line);
+  }
+  return out;
+}
+
 /** Lateral offsets of the extra lines that exist at route distance s (any part of them, fans included). */
 export function extraOffsetsAt(s, pad = 0) {
   const out = [];
@@ -98,10 +123,25 @@ export function extraOffsetsAt(s, pad = 0) {
 export let lines = [];
 /** MT1 extra running lines (see EXTRA_LINE); [] on routes without them. Not part of `lines`. */
 export let extraLines = [];
+/** MT4 crossovers up main → down main before stations with down-side loops (Rich only, not in `lines`). */
+export let crossoverLines = [];
 /** Junction branch lines only (scenery keeps clear of them: placement.inStationYard). */
 export let branchLines = [];
 export let mainLine = null;
 export let downLine = null; // null on single-line routes
+
+/**
+ * MT4: the player's path. It is the main line (offset 0) except through a diversion, e.g. into a
+ * station loop: `playerPath.diversions` = [{ from, to, offsetAt(s) }] (set by the game when a signal
+ * routes the train off the main; cleared on every route change and journey reset). Everything that
+ * draws or films the player's train samples `playerLine`, never `mainLine`.
+ */
+export const playerPath = { diversions: [] };
+export function playerOffsetAt(s) {
+  for (const d of playerPath.diversions) if (s >= d.from && s <= d.to) return d.offsetAt(s);
+  return 0;
+}
+export let playerLine = null;
 
 onRouteChange((r) => {
   lines = buildLines(r);
@@ -109,4 +149,7 @@ onRouteChange((r) => {
   downLine = lines.find((l) => l.id === 'down') ?? null;
   branchLines = lines.filter((l) => l.branch);
   extraLines = buildExtraLines(r);
+  crossoverLines = buildCrossovers(r);
+  playerPath.diversions = [];
+  playerLine = createLine('player', playerOffsetAt, 0, r.geometry.length, r.geometry);
 });

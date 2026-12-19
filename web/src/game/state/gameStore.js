@@ -21,6 +21,10 @@ import { computeFormation } from '../simulation/routeMath.js';
 import { setActiveRoute, routeId as activeRouteId } from '../routes/activeRoute.js';
 import { isRouteId, DEFAULT_ROUTE_ID } from '../routes/index.js';
 import { createAiTrains } from '../simulation/aiTraffic.js';
+import { planReception, receptionOffset, receptionLimit, crossoverAvoid } from '../simulation/reception.js';
+import { playerPath, lines as trackLines } from '../world/trackLayout.js';
+import { yardTrackSpans } from '../routes/buildRoute.js';
+import { DOWN_LINE_OFFSET } from '../routes/stationLayouts.js';
 import { createDrone, nextDroneMode, DRONE_MODE_LABELS } from '../components/Cameras/drone.js';
 import {
   createTrainState,
@@ -547,12 +551,51 @@ export function startLesson(id) {
   }
   if (kmh > 0) game.journey.state = JOURNEY_STATE.RUNNING;
   game.lesson = createLessonState(id);
+  // lessons stay on the main line (MT4 reception is for ordinary runs)
+  if (game.reception) {
+    playerPath.diversions = [];
+    game.runLimits = game.runLimits.filter((l) => !l.reception);
+    game.reception = null;
+  }
   game.cameraMode = 'cab';
   publish();
 }
 export function endLesson() {
   game.lesson = null;
   publish();
+}
+
+/**
+ * MT4: whether the home signal takes this run's train into a platform loop at the destination
+ * (Rich scenery, double line, a free loop beside a platform, the train clear of the down main once
+ * it stands). Sets `game.reception`, the player's path and the 30 km/h limit over the points.
+ */
+function planPlayerReception() {
+  playerPath.diversions = [];
+  game.reception = null;
+  if (!richWorldOn()) return;
+  const stop = JOURNEY.stops[JOURNEY.stops.length - 1];
+  const rearAt = (stop?.marker ?? 0) - formation.totalLength;
+  const lineOf = (id) => trackLines.find((l) => l.id === id);
+  const rec = planReception({
+    double: !!ROUTE.double,
+    stations: STATIONS,
+    destinationId: JOURNEY.destinationId,
+    yardSpans: yardTrackSpans(ROUTE),
+    avoid: crossoverAvoid(ROUTE),
+    parkedLines: new Set((ROUTE.parkedTrains ?? []).map((p) => p.line)),
+    rand: Math.random,
+    // standing at the platform, the rear must be ≥ 4.5 m from the down main (a coach is 3.2 m wide)
+    fits: (y) => {
+      const l = lineOf(`${y.station.id}-${y.track.id}`);
+      return !!l && rearAt > y.fanStart && Math.abs(l.offsetAt(rearAt) - DOWN_LINE_OFFSET) >= 4.5;
+    },
+  });
+  if (!rec) return;
+  const yard = lineOf(rec.lineId);
+  playerPath.diversions = [{ from: rec.xFrom, to: Infinity, offsetAt: receptionOffset(rec, DOWN_LINE_OFFSET, yard.offsetAt) }];
+  game.runLimits = [...game.runLimits, receptionLimit(rec)];
+  game.reception = rec;
 }
 
 export function resetJourney() {
@@ -584,6 +627,7 @@ export function resetJourney() {
   });
   if (game.incidents.failedSignal) failSignal(game.signalling, game.incidents.failedSignal.s, game.incidents.failedSignal.waitS);
   game.runLimits = runSpeedLimits(SPEED_LIMITS, game.incidents);
+  planPlayerReception();
   game.incidentsVersion = (game.incidentsVersion ?? 0) + 1;
   game.kavach = createKavach();
   game.vcd = createVcd();

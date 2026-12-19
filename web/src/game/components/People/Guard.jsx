@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { STATIONS } from '../../config/gameConfig.js';
-import { route } from '../../state/gameStore.js';
+import { route, game } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { envState } from '../../world/environment.js';
 import { terrain } from '../../world/terrain.js';
@@ -60,8 +60,11 @@ export default function Guard() {
     route.sample(s, p);
     route.sample(s + 5, q);
     const onPlatform = STATIONS.some((st) => s > st.platformStart && s < st.platformEnd);
-    const y = onPlatform ? p.y + PLATFORM_TOP : terrain.groundY(s, LAT);
-    g.position.set(p.x + p.lx * LAT, y, p.z + p.lz * LAT);
+    // MT4: received on a loop: the platform beside that track
+    const rec = game.reception;
+    const lat = rec && s > rec.xTo ? rec.lat + rec.side * LAT : LAT;
+    const y = onPlatform ? p.y + PLATFORM_TOP : terrain.groundY(s, lat);
+    g.position.set(p.x + p.lx * lat, y, p.z + p.lz * lat);
     // face the front of the train, so the driver (looking back) sees the signal
     g.rotation.y = Math.atan2(q.x - p.x, q.z - p.z) - Math.PI / 2;
     const night = (envState.night ?? 0) > 0.5;

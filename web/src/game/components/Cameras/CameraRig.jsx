@@ -11,7 +11,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { game, useGameValue, formation, toggleDroneLook } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
-import { mainLine } from '../../world/trackLayout.js';
+import { mainLine, playerLine } from '../../world/trackLayout.js';
 import { terrain } from '../../world/terrain.js';
 import { tunnelAt } from '../../routes/activeRoute.js';
 import { CAB_EYE, CAB_LOOK_PITCH_DEG } from '../Train/CabInterior.jsx';
@@ -160,7 +160,7 @@ export default function CameraRig() {
         const coachSpec = isIcf ? COACH_TYPES.icf : COACH_TYPES.lhb;
         const coachOffset = FORMATION.locomotive.length + (coachSpec.gap ?? FORMATION.couplingGap) + coachSpec.length / 2;
         const coachDist = game.renderDistance - coachOffset;
-        vehiclePose(mainLine, coachDist, coachSpec.bogieSpacing, v.p);
+        vehiclePose(playerLine, coachDist, coachSpec.bogieSpacing, v.p);
         _coachMat.makeRotationY(v.p.yaw);
         _coachMat.setPosition(v.p.x, TRACK.railTop + (v.p.y ?? 0), v.p.z);
         v.eye.applyMatrix4(_coachMat);
