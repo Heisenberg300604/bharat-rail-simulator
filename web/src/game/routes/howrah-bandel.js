@@ -43,6 +43,21 @@ export default {
     { from: 11700, to: 12200, kmh: 60, reason: 'Bandel approach' },
     { from: 12200, to: 13000, kmh: 30, reason: 'Bandel platform' },
   ],
+  // MT1–MT2 extra running lines (Rich scenery). The real Howrah–Bandel main line is a busy four-track
+  // suburban corridor; here the extra lines run only between stations (they never pass a platform), so
+  // the run is short three- and four-line stretches. Their exact placement is a GAME ASSUMPTION.
+  extraLines: [
+    { side: 'down', from: 3900, to: 5400 },
+    { side: 'up', from: 3900, to: 5400 },
+    { side: 'down', from: 7150, to: 8400 },
+    { side: 'up', from: 10150, to: 11550 },
+  ],
+  extraTraffic: [
+    { line: 0, id: 'dn-slow-local', type: 'icf', livery: 'icfBlue', coaches: 9, departAt: 60, startFront: 5300, stopFront: 4100, maxKmh: 60, vanish: true },
+    { line: 1, id: 'up-slow-goods', type: 'boxn', livery: 'boxn', loco: 'wag9', coaches: 24, departAt: 120, startFront: 4250, stopFront: 5250, maxKmh: 40 },
+    { line: 2, id: 'dn-slow-goods', type: 'boxn', livery: 'boxn', loco: 'wag9', coaches: 20, departAt: 200, startFront: 8350, stopFront: 7250, maxKmh: 45, vanish: true },
+    { line: 3, id: 'up-slow-local', type: 'icf', livery: 'icfBlue', coaches: 9, departAt: 420, startFront: 10500, stopFront: 11400, maxKmh: 60 },
+  ],
   road: { lateral: 38, from: 3700, to: 10600, width: 7.5 },
   levelCrossings: [
     { id: 'LC-5', s: 4650, closeAhead: 600, whistleBoard: 600 },

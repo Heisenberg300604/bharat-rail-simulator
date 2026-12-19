@@ -23,7 +23,7 @@ and serves the vercel.app address (308 redirect to the domain).
 
 ```bash
 npm run dev      # http://localhost:5173
-npm test         # node --test — 215 tests, all passing; run before claiming done
+npm test         # node --test — 217 tests, all passing; run before claiming done
 npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 ```
 
@@ -99,7 +99,7 @@ can be unit-tested with `node --test`. Keep it that way.
 | `src/game/SimulationDriver.jsx` | **The heartbeat.** Per-frame order of operations |
 | `src/game/assetUrl.js` | `assetUrl(path)`: URL of a file in `public/assets/` with `?v=<content hash>` (hashes made at build by `vite.config.js`); `assetGzUrl(url)`: the gzipped copy of a model (`<file>.glb.gz`, same hash) or null; optional `VITE_ASSET_BASE` to serve assets from another host (upload the `.gz` files there too). **Every model/sound/JSON fetch must use it** (or `audioUrl` in `audioManifest.js`) |
 | `src/game/config/gameConfig.js` | Physics, `LOCOMOTIVES`, `CONSISTS`, `COACH_TYPES`, liveries, quality presets; `pairTrain` (a trainset and its own cars always go together; `trainsets.test.js`); **re-exports the active route's data as live bindings** (`ROUTE`, `STATIONS`, `JOURNEY`, `SPEED_LIMITS`, `SIGNALS`, `BRIDGES`, `TUNNELS`…) |
-| `src/game/routes/` | One plain-data file per route (`ndls-gzb`, `bhor-ghat`, `konkan`, `pamban`, `gatimaan`, `howrah-bandel`), `index.js` registry, `buildRoute.js` (defaults, stops, signals, rail joints), `stationLayouts.js` (station presets + regional styles; `terminal3`/`terminal6`/`countryHalt`, `platformSpan`), `stationRules.js` (pure: RB amenities by NSG category, signage constants, `hubLayoutFor`, `boardNames`, `haltLookFor`), `timetable.js`, `validateRoute.js`, `activeRoute.js` (live bindings + `onRouteChange`), `routes.test.js` |
+| `src/game/routes/` | One plain-data file per route (`ndls-gzb`, `bhor-ghat`, `konkan`, `pamban`, `gatimaan`, `howrah-bandel`), `index.js` registry, `buildRoute.js` (defaults, stops, signals, rail joints), `stationLayouts.js` (station presets + regional styles; `terminal3`/`terminal6`/`countryHalt`, `platformSpan`), `extraLines.js` (pure: MT1–MT3 `planExtraLines` for generated legs, own random stream `<id>:mt`; `extraLineProblems` checks clearances, train fit and level ground, run on every route and leg), `stationRules.js` (pure: RB amenities by NSG category, signage constants, `hubLayoutFor`, `boardNames`, `haltLookFor`), `timetable.js`, `validateRoute.js`, `activeRoute.js` (live bindings + `onRouteChange`), `routes.test.js` |
 | `simulation/trainSimulation.js` | `stepTrain` — TE curve, Davis resistance, A9→BP→BC air brake, reverser, stopping-distance estimate |
 | `simulation/routeMath.js` | `createRoute`, `sample(s)`, curve radius |
 | `simulation/journeyManager.js` | Multi-stop journey: stop zones, hold, dwell + guard's right-away, missed/early stops, punctuality, score, HUD hint |
@@ -271,7 +271,7 @@ can be unit-tested with `node --test`. Keep it that way.
 - The cab buzzer is shared: `audioEngine.setBuzzer(on, key)` ('vcd', 'acp', 'kavach' while Kavach warns or brakes).
 - Pass-by recordings that already contain a horn are tagged `"containsHorn": true` in `rail/sounds.json`; while one plays, `playAiHorn()` stays silent (otherwise the player hears two horns). Tag any new pass-by clip that has a horn.
 - Cab instruments: panel faces are UV-mapped regions of the `cabDisplays.js` canvas (`REGIONS`, 610 px/m); 3D parts that sit on a panel (E-stop, toggles) use the same pixel coordinates via `FRAMES[x].at(px, py)`. Move both together.
-- **MT1/MT2 extra running lines** (Rich scenery only; `richWorldOn()` in gameStore): a route's `extraLines` adds slow lines at lat `EXTRA_UP_OFFSET` 9.0 / `EXTRA_DOWN_OFFSET` −14.3 (`stationLayouts.js`), paired by direction, each fanning out of its own main over 260 m. They are kept out of `trackLayout.lines` (Classic unchanged); TrackRoute, Road (gates beyond them), richScenery (keep-out, walls, grass) read `extraLines`. Keep them 450 m off platforms (`routes.test.js`). Their trains (`extraTraffic` → `game.extraAi`) never affect the player's signals.
+- **MT1/MT2 extra running lines** (Rich scenery only; `richWorldOn()` in gameStore): a route's `extraLines` adds slow lines at lat `EXTRA_UP_OFFSET` 9.0 / `EXTRA_DOWN_OFFSET` −14.3 (`stationLayouts.js`), paired by direction, each fanning out of its own main over 260 m. They are kept out of `trackLayout.lines` (Classic unchanged); TrackRoute, Road (gates beyond them), richScenery (keep-out, walls, grass) read `extraLines`. On Delhi, Gatimaan, Howrah–Bandel, Bhor Ghat and generated network legs (`planExtraLines`); every one must pass `extraLineProblems` (450 m off platforms, clear of bridges/tunnels/branches, ground level beside them: the terrain is not widened for them). Their trains (`extraTraffic` → `game.extraAi`) never affect the player's signals.
 - Setting **`scenery`**: `'rich'` (default) | `'classic'`. Classic = exactly the original `Scenery.jsx` output. Rich builds on it (`buildRichScenery(classic, density)`): classic items it converts are filtered out via `removed`; its random stream is separate (seed 9001), so Classic placement never changes. Rich villagers reach `Crowds.jsx` through `setRichPeople` / `subscribeRichPeople`.
 - Level-crossing gates stay down until the player's **rear** clears (`formation.totalLength`); scenery walkers must never path across the track.
 - **Drone camera** (`drone.js`, plan C1): limits are ground + 1.5 m, rail + 7.5 m within 3.6 m of the line (above train and OHE), ground + 250 m, ±1.5 km and 300 m inside `terrain.corridorLimit`. Only in **Fly** does it take W A S D / Q Z / Page Up/Down / Shift from driving; ↑ ↓ still move the TE/BE lever, and E, Space, H are never taken. Hover and Follow leave every driving key alone. The audio listener searches around `game.drone.s` (`env.listenerHintS`), because the drone can be km from the train.
@@ -306,8 +306,8 @@ everywhere; High dips to 38.5 FPS (Howrah–Bandel orbit) and 49.7 (Bhor Ghat or
   - Nothing is measured in a browser yet; re-measure draw calls and FPS (§6) before claiming gains.
   - Audible change: the synth compressor no longer chugs under the recorded one all run.
 - Only tested in Chrome on macOS. Windows, Safari and Firefox unverified.
-- Signals are live. Same-direction traffic exists only on Delhi with Rich scenery (MT3: the up goods ahead
-  until it turns onto the slow line); elsewhere automatic signals only go to danger when an incident fails one (GR 9.02 is modelled
+- Signals are live. Same-direction traffic exists only with Rich scenery, on Delhi, Gatimaan and some network legs
+  (MT3: a goods ahead until it turns onto the slow line); elsewhere automatic signals only go to danger when an incident fails one (GR 9.02 is modelled
   for that; 15 km/h after passing with a clear view is a game assumption).
   Kavach is Full Supervision only (no Override mode).
 - Incidents: caution order, failed automatic signal and ACP only — cattle and

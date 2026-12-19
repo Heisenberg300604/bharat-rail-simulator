@@ -7,6 +7,8 @@ import { createTrips, timeOfDayAt, formatClock, DEPART_MIN } from './trip.js';
 import { hubXY } from './mapLayout.js';
 import { buildRoute, junctionBranchSpans, branchOffset, BRANCH } from '../routes/buildRoute.js';
 import { validateRoute } from '../routes/validateRoute.js';
+import { extraLineProblems } from '../routes/extraLines.js';
+import { createTerrain } from '../world/terrain.js';
 import { getRouteDef, isRouteId } from '../routes/index.js';
 import { BIOMES } from '../world/biomes.js';
 import { STATION_STYLES, STATION_LAYOUTS, platformSpan } from '../routes/stationLayouts.js';
@@ -302,4 +304,21 @@ test('connecting routes: neighborsOf, multi-via planConnectingTrip, round trips,
   assert.deepEqual(t2.trip.stops, ['NDLS', 'HWH', 'MAS']);
   assert.equal(t2.deleteSavedRoute(saved.id), true);
   assert.equal(createTrips(storage).savedRoutes.length, 0);
+});
+
+test('MT1–MT3 on every leg (both directions): extra lines clear of stations, bridges, branches; level ground; trains fit', () => {
+  let lines = 0;
+  let trains = 0;
+  let ahead = 0;
+  for (const { leg, corridor } of legs) {
+    for (const l of [leg, orientLeg(leg, leg.to)]) {
+      const r = buildRoute(generateLeg(l, NETWORK.hubs, corridor, { links: hubLinks(NETWORK) }));
+      if (!r.double) assert.equal(r.extraLines.length, 0, `${r.id}: extra lines on a single line`);
+      assert.deepEqual(extraLineProblems(r, createTerrain(r), junctionBranchSpans(r)), [], r.id);
+      lines += r.extraLines.length;
+      trains += r.extraTraffic.length;
+      ahead += r.extraTraffic.filter((t) => t.appear === 'start').length;
+    }
+  }
+  assert.ok(lines > 30 && trains > 20 && ahead > 3, `too few: ${lines} lines, ${trains} trains, ${ahead} ahead`);
 });

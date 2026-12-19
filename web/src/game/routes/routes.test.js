@@ -293,3 +293,10 @@ test('extra running lines keep clear of stations, bridges and tunnels; their tra
     }
   }
 });
+
+test('MT1: the ground beside every classic route extra line is level with the track', async () => {
+  const { extraLineProblems } = await import('./extraLines.js');
+  const { createTerrain } = await import('../world/terrain.js');
+  for (const r of built) assert.deepEqual(extraLineProblems(r, createTerrain(r)), [], r.id);
+  assert.deepEqual(built.filter((r) => r.extraLines.length).map((r) => r.id).sort(), ['bhor-ghat', 'gatimaan', 'howrah-bandel', 'ndls-gzb']);
+});

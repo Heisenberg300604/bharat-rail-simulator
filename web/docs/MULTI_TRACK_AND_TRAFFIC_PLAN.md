@@ -51,6 +51,23 @@ Status: **brainstorm, nothing approved or built** (2026-12-19). Each item needs 
   version keeps them as through-lines past the platforms.
 - **Cost estimate:** about +3–6 draw calls and +100–200k triangles where four lines are in view.
 
+### MT1–MT3 on every route (built 2026-12-19)
+- **Classic routes:** Delhi, Gatimaan (a 4-line stretch 1.5–9.5 km with a goods ahead of you from the start,
+  then a 3-line stretch 11.2–16.9 km), Howrah–Bandel (short 3- and 4-line stretches between its stations),
+  Bhor Ghat (a third line on the flat ground at each end of the climb; the real ghat has three lines).
+  Konkan and Pamban are single line, so none. Placement on all of them is a **game assumption**.
+- **Bharat Network legs:** `routes/extraLines.js planExtraLines` picks the stretches per leg from its own
+  random stream (`rngFor(id + ':mt')`, so nothing else about a leg moves): only between stations (±450 m),
+  bridges, tunnels and terrain zones (ghats, ravines, hills), down-side lines 1.5 km off hubs (junction
+  branches leave on that side). Patterns: 4 lines (the up line inset 300–900 m: double → triple → quad →
+  triple → double), a down slow line only, or an up slow line only; 2.5–8.5 km long. One train per line
+  (oncoming local/goods timed to meet you; a goods you overtake), and near the origin a goods ahead on your
+  line (MT3). Result: 89 of 104 leg directions have extra lines, 222 lines (58 four-line), 16 with a train ahead.
+- **Checks** (`extraLineProblems`, run on every classic route and every leg both ways): clearances, no
+  overlap, branches, trains fit and come to rest off the main, and the ground beside each line within
+  0.8 m of the track (the terrain formation is NOT widened, so Classic is unchanged).
+- Medium, M4: Gatimaan 4-line view 137 draw calls; Howrah 174; NDLS→AGC leg 106.
+
 ### MT2 · AI trains on the extra lines
 
 **Built 2026-12-19.** `aiTraffic.js` now takes `dir` (+1 = towards higher s); route field
