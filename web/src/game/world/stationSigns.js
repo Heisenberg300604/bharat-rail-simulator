@@ -12,7 +12,8 @@
 // Devanagari font (nothing downloaded).
 import * as THREE from 'three';
 import { drawStationBoard, DEVANAGARI, REGIONAL_FONTS } from './textures.js';
-import { boardNames } from '../routes/stationRules.js';
+import { boardNames, amenitiesFor } from '../routes/stationRules.js';
+import { seededRandom } from './geometry.js';
 
 const W = 2048;
 const SANS = 'Helvetica, Arial, sans-serif';
@@ -60,6 +61,52 @@ function drawPlate(g, r, bg, lines) {
   });
 }
 
+
+// --- ST3: coach guidance display boards (docs/STATION_REALISM_PLAN.md §12). The RDSO specification
+// describes the board as a single-colour display of where each coach of the train due at that platform
+// will stop. Which train, its number and its coach order are the game's own (no standard rake order is
+// published): one train per platform, picked from three common kinds of rake.
+const RAKES = [
+  // Mail/Express: end-on generators, unreserved, sleeper, AC 3-tier, pantry, AC 2-tier, AC first, guard's van
+  ['EOG', 'GEN', 'GEN', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'PC', 'B1', 'B2', 'B3', 'B4', 'B5', 'A1', 'A2', 'H1', 'GEN', 'GEN', 'SLR'],
+  // all-AC (Rajdhani style)
+  ['EOG', 'H1', 'A1', 'A2', 'A3', 'A4', 'PC', 'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'B10', 'EOG'],
+  // chair car (Shatabdi style)
+  ['EOG', 'E1', 'C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'EOG'],
+];
+const PREFIX = ['12', '12', '22', '20', '11'];
+const hash = (str) => {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
+  return (h >>> 0) % 2147483647 || 1;
+};
+
+/** For each platform of a station with coach guidance boards: { train: '12345', codes: [...] } (codes from the first board on). */
+export function coachGuidance(station) {
+  if (!amenitiesFor(station.category ?? null).indicators) return {};
+  const out = {};
+  for (const pf of station.layout.platforms) {
+    const r = seededRandom(hash(`st3:${station.id}:${pf.id}`));
+    const rake = RAKES[Math.floor(r() * RAKES.length)];
+    const train = PREFIX[Math.floor(r() * PREFIX.length)] + String(100 + Math.floor(r() * 900));
+    out[pf.id] = { train, codes: r() < 0.5 ? rake : [...rake].reverse() };
+  }
+  return out;
+}
+
+/** Amber LED-matrix text on a black face: a dot grid drawn over the glyphs. */
+function drawLed(g, r, text, size) {
+  g.fillStyle = '#0b0b0b';
+  g.fillRect(r.x, r.y, r.w, r.h);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = '#ffb21a';
+  fitText(g, text, SANS, size, r.x + r.w / 2, r.y + r.h / 2 + 2, r.w - 14);
+  g.fillStyle = 'rgba(11,11,11,0.55)'; // gaps between the LEDs
+  for (let x = r.x; x < r.x + r.w; x += 6) g.fillRect(x, r.y, 2, r.h);
+  for (let y = r.y; y < r.y + r.h; y += 6) g.fillRect(r.x, y, r.w, 2);
+}
+
 /**
  * Builds the atlas for one station. `station` is a built station (buildRoute) with name, hindi,
  * regional, regionalScript, msl, layout, and optional food / signature.
@@ -79,6 +126,13 @@ export function buildSignAtlas(station) {
   rects.book = pack(512, 128);
   if (station.food) rects.food = pack(1024, 256);
   if (station.signature === 'igatpuri') rects.brake = pack(512, 256);
+  const cg = coachGuidance(station);
+  rects.cg = {};
+  rects.cgTrain = {};
+  for (const [pfId, { codes }] of Object.entries(cg)) {
+    rects.cgTrain[pfId] = pack(192, 96);
+    for (const code of codes) rects.cg[code] ??= pack(192, 96);
+  }
   const H = Math.max(...Object.values(rects).flatMap((r) => (r.w ? [r.y + r.h] : Object.values(r).map((q) => q.y + q.h))));
   const c = document.createElement('canvas');
   c.width = W;
@@ -168,6 +222,8 @@ export function buildSignAtlas(station) {
     g.fillStyle = '#3b2412';
     fitText(g, station.food.en.toUpperCase(), SANS, 72, r.x + r.w / 2, r.y + 184, r.w - 60);
   }
+  for (const [code, r] of Object.entries(rects.cg)) drawLed(g, r, code, 78);
+  for (const [pfId, r] of Object.entries(rects.cgTrain)) drawLed(g, r, cg[pfId].train, 62);
   if (rects.brake) {
     const r = rects.brake;
     g.fillStyle = '#f5c518';
@@ -204,7 +260,7 @@ function mapUV(geo, r, [w, h]) {
  * Adds a sign to a ModelBuilder: a w × h quad (or a disc of diameter w when `disc`) at `pos`,
  * turned `rotY` about the vertical (0 = facing +z). `double`: a second face back to back.
  */
-export function addSign(b, atlas, key, { w, h = w, pos, rotY = 0, double = true, disc = false, gap = 0.02 }) {
+export function addSign(b, atlas, key, { w, h = w, pos, rotY = 0, double = true, disc = false, gap = 0.02, mat = 'signs' }) {
   const r = typeof key === 'string' ? atlas.rects[key] : key;
   if (!r) return;
   for (const flip of double ? [0, 1] : [0]) {
@@ -212,6 +268,6 @@ export function addSign(b, atlas, key, { w, h = w, pos, rotY = 0, double = true,
     mapUV(geo, r, atlas.size);
     const a = rotY + flip * Math.PI;
     const off = flip ? -gap : gap;
-    b.add(geo, { mat: 'signs', color: '#ffffff', position: [pos[0] + Math.sin(rotY) * off, pos[1], pos[2] + Math.cos(rotY) * off], rotation: [0, a, 0] });
+    b.add(geo, { mat, color: '#ffffff', position: [pos[0] + Math.sin(rotY) * off, pos[1], pos[2] + Math.cos(rotY) * off], rotation: [0, a, 0] });
   }
 }

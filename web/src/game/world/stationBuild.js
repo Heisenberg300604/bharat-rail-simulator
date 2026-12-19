@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { TRACK } from '../config/gameConfig.js';
 import { ModelBuilder } from './modelBuilder.js';
 import { seededRandom } from './geometry.js';
-import { addSign } from './stationSigns.js';
+import { addSign, coachGuidance } from './stationSigns.js';
 import { amenitiesFor } from '../routes/stationRules.js';
 import { platformSpan } from '../routes/stationLayouts.js';
 import { buildSignature, buildYardAndSheds, buildLongFob, buildHut, handPump, escalator } from './stationBuildings.js';
@@ -287,6 +287,7 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
   const zBack = zOf(PLATFORMS[0].lat[1]);
   const zRight = Math.max(...PLATFORMS.flatMap((p) => p.lat.map(zOf)), ...layout.tracks.map((t) => zOf(t.offset) + 2));
   const trackZ = [0, -5.3, ...layout.tracks.map((t) => t.offset)].map(zOf);
+  const cgAll = coachGuidance(station);
 
   PLATFORMS.forEach((pf, i) => {
     const [x0, x1] = platformSpan(station, i);
@@ -560,15 +561,34 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
         }
       }
     }
-    // coach guidance display boards (NSG-1–3: electronic train indicators)
+    // coach guidance display boards (NSG-1–3: electronic train indicators). ST3: on Realistic stations each
+    // face shows the train number and the coach that stops beneath it, one board per 24 m coach length
+    // (stationSigns.js coachGuidance; the train and its rake order are the game's own)
     if (am.indicators) {
-      for (let x = -C / 2 + 18; x < C / 2; x += 24) {
+      const cg = cgAll[pf.id];
+      const yc = CANOPY_H - 1.26;
+      for (let x = -C / 2 + 18, k = 0; x < C / 2; x += 24, k++) {
         b.box([x - 0.03, x + 0.03], [CANOPY_H - 1.1, CANOPY_H], [zm - 0.4, zm - 0.35], '#222');
         b.box([x - 0.03, x + 0.03], [CANOPY_H - 1.1, CANOPY_H], [zm + 0.35, zm + 0.4], '#222');
         b.box([x - 0.45, x + 0.45], [CANOPY_H - 1.42, CANOPY_H - 1.1], [zm - 0.7, zm + 0.7], '#141414');
-        b.box([x - 0.43, x + 0.43], [CANOPY_H - 1.4, CANOPY_H - 1.12], [zm - 0.72, zm - 0.69], '#ff9500', { mat: 'lamp' });
-        b.box([x - 0.43, x + 0.43], [CANOPY_H - 1.4, CANOPY_H - 1.12], [zm + 0.69, zm + 0.72], '#ff9500', { mat: 'lamp' });
-        lights.boards.push({ x, y: CANOPY_H - 1.26, z: zm - 0.78 }, { x, y: CANOPY_H - 1.26, z: zm + 0.78 });
+        const code = cg?.codes[k];
+        if (cg && atlas.rects.cg?.[code]) {
+          // dark LED face; the text quads sit just in front of it (left: train number, right: coach)
+          b.box([x - 0.43, x + 0.43], [CANOPY_H - 1.4, CANOPY_H - 1.12], [zm - 0.72, zm + 0.72], '#0b0b0b');
+          for (const s of [-1, 1]) {
+            const rotY = s > 0 ? 0 : Math.PI;
+            const dir = Math.cos(rotY); // the viewer's right, in world x
+            const zf = zm + s * 0.725;
+            sign(atlas.rects.cgTrain[pf.id], { w: 0.4, h: 0.2, pos: [x - dir * 0.21, yc, zf], rotY, double: false, gap: 0.004, mat: 'led' });
+            sign(atlas.rects.cg[code], { w: 0.4, h: 0.2, pos: [x + dir * 0.21, yc, zf], rotY, double: false, gap: 0.004, mat: 'led' });
+          }
+        } else if (cg) {
+          b.box([x - 0.43, x + 0.43], [CANOPY_H - 1.4, CANOPY_H - 1.12], [zm - 0.72, zm + 0.72], '#0b0b0b'); // beyond the rake: blank
+        } else {
+          b.box([x - 0.43, x + 0.43], [CANOPY_H - 1.4, CANOPY_H - 1.12], [zm - 0.72, zm - 0.69], '#ff9500', { mat: 'lamp' });
+          b.box([x - 0.43, x + 0.43], [CANOPY_H - 1.4, CANOPY_H - 1.12], [zm + 0.69, zm + 0.72], '#ff9500', { mat: 'lamp' });
+        }
+        lights.boards.push({ x, y: yc, z: zm - 0.78 }, { x, y: yc, z: zm + 0.78 });
       }
     }
     // CCTV domes along the canopy fascia (NSG-1/2)

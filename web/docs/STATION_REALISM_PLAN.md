@@ -218,8 +218,8 @@ Realistic stations only (`stations: 'real'`); Classic stations stay exactly as t
 |:-:|---|---|
 | ✅ 2026-12-19 | **ST1 · Platform clutter** | Ceiling fans in every other canopy bay, twin dustbins (green wet / blue dry) beside every other canopy post, a stainless water cooler beside each water booth, iron parcel trolleys (some loaded with gunny bags and cartons) and parcel stacks beyond the canopy. Own random stream per platform (`st1:<id>:<i>`), so nothing else moves; trolleys are recorded in the floor plan. 0 draw calls (merged into the station mesh) |
 | ✅ 2026-12-19 | **ST2 · Platform life** | Under the canopy: families camped by a steel trunk, bedroll and cloth bundles, one sitting on the trunk and one or two on the floor (seated poses, lowered 0.46 m on the floor); 0–2 sleepers wrapped in a shawl with a bag for a pillow, along a wall or beside the canopy posts; 0–2 stray dogs (curled asleep or standing) anywhere on the platform; a vendor's handcart with a red or blue umbrella on wider platforms, with a vendor and customers. Everything keeps 2.3 m from a track edge (behind the yellow line and tactile path) and 1.1 m from an open edge. Own random streams (`st2:<id>:<i>` in the builder, a separate one in `Crowds.jsx`), so nothing else moves. 0 draw calls (station mesh and existing crowd instances) |
-| | ST3 · Coach position boards | Coach-wise position boards along the platform (electronic indicators already exist at NSG-1–3) |
-| | ST4 · Concrete track at platforms | Ballastless track (washable apron) with a centre drain at big stations |
+| ✅ 2026-12-19 | **ST3 · Coach guidance boards** | The blank orange indicators at NSG-1–3 stations are now coach guidance display boards: each face shows, in amber LED dots, the train number and the coach that stops beneath it (one board per 24 m coach length under the canopy; boards past the end of the rake stay blank). One train per platform, from three kinds of rake: Mail/Express (EOG, GEN, S1–S6, PC, B1–B5, A1–A2, H1, GEN, SLR), all-AC (Rajdhani style) and chair car (Shatabdi style), either way round. `stationSigns.js coachGuidance`, own random stream `st3:<id>:<pf>`. Tiles in the station sign atlas, drawn with an unlit material so they read in daylight: **+1 draw call per NSG-1–3 station** |
+| ❌ removed 2026-12-19 | ST4 · Washable aprons | Built (concrete bed with rail plinths and a central drain on platform lines at big stations), then removed at the owner's request: it looked awkward. Station tracks keep normal ballast and sleepers |
 | | ST5 · Wear and dirt | Stains on the platform edge, worn yellow line, rubbish between the rails |
 | | ST6 · Station forecourt | Auto/taxi stand, parked two-wheelers, hawkers outside the station |
 | | ST7 · Platform ends | End ramps, warning boards, the path along the track |
@@ -227,6 +227,15 @@ Realistic stations only (`stations: 'real'`); Classic stations stay exactly as t
 **ST2:** no rule or standard covers this; it is everyday observation, and all of it (how many, where, the
 look) is a game assumption. Waiting on the platform floor with luggage, sleeping at night under the canopy,
 stray dogs and handcart vendors are common sights at Indian stations.
+
+**ST3 sources:** the RDSO specification for passenger information systems describes the Coach Guidance Display
+Board as a single-colour display of where each coach of a train due at that platform will stop
+([RDSO/SPN/TC/108/2025](https://rdso.indianrailways.gov.in/uploads/2025-08-06-RDSO_SPN_TC_108_2025%20Ver-2_0d1%2001_08_25.pdf));
+PIB describes it as the board that gives a train's coach composition ([PIB](https://pib.gov.in/PressReleasePage.aspx?PRID=1598006)).
+The coach codes (GEN, S, B, A, H, C, E, PC, EOG, SLR) are IR's. Game assumptions: the train numbers, the three rake
+orders, which train each platform shows, the amber colour, the layout of the face, and boards only under the canopy.
+
+**ST4 (removed):** sources kept for reference: RDSO pre-EOI minutes on ballastless washable aprons; Business Standard, Haridwar washable apron.
 
 **ST1 sources:** fans and dustbins are Minimum Essential Amenities for every NSG category in the Railway Board's
 April 2018 instructions, as listed by the CAG audit ([Report 31 of 2026](https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf);
