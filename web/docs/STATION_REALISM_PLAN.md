@@ -210,6 +210,29 @@ separate board meshes.
 - Regional-language platform announcements.
 - Regional-script direction signs (they are bilingual only).
 
+## 12. Round 2: platform life (ST1–ST7, proposed 2026-12-18)
+
+Realistic stations only (`stations: 'real'`); Classic stations stay exactly as they are. One item per approval.
+
+| | Item | What it adds |
+|:-:|---|---|
+| ✅ 2026-12-19 | **ST1 · Platform clutter** | Ceiling fans in every other canopy bay, twin dustbins (green wet / blue dry) beside every other canopy post, a stainless water cooler beside each water booth, iron parcel trolleys (some loaded with gunny bags and cartons) and parcel stacks beyond the canopy. Own random stream per platform (`st1:<id>:<i>`), so nothing else moves; trolleys are recorded in the floor plan. 0 draw calls (merged into the station mesh) |
+| ✅ 2026-12-19 | **ST2 · Platform life** | Under the canopy: families camped by a steel trunk, bedroll and cloth bundles, one sitting on the trunk and one or two on the floor (seated poses, lowered 0.46 m on the floor); 0–2 sleepers wrapped in a shawl with a bag for a pillow, along a wall or beside the canopy posts; 0–2 stray dogs (curled asleep or standing) anywhere on the platform; a vendor's handcart with a red or blue umbrella on wider platforms, with a vendor and customers. Everything keeps 2.3 m from a track edge (behind the yellow line and tactile path) and 1.1 m from an open edge. Own random streams (`st2:<id>:<i>` in the builder, a separate one in `Crowds.jsx`), so nothing else moves. 0 draw calls (station mesh and existing crowd instances) |
+| | ST3 · Coach position boards | Coach-wise position boards along the platform (electronic indicators already exist at NSG-1–3) |
+| | ST4 · Concrete track at platforms | Ballastless track (washable apron) with a centre drain at big stations |
+| | ST5 · Wear and dirt | Stains on the platform edge, worn yellow line, rubbish between the rails |
+| | ST6 · Station forecourt | Auto/taxi stand, parked two-wheelers, hawkers outside the station |
+| | ST7 · Platform ends | End ramps, warning boards, the path along the track |
+
+**ST2:** no rule or standard covers this; it is everyday observation, and all of it (how many, where, the
+look) is a game assumption. Waiting on the platform floor with luggage, sleeping at night under the canopy,
+stray dogs and handcart vendors are common sights at Indian stations.
+
+**ST1 sources:** fans and dustbins are Minimum Essential Amenities for every NSG category in the Railway Board's
+April 2018 instructions, as listed by the CAG audit ([Report 31 of 2026](https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf);
+summary: [Factly](https://factly.in/explainer-here-are-the-minimum-essential-amenities-to-be-provided-at-railway-stations)).
+Game assumptions: how many fans and bins and where, the twin-bin colours, the coolers, and the trolleys and parcel loads.
+
 <a id="questions"></a>
 
 ## 11. Questions for the owner

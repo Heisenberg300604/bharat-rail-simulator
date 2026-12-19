@@ -369,6 +369,12 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
         if (!inCanopy(x, 4) || !free(x, 1.8)) continue;
         waterBooth(b, x, zm);
         reserved.push([x - 1.9, x + 1.9]);
+        // ST1: a stainless-steel water cooler beside the booth
+        if (free(x + 2.6, 0.5)) {
+          b.box([x + 2.2, x + 2.95], [PLATFORM_TOP, PLATFORM_TOP + 1.35], [zm - 0.35, zm + 0.35], '#c3c8cc');
+          b.box([x + 2.15, x + 2.2], [PLATFORM_TOP + 0.85, PLATFORM_TOP + 0.95], [zm - 0.25, zm + 0.25], '#8d949b'); // taps panel
+          reserved.push([x + 2.1, x + 3.05]);
+        }
       }
     } else {
       const x = bay(5);
@@ -383,6 +389,176 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
       b.box([x + 0.95, x + 1.1], [PLATFORM_TOP, PLATFORM_TOP + 0.85], [zm - 0.35, zm + 0.35], '#6e1f1f');
       b.box([x - 0.95, x + 0.95], [PLATFORM_TOP + 0.42, PLATFORM_TOP + 0.47], [zm - 0.32, zm + 0.32], '#ab6b34');
       b.box([x - 0.95, x + 0.95], [PLATFORM_TOP + 0.65, PLATFORM_TOP + 0.82], [zm - 0.05, zm + 0.05], '#ab6b34');
+    }
+    // ST1 platform clutter (docs/STATION_REALISM_PLAN.md §12). Fans and dustbins are Minimum Essential Amenities
+    // for every NSG category (Railway Board, April 2018, as listed by CAG Report 31 of 2026); how many and where,
+    // the twin wet/dry bins, the trolleys and parcel loads are game assumptions.
+    if (!country) {
+      const r1 = seededRandom(hashSeed(`st1:${station.id}:${i}`)); // own stream: nothing else at the station moves
+      // ceiling fans in every other canopy bay, one or two across the platform
+      const fanZ = width > 7 ? [zm - width / 4, zm + width / 4] : [zm + 1.2];
+      for (let x = -C / 2 + 5; x < C / 2; x += 20) {
+        for (const fz of fanZ) {
+          b.box([x - 0.02, x + 0.02], [CANOPY_H - 0.75, CANOPY_H], [fz - 0.02, fz + 0.02], '#3b3b3b'); // down-rod
+          b.cylinder({ radius: 0.11, length: 0.14, position: [x, CANOPY_H - 0.8, fz], color: '#e9e6dc', segments: 10 });
+          for (let k = 0; k < 3; k++) {
+            const a = (k * 2 * Math.PI) / 3 + x * 0.37;
+            b.add(new THREE.BoxGeometry(0.62, 0.015, 0.11), {
+              color: '#ece9df',
+              position: [x + Math.cos(a) * 0.42, CANOPY_H - 0.84, fz + Math.sin(a) * 0.42],
+              rotation: [0, -a, 0],
+            });
+          }
+        }
+      }
+      // twin dustbins (green wet, blue dry) beside every other canopy post, on the side away from the bench line
+      for (let x = -C / 2 + 10; x < C / 2 - 1; x += 20) {
+        const bx = x + 0.55;
+        if (!free(bx, 0.6)) continue;
+        for (const [dz, col] of [[0.45, '#2e7d32'], [0.98, '#1f5aa8']]) {
+          b.box([bx - 0.22, bx + 0.22], [PLATFORM_TOP, PLATFORM_TOP + 0.72], [zm + dz - 0.22, zm + dz + 0.22], col);
+          b.box([bx - 0.24, bx + 0.24], [PLATFORM_TOP + 0.72, PLATFORM_TOP + 0.78], [zm + dz - 0.24, zm + dz + 0.24], '#2a2a2a'); // lid
+        }
+        b.box([bx - 0.03, bx + 0.03], [PLATFORM_TOP, PLATFORM_TOP + 0.78], [zm + 0.69, zm + 0.74], '#555'); // the stand
+      }
+      // iron parcel trolleys beyond the canopy, some loaded with gunny bags and cartons
+      const trolley = (x, z, load) => {
+        b.box([x - 1.25, x + 1.25], [PLATFORM_TOP + 0.38, PLATFORM_TOP + 0.45], [z - 0.6, z + 0.6], '#4a4d50'); // deck
+        for (const sx of [-1, 1]) {
+          b.box([x - 1.25, x + 1.25], [PLATFORM_TOP + 0.45, PLATFORM_TOP + 0.62], [z + sx * 0.6 - 0.03, z + sx * 0.6 + 0.03], '#4a4d50'); // side rail
+          for (const wx of [-0.85, 0.85]) b.cylinder({ radius: 0.17, length: 0.08, axis: 'z', position: [x + wx, PLATFORM_TOP + 0.19, z + sx * 0.5], color: '#1e1e1e', segments: 10 });
+        }
+        b.box([x + 1.25, x + 1.32], [PLATFORM_TOP + 0.45, PLATFORM_TOP + 1.05], [z - 0.55, z + 0.55], '#4a4d50'); // handle frame
+        floor.blocks.push([x - 1.3, x + 1.35, z - 0.65, z + 0.65]); // people walk round it
+        if (!load) return;
+        const n = 3 + Math.floor(r1() * 4);
+        for (let k = 0; k < n; k++) {
+          const lx = x - 0.85 + (k % 3) * 0.85;
+          const lz = z + (k < 3 ? -0.27 : 0.27);
+          const h = 0.35 + r1() * 0.25;
+          const bag = r1() < 0.6;
+          b.box([lx - 0.36, lx + 0.36], [PLATFORM_TOP + 0.45, PLATFORM_TOP + 0.45 + h], [lz - 0.26, lz + 0.26], bag ? (r1() < 0.5 ? '#c7b48a' : '#b8a57c') : '#a8743f');
+        }
+        if (r1() < 0.5) b.box([x - 0.5, x + 0.4], [PLATFORM_TOP + 0.95, PLATFORM_TOP + 1.3], [z - 0.3, z + 0.3], '#d6d1c4'); // a white bale on top
+      };
+      for (const [a, c] of [[x0 + 12, -C / 2 - 6], [C / 2 + 6, x1 - 12]]) {
+        if (c - a < 6) continue;
+        const count = 1 + Math.floor(r1() * 2);
+        for (let k = 0; k < count; k++) {
+          const tx = a + r1() * (c - a);
+          const tz = zm + (r1() - 0.5) * Math.max(0, width - 4);
+          trolley(tx, tz, r1() < 0.7);
+          // a stack of parcels waiting on the floor beside it
+          if (r1() < 0.6) {
+            for (let j = 0; j < 4; j++) {
+              const px = tx - 0.8 + j * 0.55;
+              b.box([px - 0.25, px + 0.25], [PLATFORM_TOP, PLATFORM_TOP + 0.35 + (j % 2) * 0.3], [tz + 0.9, tz + 1.4], j % 2 ? '#b8a57c' : '#9c6a3a');
+            }
+          }
+        }
+      }
+    }
+    // ST2 platform life (docs/STATION_REALISM_PLAN.md §12): luggage heaps where families sit on the floor
+    // (the people are placed by Crowds.jsx from floor.squats), sleepers wrapped in shawls, stray dogs and a
+    // vendor's handcart (floor.stalls gives it a vendor and customers). All of it is a game assumption.
+    if (!country) {
+      const r2 = seededRandom(hashSeed(`st2:${station.id}:${i}`));
+      floor.squats ??= [];
+      const clear = (x, z, hx, hz) => !floor.blocks.some(([a, c, d, e]) => x + hx > a - 0.4 && x - hx < c + 0.4 && z + hz > d - 0.4 && z - hz < e + 0.4);
+      // keep well behind the yellow line and tactile path where a track runs along the edge, close to a wall otherwise
+      const onTrack = (e) => trackZ.some((tz) => Math.abs(tz - e) < 2.5);
+      const zLo = z0 + (onTrack(z0) ? 2.3 : 1.1); // every edge has a yellow line 0.75 m in
+      const zHi = z1 - (onTrack(z1) ? 2.3 : 1.1);
+      const pickZ = () => zLo + r2() * Math.max(0, zHi - zLo);
+      const SHAWLS = ['#7a2e2e', '#3b4f7a', '#5b6b3a', '#8a6a3a', '#4a3a5a', '#9a8a70'];
+      // families camped on the floor with their luggage (bedroll, steel trunk, cloth bundles)
+      const camps = Math.round((C / 60) * (0.6 + r2() * 0.8));
+      for (let k = 0; k < camps; k++) {
+        const x = -C / 2 + 6 + r2() * (C - 12);
+        const z = pickZ();
+        if (!clear(x, z, 1.2, 0.9) || !free(x, 1.2)) continue;
+        b.box([x - 0.45, x + 0.45], [PLATFORM_TOP, PLATFORM_TOP + 0.42], [z - 0.28, z + 0.28], r2() < 0.5 ? '#2f4a6a' : '#3a3a3a'); // steel trunk
+        b.box([x - 0.47, x + 0.47], [PLATFORM_TOP + 0.3, PLATFORM_TOP + 0.33], [z - 0.3, z + 0.3], '#9aa0a6'); // its band
+        b.cylinder({ radius: 0.17, length: 0.8, axis: 'x', position: [x + 0.05, PLATFORM_TOP + 0.59, z], color: SHAWLS[Math.floor(r2() * SHAWLS.length)], segments: 8 }); // bedroll on top
+        for (let j = 0; j < 2; j++) {
+          const bx = x + 0.7 + j * 0.42;
+          b.add(new THREE.SphereGeometry(0.2, 8, 6), { color: SHAWLS[Math.floor(r2() * SHAWLS.length)], position: [bx, PLATFORM_TOP + 0.16, z + (r2() - 0.5) * 0.3], scale: [1, 0.75, 1] }); // cloth bundles
+        }
+        floor.blocks.push([x - 0.5, x + 1.2, z - 0.35, z + 0.35]);
+        // who sits here: one on the trunk, one or two on the floor beside it
+        const out = r2() < 0.5 ? 1 : -1;
+        floor.squats.push({ x: x - 0.1, z, side: out, onLuggage: true });
+        const n = 1 + Math.floor(r2() * 2);
+        for (let j = 0; j < n; j++) floor.squats.push({ x: x - 0.4 + j * 0.8, z: z + out * 0.85, side: -out, onLuggage: false });
+      }
+      // sleepers, wrapped head to foot in a shawl, along the back of the platform under the canopy
+      const sleepers = Math.floor(r2() * 3);
+      for (let k = 0; k < sleepers; k++) {
+        const x = -C / 2 + 6 + r2() * (C - 12);
+        // along a wall if the platform has one, else beside the line of canopy posts
+        const walls = [z0, z1].filter((e) => !onTrack(e)).map((e) => e + (e === z0 ? 1.15 : -1.15));
+        const z = walls.length ? walls[Math.floor(r2() * walls.length)] : zm + (r2() < 0.5 ? -0.75 : 0.75);
+        if (z < zLo - 0.2 || z > zHi + 0.2 || !clear(x, z, 1.1, 0.4)) continue;
+        const col = SHAWLS[Math.floor(r2() * SHAWLS.length)];
+        // lying on one side, knees a little drawn up: legs, hip, shoulders and covered head under one shawl
+        b.add(new THREE.CylinderGeometry(0.15, 0.17, 0.85, 8).rotateZ(Math.PI / 2), { color: col, position: [x - 0.45, PLATFORM_TOP + 0.15, z + 0.06], scale: [1, 0.85, 1] });
+        b.add(new THREE.SphereGeometry(0.24, 8, 6), { color: col, position: [x + 0.02, PLATFORM_TOP + 0.2, z], scale: [1.1, 0.95, 0.85] }); // hip
+        b.add(new THREE.SphereGeometry(0.22, 8, 6), { color: col, position: [x + 0.5, PLATFORM_TOP + 0.21, z], scale: [1.2, 0.95, 1] }); // shoulders
+        b.add(new THREE.SphereGeometry(0.14, 8, 6), { color: col, position: [x + 0.86, PLATFORM_TOP + 0.25, z] }); // covered head
+        b.box([x + 0.72, x + 1.1], [PLATFORM_TOP, PLATFORM_TOP + 0.14], [z - 0.2, z + 0.2], '#6b5a44'); // bag for a pillow
+        b.box([x - 0.95, x - 0.6], [PLATFORM_TOP, PLATFORM_TOP + 0.08], [z - 0.12, z + 0.12], '#2a2a2a'); // chappals by the feet
+        floor.blocks.push([x - 1.0, x + 1.05, z - 0.3, z + 0.3]);
+      }
+      // stray dogs: curled up asleep, or standing about
+      const dogs = Math.floor(r2() * 3);
+      for (let k = 0; k < dogs; k++) {
+        const x = x0 + 8 + r2() * (x1 - x0 - 16);
+        const z = pickZ();
+        if (!clear(x, z, 0.6, 0.6)) continue;
+        const col = ['#b78a55', '#c9a06a', '#2a2522', '#8a6a48', '#d8c3a0'][Math.floor(r2() * 5)];
+        const yaw = r2() * Math.PI * 2;
+        // shapes made in the dog's own frame (+x = nose), then turned and moved into place
+        const part = (g, lx, ly, lz) => b.add(g.translate(lx, ly, lz).rotateY(yaw), { color: col, position: [x, PLATFORM_TOP, z] });
+        const ell = (rx, ry, rz) => new THREE.SphereGeometry(1, 8, 6).scale(rx, ry, rz);
+        if (r2() < 0.6) {
+          // curled up asleep: body in a ring, head tucked on the flank
+          part(ell(0.34, 0.15, 0.26), 0, 0.14, 0);
+          part(ell(0.13, 0.09, 0.1), 0.2, 0.2, 0.18);
+          part(ell(0.05, 0.05, 0.14), -0.2, 0.08, 0.2); // tail curled round
+        } else {
+          for (const [lx, lz] of [[-0.2, -0.07], [-0.2, 0.07], [0.2, -0.07], [0.2, 0.07]]) part(new THREE.BoxGeometry(0.06, 0.32, 0.06), lx, 0.16, lz);
+          part(ell(0.3, 0.12, 0.11), 0, 0.4, 0); // body
+          part(ell(0.07, 0.08, 0.07), 0.3, 0.48, 0); // neck
+          part(ell(0.11, 0.08, 0.08), 0.38, 0.55, 0); // head
+          part(new THREE.BoxGeometry(0.1, 0.05, 0.06), 0.49, 0.53, 0); // muzzle
+          for (const sz of [-0.04, 0.04]) part(new THREE.ConeGeometry(0.03, 0.08, 4), 0.35, 0.65, sz); // ears
+          part(new THREE.CylinderGeometry(0.02, 0.025, 0.3, 5).rotateZ(-0.9), -0.4, 0.5, 0); // tail up
+        }
+        floor.blocks.push([x - 0.5, x + 0.5, z - 0.5, z + 0.5]);
+      }
+      // a vendor's handcart (fruit, peanuts or toys) on the bigger platforms, at the edge of the canopy
+      if (width >= 6 && r2() < 0.75) {
+        const end = r2() < 0.5 ? -1 : 1;
+        let x = null;
+        for (let t = 0; t < 12 && x === null; t++) {
+          const cx = end * (C / 2 - 3 - t * 2.5) * (t % 2 ? -1 : 1); // try along both ends of the canopy
+          if (free(cx, 1.6) && clear(cx, zm, 1.05, 0.7)) x = cx;
+        }
+        if (x !== null) {
+          for (const sx of [-1, 1]) b.cylinder({ radius: 0.3, length: 0.05, axis: 'z', position: [x - 0.3, PLATFORM_TOP + 0.3, zm + sx * 0.62], color: '#222', segments: 12 });
+          b.box([x + 0.85, x + 0.95], [PLATFORM_TOP, PLATFORM_TOP + 0.55], [zm - 0.05, zm + 0.05], '#4a3a2a'); // stand leg
+          b.box([x - 1.0, x + 1.0], [PLATFORM_TOP + 0.55, PLATFORM_TOP + 0.66], [zm - 0.55, zm + 0.55], '#7a5232'); // deck
+          const goods = ['#e8a33a', '#d64a2a', '#7cae3a', '#c9a06a', '#e8d27a'];
+          for (let gx = -0.8; gx <= 0.81; gx += 0.4) {
+            for (const gz of [-0.3, 0, 0.3]) b.box([x + gx - 0.17, x + gx + 0.17], [PLATFORM_TOP + 0.66, PLATFORM_TOP + 0.8 + r2() * 0.1], [zm + gz - 0.13, zm + gz + 0.13], goods[Math.floor(r2() * goods.length)]);
+          }
+          b.box([x - 1.0, x - 0.95], [PLATFORM_TOP + 0.66, PLATFORM_TOP + 2.0], [zm - 0.03, zm + 0.03], '#555'); // umbrella pole
+          b.cylinder({ radiusTop: 0.05, radiusBottom: 1.0, length: 0.35, position: [x - 0.97, PLATFORM_TOP + 2.15, zm], color: r2() < 0.5 ? '#c62828' : '#1f5aa8', segments: 10 });
+          floor.blocks.push([x - 1.05, x + 1.05, zm - 0.7, zm + 0.7]);
+          floor.stalls.push({ x, z: zm });
+          reserved.push([x - 1.3, x + 1.3]);
+        }
+      }
     }
     // coach guidance display boards (NSG-1–3: electronic train indicators)
     if (am.indicators) {
