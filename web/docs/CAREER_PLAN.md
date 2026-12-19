@@ -186,6 +186,20 @@ owner prefers.
 | ⬜ | **K5 · Ladder**: assistant runs, shunting test, goods, passenger, Mail/Express, premium type training | 🔴 L | Play from ALP to LP (Goods) |
 | ⬜ | **K6 · Safety**: SPAD re-training + psycho-test, inspector duties, safety award, service book, promotion cards | 🟡 M | Screenshots of each screen |
 
+### First mission scope ([issue #22](https://github.com/Heisenberg300604/bharat-rail-simulator/issues/22))
+
+The issue title does not say whether the player should take a single assignment or start a persistent career. **Owner decision:** is this a standalone playable mission or a duty in the career above? If it is a career duty, confirm the first phase in the table before coding it. A standalone mission should not silently create a career or change free drive.
+
+For the web game, the existing pieces cover most of the player journey:
+
+| Player step | Reuse | Still to decide |
+|---|---|---|
+| Choose and begin | [Start screen](../src/ui/StartScreen.jsx), [existing run and lesson launch](../src/game/state/gameStore.js) | Which route, consist and objective make up the first assignment? |
+| Drive | [Driver School step checks](../src/game/simulation/driverSchool.js), [journey state](../src/game/simulation/journeyManager.js) | Is instruction part of the assignment, or should the player drive unaided? |
+| Finish or retry | [Run statistics](../src/game/simulation/runStats.js), [run card](../src/ui/JourneyComplete.jsx) | Keep the existing journey score, or approve K2 inspector grading? These are different grades. |
+
+**Acceptance for the selected scope:** a player can find the assignment from the start screen, see its objective before driving, get a result tied to that objective, and start a clean retry. Starting a normal run afterwards must not carry over the assignment or change existing routes, controls, or records. For a career duty, specify separately what survives quitting and which event advances career progress. This is a proposed check, not a claim that the mode exists.
+
 <a id="questions"></a>
 
 ## 10. Questions for the owner
