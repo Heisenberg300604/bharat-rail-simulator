@@ -77,6 +77,16 @@ export function planExtraLines({ L, V, stations, bridges = [], tunnels = [], zon
     if (b - a < 1500 || extraLines.some((x) => x.side === 'up' && x.from < b && x.to > a) || rand() > 0.35) continue;
     place('up', [a, b], 1500);
   }
+  // every double-line leg gets at least one: the longest free stretch (draws nothing more from `rand` otherwise,
+  // so legs that already have lines are unchanged)
+  if (!extraLines.length) {
+    const longest = (gaps) => gaps.map(usable).sort((x, y) => y[1] - y[0] - (x[1] - x[0]))[0];
+    const dn = longest(downGaps);
+    if (!(dn && place('down', dn, 1500))) {
+      const up = longest(upGaps);
+      if (up) place('up', up, 1500);
+    }
+  }
   extraLines.sort((x, y) => x.from - y.from || (x.side === 'up' ? -1 : 1));
 
   // ---- traffic: one train per line
