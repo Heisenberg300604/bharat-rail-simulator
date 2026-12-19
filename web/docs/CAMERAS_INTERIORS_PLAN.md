@@ -123,7 +123,7 @@ tunnel, curve, station and road, so the director knows what is coming.
 With ~20 cameras, `1`–`6` and `C` are not enough, and the menus must stay
 uncluttered. Proposal:
 
-- `1`–`6` stay exactly as today. `7` drone, `8` director, `9` chase. `C` keeps
+- `1`–`6` stay exactly as today. `7` drone, `8` bird's eye (built 2026-12-19; it took the key planned for director, which needs another key), `9` chase. `C` keeps
   cycling the six classic cameras only.
 - A **camera picker**: press `Tab`, or click the "Camera" line in the HUD. A
   small panel with three groups, *Realistic · Cinematic · Drone*, and one

@@ -125,6 +125,7 @@ async function warmModel(parts) {
 // Per-vehicle matrix cache (updateAll): every recompute gets a new number from this counter, so a
 // slot that still holds (vehicle, version) needs no rewrite, even across a rebuilt vehicle list
 let poseVersion = 0;
+const BIRD_LOD_FACTOR = 3.5; // bird's eye: detailed coaches to 350–525 m (player's train only)
 const ZERO = new Float32Array(16); // a zero-scale matrix (cheap procedural parts hidden in place)
 
 /**
@@ -804,7 +805,11 @@ export default function Train() {
    * coach you sit in on the owner's model, `soloV`, is chosen explicitly and is not affected). A preset
    * switch needs no extra pass: every coach, parked or moving, is re-checked every frame (updateAll).
    */
-  const lodLimit = (v) => (qualityRef.current?.coachModelLod === 0 ? 0 : (COACH_MODELS[v.variantKey]?.lodM ?? COACH_MODEL_LOD_M) + (v.lodNear ? 10 : 0));
+  // Bird's eye (camera 8) looks at the whole train from 100–300 m: your own coaches keep their detailed body that far
+  const lodLimit = (v) =>
+    qualityRef.current?.coachModelLod === 0
+      ? 0
+      : (COACH_MODELS[v.variantKey]?.lodM ?? COACH_MODEL_LOD_M) * (v.isPlayer && game.cameraMode === 'bird' ? BIRD_LOD_FACTOR : 1) + (v.lodNear ? 10 : 0);
 
   // Inside the first coach: the interior for the chosen coach type, with
   // passengers sitting on the berths around you.

@@ -53,6 +53,7 @@ const PRESS_KEYS = {
   Digit5: () => setCamera('orbit'),
   Digit6: () => setCamera('trackside'),
   Digit7: () => setCamera('drone'),
+  Digit8: () => setCamera('bird'),
   Digit9: () => setCamera('chase'),
   Tab: toggleCameraPicker,
   KeyG: cycleDroneMode, // drone only

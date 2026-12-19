@@ -45,6 +45,7 @@ const CAMERA_LABELS = {
   door: 'Door',
   rear: 'Last coach',
   chase: 'Chase',
+  bird: "Bird's eye",
   drone: 'Drone',
   orbit: 'Orbit',
   trackside: 'Trackside',

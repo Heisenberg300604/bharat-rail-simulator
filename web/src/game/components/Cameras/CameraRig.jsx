@@ -5,6 +5,7 @@
 //   trackside – camera waits beside the line ahead and the train passes it
 //   drone     – fly anywhere while the train runs; hover; follow (drone.js)
 //   chase     – (key 9) smooth follow behind the train
+//   bird      – (key 8) bird's-eye: high above and behind, turns with the track; wheel 40–220 m, drag to circle/tilt
 // The title screen uses a slow automatic orbit.
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
@@ -25,11 +26,14 @@ import { droneKeys } from './droneInput.js';
 import { DRONE, confine, fly, settle, followTrain, aimAt, turnTowards } from './drone.js';
 
 const DEG = Math.PI / 180;
+// Bird's eye: tilted, not straight down (buildings and trees still read), capped at 220 m so the
+// edge of the scenery corridor (±1.5 km) stays out of view.
+const BIRD_START = { yaw: 0, pitch: 35 * DEG, dist: 110 };
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const _coachMat = new THREE.Matrix4();
 
 export const CAMERA_MODES = ['cab', 'interior', 'door', 'rear', 'orbit', 'trackside'];
-export const CAMERA_LABELS = { cab: 'Cab', interior: 'Coach', door: 'Door', rear: 'Last coach', orbit: 'Orbit', trackside: 'Trackside', drone: 'Drone', chase: 'Chase' };
+export const CAMERA_LABELS = { cab: 'Cab', interior: 'Coach', door: 'Door', rear: 'Last coach', orbit: 'Orbit', trackside: 'Trackside', drone: 'Drone', chase: 'Chase', bird: "Bird's eye" };
 
 // Limits and heights the drone needs, from the active route (null while a route loads).
 const _droneP = {};
@@ -75,6 +79,7 @@ export default function CameraRig() {
     cab: { yaw: 0, pitch: 0, zoom: 1 },
     interior: { yaw: COACH_DEFAULT_YAW_DEG * DEG, pitch: 0, zoom: 1 },
     orbit: { yaw: -140 * DEG, pitch: 18 * DEG, dist: 45 },
+    bird: { ...BIRD_START },
     door: { yaw: 12 * DEG, pitch: -4 * DEG, zoom: 1 },
     rear: { yaw: 0, pitch: -7 * DEG, zoom: 1 },
     trackside: { s: null, side: 1 },
@@ -333,6 +338,18 @@ export default function CameraRig() {
       v.look.set(40, 3, 0);
       loco.localToWorld(v.eye);
       loco.localToWorld(v.look);
+    } else if (view === 'bird') {
+      const b = s.bird;
+      if (input.reset) Object.assign(b, BIRD_START);
+      b.yaw -= input.dx * 0.005;
+      b.pitch = clamp(b.pitch - input.dy * 0.004, 25 * DEG, 85 * DEG);
+      b.dist = clamp(b.dist * (1 + input.wheel * 0.0012), 40, 220);
+      // aim just ahead of the loco, in its frame (so the view turns with the track); the train fills the lower half
+      v.look.set(15, 2, 0);
+      v.eye.set(-Math.cos(b.yaw) * Math.cos(b.pitch), Math.sin(b.pitch), Math.sin(b.yaw) * Math.cos(b.pitch)).multiplyScalar(b.dist).add(v.look);
+      loco.localToWorld(v.look);
+      loco.localToWorld(v.eye);
+      k = damp(4, dt);
     } else if (view === 'orbit') {
       const o = s.orbit;
       if (input.reset) Object.assign(o, { yaw: -140 * DEG, pitch: 18 * DEG, dist: 45 });

@@ -640,7 +640,7 @@ export default function SimulationDriver() {
     a.stationProximityAt = stationProximity; // evaluated at the listener's position by the engine
     a.roadProximityAt = roadProximity;
     a.stationBusy = nearSt?.sound === 'city' || nearSt === STATIONS[0];
-    a.enclosure = game.cameraMode === 'orbit' || game.cameraMode === 'trackside' ? t.tunnelTrain * 0.5 : t.tunnelTrain;
+    a.enclosure = game.cameraMode === 'orbit' || game.cameraMode === 'trackside' || game.cameraMode === 'bird' ? t.tunnelTrain * 0.5 : t.tunnelTrain;
     a.onBridge = !!bridgeAt(front - 40);
     a.water = t.water;
     a.roadProximity = roadProximity(front);

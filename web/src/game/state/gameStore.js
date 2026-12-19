@@ -838,7 +838,7 @@ export function exitPhotoMode() {
 
 const CAMERA_ORDER = ['cab', 'interior', 'door', 'rear', 'orbit', 'trackside']; // C cycles these
 /** Cameras chosen by their own key or the camera picker, outside the C cycle. */
-export const EXTRA_CAMERAS = ['drone', 'chase'];
+export const EXTRA_CAMERAS = ['drone', 'chase', 'bird'];
 /** Cameras available with the current consist (no coach interior/doorway on a freight train). */
 function cameraAvailable(mode) {
   const c = consistFor(game.settings.coachLivery);
