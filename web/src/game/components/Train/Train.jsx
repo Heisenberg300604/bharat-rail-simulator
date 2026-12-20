@@ -13,8 +13,8 @@ import * as THREE from 'three';
 import { game, formation, useGameValue, useQuality, setLocoModelAvailable, kavachActive, richWorldOn } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { COACH_DOORS } from '../../config/gameConfig.js';
-import { doorPose, planWalkers, walkerPose, WALK } from '../../simulation/boarding.js';
-import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RADIUS_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, EXTRA_TRAFFIC, TRACK, LOCOMOTIVES, STATIONS, consistFor, locoLength, firstCoachGap } from '../../config/gameConfig.js';
+import { doorPose, planWalkers, walkerPose, alongPlatform, WALK } from '../../simulation/boarding.js';
+import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RADIUS_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, EXTRA_TRAFFIC, TRACK, LOCOMOTIVES, STATIONS, consistFor, rakeCount, locoLength, firstCoachGap } from '../../config/gameConfig.js';
 import { neededModelKeys, modelLoadRadius } from '../../state/modelNeeds.js';
 import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { vehiclePose } from '../../simulation/routeMath.js';
@@ -166,7 +166,7 @@ function nearNow() {
 
 // L4 B2: boarding doors on the player's train (docs/LIVING_WORLD_PLAN.md §7). One instanced box mesh for the
 // dark doorways and one for the door leaves (livery colour per instance): 2 draw calls, only while doors are open.
-const DOOR_SLOTS = 64;
+const DOOR_SLOTS = 80; // 4 doors × 18 ICF coaches (longest rake, RAKE_LIMITS) + spare
 const DOOR_OPEN_S = 1.4; // seconds for a door to open or shut
 const _dq = new THREE.Quaternion();
 const _dp = new THREE.Vector3();
@@ -222,9 +222,9 @@ function locoSpec(model) {
  * 2. Stationary parked trains at station platforms
  * 3. Dynamic AI trains operating on the DOWN main line
  */
-function buildVehicleList(coachSetting, playerLoco = 'wap7') {
+function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(coachSetting).count) {
   const list = [];
-  const consist = consistFor(coachSetting);
+  const consist = { ...consistFor(coachSetting), count }; // count: the player's chosen rake length (rakeCount)
   const playerType = consist.type;
   const playerLivery = consist.livery;
 
@@ -499,7 +499,8 @@ export default function Train() {
   const quality = useQuality();
   const qualityRef = useRef(quality);
   qualityRef.current = quality;
-  const vehicles = useMemo(() => buildVehicleList(coachLivery, playerLoco), [coachLivery, playerLoco, routeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rakeN = useGameValue((s) => rakeCount(s.settings.coachLivery, s.settings)); // coaches/wagons chosen in Settings
+  const vehicles = useMemo(() => buildVehicleList(coachLivery, playerLoco, rakeN), [coachLivery, playerLoco, rakeN, routeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const assets = useMemo(() => {
     const loco = buildLocomotive();
@@ -813,7 +814,7 @@ export default function Train() {
 
   // Inside the first coach: the interior for the chosen coach type, with
   // passengers sitting on the berths around you.
-  const consist = consistFor(coachLivery);
+  const consist = useMemo(() => ({ ...consistFor(coachLivery), count: rakeN }), [coachLivery, rakeN]);
   const playerCoachType = consist.type === 'icf' ? 'icf' : 'lhb'; // which passenger interior to build
   const lastVehicleType = consist.brakeVan ? 'van' : consist.type === 'vb' ? 'lhb' : consist.type; // what the X / LV board / tail lamp mount on (brake van: no X; VB: hidden, its rear cab has lamps)
   // the chair car you sit in on the model (coach/door views): Vande Bharat has its own; else the sleeper's
@@ -964,6 +965,7 @@ export default function Train() {
       return;
     }
     const anim = mesh.geometry.getAttribute('aAnim');
+    const pfSt = STATIONS.find((st) => st.id === b.stationId); // a long rake at a short halt: only doors alongside it
     let doorIdx = 0;
     let n = 0;
     let ids = '';
@@ -973,7 +975,8 @@ export default function Train() {
       const zSign = -b.side * (v.reverseHeading ? -1 : 1);
       _m.fromArray(v.mat);
       for (const x of door.xs) {
-        for (let i = 0; i < bw.plan.length; i++) {
+        const along = alongPlatform(game.renderDistance - v.offset + (v.reverseHeading ? -x : x), pfSt);
+        for (let i = 0; along && i < bw.plan.length; i++) {
           const w = bw.plan[i];
           if (w.door !== doorIdx) continue;
           const p = walkerPose(w, door, x, zSign, b);
@@ -1052,6 +1055,7 @@ export default function Train() {
     let nW = 0;
     let nL = 0;
     const nReal = { FL: 0, FR: 0, RL: 0, RR: 0 };
+    const pfSt = STATIONS.find((st) => st.id === b?.stationId); // a long rake at a short halt: only doors alongside it
     for (const v of vehicles) {
       const door = boardingDoorsOf(v);
       if (!door || !v.mat) continue;
@@ -1061,6 +1065,7 @@ export default function Train() {
       _m.fromArray(v.mat);
       const paint = door.paint ?? LIVERIES[v.livery]?.paint ?? '#6b6f75';
       for (const x of door.xs) {
+        if (!alongPlatform(game.renderDistance - v.offset + (v.reverseHeading ? -x : x), pfSt)) continue;
         const p = doorPose(door, x, zSign, open);
         if (p.doorway && nW < DOOR_SLOTS) {
           _dm.compose(_dp.set(p.doorway.x, p.doorway.y, p.doorway.z), _dq.identity(), _ds.set(p.doorway.w, p.doorway.h, 0.012));

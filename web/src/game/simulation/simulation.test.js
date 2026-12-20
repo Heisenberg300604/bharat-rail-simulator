@@ -444,7 +444,7 @@ test('first coach couples to the loco: couplers meet, and a gap is never widened
   // WAP-7's couplers already reach the coach: unchanged
   assert.equal(firstCoachGap('wap7', 'lhb'), COACH_TYPES.lhb.gap);
   assert.equal(firstCoachGap('wap7', 'icf'), COACH_TYPES.icf.gap);
-  for (const loco of ['wap7', 'wag9', 'wap4', 'wcam1']) {
+  for (const loco of ['wap7', 'wag9', 'wap4', 'wcam1', 'wdm3d']) {
     for (const type of ['lhb', 'icf', 'boxn', 'bcna', 'btpn']) {
       const g = firstCoachGap(loco, type);
       assert.ok(g >= 0 && g <= (COACH_TYPES[type].gap ?? FORMATION.couplingGap), `${loco}+${type}: ${g}`);

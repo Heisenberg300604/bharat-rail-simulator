@@ -5,7 +5,7 @@
 // immutable *snapshot* that we publish only when needed — ~10×/s for the HUD,
 // immediately for menu/screen changes.
 import { useSyncExternalStore } from 'react';
-import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, EXTRA_TRAFFIC, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
+import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, EXTRA_TRAFFIC, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, playerConsist, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
 import { createRunStats, summarizeRunStats } from '../simulation/runStats.js';
 import { createRecords } from './records.js';
 import { createTrips, timeOfDayAt } from '../network/trip.js';
@@ -54,8 +54,8 @@ import { createWeatherTimeline, weatherAt, climateFor } from '../simulation/weat
 // The route geometry (live binding: changes with the selected route)
 export { route } from '../routes/activeRoute.js';
 /** Length/offsets of the player's train for a consist (passenger rake or freight). */
-function formationFor(consistId, locoId = 'wap7') {
-  const c = consistFor(consistId);
+function formationFor(consistId, locoId = 'wap7', settings = {}) {
+  const c = playerConsist({ ...settings, coachLivery: consistId });
   const ct = COACH_TYPES[c.type] ?? COACH_TYPES.lhb;
   const f = computeFormation({ locomotive: { ...FORMATION.locomotive, length: locoLength(locoId) }, coach: ct, coachCount: c.count, couplingGap: ct.gap ?? FORMATION.couplingGap });
   // goods trains end with a brake van (the guard's van)
@@ -116,10 +116,11 @@ export function richWorldOn() {
  * Banking locomotives (e.g. two WAG-9s on the Bhor Ghat) are attached at the
  * rear of heavy trains on routes that use them: extra mass + extra push.
  */
-export function bankerFor(cfg, consistId) {
+export function bankerFor(cfg, consistId, settings = game.settings) {
   const b = ROUTE.banker;
   if (!b) return null;
-  const massT = cfg.loco.massT + consistFor(consistId).count * consistFor(consistId).massT;
+  const c = playerConsist({ ...settings, coachLivery: consistId });
+  const massT = cfg.loco.massT + c.count * c.massT;
   if (massT < (b.minTrainMassT ?? 0)) return null;
   const loco = { ...TRAIN_DEFAULTS(), ...(LOCOMOTIVES[b.loco]?.physics ?? {}) };
   return { ...b, label: `${b.count} × ${LOCOMOTIVES[b.loco]?.label.split(' ')[0] ?? b.loco} banker${b.count > 1 ? 's' : ''}`, massT: b.count * cfg.loco.massT, loco };
@@ -127,18 +128,20 @@ export function bankerFor(cfg, consistId) {
 function TRAIN_DEFAULTS() {
   return trainConfigFor('wap7');
 }
-function trainCfgWithBanker(locoId, consistId) {
+function trainCfgWithBanker(locoId, consistId, settings = game.settings) {
   const cfg = trainConfigFor(locoId, consistId);
-  const b = bankerFor(cfg, consistId);
+  const b = bankerFor(cfg, consistId, settings);
   return b ? { ...cfg, bankerMassT: b.massT } : cfg;
 }
 
-function newTrain(cfg = game.trainCfg, consistId = game.settings.coachLivery) {
+function newTrain(cfg = game.trainCfg, consistId = game.settings.coachLivery, settings = game.settings) {
+  const minDistance = formation.totalLength + 5; // rear of the train can't pass the route start
   return createTrainState({
-    startDistance: JOURNEY.startDistance,
-    minDistance: formation.totalLength + 5, // rear of the train can't pass the route start
+    // a long rake (chosen coach count) may not fit behind the usual start: it starts just far enough ahead
+    startDistance: Math.max(JOURNEY.startDistance, minDistance),
+    minDistance,
     maxDistance: JOURNEY.bufferStop,
-    coachCount: consistFor(consistId).count,
+    coachCount: playerConsist({ ...settings, coachLivery: consistId }).count,
     cfg,
   });
 }
@@ -168,6 +171,8 @@ function loadSettings() {
     stations: 'real', // 'real' (STATION_REALISM_PLAN: RB signage, category amenities, signature buildings, sheds, food stalls) | 'classic' (the original stations)
     interior: 'classic', // coach + door views: 'model' (the owner's Blender coach inside, plan I1/I2) | 'classic' (the original)
     autoQuality: 'on', // 'on' | 'off': step the graphics preset down by itself when the game can't hold its frame rate (lowerQualityAuto)
+    coachCount: null, // passenger rake length chosen by the player (RAKE_LIMITS); null = the consist's own (8)
+    wagonCount: null, // freight wagons chosen by the player; null = the consist's own (20)
   };
   try {
     const saved = JSON.parse(localStorage.getItem('brs-settings') || '{}');
@@ -188,6 +193,7 @@ function loadSettings() {
     if (!['real', 'classic'].includes(merged.people)) merged.people = defaults.people;
     if (!['model', 'classic'].includes(merged.interior)) merged.interior = defaults.interior;
     if (!['on', 'off'].includes(merged.autoQuality)) merged.autoQuality = defaults.autoQuality;
+    for (const k of ['coachCount', 'wagonCount']) if (!Number.isInteger(merged[k])) merged[k] = null; // clamped to RAKE_LIMITS where used
     return merged;
   } catch {
     return defaults;
@@ -204,15 +210,15 @@ function saveSettings() {
 const initialSettings = loadSettings();
 if (setActiveRoute(initialSettings.route)) refreshEnds();
 refreshJourneyCfg(initialSettings.difficulty);
-const initialTrainCfg = trainCfgWithBanker(initialSettings.locomotive, initialSettings.coachLivery);
-formation = formationFor(initialSettings.coachLivery, initialSettings.locomotive);
+const initialTrainCfg = trainCfgWithBanker(initialSettings.locomotive, initialSettings.coachLivery, initialSettings);
+formation = formationFor(initialSettings.coachLivery, initialSettings.locomotive, initialSettings);
 
 export const game = {
   // 'loading' | 'title' | 'playing' | 'paused' | 'confirmRestart' | 'completed'
   screen: 'loading',
   trainCfg: initialTrainCfg, // TRAIN + the chosen locomotive's figures
-  banker: bankerFor(initialTrainCfg, initialSettings.coachLivery),
-  train: newTrain(initialTrainCfg, initialSettings.coachLivery),
+  banker: bankerFor(initialTrainCfg, initialSettings.coachLivery, initialSettings),
+  train: newTrain(initialTrainCfg, initialSettings.coachLivery, initialSettings),
   journey: createJourney(),
   aiTrains: initAiTrains(),
   extraAi: initExtraAi(),
@@ -610,7 +616,7 @@ export function resetJourney() {
   // a fresh random seed per run decides which home signals are held at danger
   game.signalling = createSignalling(ROUTE, { seed: (Math.random() * 1e9) | 0, holdChance: 0.35 });
   // B5 incidents (off by default): a caution order, a failed automatic signal, the alarm chain
-  const consist = consistFor(game.settings.coachLivery);
+  const consist = playerConsist(game.settings);
   game.incidents = planIncidents(ROUTE, {
     seed: (Math.random() * 1e9) | 0,
     mode: game.settings.incidents,
@@ -943,9 +949,10 @@ export function updateSettings(patch) {
   // driving physics follow the chosen loco and what it hauls
   game.trainCfg = trainCfgWithBanker(game.settings.locomotive, game.settings.coachLivery);
   game.banker = bankerFor(game.trainCfg, game.settings.coachLivery);
-  if (prev.coachLivery !== game.settings.coachLivery || prev.locomotive !== game.settings.locomotive) {
-    formation = formationFor(game.settings.coachLivery, game.settings.locomotive);
-    const c = consistFor(game.settings.coachLivery);
+  const rakeChanged = prev.coachCount !== game.settings.coachCount || prev.wagonCount !== game.settings.wagonCount;
+  if (rakeChanged || prev.coachLivery !== game.settings.coachLivery || prev.locomotive !== game.settings.locomotive) {
+    formation = formationFor(game.settings.coachLivery, game.settings.locomotive, game.settings);
+    const c = playerConsist(game.settings);
     game.train.mass = trainMass(game.trainCfg, c.count);
     game.train.minDistance = formation.totalLength + 5;
     // a freight train has no coach to sit in or doorway to stand in

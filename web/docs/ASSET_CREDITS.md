@@ -72,6 +72,14 @@ the date it was checked.
 - **Specs used** (Wikipedia, "Indian locomotive class WCAM-1"): Co-Co, 112.8 t, AC mode 331.9 kN starting TE, 2,714 kW continuous, 120 km/h, no dynamic brakes; withdrawn 2015.
 - **Used as:** `LOCOMOTIVES.wcam1`.
 
+### WDM-3D diesel locomotive 3D model
+- **Source:** `RailGameAssets.zip` (the owner's friend's asset pack, not in the repo): `Loco_WDM_3D.obj` + `MLDT_WDM3D_11555.png` (body) + `Wdm3d_bogie.png`.
+- **Creator:** the owner's friend (name to be added). **Licence:** used with the creator's permission, as reported by the owner (2026-12-20: "He made them himself"). Not Creative Commons. **Open item:** keep a written permission from him (e.g. a message) on file; if it is withdrawn, delete `wdm3d.glb` and the `LOCOMOTIVES.wdm3d` entry.
+- **Format / size:** OBJ (no materials) → GLB, 12,769 triangles, 3 materials (body, bogie, glass), two 1024 px JPEG textures, meshopt-compressed in Blender: 399 KB (333 KB gzipped). 3 draw calls, same as the other loco models.
+- **Changes made (2026-12-21, at the owner's request):** the real fleet number 11467 (sides and both ends) replaced by the fictional **11926**; the "Malda" shed lettering on both ends and the shed roundels replaced by **भारत**; colours unchanged. Scaled to the real 18,650 mm over buffers, short hood leading, wheels at rail level. Tools and sources: `incoming-models/wdm3d/` (`wdm3d-export.py`, `repaint-livery.swift`).
+- **Specs used:** Wikipedia "Indian locomotive class WDM-3D" (117 t, 378.6 kN starting TE, 120 km/h), indiarailinfo WDM-3D data sheet (3,300 hp, 18,650 mm). Game assumption: power = engine rating (2,460 kW); dynamic braking not modelled.
+- **Used as:** `LOCOMOTIVES.wdm3d` (player loco only).
+
 ### BVZI brake van 3D model
 - **Title:** "BVZI_ Brake_ Van_indian_train"
 - **Source:** https://sketchfab.com/3d-models/bvzi--brake--van-indian-train-c077c09c16de4be28c7cfc7cb09c83ed

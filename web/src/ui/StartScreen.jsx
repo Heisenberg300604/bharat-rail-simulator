@@ -6,13 +6,14 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { consumeDispatchOnTitle, game, startJourney, updateSettings, records, startLesson, trips, useGameValue } from '../game/state/gameStore.js';
 import { LESSONS } from '../game/simulation/driverSchool.js';
-import { LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE, DIFFICULTY, difficultyFor } from '../game/config/gameConfig.js';
+import { LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE, DIFFICULTY, difficultyFor, rakeCount } from '../game/config/gameConfig.js';
 import { routeSummaries } from '../game/routes/activeRoute.js';
 import ControlsTable from './ControlsTable.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
 import { filterRoutes, RouteList, RouteDetail } from './RoutePicker.jsx';
 import NetworkMap from './NetworkMap.jsx';
 import CustomSelect from './CustomSelect.jsx';
+import RakeLengthStepper from './RakeLengthStepper.jsx';
 import Modal from './Modal.jsx';
 import SettingsPanel from './SettingsPanel.jsx';
 import { IconBack, IconHelp, IconNetwork, IconPlay, IconRecords, IconSchool, IconSettings } from './HudIcons.jsx';
@@ -256,10 +257,10 @@ export default memo(function StartScreen() {
       Object.entries(CONSISTS).map(([id, c]) => ({
         value: id,
         label: c.label,
-        meta: `${c.count + (c.rearCab ? 2 : 0)} ${c.passenger ? 'cars' : 'wagons'}`, // a trainset's two driving cars count too
+        meta: `${rakeCount(id, settings) + (c.rearCab ? 2 : 0)} ${c.passenger ? 'cars' : 'wagons'}`, // the chosen length; a trainset's two driving cars count too
         isNew: !!c.isNew,
       })),
-    [],
+    [settings.coachCount, settings.wagonCount], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const activeLocoLabel = (LOCOMOTIVES[settings.locomotive]?.label ?? settings.locomotive).split(' ·')[0];
@@ -466,6 +467,11 @@ export default memo(function StartScreen() {
                         onChange={(coachLivery) => updateSettings({ coachLivery })}
                       />
                     </div>
+                  </div>
+
+                  <div className="setup__field">
+                    <span className="setup__field-label">Train length</span>
+                    <RakeLengthStepper settings={settings} />
                   </div>
 
                   {freightOnGhat && <p className="setup__note">Two WAG-9 bankers will push from the rear up the 1 in 37 ghat.</p>}

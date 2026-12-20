@@ -24,7 +24,7 @@ import { kavachActive, richWorldOn } from './state/gameStore.js';
 import { updateJourney, JOURNEY_STATE, stopsOf } from './simulation/journeyManager.js';
 import { boardingState } from './simulation/boarding.js';
 import { playerOffsetAt } from './world/trackLayout.js';
-import { TRAIN, JOURNEY, FIXED_TIMESTEP, MAX_FRAME_DELTA, STATIONS, SPEED_LIMITS, ROAD, ROUTE, LOCOMOTIVES, consistFor } from './config/gameConfig.js';
+import { TRAIN, JOURNEY, FIXED_TIMESTEP, MAX_FRAME_DELTA, STATIONS, SPEED_LIMITS, ROAD, ROUTE, LOCOMOTIVES, consistFor, rakeCount } from './config/gameConfig.js';
 import { tunnelAt, bridgeAt } from './routes/activeRoute.js';
 import { terrain } from './world/terrain.js';
 import { sceneRefs } from './state/sceneRefs.js';
@@ -653,7 +653,7 @@ export default function SimulationDriver() {
     a.playerLat = playerOffsetAt(game.renderDistance); // MT4: the train's own track, off the main in a loop
     a.listenerHintS = game.cameraMode === 'drone' && game.drone.ready ? game.drone.s : null; // the drone can be km from the train
     a.coachType = consist.type;
-    a.coachCount = consist.count;
+    a.coachCount = rakeCount(game.settings.coachLivery, game.settings); // the player's chosen rake length (no allocation per frame)
     a.coachEyeX = sceneRefs.coachEye?.eye[0] ?? 0;
     a.curveRadius = k > 0 ? 1 / k : Infinity;
     a.env = envState;

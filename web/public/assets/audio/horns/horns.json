@@ -29,6 +29,20 @@
       "gain": 1.7
     },
     {
+      "id": "india-cc0-single",
+      "file": "horn-india-cc0.flac",
+      "fallbackFile": "horn-india-cc0.wav",
+      "label": "Indian loco horn · single tone (distant, 2020)",
+      "kind": "player",
+      "tone": "single ~308 Hz",
+      "loopStart": 1.8939,
+      "loopEnd": 2.59065,
+      "releaseS": 1.0,
+      "source": "https://freesound.org/people/sama66/sounds/539923/",
+      "licence": "CC0 1.0",
+      "gain": 2.2
+    },
+    {
       "id": "kerala-passing",
       "file": "horn-passing-kerala.mp3",
       "label": "Passing train horn (Kerala, 2017)",

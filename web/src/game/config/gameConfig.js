@@ -118,6 +118,23 @@ export const LOCOMOTIVES = {
     // Co-Co, 112.8 t; AC: 331.9 kN starting TE, 2,714 kW continuous, 120 km/h; no dynamic brakes
     physics: { loco: { massT: 112.8, rotFactor: 1.15, axles: 6 }, startingTE_kN: 331.9, power_kW: 2714, regenMax_kN: 0, locoMaxKmh: 120, teRamp_kNps: 35 },
   },
+  // ALCO-design diesel (BLW, 2003–2016). Model: the owner's friend (RailGameAssets pack), repainted for this
+  // game: fleet number 11926 and shed name "भारत" are fictional (see ASSET_CREDITS). Figures: Wikipedia
+  // "Indian locomotive class WDM-3D" (117 t, 378.6 kN starting TE at 33 % adhesion, 120 km/h), indiarailinfo
+  // WDM-3D data sheet (3,300 hp, 18,650 mm over buffers). Game assumptions: power_kW is the 3,300 hp
+  // engine rating (2,460 kW), not power at the rail; dynamic braking is left out (no sourced figure).
+  // Diesel engine sounds are not modelled yet: it uses the shared loco sounds.
+  wdm3d: {
+    label: 'WDM-3D · diesel (ALCO)',
+    model: 'wdm3d.glb', // owner's friend's model, repainted (incoming-models/wdm3d/)
+    isNew: true, // "NEW" tag in the pickers; remove when it is no longer new
+    livery: 'wdm3d',
+    length: 18.65, // model scaled to the real 18,650 mm over buffers
+    ownRunningGear: true, // the model has its own bogies and wheels
+    horn: null,
+    // Co-Co, 117 t, 378.6 kN starting TE, 3,300 hp, 120 km/h, no dynamic brake modelled
+    physics: { loco: { massT: 117, rotFactor: 1.15, axles: 6 }, startingTE_kN: 378.6, power_kW: 2460, regenMax_kN: 0, locoMaxKmh: 120, teRamp_kNps: 30 },
+  },
   // Vande Bharat (Train 18) chair-car trainset, 8 cars (VB 2.0 "mini"): an EMU, no locomotive. The game
   // draws it as this "loco" (the driving trailer car, vb-cab.glb) + the `vandeBharat` consist of chair cars
   // (vb-mid.glb) + a second driving car at the rear, turned round (`rearCab` in CONSISTS). Choosing it
@@ -216,6 +233,52 @@ export function pickableLocos(available = {}, showStandIns = false) {
 /** The consist for a picker value; unknown/retired values (e.g. old 'blue') fall back to LHB. */
 export function consistFor(id) {
   return CONSISTS[id] ?? CONSISTS.red;
+}
+
+/**
+ * How many coaches/wagons the player may choose (Settings → number beside Coaches). Game limits, not IR rules:
+ * the longest passenger rake that still fits the 410–460 m platforms of the hand-built routes' big stations
+ * (16 LHB ≈ 404 m, 18 ICF ≈ 417 m with the loco; real IR rakes run to about 24). At short halts (260–380 m:
+ * Howrah–Bandel, Khandala, Pamban) the rear coaches stand off the platform and keep their doors shut.
+ * Freight: up to 40 wagons (a real BOXN rake is ~58). Trainsets (Vande Bharat) keep their fixed length.
+ * Missing setting (null) = the consist's own `count`, i.e. exactly as before.
+ */
+export const RAKE_LIMITS = { lhb: { min: 4, max: 16 }, icf: { min: 4, max: 18 }, freight: { min: 10, max: 40 } };
+
+/** 'passenger' | 'freight' | null (a trainset: fixed length). */
+export function rakeKind(consistId) {
+  const c = consistFor(consistId);
+  if (c.rearCab || c.trainset) return null;
+  return c.passenger ? 'passenger' : 'freight';
+}
+
+/** { min, max } the player may choose for this consist, or null if its length is fixed. */
+export function rakeLimits(consistId) {
+  const kind = rakeKind(consistId);
+  if (!kind) return null;
+  return kind === 'freight' ? RAKE_LIMITS.freight : (RAKE_LIMITS[consistFor(consistId).type] ?? RAKE_LIMITS.lhb);
+}
+
+/** Settings key that holds the chosen number for this consist: passenger and freight are remembered apart. */
+export function rakeSettingKey(consistId) {
+  const kind = rakeKind(consistId);
+  return kind === 'freight' ? 'wagonCount' : kind === 'passenger' ? 'coachCount' : null;
+}
+
+/** Number of coaches/wagons (brake van / rear cab not counted) for this consist and these settings. */
+export function rakeCount(consistId, settings = {}) {
+  const c = consistFor(consistId);
+  const lim = rakeLimits(consistId);
+  const want = lim ? settings[rakeSettingKey(consistId)] : null;
+  if (!lim || !Number.isFinite(want)) return c.count;
+  return Math.min(lim.max, Math.max(lim.min, Math.round(want)));
+}
+
+/** The player's consist with the chosen number of coaches (same object when nothing is chosen). */
+export function playerConsist(settings = {}) {
+  const c = consistFor(settings.coachLivery);
+  const n = rakeCount(settings.coachLivery, settings);
+  return n === c.count ? c : { ...c, count: n };
 }
 
 /** TRAIN with the chosen locomotive's figures (and the consist's vehicle mass) applied. */
@@ -406,6 +469,7 @@ export const LIVERIES = {
   wap7: { paint: '#f2f2ee', paint2: '#d8232a' }, // white body, red waist band (procedural fallback only)
   wap5: { paint: '#ecebe6', paint2: '#e0552d' }, // off-white body, red-orange bands (Ghaziabad shed scheme)
   wap4: { paint: '#7a1f22', paint2: '#e9d27a' }, // deep red/maroon body, yellow-cream waist band
+  wdm3d: { paint: '#34445e', paint2: '#e6dfcf' }, // navy lower body, cream upper (procedural stand-in only)
   lhb: { paint: '#d8262b', paint2: '#b9bdc1' }, // standard red-grey LHB scheme
   lhbBlue: { paint: '#3a8ee2', paint2: '#bcc1c6' }, // sky blue over grey (Shatabdi/Gatimaan LHB chair cars; owner's photo 2026-11-21)
   vandeBharat: { paint: '#0a2e7a', paint2: '#eaecef' }, // Vande Bharat: royal blue bands on off-white (procedural stand-in)

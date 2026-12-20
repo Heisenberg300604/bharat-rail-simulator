@@ -75,6 +75,15 @@ export function boardingState(journey, cfg, platformsOf = () => null) {
 }
 
 /**
+ * Is route position `s` alongside the station's platform? A rake longer than a short halt's platform
+ * (chosen coach count, RAKE_LIMITS) stands partly off it: those doors stay shut. No station data = yes.
+ */
+export function alongPlatform(s, station, margin = 1) {
+  if (!station || !Number.isFinite(station.platformStart) || !Number.isFinite(station.platformEnd)) return true;
+  return s >= station.platformStart - margin && s <= station.platformEnd + margin;
+}
+
+/**
  * B2: where one boarding door's parts sit, in the vehicle frame (x forward, y up from rail top, z right).
  * door = a COACH_DOORS entry, x = this door's centre, zSign = +1 right / −1 left side of the vehicle,
  * open = 0…1 (eased by the caller). Returns { doorway: {x,y,z,w,h} | null, leaf: {x,y,z,yaw,w,h} | null }.

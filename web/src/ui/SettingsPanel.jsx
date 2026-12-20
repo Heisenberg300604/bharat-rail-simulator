@@ -9,6 +9,7 @@ import { HORN_INDEX_URL } from '../game/audio/audioManifest.js';
 import { audioEngine } from '../game/audio/audioEngine.js';
 import CustomSelect from './CustomSelect.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
+import RakeLengthStepper from './RakeLengthStepper.jsx';
 
 let hornListCache = null;
 function engineHornList() {
@@ -134,6 +135,10 @@ export default function SettingsPanel({ settings, inRun = false }) {
           <div className="setting">
             <span className="setting__label">Coaches</span>
             <CustomSelect ariaLabel="Coaches" value={settings.coachLivery} options={consistOpts} onChange={(coachLivery) => updateSettings({ coachLivery })} />
+          </div>
+          <div className="setting">
+            <span className="setting__label">Train length</span>
+            <RakeLengthStepper settings={settings} compact />
           </div>
           <h3 className="section-label">Game</h3>
         </>

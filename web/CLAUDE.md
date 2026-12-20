@@ -8,7 +8,7 @@ file describes, update this file in the same turn** — see §9.
 
 ## 1. What this is
 
-A browser Indian-railways driving sim: drive a WAP-7, WAG-9, WAP-4 or WCAM-1
+A browser Indian-railways driving sim: drive a WAP-7, WAG-9, WAP-4, WCAM-1 or WDM-3D diesel
 (or the 8-car Vande Bharat trainset) with LHB/ICF coaches or BOXN/BCNA freight over six condensed, fictional routes inspired by famous lines (Delhi
 mainline, Bhor Ghat, Konkan, Pamban Bridge, Gatimaan corridor, Bengal
 suburban). Real physics numbers, gradients, multi-stop timetables, per-axle
@@ -23,7 +23,7 @@ and serves the vercel.app address (308 redirect to the domain).
 
 ```bash
 npm run dev      # http://localhost:5173
-npm test         # node --test — 222 tests, all passing; run before claiming done
+npm test         # node --test — 228 tests, all passing; run before claiming done
 npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 ```
 
@@ -98,7 +98,7 @@ can be unit-tested with `node --test`. Keep it that way.
 | `src/game/GameCanvas.jsx` | The `<Canvas>` and the whole scene graph; quality → GL settings |
 | `src/game/SimulationDriver.jsx` | **The heartbeat.** Per-frame order of operations |
 | `src/game/assetUrl.js` | `assetUrl(path)`: URL of a file in `public/assets/` with `?v=<content hash>` (hashes made at build by `vite.config.js`); `assetGzUrl(url)`: the gzipped copy of a model (`<file>.glb.gz`, same hash) or null; optional `VITE_ASSET_BASE` to serve assets from another host (upload the `.gz` files there too). **Every model/sound/JSON fetch must use it** (or `audioUrl` in `audioManifest.js`) |
-| `src/game/config/gameConfig.js` | Physics, `LOCOMOTIVES`, `CONSISTS`, `COACH_TYPES`, liveries, quality presets; `pairTrain` (a trainset and its own cars always go together; `trainsets.test.js`); **re-exports the active route's data as live bindings** (`ROUTE`, `STATIONS`, `JOURNEY`, `SPEED_LIMITS`, `SIGNALS`, `BRIDGES`, `TUNNELS`…) |
+| `src/game/config/gameConfig.js` | Physics, `LOCOMOTIVES`, `CONSISTS`, `COACH_TYPES`, liveries, quality presets; `pairTrain` (a trainset and its own cars always go together; `trainsets.test.js`); `RAKE_LIMITS` / `rakeCount` / `playerConsist` (the player's chosen train length, `rakeLength.test.js`); **re-exports the active route's data as live bindings** (`ROUTE`, `STATIONS`, `JOURNEY`, `SPEED_LIMITS`, `SIGNALS`, `BRIDGES`, `TUNNELS`…) |
 | `src/game/routes/` | One plain-data file per route (`ndls-gzb`, `bhor-ghat`, `konkan`, `pamban`, `gatimaan`, `howrah-bandel`), `index.js` registry, `buildRoute.js` (defaults, stops, signals, rail joints), `stationLayouts.js` (station presets + regional styles; `terminal3`/`terminal6`/`countryHalt`, `platformSpan`), `extraLines.js` (pure: MT1–MT3 `planExtraLines` for generated legs, own random stream `<id>:mt`; a leg the dice leave empty gets one stretch on its longest free gap (50 of 52 legs have lines; GDR–MAS and BLS–CTC have no gap ≥ 1.5 km between bridges and stations); `extraLineProblems` checks clearances, train fit and level ground, run on every route and leg), `stationRules.js` (pure: RB amenities by NSG category, signage constants, `hubLayoutFor`, `boardNames`, `haltLookFor`), `timetable.js`, `validateRoute.js`, `activeRoute.js` (live bindings + `onRouteChange`), `routes.test.js` |
 | `simulation/trainSimulation.js` | `stepTrain` — TE curve, Davis resistance, A9→BP→BC air brake, reverser, stopping-distance estimate |
 | `simulation/routeMath.js` | `createRoute`, `sample(s)`, curve radius |
@@ -145,7 +145,7 @@ can be unit-tested with `node --test`. Keep it that way.
 | `vercel.json`, `vite.config.js` | Redirect: host `bharat-rail-simulator.vercel.app` → 308 to `https://bharat-rail-simulator.app/:path*`. CDN caching: `/bundles/*` (Vite's hashed JS/CSS: `vendor-*` = all of `node_modules`, `index-*` = the game, `rolldown-runtime-*`) and versioned `/assets/*?v=` cached 1 year immutable; unversioned `/assets/*` 1 day. The build hashes every asset (`__ASSET_VERSIONS__`) and emits `<model>.glb.gz` beside each `.glb` that gzips ≥ 5 % smaller (`__ASSET_GZ__`; Vercel does not compress `.glb`) |
 | `index.html`, `public/` (root files) | SEO: title/description/canonical, Open Graph + Twitter card, VideoGame JSON-LD, `<noscript>` text; `robots.txt`, `sitemap.xml`, `ads.txt` (AdSense pub-4795589483579776; loader + `google-adsense-account` meta in `index.html`, Auto ads must stay off), `site.webmanifest`, `favicon.svg`, `icon-192/512.png`, `apple-touch-icon.png`, `og-image.jpg` (1200×630, the game's own cab view). Production URL: https://bharat-rail-simulator.app (the old `bharat-rail-simulator.vercel.app` 308-redirects there via `vercel.json`; update canonical/OG/sitemap if the domain changes) |
 | `public/about.html`, `how-to-play.html`, `privacy.html`, `contact.html`, `pages.css` | Static text pages (SEO + AdSense: privacy policy required), served at `/about` etc. (`cleanUrls` in vercel.json; Cloudflare does it by default). Linked from the title screen (`.title-links`) and in `sitemap.xml`. Plain HTML, no build step: keep the facts (controls, difficulty, stored data) in step with the game |
-| `public/assets/` | `models/station/station-building.glb` (wayside station building, `Station.jsx`; procedural office until it loads), `models/locomotive/*.glb` (WAP-7, WAG-9, WAP-4, WCAM-1; + per-model LICENSE; `vb-cab.glb` the Vande Bharat driving car, original), `models/stock/` (`bvzi.glb` brake van, `bcna.glb` covered wagon, `btpn.glb` petrol tank wagon, `icf-blue.glb` the owner's blue ICF coach, `lhb-red.glb` the owner's LHB coach (red-grey, blue-grey and Humsafar), `vb-mid.glb` the Vande Bharat chair car (original; doors `Door_*` separate) + `vb-mid-interior.glb` its saloon (see `COACH_MODELS`) — any `COACH_TYPES` entry with `model` is drawn from its GLB), `models/lineside/signal-cls.glb` (original Blender colour-light signal; source .blend in `incoming-models/signal-cls/`), `models/lineside/ohe-mast.glb` (original Blender OHE cantilever mast; source in `incoming-models/ohe-mast/`), `models/lineside/tamping-machine.glb` + `tower-car.glb` (original Blender track machines), `audio/rail/`, `audio/ambience/` (each with `CREDITS.md`) |
+| `public/assets/` | `models/station/station-building.glb` (wayside station building, `Station.jsx`; procedural office until it loads), `models/locomotive/*.glb` (WAP-7, WAG-9, WAP-4, WCAM-1, WDM-3D (the owner's friend's model, repainted: fictional number 11926, shed "भारत"; source in `incoming-models/wdm3d/`); + per-model LICENSE; `vb-cab.glb` the Vande Bharat driving car, original), `models/stock/` (`bvzi.glb` brake van, `bcna.glb` covered wagon, `btpn.glb` petrol tank wagon, `icf-blue.glb` the owner's blue ICF coach, `lhb-red.glb` the owner's LHB coach (red-grey, blue-grey and Humsafar), `vb-mid.glb` the Vande Bharat chair car (original; doors `Door_*` separate) + `vb-mid-interior.glb` its saloon (see `COACH_MODELS`) — any `COACH_TYPES` entry with `model` is drawn from its GLB), `models/lineside/signal-cls.glb` (original Blender colour-light signal; source .blend in `incoming-models/signal-cls/`), `models/lineside/ohe-mast.glb` (original Blender OHE cantilever mast; source in `incoming-models/ohe-mast/`), `models/lineside/tamping-machine.glb` + `tower-car.glb` (original Blender track machines), `audio/rail/`, `audio/ambience/` (each with `CREDITS.md`) |
 
 ## 5. Invariants — breaking these breaks the game
 
@@ -187,6 +187,12 @@ can be unit-tested with `node --test`. Keep it that way.
   board group is hidden for it, and `formationFor` adds its length. Physics lumps the 4 motor cars as the loco mass
   (adhesion) and spreads the rest over the cars (sourced totals, see `LOCOMOTIVES.vb`). Locos may set `treadDrop`
   and `bogieSpacing`. `isNew` on a loco/consist shows a "NEW" tag in the pickers (`CustomSelect`).
+- **Train length (2026-12-21):** settings `coachCount` (passenger) and `wagonCount` (freight), null = the consist's own `count`
+  (8 / 20, unchanged). Clamped to `RAKE_LIMITS` (LHB 4–16, ICF 4–18, freight 10–40; game limits so the longest passenger rake
+  fits the 410–460 m platforms); trainsets keep their fixed length. Anything that needs the player's count must use
+  `rakeCount(id, settings)` / `playerConsist(settings)`, never `consistFor(id).count`. Picker: `src/ui/RakeLengthStepper.jsx`
+  (title-screen setup + in-run Settings). A rake longer than a halt's platform stands partly off it: only doors alongside the
+  platform open (`alongPlatform`, boarding.js); a rake too long for the usual start starts just far enough ahead (`newTrain`).
 - **A speed restriction applies until the REAR of the train clears it**
   (`speedLimitFor(limits, rear, front)`), as on the real railway.
 - **Traction is cut below BP 4.75 kg/cm²**, and above the loco's max speed.
@@ -330,7 +336,7 @@ everywhere; High dips to 38.5 FPS (Howrah–Bandel orbit) and 49.7 (Bhor Ghat or
 - Adhesion coefficients are game assumptions (no official figures exist).
 - Single-line routes have no running opposing trains (they wait parked in
   crossing loops). Bankers on Bhor Ghat are physics + HUD only (not drawn).
-- No diesel or WAP-5 models yet. One EMU: the 8-car Vande Bharat (white-blue only; the orange livery and
+- One diesel: the WDM-3D (player loco only, 2026-12-21; not used by AI trains). It uses the shared electric loco sounds (no diesel engine audio yet) and no dynamic brake. No WAP-5 model yet. One EMU: the 8-car Vande Bharat (white-blue only; the orange livery and
   16-car set are not built). Its cab view still uses the WAP-7 cab interior (its own cab is a later phase).
   Coach view: the chair-car saloon (only the first car; the cab car's saloon is Blender-only). Measured 2026-12-17
   (M4, 60 FPS everywhere): Low 142 draw calls / 1.37 M triangles at NDLS (WAP-7 + LHB 146 / 1.70 M), High 211 / 1.92 M
@@ -339,7 +345,7 @@ everywhere; High dips to 38.5 FPS (Howrah–Bandel orbit) and 49.7 (Bhor Ghat or
   No AI or parked Vande Bharat trains. Not yet measured: FPS with it on Low/Ultra Low on weak hardware. The BCNA wagon is ~16.9 m (artist's proportions) vs 14.45 m.
 - Horn library `public/assets/audio/horns/horns.json` (2026-11-14): the default
   player horn is `kerala-single` (the first `kind: player` entry), with
-  `rajasthan-twotone` in the pause-menu picker and `kerala-passing` (`distant`,
+  `rajasthan-twotone` and `india-cc0-single` (CC0, Freesound sama66, 2026-12-21; a distant recording, cleaned harder: see `horns/CREDITS.md`) in the pause-menu picker and `kerala-passing` (`distant`,
   `bakedDoppler`: no extra Doppler) for opposing trains. `horn-india.mp3` is
   only the fallback (fetched only if no library horn loads). The recordists
   don't name the loco classes. Player horns are served as lossless FLAC
