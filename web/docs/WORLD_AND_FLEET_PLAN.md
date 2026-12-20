@@ -220,7 +220,7 @@ CadCrowd WDG-4 (free account).
 - Cost: cabins, hoardings, drains, culverts and power yards merge into the near scenery kits (0 draw calls).
   A3 adds one instanced mesh per new road-user type in view (up to +5 draw calls; 690–920 triangles each).
 
-## 7. Realistic trees: plan (2026-12-19, not built)
+## 7. Realistic trees (2026-12-19: TR1, TR3, TR5 built; TR2, TR4, TR6 not built)
 
 **Today:** every tree is a few low-poly balls (`ico` shapes) on a bent rod (`world/models/plants.js`: peepal, banyan,
 mango, neem, areca, palmyra, banana, bamboo, scrub). They are merged into the rich-scenery patches, so they cost no
@@ -228,12 +228,29 @@ extra draw calls, but up close they read as green blobs: no gaps in the crown, n
 
 | # | Step | What changes | Cost |
 |---|---|---|---|
-| TR1 | **Shaded crowns** | Darker underside and inner clumps, lighter sunlit tops (vertex colour), crowns built around 3–5 visible forked branches instead of one ball cluster | 0 draw calls; a few % more triangles |
+| TR1 ✅ | **Shaded crowns** | Darker underside and inner clumps, lighter sunlit tops (vertex colour), crowns built around 3–5 visible forked branches instead of one ball cluster | 0 draw calls; a few % more triangles |
 | TR2 | **Leaf cards** | Each crown clump gets crossed, alpha-cut leaf cards (a leaf-spray tile painted on the existing scenery atlas; `alphaTest` on the atlas material, other tiles stay opaque), so light shows through gaps and edges look leafy | 0 draw calls if it stays in the one atlas material; must re-measure fill-rate on Low |
-| TR3 | **Right trees in the right place** | Add the common lineside species: eucalyptus rows (plains), gulmohar (red flowers, towns), babool/prosopis (dry areas), sal (east), better coconut fronds (coast). Each needs a source for where it grows, else labelled a game assumption | 0 draw calls |
+| TR3 ✅ | **Right trees in the right place** | Add the common lineside species: eucalyptus rows (plains), gulmohar (red flowers, towns), babool/prosopis (dry areas), sal (east), better coconut fronds (coast). Each needs a source for where it grows, else labelled a game assumption | 0 draw calls |
 | TR4 | **Far impostors** | Trees beyond ~250 m become 2 crossed quads with a painted picture of the same tree, so forests can be denser for fewer triangles | Fewer triangles; maybe +1 draw call |
-| TR5 | **Wind** | A gentle sway of crowns and palm fronds in the shader, stronger at the top; stops at Ultra Low | GPU only, 0 draw calls |
+| TR5 ✅ | **Wind** | A gentle sway of crowns and palm fronds in the shader, stronger at the top; stops at Ultra Low | GPU only, 0 draw calls |
 | TR6 | **Hero trees (Blender)** | A detailed peepal with its brick chabutra and a banyan for big stations and villages | 1 draw call per model in view |
+
+**Built 2026-12-19 (`world/models/plants.js`, `richScenery.js` §13, `sceneryAtlas.js`):**
+- TR1: peepal, banyan, mango, neem and scrub crowns are built round forked limbs (`branchyCrown`): a dark inner
+  heart, clumps lighter towards the top, two sunlit top clumps. Banyans have three trunks and hanging aerial roots.
+- TR3: one in five mango is a gulmohar (scarlet flower clusters on top); one in three neem is a eucalyptus (tall pale
+  trunk, open grey-green crown); half the areca palms are coconuts (curved trunk, 14 drooping fronds); scrub is a
+  babool umbrella. Every classic round tree left after the regional pass now becomes a species from the biome's mix
+  and every classic tall tree a eucalyptus (own random stream 9701), so no lollipop trees remain in Rich scenery.
+- The old builders still run invisibly to use up the shared random numbers, so nothing else in the world moves;
+  checked over all plant kinds and 59 seeds (0 mismatches). Average triangles per tree 164 → 467.
+- TR5: leaves (the LEAVES atlas tile) sway a few cm in the kit material's vertex shader (`kitWind`, advanced in
+  Scenery.jsx); GPU only. Ultra Low uses Classic scenery, so it has no sway.
+- Cost on Low (cab / bird view, same spots): Howrah–Bandel 115→112 / 115→113 draw calls, +22k / +4k triangles;
+  Konkan 77→72 / 70→70, +11k / +7k; Delhi 111→105 / 105→102, +15k / +21k. Draw calls fall because the classic
+  instanced trees are gone. FPS on weak hardware not measured.
+- Game assumptions: the species shares and shapes are from general observation of Indian lineside planting, not a
+  railway source.
 
 Rules: Rich scenery only (Classic keeps today's trees exactly), screenshots on Medium before and after each step,
 FPS checked on Low. Suggested order: TR1, TR2, TR3, TR4, TR5, TR6.

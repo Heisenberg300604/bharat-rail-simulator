@@ -421,6 +421,8 @@ export function makeSceneryAtlas(script = 'deva') {
 
 /** Night window glow for the rich scenery (set from the environment, 0 = day). */
 export const kitGlow = { value: 0 };
+/** TR5 wind: seconds, advanced by Scenery.jsx; leaves (LEAVES tile) sway in the vertex shader. */
+export const kitWind = { value: 0 };
 
 /**
  * The single material every rich-scenery chunk uses: vertex colour × atlas
@@ -432,10 +434,12 @@ export function makeKitMaterial(atlas, cheap = false) {
   const mat = litMaterial({ map: atlas, vertexColors: true, roughness: 0.92, metalness: 0 }, cheap);
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uKitGlow = kitGlow;
+    shader.uniforms.uKitWind = kitWind;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
         `#include <common>
+        uniform float uKitWind;
         attribute float aTile;
         varying vec2 vKitUv;
         varying float vKitTile;`,
@@ -445,6 +449,16 @@ export function makeKitMaterial(atlas, cheap = false) {
         `#include <uv_vertex>
         vKitUv = uv;
         vKitTile = aTile;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        // TR5: leaves sway a few cm; nearby vertices share a phase, so each clump moves as one
+        if (floor(aTile) == ${TILE.LEAVES}.0) {
+          float ph = dot(floor(transformed.xz * 0.5), vec2(0.71, 1.13));
+          transformed.x += sin(uKitWind * 1.7 + ph) * 0.07;
+          transformed.z += cos(uKitWind * 1.3 + ph * 1.4) * 0.05;
+        }`,
       );
     const winTest = WINDOW_TILES.map((t) => `tileId == ${t.toFixed(1)}`).join(' || ');
     shader.fragmentShader = shader.fragmentShader

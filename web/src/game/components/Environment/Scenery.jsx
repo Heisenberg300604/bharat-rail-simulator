@@ -5,6 +5,7 @@
 // keeps off roads, platforms, water, steep slopes and bridges. Placement is
 // seeded-random (identical every run) and thinned out on lower presets.
 import { useEffect, useMemo } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { route, useQuality, useGameValue } from '../../state/gameStore.js';
 import { ROUTE, STATIONS, TUNNELS, BRIDGES } from '../../config/gameConfig.js';
@@ -18,7 +19,7 @@ import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { inStationYard, townAt, onBridgeOrPortal, footprint } from '../../world/placement.js';
 import ChunkedMeshes from '../../world/ChunkedMeshes.jsx';
 import { buildRichScenery, setRichPeople } from '../../world/richScenery.js';
-import { makeSceneryAtlas, makeKitMaterial, kitGlow } from '../../world/sceneryAtlas.js';
+import { makeSceneryAtlas, makeKitMaterial, kitGlow, kitWind } from '../../world/sceneryAtlas.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 
 const CELL = 600;
@@ -338,6 +339,10 @@ export default function Scenery() {
       }),
     [],
   );
+
+  useFrame((_, dt) => {
+    kitWind.value += Math.min(dt, 0.1);
+  });
 
   const far = quality.sceneryDistance;
   return (

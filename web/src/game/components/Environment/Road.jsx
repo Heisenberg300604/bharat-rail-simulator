@@ -213,7 +213,7 @@ function dashes(points, dash = 3, gap = 6) {
     const nz = (-dx / len) * 0.07;
     const base = pos.length / 3;
     pos.push(a.x + nx, 0.065, a.z + nz, a.x - nx, 0.065, a.z - nz, b.x + nx, 0.065, b.z + nz, b.x - nx, 0.065, b.z - nz);
-    idx.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
+    idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2); // counter-clockwise seen from above
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

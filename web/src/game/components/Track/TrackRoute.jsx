@@ -12,7 +12,7 @@ import { lines, mainLine, branchLines, extraLines, crossoverLines } from '../../
 import { DOWN_LINE_OFFSET } from '../../routes/stationLayouts.js';
 import { terrain } from '../../world/terrain.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
-import { useQuality, useGameValue } from '../../state/gameStore.js';
+import { game, useQuality, useGameValue } from '../../state/gameStore.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { loadMergedModel } from '../../world/models/loadGlbModel.js';
 import { trackLoad } from '../../state/loadSettle.js';
@@ -158,6 +158,11 @@ export function stationZones() {
   });
 }
 
+// MT1: the extra running lines exist only with Rich scenery (Classic keeps the double line exactly). A
+// crossover the player's train is routed over (game.reception, planned with Rich scenery) stays drawn if the
+// world drops to Classic mid-run, so the train never runs on missing track.
+const drawnLines = (rich) => (rich ? [...lines, ...extraLines, ...crossoverLines] : game.reception ? [...lines, ...crossoverLines] : lines);
+
 export default function TrackRoute() {
   const quality = useQuality();
   // Rich scenery (default) gets the T1 ballast; Classic and Ultra Low keep the original exactly
@@ -169,8 +174,7 @@ export default function TrackRoute() {
     const rails = [];
     const heads = [];
     const wires = [];
-    // MT1: the extra running lines exist only with Rich scenery (Classic keeps the double line exactly)
-    for (const line of rich ? [...lines, ...extraLines, ...crossoverLines] : lines) {
+    for (const line of drawnLines(rich)) {
       const isMain = line === mainLine;
       const opts = { from: line.from, to: line.to };
       const top = isMain ? TRACK.ballastTop : TRACK.ballastTop - 0.03;
@@ -292,7 +296,7 @@ export default function TrackRoute() {
   const sleepers = useMemo(() => {
     const items = [];
     const p = {};
-    for (const line of rich ? [...lines, ...extraLines, ...crossoverLines] : lines) {
+    for (const line of drawnLines(rich)) {
       for (let s = line.from + 0.4; s < line.to; s += TRACK.sleeperSpacing) {
         line.sample(s, p);
         // MT4 crossover: where it still lies over a main line, that line's sleepers carry it

@@ -1,8 +1,14 @@
 // The 3D view. Everything inside <Canvas> is Three.js, written as React
 // components via React Three Fiber.
-import { memo, useEffect, useRef, useState } from 'react';
+import { Component, memo, useEffect, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { STATIONS } from './config/gameConfig.js';
+import { ShaderChunk } from 'three';
+
+// Fog by true distance from the camera, not depth along the view: scenery is hidden by distance
+// (ChunkedInstances, sceneryDistance = fogFar), so with depth fog objects at the screen sides popped
+// out while still visible. Set before any material compiles.
+ShaderChunk.fog_vertex = '#ifdef USE_FOG\n\tvFogDepth = length( mvPosition.xyz );\n#endif';
 import { game, publish, useGameValue, useQuality, lowerQualityAuto, togglePause, exitPhotoMode } from './state/gameStore.js';
 import { sceneRefs } from './state/sceneRefs.js';
 import { reversedDepth } from './state/renderCaps.js';
@@ -33,28 +39,77 @@ import CameraRig from './components/Cameras/CameraRig.jsx';
  * unmounts the old world (each builder disposes its GPU buffers) and builds
  * the new one, so there is no partial hot-swap to get wrong.
  */
+/**
+ * Crash guard: an error in one part of the world (a bad model, one station) hides that part and is
+ * logged, instead of blanking the whole page or freezing the picture.
+ */
+class Part extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(err) {
+    console.error(`${this.props.name} failed to draw and is hidden:`, err);
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 function RouteWorld() {
   return (
     <>
       <SimulationDriver />
-      <Terrain />
-      <TrackRoute />
-      <Structures />
-      <Scenery />
-      <Landmarks />
-      <Road />
-      <Signals />
-      <SpeedBoards />
-      <LinesideBoards />
-      <TrackMachines />
-      <IncidentBoards />
-      <DerailmentSite />
-      <PassDust />
-      <Guard />
+      <Part name="Terrain">
+        <Terrain />
+      </Part>
+      <Part name="TrackRoute">
+        <TrackRoute />
+      </Part>
+      <Part name="Structures">
+        <Structures />
+      </Part>
+      <Part name="Scenery">
+        <Scenery />
+      </Part>
+      <Part name="Landmarks">
+        <Landmarks />
+      </Part>
+      <Part name="Road">
+        <Road />
+      </Part>
+      <Part name="Signals">
+        <Signals />
+      </Part>
+      <Part name="SpeedBoards">
+        <SpeedBoards />
+      </Part>
+      <Part name="LinesideBoards">
+        <LinesideBoards />
+      </Part>
+      <Part name="TrackMachines">
+        <TrackMachines />
+      </Part>
+      <Part name="IncidentBoards">
+        <IncidentBoards />
+      </Part>
+      <Part name="DerailmentSite">
+        <DerailmentSite />
+      </Part>
+      <Part name="PassDust">
+        <PassDust />
+      </Part>
+      <Part name="Guard">
+        <Guard />
+      </Part>
       {STATIONS.map((st) => (
-        <Station key={st.id} station={st} />
+        <Part key={st.id} name={`Station ${st.id}`}>
+          <Station station={st} />
+        </Part>
       ))}
-      <Crowds />
+      <Part name="Crowds">
+        <Crowds />
+      </Part>
     </>
   );
 }

@@ -30,7 +30,7 @@ const glowVertex = /* glsl */ `
     mv.xyz += normalize(-center.xyz) * min(0.35, size * 0.25);
     vUv = uv;
     vColor = instanceColor;
-    vDepth = -center.z;
+    vDepth = length(center.xyz); // radial, like the scene fog (GameCanvas fog_vertex)
     gl_Position = projectionMatrix * mv;
     #include <logdepthbuf_vertex>
   }`;
@@ -64,7 +64,7 @@ const poolVertex = /* glsl */ `
     vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
     vUv = uv;
     vColor = instanceColor;
-    vDepth = -mv.z;
+    vDepth = length(mv.xyz);
     gl_Position = projectionMatrix * mv;
     #include <logdepthbuf_vertex>
   }`;

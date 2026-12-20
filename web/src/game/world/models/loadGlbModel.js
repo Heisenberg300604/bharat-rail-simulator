@@ -139,7 +139,9 @@ export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = nu
   if (!cache.has(key)) {
     cache.set(
       key,
-      fetchGltf(url).then(async (gltf) => {
+      // one dropped request (flaky mobile data) must not leave a stand-in for the whole session:
+      // try again after 3 s, and forget a final failure so a later request starts afresh
+      fetchGltf(url).catch(() => new Promise((r) => setTimeout(r, 3000)).then(() => fetchGltf(url))).then(async (gltf) => {
         const root = gltf.scene;
         if (forwardAxis === 'z') root.rotation.y = flip ? -Math.PI / 2 : Math.PI / 2; // model +z → our +x
         else if (flip) root.rotation.y = Math.PI;
@@ -224,6 +226,9 @@ export function loadMergedModel(url, { forwardAxis = 'z', flip = false, fit = nu
         // cached per file, so a later preset change keeps the size the model loaded with)
         await downscaleTextures(materials, maxTextureSize());
         return { parts, rest, nodes, length: fit ? fit.length : size.x };
+      }).catch((err) => {
+        cache.delete(key);
+        throw err;
       }),
     );
   }

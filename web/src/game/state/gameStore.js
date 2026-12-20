@@ -199,9 +199,12 @@ function loadSettings() {
     return defaults;
   }
 }
+// The player's own Graphics choice while the frame-rate watchdog has lowered it for this session only
+let chosenQuality = null;
+
 function saveSettings() {
   try {
-    localStorage.setItem('brs-settings', JSON.stringify(game.settings));
+    localStorage.setItem('brs-settings', JSON.stringify(chosenQuality ? { ...game.settings, quality: chosenQuality } : game.settings));
   } catch {
     /* storage unavailable (private mode) — settings just won't persist */
   }
@@ -940,6 +943,7 @@ export function cycleDirection() {
 
 export function updateSettings(patch) {
   const prev = game.settings;
+  if ('quality' in patch) chosenQuality = null; // a Graphics choice by the player is saved as usual
   // a trainset (Vande Bharat) and its own cars always go together (pairTrain); ordinary pairs are untouched
   if ('locomotive' in patch || 'coachLivery' in patch) {
     const changed = 'locomotive' in patch && patch.locomotive !== prev.locomotive ? 'loco' : 'consist';
@@ -971,16 +975,21 @@ const QUALITY_ORDER = ['ultraLow', 'low', 'medium', 'high'];
 /**
  * Setting `autoQuality` ('on' by default): called by the frame-rate watchdog when
  * the game stays slow. Steps the graphics preset one notch down, through the same
- * path as the player's Graphics select (saved, everything reacts), and says so.
- * Returns the new preset key, or null if it is off or already at the lowest.
+ * path as the player's Graphics select (everything reacts), and says so. It never goes
+ * below Low on its own (Ultra Low swaps the whole world for Classic scenery mid-run) and
+ * is not saved: the next visit starts on the player's own choice again.
+ * Returns the new preset key, or null if it is off or already at the floor.
  */
 export function lowerQualityAuto() {
   if (game.settings.autoQuality === 'off') return null;
   const i = QUALITY_ORDER.indexOf(game.settings.quality);
-  if (i <= 0) return null; // already the lightest (or an unknown preset)
+  if (i <= 1) return null; // already Low or lighter (or an unknown preset)
   const next = QUALITY_ORDER[i - 1];
   if (!QUALITY_PRESETS[next]) return null;
+  const chosen = chosenQuality ?? game.settings.quality;
   updateSettings({ quality: next });
+  chosenQuality = chosen;
+  saveSettings();
   const label = QUALITY_PRESETS[next].label.split(' (')[0]; // 'Low (integrated GPUs)' → 'Low'
   showToast(`Graphics lowered to ${label} to keep the game smooth`, 4000);
   return next;

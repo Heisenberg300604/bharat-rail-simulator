@@ -313,7 +313,7 @@ export default function Terrain() {
       ))}
       <mesh geometry={built.far} material={mats.far} receiveShadow />
       {water.map((g, i) => (
-        <mesh key={`w${i}`} geometry={g} material={mats.water} renderOrder={1} />
+        <mesh key={`w${i}`} geometry={g} material={mats.water} renderOrder={-1} />
       ))}
     </group>
   );

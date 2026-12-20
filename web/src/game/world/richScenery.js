@@ -1213,6 +1213,26 @@ export function buildRichScenery(classic, density = 1) {
   for (const list of [classic.roundTrees, classic.tallTrees, classic.palms]) {
     for (const t of list) if (!removed.has(t) && occ.at(t.s, t.lat) >= 2) removed.add(t);
   }
+  // ---- 13. TR1: every classic tree still standing becomes a regional species too (own random stream,
+  // so nothing placed above moves): round trees by the biome's mix, tall ones as eucalyptus
+  const tr = seededRandom(9701);
+  const roundMix = Object.entries(tm.round).filter(([k]) => k !== 'bamboo');
+  const pickRound = () => {
+    let x = tr() * roundMix.reduce((a, [, v]) => a + v, 0);
+    for (const [k, v] of roundMix) if ((x -= v) < 0) return k;
+    return 'neem';
+  };
+  const lastPass = (t, kind) => {
+    removed.add(t);
+    if (t.r >= density) return;
+    const kit = kitAt('far', t.x, t.z);
+    kit.seed = tr();
+    kit.place(t.x, t.y, t.z, t.yaw ?? tr() * 6.28);
+    PLANTS[kind](kit, tr, kind === 'banyan' ? 0.8 + tr() * 0.4 : t.sx);
+  };
+  for (const t of classic.roundTrees) if (!removed.has(t)) lastPass(t, pickRound());
+  for (const t of classic.tallTrees) if (!removed.has(t)) lastPass(t, 'eucalyptus');
+
   // Turn every patch into its finished geometry now and drop the kits' working
   // arrays (kit.build() then returns the same geometry; see Kit.finish).
   for (const map of [far, near]) for (const kit of map.values()) kit.finish();
