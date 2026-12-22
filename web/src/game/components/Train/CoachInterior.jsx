@@ -374,6 +374,21 @@ export function modelCoachEye(type) {
   return { eye: [modelBayX(type, EYE_BAY) - c.berth + 0.04, c.floor + c.eyeHeight, 1.02], yawDeg: -38 };
 }
 
+/** The places game.coachSeat picks from (gameConfig COACH_SEATS), all in the middle bay, the one drawn in full. Eye heights are game assumptions. */
+export function modelCoachEyes(type) {
+  const c = MODEL_LAYOUTS[type];
+  const x = modelBayX(type, EYE_BAY);
+  return {
+    window: modelCoachEye(type),
+    // standing between the main and the side berths; you can turn right round
+    aisle: { eye: [x - 0.75, c.floor + 1.55, -0.64], yawDeg: 0, pitchDeg: -4, round: true },
+    // sitting up, head bent, on the rear upper berth (cushion top 2.99 m, ceiling 3.85 m)
+    upper: { eye: [x - 0.66, 3.5, 0.42], yawDeg: 14, pitchDeg: -20 },
+    // the rear side seat, looking out on the other side of the train (the side upper berth starts at 2.75 m)
+    side: { eye: [x - c.berth + 0.04, c.floor + c.eyeHeight, -1.16], yawDeg: 38 },
+  };
+}
+
 /** Standing in the open front-left doorway, leaning out a little. doorX = the door's centre (from the model). */
 export function modelDoorEye(type, doorX) {
   const c = MODEL_LAYOUTS[type] ?? MODEL_LAYOUTS.lhb;
@@ -406,7 +421,7 @@ export function modelSeats(type, rand) {
       if (mine ? z < 0.4 : rand() < 0.55) out.push({ x: x - c.berth, z, yaw: 0 }); // rear berth, facing forward
       if (mine || rand() < 0.55) out.push({ x: x + c.berth, z, yaw: Math.PI }); // front berth, facing back
     }
-    if (rand() < 0.6) out.push({ x: x - c.berth, z: SIDE_SEAT, yaw: 0 });
+    if (rand() < 0.6 && !(mine && type === 'icf')) out.push({ x: x - c.berth, z: SIDE_SEAT, yaw: 0 }); // free on the ICF: the side berth view
     if (rand() < 0.5) out.push({ x: x + c.berth, z: SIDE_SEAT, yaw: Math.PI });
   }
   return out;

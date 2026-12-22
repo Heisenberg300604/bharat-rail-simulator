@@ -94,7 +94,7 @@ drone's position"*, so a hovering drone shot can be frozen and saved as a PNG.
 | **Bogie camera** | Down at the wheels and brake discs of a coach, rail joints clacking past | Trainz (attached cameras) *(unverified)* |
 | **On the platform** | Standing on the next station's platform as the train runs in. Switches automatically as the station approaches. | TSW (railfan shots) |
 | **Gateman's view** | Standing at a level crossing as the train passes, with the barrier down | — |
-| **Coach seat choices** | In the coach view, choose: window seat · aisle · upper berth · standing in the vestibule | — |
+| **Coach seat choices** | In the coach view, choose: window seat · aisle · upper berth · standing in the vestibule. **Built 2026-12-22 for the blue ICF: window, aisle, upper berth, side berth** | — |
 
 ### 2.4 C3 · Cinematic camera angles, and C4 · Director mode
 

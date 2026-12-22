@@ -1036,7 +1036,7 @@ export default function HUD({ s }) {
             </div>
           </div>
 
-          {s.cameraPicker && <CameraPicker current={s.cameraMode} />}
+          {s.cameraPicker && <CameraPicker current={s.cameraMode} coachSeat={s.coachSeat} />}
         </div>
 
         <div className="hud-br__dial">

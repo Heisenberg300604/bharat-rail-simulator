@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import * as THREE from 'three';
 import { BAY_HALF, BAY_XS, assembleSaloon, clearSaloon } from './coachBay.js';
-import { COACH_MODELS } from '../../config/gameConfig.js';
+import { COACH_MODELS, CONSISTS, COACH_SEATS, hasCoachSeats } from '../../config/gameConfig.js';
+import { coachVariantKey } from './coaches.js';
 
 const box = (x, y, z, size = 0.1) => new THREE.BoxGeometry(size, size, size).translate(x, y, z);
 
@@ -38,4 +39,15 @@ test('assembleSaloon: your bay in full, eight light ones, eight partitions, fans
   assert.equal(fans.index.count / 36, 9);
   assert.ok(Math.abs(fans.attributes.aPivot.getX(0) - 4 * 2 * BAY_HALF) < 1e-5);
   assert.ok(Math.abs(fans.attributes.aPivot.getY(0) - 3.6) < 1e-5);
+});
+
+test('the places in the coach are offered exactly on trains with the realistic saloon', () => {
+  for (const [key, c] of Object.entries(CONSISTS)) {
+    const bay = !!COACH_MODELS[coachVariantKey(c.type, c.livery)]?.bayFile;
+    assert.equal(c.seats === true, bay, key);
+    assert.equal(hasCoachSeats({ coachLivery: key, interior: 'model', icfRake: 'mixed' }), bay, key);
+    assert.equal(hasCoachSeats({ coachLivery: key, interior: 'classic', icfRake: 'mixed' }), false, key);
+  }
+  assert.equal(hasCoachSeats({ coachLivery: 'icfBlue', interior: 'model', icfRake: 'ac' }), false, 'no saloon on an all-AC train');
+  assert.equal(new Set(COACH_SEATS.map((s) => s.id)).size, 4);
 });

@@ -26,7 +26,7 @@ import { soloMaterials } from '../../world/models/soloMaterials.js';
 import { loadCoachBay, assembleSaloon, clearSaloon, spinFans, bayUniforms } from '../../world/models/coachBay.js';
 import { buildCabInterior, buildCabMoving } from './CabInterior.jsx';
 import { cheapFor } from '../../world/litMaterial.js';
-import { buildCoachInterior, createInteriorMaterials, coachEye, COACH_LAYOUTS, INTERIOR_FLOOR, buildDoorway, doorEye, MODEL_LAYOUTS, modelCoachEye, modelDoorEye, modelSeats } from './CoachInterior.jsx';
+import { buildCoachInterior, createInteriorMaterials, coachEye, COACH_LAYOUTS, INTERIOR_FLOOR, buildDoorway, doorEye, MODEL_LAYOUTS, modelCoachEye, modelCoachEyes, modelDoorEye, modelSeats } from './CoachInterior.jsx';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM, SEATED, WALK_IN_PLACE } from '../../world/models/people.js';
 import { buildPersonGeometryNear } from '../../world/models/peopleGeometry.js';
@@ -1191,6 +1191,7 @@ export default function Train() {
   useLayoutEffect(() => {
     sceneRefs.coachIndex = vehicles.indexOf(viewCoach); // where the coach view's listener sits (audio)
     sceneRefs.coachEye = insideCoach ? modelCoachEye(modelType) : coachEye(playerCoachType);
+    sceneRefs.coachEyes = insideCoach && COACH_MODELS[viewCoach.variantKey]?.bayFile ? modelCoachEyes(modelType) : null; // the seats game.coachSeat picks from
     sceneRefs.doorEye = doorCoach ? modelDoorEye(modelType, doorCoach.inside.doorX) : doorEye(playerCoachType);
     const [tx, ty, tz] = tailLampPosition(lastVehicleType);
     setGlow(lamps.tail, 0, tx - 0.05, ty, tz, 1.1, '#ff2a1a', Math.PI);

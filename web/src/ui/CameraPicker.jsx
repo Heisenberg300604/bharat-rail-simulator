@@ -1,4 +1,5 @@
-import { setCamera, toggleCameraPicker, availableCameras } from '../game/state/gameStore.js';
+import { setCamera, setCoachSeat, toggleCameraPicker, availableCameras } from '../game/state/gameStore.js';
+import { COACH_SEATS } from '../game/config/gameConfig.js';
 import { IconClose } from './HudIcons.jsx';
 
 const GROUPS = [
@@ -23,7 +24,7 @@ const GROUPS = [
   { title: 'Drone', items: [['drone', 'Drone · fly anywhere', '7']] },
 ];
 
-export default function CameraPicker({ current }) {
+export default function CameraPicker({ current, coachSeat }) {
   const ok = new Set(availableCameras());
   const pick = (mode) => {
     setCamera(mode);
@@ -48,6 +49,15 @@ export default function CameraPicker({ current }) {
                 <kbd>{key}</kbd>
               </button>
             ))}
+          {g.title === 'On the train' && coachSeat && current === 'interior' && (
+            <div className="camera-picker__seats" role="group" aria-label="Place in the coach">
+              {COACH_SEATS.map((seat) => (
+                <button key={seat.id} type="button" className={`camera-picker__item ${coachSeat === seat.id ? 'is-active' : ''}`} aria-pressed={coachSeat === seat.id} onClick={() => setCoachSeat(seat.id)}>
+                  {seat.label}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       ))}
       <div className="camera-picker__foot">Tab / Esc to close</div>

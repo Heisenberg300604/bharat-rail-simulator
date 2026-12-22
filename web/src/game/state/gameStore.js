@@ -5,7 +5,7 @@
 // immutable *snapshot* that we publish only when needed — ~10×/s for the HUD,
 // immediately for menu/screen changes.
 import { useSyncExternalStore } from 'react';
-import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, EXTRA_TRAFFIC, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, playerConsist, hasSaloon, RAKE_MIXES, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
+import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, EXTRA_TRAFFIC, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, playerConsist, hasSaloon, hasCoachSeats, COACH_SEATS, RAKE_MIXES, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
 import { createRunStats, summarizeRunStats } from '../simulation/runStats.js';
 import { createRecords } from './records.js';
 import { createTrips, timeOfDayAt } from '../network/trip.js';
@@ -235,6 +235,7 @@ export const game = {
   vcdAck: false, // set by the VCD button (V); consumed by the frame loop
   cameraMode: 'cab', // CAMERA_ORDER (cab, interior, door, rear, orbit, trackside) + EXTRA_CAMERAS (drone, chase)
   drone: createDrone(), // the drone camera's state (components/Cameras/drone.js); moved by CameraRig
+  coachSeat: 'window', // which place the Coach camera uses (COACH_SEATS)
   cameraPicker: false, // the camera picker panel is open
   headlight: true,
   cabLight: false, // the cab's ceiling lamp (K) — for night running
@@ -419,6 +420,7 @@ function buildSnapshot() {
     result: game.journey.result,
     elapsed: game.journey.elapsed,
     cameraMode: game.cameraMode,
+    coachSeat: hasCoachSeats(game.settings) ? game.coachSeat : null, // null: this coach has one place only
     cameraPicker: game.cameraPicker && game.screen === 'playing',
     drone:
       game.cameraMode === 'drone'
@@ -869,6 +871,32 @@ export function setCamera(mode) {
   if ((CAMERA_ORDER.includes(mode) || EXTRA_CAMERAS.includes(mode)) && cameraAvailable(mode)) {
     game.cameraMode = mode;
     publish();
+  }
+}
+
+let seatHintShown = false;
+/** Sit or stand somewhere else in the coach (COACH_SEATS), going to the Coach camera if needed. */
+export function setCoachSeat(id) {
+  const seat = COACH_SEATS.find((x) => x.id === id);
+  if (!seat || !hasCoachSeats(game.settings)) return;
+  game.coachSeat = id;
+  game.cameraMode = 'interior';
+  seatHintShown = true;
+  showToast(`${seat.label} · 2: next place`, 1800);
+  publish();
+}
+/** Key 2: the Coach camera; again, the next place in the coach. */
+export function coachCameraKey() {
+  const seats = hasCoachSeats(game.settings);
+  if (seats && game.cameraMode === 'interior') {
+    const i = COACH_SEATS.findIndex((x) => x.id === game.coachSeat);
+    setCoachSeat(COACH_SEATS[(i + 1) % COACH_SEATS.length].id);
+    return;
+  }
+  setCamera('interior');
+  if (seats && !seatHintShown) {
+    seatHintShown = true;
+    showToast('Press 2 again for the aisle, upper berth and side berth', 3200);
   }
 }
 

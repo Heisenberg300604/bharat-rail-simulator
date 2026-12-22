@@ -142,17 +142,18 @@ export default function CameraRig() {
 
     if (view === 'interior') {
       const c = s.interior;
-      const seat = sceneRefs.coachEye ?? { eye: COACH_EYE, yawDeg: COACH_DEFAULT_YAW_DEG };
-      // a different seat (classic ↔ the owner's model) starts looking out of its own window
+      const seat = sceneRefs.coachEyes?.[game.coachSeat] ?? sceneRefs.coachEye ?? { eye: COACH_EYE, yawDeg: COACH_DEFAULT_YAW_DEG };
+      // a different seat (another place in the coach, or classic ↔ the owner's model) starts looking out of its own window
       if (input.reset || c.seatYawDeg !== seat.yawDeg) Object.assign(c, { yaw: seat.yawDeg * DEG, pitch: 0, zoom: 1, seatYawDeg: seat.yawDeg });
-      c.yaw = clamp(c.yaw - input.dx * 0.004, -150 * DEG, 150 * DEG);
+      c.yaw -= input.dx * 0.004;
+      if (!seat.round) c.yaw = clamp(c.yaw, -150 * DEG, 150 * DEG);
       c.pitch = clamp(c.pitch - input.dy * 0.004, -35 * DEG, 32 * DEG);
       c.zoom = clamp(c.zoom * (1 + input.wheel * 0.001), 0.5, 1);
       const sway = Math.min(game.train.speedMps / 25, 1);
       const t = state.clock.elapsedTime;
       const [ex, ey, ez] = seat.eye;
       v.eye.set(ex, ey + Math.sin(t * 8.5) * 0.008 * sway, ez + Math.sin(t * 1.5) * 0.015 * sway);
-      const pitch = COACH_LOOK_PITCH_DEG * DEG + c.pitch;
+      const pitch = (seat.pitchDeg ?? COACH_LOOK_PITCH_DEG) * DEG + c.pitch;
       v.look.set(Math.cos(c.yaw) * Math.cos(pitch), Math.sin(pitch), -Math.sin(c.yaw) * Math.cos(pitch)).add(v.eye);
 
       jolt(v.eye);

@@ -1017,6 +1017,8 @@
   bottom: calc(100% + 8px);
   width: 236px;
   padding: 10px 12px;
+  max-height: calc(100vh - 312px); /* the toolbar and dials below it: never off the top of a short window */
+  overflow-y: auto;
   border-radius: 6px;
   background: rgba(13, 17, 23, 0.96);
   border: 1px solid var(--line-strong);
@@ -1072,6 +1074,14 @@
   background: var(--accent);
   color: var(--accent-ink);
   font-weight: 700;
+}
+.camera-picker__seats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  margin-top: 4px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line-strong);
 }
 .camera-picker__foot {
   margin-top: 8px;

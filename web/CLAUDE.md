@@ -23,7 +23,7 @@ and serves the vercel.app address (308 redirect to the domain).
 
 ```bash
 npm run dev      # http://localhost:5173
-npm test         # node --test — 253 tests, all passing; run before claiming done
+npm test         # node --test — 254 tests, all passing; run before claiming done
 npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 ```
 
@@ -237,6 +237,10 @@ can be unit-tested with `node --test`. Keep it that way.
   onboard horn) use the alphabetically first file; a second one is only a spare.
 - **Graphics presets** (`QUALITY_PRESETS`): `ultraLow` (listed first) has extra switches the other presets leave out (missing = old behaviour): `forceClassic` (Classic scenery + people drawn, stored settings untouched; StartScreen greys the selects), `coachModelLod: 0` (procedural coaches only), `maxAnisotropy` (GameCanvas `AnisotropyCap` wraps `gl.capabilities.getMaxAnisotropy`), `hudBlur: false` (`html[data-hud-blur='off']` drops every CSS backdrop blur), `headlightLight: 'night'`, `cabRedraw`, `cabMipmaps`, `fpsDown`/`fpsUp` (AdaptiveResolution, default 48/57). Coach liveries (`getCoachVariants`) are built lazily on first access by key: never enumerate their values. Ultra Low is not yet measured on real weak hardware. Performance switches shared by several presets (2026-12-09, owner: "60 FPS on any hardware"; the comment above `QUALITY_PRESETS` lists them): `locoModelLod`, `wagonModelLod`, `maxTextureSize`, `cheapMaterials`, and `headlightLight: 'night'` also on Low/Medium.
 - **`autoQuality`** (setting, on|off, default on): `AdaptiveResolution` (GameCanvas, `FALLBACK`) calls `lowerQualityAuto()` (gameStore) after 5 s below `fpsDown` at minimum DPR while playing, at least 8 s after the world mounts and 15 s after the last change (frames > 0.25 s are ignored). It steps down one preset (never below Low) and shows a toast; the drop is not saved (`chosenQuality` keeps the player's own preset in `brs-settings`).
+- **Places in the coach (2026-12-22):** the Coach camera has four (`COACH_SEATS`, `game.coachSeat`: window, aisle, upper berth, side berth) on trains with
+  the realistic saloon only (`hasCoachSeats`: CONSISTS `seats` + owner's model interior; a test keeps `seats` and `bayFile` in step). Key 2 again or the camera
+  picker changes place; the camera mode stays `interior`. Eyes: `modelCoachEyes`, read by CameraRig from `sceneRefs.coachEyes`. All are in the middle bay, the
+  one drawn in full; its rear side seat is kept free of passengers. No extra draw calls.
 - **Realistic night (N1–N9, 2026-12-22, `docs/NIGHT_PLAN.md`):** every effect is multiplied by `envState.nightFx`: 1 at Night with Rich scenery, exactly 0 in
   Morning, Afternoon, Evening, with Classic scenery and on Ultra Low (which keep the old night). No new real lights. Glows with `minPx` keep a minimum size on
   screen and with `facing` shine only along their own +x (`setGlow` `yaw`): signals and train lamps. The one headlight switches to `penumbra: 1`, which picks the

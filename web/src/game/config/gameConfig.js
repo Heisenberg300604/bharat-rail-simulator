@@ -198,7 +198,7 @@ export const LOCOMOTIVES = {
  * passenger coach, so the freight train is three times heavier.
  */
 export const CONSISTS = {
-  icfBlue: { label: 'Classic Blue ICF (Mail/Express)', type: 'icf', livery: 'icfBlue', count: 8, massT: 50, passenger: true },
+  icfBlue: { label: 'Classic Blue ICF (Mail/Express)', type: 'icf', livery: 'icfBlue', count: 8, massT: 50, passenger: true, seats: true },
   red: { label: 'Red-grey LHB (standard)', type: 'lhb', livery: 'lhb', count: 8, massT: 50, passenger: true },
   // new, additive: the all-3AC Humsafar Express rake in its turquoise livery
   humsafar: { label: 'Humsafar Express LHB (3AC)', type: 'lhb', livery: 'humsafar', count: 8, massT: 50, passenger: true },
@@ -298,6 +298,14 @@ export const RAKE_MIXES = {
 /** Does this consist offer RAKE_MIXES? Only the blue ICF has AC coach models. */
 export const hasRakeMix = (consistId) => consistFor(consistId).livery === 'icfBlue';
 /** Is there a coach to sit in (Coach and Door cameras)? The AC coaches have no saloon of their own yet. */
+/** Places to sit or stand in the Coach camera (key 2 again: the next one). Needs a coach with the realistic saloon (CONSISTS `seats`, COACH_MODELS `bayFile`). */
+export const COACH_SEATS = [
+  { id: 'window', label: 'Window seat' },
+  { id: 'aisle', label: 'Aisle' },
+  { id: 'upper', label: 'Upper berth' },
+  { id: 'side', label: 'Side berth' },
+];
+export const hasCoachSeats = (settings) => consistFor(settings.coachLivery).seats === true && hasSaloon(settings) && settings.interior === 'model';
 export const hasSaloon = (settings) => consistFor(settings.coachLivery).passenger === true && !(hasRakeMix(settings.coachLivery) && settings.icfRake === 'ac');
 
 /**
