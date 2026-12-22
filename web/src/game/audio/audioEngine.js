@@ -24,6 +24,7 @@
 // index before fetching (railSounds.js), only the horn in use is loaded, and
 // condition-only sounds (ON_DEMAND) wait for their trigger (requestOnDemand).
 import { AUDIO_FILES, LOOPED, MIX, HORN, RAIL_INDEX_URL, HORN_INDEX_URL, ON_DEMAND, audioUrl } from './audioManifest.js';
+import { createDieselVoice } from './dieselVoice.js';
 import { trainAxles, nextJoint, specialJoints, timeToJoint, inverterTone, bandWeights, RAIL_JOINTS, dopplerFactor, nearestOnSpan, nearestLineS } from './railAcoustics.js';
 import { planRailSounds } from './railSounds.js';
 import { onRouteChange } from '../routes/activeRoute.js';
@@ -1281,10 +1282,14 @@ class AudioEngine {
 
     // ---- 4. loco machinery
     const te = Math.abs(train.teActual ?? 0) / 322;
-    const humLevel = MIX.hum * (this.locoIdle ? 0.3 : 1);
+    // a diesel (env.diesel, simulation/dieselEngine.js) has its own voice and none of the electric loco's hum, blower or converter tones
+    const electric = env.diesel ? 0 : 1;
+    if (env.diesel) this.diesel ??= createDieselVoice(this, setT, this.locoBus.in);
+    this.diesel?.update(env.diesel, MIX.diesel, (1 + dLoco / 14) / (1 + dLoco / 45), now);
+    const humLevel = MIX.hum * (this.locoIdle ? 0.3 : 1) * electric;
     setT(this.hum.gain, humLevel, now, 0.4);
-    if (this.locoIdle) setT(this.locoIdle.gain.gain, 0.5, now, 0.4);
-    const blowerLevel = MIX.blower * (0.55 + 0.45 * smoothstep(0, 0.4, te));
+    if (this.locoIdle) setT(this.locoIdle.gain.gain, 0.5 * electric, now, 0.4);
+    const blowerLevel = MIX.blower * (0.55 + 0.45 * smoothstep(0, 0.4, te)) * electric;
     // (a synth fallback is faded out and stopped by retireSynthFallbacks once its recording loads)
     if (this.locoBlower) setT(this.locoBlower.gain.gain, blowerLevel * 1.6, now, 0.8);
     else if (this.blower) {
@@ -1300,7 +1305,7 @@ class AudioEngine {
     }
     // converter "song": discrete pulse-mode jumps, glide within a mode
     const tone = inverterTone(v, (this._tone ??= {}));
-    const invLevel = MIX.inverter * smoothstep(0.02, 0.25, te) * (1 - smoothstep(30, 40, v) * 0.6);
+    const invLevel = MIX.inverter * smoothstep(0.02, 0.25, te) * (1 - smoothstep(30, 40, v) * 0.6) * electric;
     setT(this.inverter.gain, invLevel, now, 0.08);
     const f0 = tone.freq;
     const f1 = Math.max(30, tone.freq - 2 * tone.motorHz);

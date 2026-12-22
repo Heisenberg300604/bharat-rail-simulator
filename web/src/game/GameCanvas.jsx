@@ -35,6 +35,7 @@ import SpeedBoards from './components/Environment/SpeedBoards.jsx';
 import LinesideBoards from './components/Environment/LinesideBoards.jsx';
 import TrackMachines from './components/Environment/TrackMachines.jsx';
 import IncidentBoards from './components/Environment/IncidentBoards.jsx';
+import DieselSmoke from './components/Train/DieselSmoke.jsx';
 import PassDust from './components/Environment/PassDust.jsx';
 import DerailmentSite from './components/Environment/DerailmentSite.jsx';
 import Guard from './components/People/Guard.jsx';
@@ -107,6 +108,9 @@ function RouteWorld() {
       </Part>
       <Part name="PassDust">
         <PassDust />
+      </Part>
+      <Part name="DieselSmoke">
+        <DieselSmoke />
       </Part>
       <Part name="Guard">
         <Guard />

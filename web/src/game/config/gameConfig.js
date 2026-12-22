@@ -158,6 +158,8 @@ export const LOCOMOTIVES = {
     livery: 'wdm3d',
     length: 18.65, // model scaled to the real 18,650 mm over buffers
     ownRunningGear: true, // the model has its own bogies and wheels
+    sound: 'diesel', // engine sound and smoke (simulation/dieselEngine.js); without it a loco sounds electric
+    exhaust: [-3.07, 4.32, 0], // top of the model's stack (x forward, y above the rail)
     horn: null,
     // Co-Co, 117 t, 378.6 kN starting TE, 3,300 hp, 120 km/h, no dynamic brake modelled
     physics: { loco: { massT: 117, rotFactor: 1.15, axles: 6 }, startingTE_kN: 378.6, power_kW: 2460, regenMax_kN: 0, locoMaxKmh: 120, teRamp_kNps: 30 },

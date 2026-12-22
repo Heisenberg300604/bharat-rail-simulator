@@ -17,7 +17,8 @@ import { failJourney, emergencyBrake } from './state/gameStore.js';
 import { difficultyFor } from './config/gameConfig.js';
 import { updateLesson, lessonById } from './simulation/driverSchool.js';
 import { markLessonDone } from './state/gameStore.js';
-import { stepTrain, createFixedStepper, maxTractiveEffort, adhesionMu, applyEmergency } from './simulation/trainSimulation.js';
+import { DIRECTION, stepTrain, createFixedStepper, maxTractiveEffort, adhesionMu, applyEmergency } from './simulation/trainSimulation.js';
+import { createDiesel, stepDiesel } from './simulation/dieselEngine.js';
 import { updateKavach } from './simulation/kavach.js';
 import { updateVcd } from './simulation/vcd.js';
 import { kavachActive, richWorldOn } from './state/gameStore.js';
@@ -156,6 +157,7 @@ const SIGNAL_CTX = { front: 0, speed: 0, dt: 0, stopIndex: 0, rightAway: null, d
 const AI_OPTS = { limits: null, playerFront: 0 };
 const EMPTY = [];
 const AUDIO_ENV = {};
+const DIESEL_INPUT = { lever: 0, cut: false, inGear: true };
 
 /**
  * Kavach, the vigilance device and adhesion, per difficulty/settings. Runs
@@ -631,6 +633,13 @@ export default function SimulationDriver() {
       t.waterT = 0.5;
       t.water = waterProximity(front);
     }
+    if (LOCOMOTIVES[game.settings.locomotive]?.sound === 'diesel') {
+      game.diesel ??= createDiesel();
+      DIESEL_INPUT.lever = train.throttle;
+      DIESEL_INPUT.cut = train.tractionCut;
+      DIESEL_INPUT.inGear = train.direction !== DIRECTION.NEUTRAL;
+      if (game.screen === 'playing') stepDiesel(game.diesel, DIESEL_INPUT, Math.min(delta, 0.1));
+    } else game.diesel = null;
     const nearSt = nearestStation(front);
     const consist = consistFor(game.settings.coachLivery);
     const a = AUDIO_ENV; // same object every frame (the engine reads it only during the call)
@@ -645,6 +654,7 @@ export default function SimulationDriver() {
     a.water = t.water;
     a.roadProximity = roadProximity(front);
     a.lcBell = lcBell;
+    a.diesel = game.diesel; // engine speed, load and turbo of a diesel loco, else null
     a.lcDistance = lcDistance;
     a.passingAiTrain = passingAiTrain;
     a.aiTrains = game.aiTrains;

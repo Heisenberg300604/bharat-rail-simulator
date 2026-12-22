@@ -95,6 +95,7 @@ export const MIX = {
   xing: 2.2, // the joints before and after the crossing
   heel: 2,
   lc: 1.25,
+  diesel: 0.9, // the diesel loco's engine at full load
   squeal: 0.22,
   brakeSqueal: 0.32,
   horn: 0.75,

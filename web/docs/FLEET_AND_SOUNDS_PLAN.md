@@ -1,6 +1,6 @@
 # Fleet and sounds plan (2026-12-22)
 
-**Status: F1 (orange Vande Bharat) built 2026-12-23. F2–F9 are plans only; nothing is downloaded.** One step per approval (CLAUDE.md §2 rule 9), easiest useful step first.
+**Status: F1 (orange Vande Bharat) built 2026-12-23. F2 (same day): the WDM-3D has its own diesel engine sound, generated in code, and exhaust smoke; the recordings below and the WAG-9 hum are not used yet. F3–F9 are plans only; nothing is downloaded.** One step per approval (CLAUDE.md §2 rule 9), easiest useful step first.
 Continues E1–E9 of `ENHANCEMENTS_PLAN.md`. Existing research it relies on: `train-research/vande-bharat-spec.md`,
 `train-research/amrit-bharat-spec.md`, `ASSET_CREDITS.md`.
 
@@ -68,6 +68,8 @@ The friend's pack (`RailGameAssets.zip`) holds a full WDM notch set. It would be
 statement that they recorded it themselves.
 
 ### How F2 would work
+
+**Built 2026-12-23 (diesel part):** `simulation/dieselEngine.js`, `audio/dieselSynth.js`, `audio/dieselVoice.js`, `components/Train/DieselSmoke.jsx`. To use recordings later, replace the generated loops in `dieselVoice.js`. Full speed 1,050 rpm at 3,300 hp: 251 ratings table (Fairbanks Morse). Idle 400 rpm, even notch steps, lag and smoke are game assumptions.
 1. `LOCOMOTIVES[id].sound`: `electric` (today's set, default, unchanged), `threePhase`, `diesel`.
 2. Diesel: idle and full-power loops crossfaded and pitched by an engine speed that follows the lever in 8 notches with lag; no blower/inverter tones.
 3. Smoke: one instanced puff mesh, thicker when notching up; +1 draw call, off on Ultra Low.

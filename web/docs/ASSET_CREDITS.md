@@ -543,3 +543,10 @@ fittings; owner's choice); generic lettering, with no real coach numbers or depo
   https://storage.googleapis.com/dkcxncxtiunfne/height-gauge-railway-rdso-drawing.html (4.78 m).
 - **Assumptions:** which city gets which bridge look away from the photographed places; spacing along the road (gauge, speed breaker, signs), lodge size and
   fittings, board wording.
+
+## WDM-3D diesel sound and smoke (`audio/dieselSynth.js`, `components/Train/DieselSmoke.jsx`, 2026-12-23)
+
+- **Creator / licence:** original, made in code for this project. No recording and no downloaded file is used.
+- **Reference only:** engine data (16 cylinders, 1,050 rpm at 3,300 hp) from the Fairbanks Morse ALCO 251 ratings; smoke colour and shape
+  judged against web photos of WDM-3A/WDM-3D locos (not copied or stored).
+- **Assumptions:** idle speed 400 rpm, even steps between notches, engine and turbo lag, amount of smoke, loudness.
