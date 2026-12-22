@@ -8,6 +8,7 @@
 //
 // Station-local frame (as Station.jsx): x along the track, z to the RIGHT of the
 // direction of travel; PF1 and the station building are on the left (z < 0).
+import { buildStationFob } from './stationFob.js';
 import * as THREE from 'three';
 import { PLATFORM_TOP } from './stationBuild.js';
 
@@ -177,10 +178,8 @@ function newdelhi(ctx) {
   for (const y of [3.6, 8.2, 14]) bx(b, -50, 50, y - 2, y, zA - 0.15, zA, glass);
   // the long FOB between the two frontages (wider than the platform FOBs)
   const fx = -40; // crosses the yard between the two buildings
-  bx(b, fx - 3, fx + 3, 9, 9.45, zF, zA, '#c4bdb0');
-  bx(b, fx - 3.1, fx + 3.1, 12.2, 12.4, zF, zA, '#8d9894', { mat: 'roof' });
-  for (const z of ctx.platformZs) bx(b, fx - 0.25, fx + 0.25, 0, 9, z - 0.25, z + 0.25, '#9aa0a6'); // piers only on platforms
-  for (const z of [zF, zA]) bx(b, fx - 3, fx + 3, 9.45, 10.6, z - 0.1, z + 0.1, '#d8d0c0');
+  // the bents stand on the platforms only; no stairs of its own (you reach it from the two buildings)
+  buildStationFob(b, { x: fx, width: 6, deckY: 9, z0: zF, z1: zA, covered: true, look: 'panel', lights: ctx.lights, stairs: [], towers: ctx.platformZs.map((z) => ({ z, y0: PLATFORM_TOP, block: false })) });
   return { board: { x: 0, y: 10.6, z: zF + 0.45, w: 12 } };
 }
 
@@ -423,19 +422,19 @@ export function buildLongFob(ctx) {
   const fx = ctx.fobX2;
   // across all platforms and the stabling yard, ending (stairs down) short of the sheds
   const z1 = zRight + ((ctx.station.realPlatforms ?? 0) > 6 ? 30 : 8);
-  bx(b, fx - 3, fx + 3, 9, 9.45, zBack - 1, z1, '#c9c2b4');
-  bx(b, fx - 3, fx + 3, 9.45, 10.5, zBack - 1, zBack - 0.9, '#d8d0c0');
-  for (const s of [-1, 1]) bx(b, fx + s * 3 - 0.1, fx + s * 3 + 0.1, 9.45, 10.5, zBack - 1, z1, '#d8d0c0');
-  bx(b, fx - 3.3, fx + 3.3, 12.1, 12.3, zBack - 1, z1, '#8d9894', { mat: 'roof' });
-  for (const z of [...ctx.platformZs, zRight + 4.5, z1 - 3]) bx(b, fx - 0.3, fx + 0.3, -3, 9, z - 0.3, z + 0.3, '#9aa0a6');
-  // stairs down to every platform (6 m wide FOB, two flights)
-  for (const z of ctx.platformZs.slice(1)) {
-    const r = (9 - PLATFORM_TOP) * 1.6;
-    b.add(new THREE.BoxGeometry(Math.hypot(r, 9 - PLATFORM_TOP), 0.3, 2.2), { color: '#bfb7a8', position: [fx + 3 + r / 2, (PLATFORM_TOP + 9) / 2, z + 1.6], rotation: [0, 0, -Math.atan2(9 - PLATFORM_TOP, r)] });
-  }
-  // stair down at the far end
-  const run = 14;
-  b.add(new THREE.BoxGeometry(Math.hypot(run, 9), 0.35, 2.6), { color: '#bfb7a8', position: [fx - 3 - run / 2, 4.5, z1 - 1.5], rotation: [0, 0, Math.atan2(9, run)] });
+  // stairs down to every platform but the first (its building has them), and one to the ground at the far end
+  buildStationFob(b, {
+    x: fx,
+    width: 6,
+    deckY: 9,
+    z0: zBack - 1,
+    z1,
+    covered: true,
+    look: 'girder',
+    lights: ctx.lights,
+    towers: [...ctx.platformZs.map((z) => ({ z, y0: PLATFORM_TOP, block: false })), ...[zRight + 4.5, z1 - 4].map((z) => ({ z, y0: -0.3, block: false }))],
+    stairs: [...ctx.platformZs.slice(1).map((z) => ({ side: 1, z0: z + 0.5, z1: z + 2.9, y0: PLATFORM_TOP })), { side: -1, z0: z1 - 2.9, z1: z1 - 0.3, y0: 0 }],
+  });
 }
 
 /** Country halt (S6): a small office with a corrugated tin roof behind PF1, and a hand pump. */

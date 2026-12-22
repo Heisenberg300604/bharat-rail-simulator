@@ -497,7 +497,7 @@ export function makeLhbSideTexture({ primary, secondary = '#b9bdc1', label = 'AC
 export const ICF_SIDE = { length: 21.337, bottom: 1.1, top: 3.62 };
 
 /** ICF sleeper coach side (the SLR vans are drawn in models/vans.js). */
-export function makeIcfSideTexture({ primary = '#24448f', band = '#a9d3e0', codes = 'GZB ⇄ NDLS' } = {}) {
+export function makeIcfSideTexture({ primary = '#24448f', band = '#a9d3e0', codes = 'GZB ⇄ NDLS', ac = null } = {}) {
   const W = 4096;
   const H = 512;
   const c = document.createElement('canvas');
@@ -576,13 +576,27 @@ export function makeIcfSideTexture({ primary = '#24448f', band = '#a9d3e0', code
   const pitch = 0.9;
   const n = 19;
   const first = L / 2 - (pitch * (n - 1)) / 2;
-  for (let i = 0; i < n; i++) {
+  // AC coaches (icf-ac3.glb, icf-ac2.glb): sealed tinted windows in black rubber, no bars or shutters
+  const sealed = (cx, w, red = false) => {
+    g.fillStyle = red ? '#c0302b' : '#1c1f22';
+    rrect(cx - w / 2 - (red ? 0.05 : 0), 2.09 - (red ? 0.05 : 0), cx + w / 2 + (red ? 0.05 : 0), 2.71 + (red ? 0.05 : 0), 0.09);
+    g.fill();
+    g.fillStyle = '#2b3540';
+    rrect(cx - w / 2 + 0.04, 2.13, cx + w / 2 - 0.04, 2.67, 0.06);
+    g.fill();
+    glow.g.fillStyle = '#d9c48f';
+    glow.g.fillRect(X(cx - w / 2 + 0.04), Y(2.67), X(w - 0.08), Y(2.13) - Y(2.67));
+  };
+  if (ac === 'ac3') for (let i = 0; i < 8; i++) sealed(L / 2 + 1.8186 * (i - 3.5), 1.2, i === 2 || i === 5);
+  else if (ac === 'ac2') for (let i = 0; i < 16; i++) sealed(L / 2 + 7.48 - 0.947 * i, 0.63, i === 4);
+  else for (let i = 0; i < n; i++) {
     const cx = first + pitch * i;
     louvre(cx - 0.31, cx + 0.31, 2.13, 2.67, rand() < 0.3);
   }
   // doors with yellow grab rails, toilet windows, yellow end stripes
   for (const end of [0, 1]) {
-    const d0 = end === 0 ? 0.45 : L - 1.2;
+    const at = ac ? 1.875 : 0.45; // an AC coach's doors stand further in
+    const d0 = end === 0 ? at : L - at - 0.75;
     g.strokeStyle = 'rgba(0,0,0,0.6)';
     g.lineWidth = 4;
     g.strokeRect(...rect(d0, 1.12, d0 + 0.75, 3.3));
@@ -599,15 +613,16 @@ export function makeIcfSideTexture({ primary = '#24448f', band = '#a9d3e0', code
   g.textAlign = 'left';
   g.textBaseline = 'middle';
   g.font = `bold ${Math.round(0.2 * sy)}px ${DEV}`;
-  g.fillText('शयनयान', X(1.55), Y(3.38));
+  if (!ac) g.fillText('शयनयान', X(1.55), Y(3.38));
+  else g.fillText(ac === 'ac3' ? 'वातानुकूलित 3 टियर' : 'वातानुकूलित 2 टियर', X(3.4), Y(3.38));
   g.font = `bold ${Math.round(0.22 * sy)}px Helvetica, Arial, sans-serif`;
-  g.fillText('SLEEPER', X(1.55), Y(3.03));
+  g.fillText(ac ? (ac === 'ac3' ? 'A.C. 3 TIER' : 'A.C. 2 TIER') : 'SLEEPER', X(ac ? 3.4 : 1.55), Y(3.03));
   g.textAlign = 'right';
-  g.fillText('SL', X(L - 1.5), Y(3.2));
+  if (!ac) g.fillText('SL', X(L - 1.5), Y(3.2));
   g.fillStyle = '#d21e1e';
   g.textAlign = 'center';
   g.font = `bold ${Math.round(0.07 * sy)}px Helvetica, Arial, sans-serif`;
-  g.fillText('EMERGENCY WINDOW', X(first + pitch * 5), Y(1.95));
+  if (!ac) g.fillText('EMERGENCY WINDOW', X(first + pitch * 5), Y(1.95));
   for (const cx of [L / 2 - 2.6, L / 2 + 2.6]) {
     g.fillStyle = '#2a2a2a';
     g.fillRect(...rect(cx - 0.62, 3.2, cx + 0.62, 3.42));

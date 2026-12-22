@@ -13,7 +13,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { game, route, useGameValue, useQuality } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { STATIONS, DOWN_LINE_OFFSET, DOUBLE_LINE, LEVEL_CROSSINGS, TUNNELS, BRIDGES } from '../../config/gameConfig.js';
-import { mainLine } from '../../world/trackLayout.js';
+import { mainLine, extraLines } from '../../world/trackLayout.js';
+import { crossingGates } from '../../world/roadLayout.js';
 import { terrain } from '../../world/terrain.js';
 import { seededRandom } from '../../world/geometry.js';
 import { onEnvironmentChange } from '../../world/environment.js';
@@ -423,7 +424,7 @@ function updateNearCrowd(near, groups, cam, t) {
 export const KID_SPOTS = [];
 
 /** World-space people beside the line: level-crossing bystanders and waving village kids. */
-function tracksidePeople(density) {
+function tracksidePeople(density, rich) {
   const rand = seededRandom(404);
   const out = [];
   const p = {};
@@ -437,8 +438,9 @@ function tracksidePeople(density) {
     out.push({ x, y: terrain.groundY(s, lat), z, yaw: Math.atan2(-dz, dx) + (rand() - 0.5) * 0.5, person, anim, phase: rand(), light });
   };
   for (const lc of LEVEL_CROSSINGS) {
-    // waiting at both gates, on both sides of the road
-    for (const lat of [8.5, -14]) {
+    // waiting at both gates, on both sides of the road (Rich scenery: beyond the 3rd and 4th lines too)
+    const { gateUp, gateDown } = crossingGates(lc, rich ? extraLines : []);
+    for (const lat of [gateUp + 3.9, gateDown - 3.8]) {
       for (const ds of [-5.5, 5.5]) {
         const n = 1 + Math.floor(rand() * 2 * density + 0.5);
         for (let k = 0; k < n; k++) at(lc.s + ds + (rand() - 0.5) * 2, lat + Math.sign(lat) * rand() * 2.5, randomPerson(rand), ANIM.stand);
@@ -446,7 +448,7 @@ function tracksidePeople(density) {
       at(lc.s + 7.5, lat, randomPerson(rand, 'child'), ANIM.wave);
     }
     // the gateman in his blue uniform, standing by the lodge facing the track
-    at(lc.s - 9, 6.8, { top: '#2f4a7a', bottom: '#2f4a7a', skin: '#8d5524', sari: 0, headLoad: 0, bag: 0, scale: 1 }, ANIM.stand);
+    at(lc.s - 9, gateUp + 2.2, { top: '#2f4a7a', bottom: '#2f4a7a', skin: '#8d5524', sari: 0, headLoad: 0, bag: 0, scale: 1 }, ANIM.stand);
   }
   // village children by the line (never in a tunnel, on a bridge or in the sea)
   KID_SPOTS.length = 0;
@@ -512,6 +514,7 @@ export default function Crowds() {
   // or the preset forces Classic (Ultra Low)
   const v2 = useGameValue((s) => s.settings.people) !== 'classic' && !quality.forceClassic;
   const stationsMode = useGameValue((s) => s.settings.stations) !== 'classic' ? 'real' : 'classic';
+  const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic; // the 3rd/4th lines exist only then
   const geometry = useMemo(() => (v2 ? buildPersonGeometryFar() : buildPersonGeometry()), [v2]);
   const nearGeometry = useMemo(() => (v2 ? buildPersonGeometryNear() : null), [v2]);
   const material = useMemo(() => createPeopleMaterial({ v2 }), [v2]);
@@ -560,13 +563,13 @@ export default function Crowds() {
     });
     // level-crossing bystanders and village kids, one crowd per 1 km patch (they used to be one
     // route-long crowd, always drawn); a patch shows while anyone in it is within TRACKSIDE_SEEN
-    for (const people of cellsOf(tracksidePeople(density), TRACKSIDE_CELL)) {
+    for (const people of cellsOf(tracksidePeople(density, rich), TRACKSIDE_CELL)) {
       const g = cellGroup(people, crowd(people));
       g.userData.radius = TRACKSIDE_SEEN + g.userData.extent;
       list.push(g);
     }
     return list;
-  }, [quality.crowdDensity, geometry, material, v2, stationsMode]);
+  }, [quality.crowdDensity, geometry, material, v2, stationsMode, rich]);
   // rich scenery: villagers, shopkeepers, farmers and walkers, one crowd per 600 m patch
   const villagerGroups = useMemo(() => {
     const crowd = crowdMaker(geometry, material, v2);

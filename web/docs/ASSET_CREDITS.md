@@ -492,3 +492,42 @@ side lamp, vents and plates. Drawn in code only for the Utkrisht and brick ICF S
 
 Game assumptions: which end of the red-grey LHB rake carries the EOG and which the LSLRD; the LHB coach roof on the vans (real ones have other
 fittings; owner's choice); generic lettering, with no real coach numbers or depot codes; one ICF SLR layout for all three liveries.
+
+## Realistic ICF sleeper saloon (`public/assets/models/stock/icf-bay.glb`, 2026-12-22)
+
+- **Creator / licence:** original work made for this project; no third-party model, texture or photo is inside it.
+- **How:** geometry written in Python (Blender in the background) to the sizes of the owner's ICF model (`icf-blue.glb`); surfaces and labels
+  painted by script (`atlas.py`, `labels.swift`); daylight and lamp light baked with Cycles. Sources in `incoming-models/icf-interior/`.
+- **Format:** GLB (meshopt, WebP), 1.75 MB, about 91,000 triangles in the file, 3 materials.
+- **Doors and handrails (2026-12-22):** lever handles, tower bolts, hinges, pull handle and yellow handrails modelled after photos found by image
+  search (reference only); their exact sizes are game assumptions. The leaf size, paint bands and hinge line are the owner's model's.
+- **Reference only (nothing copied):** photos in Wikimedia Commons'
+  [Interiors of sleeper coaches of India](https://commons.wikimedia.org/wiki/Category:Interiors_of_sleeper_coaches_of_India).
+- **Assumptions:** label wording and wear are generic; berth and panel sizes follow the owner's model, not an official drawing; the wash basin,
+  switch cabinet, dustbin and extinguisher beside the doors are placed by eye; the fans turn slower than real ones.
+
+## Blue ICF AC coaches (`public/assets/models/stock/icf-ac3.glb`, `icf-ac2.glb`, 2026-12-22)
+
+- **Creator / licence:** built on the owner's own ICF model (`new-blue-icf.glb`) by `incoming-models/build-icf-ac.mjs`; no third-party model, texture or
+  photo is inside. The ends, gangways, bogies, underframe, toilets and the 2AC roof are the owner's; the side skin, sealed windows, red
+  emergency frames, roof AC units, raised 3AC roof line, extra underframe boxes and simple berths and curtains were made for this project.
+- **Format:** GLB (meshopt), 3 materials, palette textures only. AC 3-tier: 709 KB, 70,692 triangles. AC 2-tier: 737 KB, 72,804 triangles.
+- **Reference only (nothing copied), Wikimedia Commons:** 2AC with small windows: `14265_Varanasi_Dehradun_Express_-_AC_2_tier_coach.jpg`,
+  `16381_Mumbai_CST_Kanyakumari_Express_-_AC_2_tier_coach.jpg`; 3AC with long windows: `Vasco_Chennai_Express_-_AC_3_tier_coach.jpg`,
+  `22451_Bandra_Terminus_Chandigarh_Superfast_Express_-_AC_3_tier_coach.jpg`.
+- **Measured from photos (±0.05–0.08 m):** 8 windows a side at 1.84 m (3AC), 16 at 0.958 m (2AC), doors 2.15 m from the ends.
+- **Assumptions:** underframe layout, fan and grille detail, zone letters "NR", and how many AC coaches a short train has. Their place in the train
+  follows one published composition (Wikipedia, "Guwahati–Dullabcherra Express"). Some real 2AC coaches also have long windows.
+
+## Foot overbridges and level crossings (`stationFob.js`, `models/levelCrossing.js`, 2026-12-22)
+
+- **Creator / licence:** original procedural geometry and canvas-painted signs made for this project; no third-party model, texture or photo is inside.
+- **Reference only (nothing copied):** New Delhi bridge https://www.dreamstime.com/delhi-india-november-new-railway-station-platform-image125981184 ;
+  southern truss bridge https://in.pinterest.com/pin/foot-over-bridge-at-a-south-indian-railway-station--765612005415634561/ ; bridge detail
+  https://www.istockphoto.com/photo/railway-station-foot-over-bridge-gm941094718-257230972 ; Naupada bridge
+  https://metrorailnews.in/indias-first-stainless-steel-fob-opens-at-naupada-junction/ ; barrier winch and lodge
+  https://www.chandraindustrialworks.co.in/level-crossing-lifting-barrier-gate.html ; barriers https://dir.indiamart.com/impcat/railway-barrier.html ,
+  https://www.istockphoto.com/photo/railway-level-crossing-gate-gm1858561786-552392091 ; height gauge
+  https://storage.googleapis.com/dkcxncxtiunfne/height-gauge-railway-rdso-drawing.html (4.78 m).
+- **Assumptions:** which city gets which bridge look away from the photographed places; spacing along the road (gauge, speed breaker, signs), lodge size and
+  fittings, board wording.

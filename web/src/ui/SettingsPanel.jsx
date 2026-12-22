@@ -4,12 +4,12 @@
 // locomotive and coaches.
 import { useEffect, useMemo, useState } from 'react';
 import { updateSettings, useGameValue } from '../game/state/gameStore.js';
-import { QUALITY_PRESETS, LOCOMOTIVES, CONSISTS, pickableLocos, difficultyFor } from '../game/config/gameConfig.js';
+import { QUALITY_PRESETS, LOCOMOTIVES, CONSISTS, pickableLocos, difficultyFor, hasRakeMix } from '../game/config/gameConfig.js';
 import { HORN_INDEX_URL } from '../game/audio/audioManifest.js';
 import { audioEngine } from '../game/audio/audioEngine.js';
 import CustomSelect from './CustomSelect.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
-import RakeLengthStepper from './RakeLengthStepper.jsx';
+import RakeLengthStepper, { RAKE_MIX_OPTIONS } from './RakeLengthStepper.jsx';
 
 let hornListCache = null;
 function engineHornList() {
@@ -140,6 +140,12 @@ export default function SettingsPanel({ settings, inRun = false }) {
             <span className="setting__label">Train length</span>
             <RakeLengthStepper settings={settings} compact />
           </div>
+          {hasRakeMix(settings.coachLivery) && (
+            <div className="setting">
+              <span className="setting__label">Coach mix</span>
+              <CustomSelect ariaLabel="Coach mix" value={settings.icfRake} options={RAKE_MIX_OPTIONS.map(({ meta, ...o }) => ({ ...o, sub: meta }))} onChange={(icfRake) => updateSettings({ icfRake })} />
+            </div>
+          )}
           <h3 className="section-label">Game</h3>
         </>
       )}

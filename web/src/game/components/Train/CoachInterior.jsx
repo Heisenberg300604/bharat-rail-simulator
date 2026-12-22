@@ -377,7 +377,7 @@ export function modelCoachEye(type) {
 /** Standing in the open front-left doorway, leaning out a little. doorX = the door's centre (from the model). */
 export function modelDoorEye(type, doorX) {
   const c = MODEL_LAYOUTS[type] ?? MODEL_LAYOUTS.lhb;
-  return { eye: [doorX, c.floor + 1.62, -1.72], yawDeg: 12 };
+  return { eye: [doorX, c.floor + 1.62, -1.72], yawDeg: 12, insideZ: -1.02 }; // insideZ: you can turn right round, stepping in as you do
 }
 
 /**

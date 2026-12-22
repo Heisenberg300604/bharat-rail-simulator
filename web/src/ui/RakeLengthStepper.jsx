@@ -1,7 +1,10 @@
 // − / + picker for the number of coaches (passenger) or wagons (freight) in the player's train.
 // Limits: RAKE_LIMITS (gameConfig). Trainsets (Vande Bharat) have a fixed length: the picker shows it, greyed.
 import { updateSettings } from '../game/state/gameStore.js';
-import { consistFor, rakeLimits, rakeCount, rakeSettingKey, rakeKind } from '../game/config/gameConfig.js';
+import { consistFor, rakeLimits, rakeCount, rakeSettingKey, rakeKind, RAKE_MIXES } from '../game/config/gameConfig.js';
+
+/** Options of the blue ICF's "Coach mix" select (title screen and in-run Settings). */
+export const RAKE_MIX_OPTIONS = Object.entries(RAKE_MIXES).map(([value, m]) => ({ value, ...m }));
 
 export default function RakeLengthStepper({ settings, compact = false }) {
   const id = settings.coachLivery;

@@ -30,6 +30,7 @@ const DEG = Math.PI / 180;
 // edge of the scenery corridor (±1.5 km) stays out of view.
 const BIRD_START = { yaw: 0, pitch: 35 * DEG, dist: 110 };
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+const smoothstep = (v, lo, hi) => { const t = clamp((v - lo) / (hi - lo), 0, 1); return t * t * (3 - 2 * t); };
 const _coachMat = new THREE.Matrix4();
 
 export const CAMERA_MODES = ['cab', 'interior', 'door', 'rear', 'orbit', 'trackside'];
@@ -59,10 +60,11 @@ export function fovForAspect(vfov16x9, aspect) {
   return Math.min(120, (2 * Math.atan(Math.tan(halfH) / aspect)) / DEG);
 }
 
-function setFov(camera, fov16x9) {
+function setFov(camera, fov16x9, near = 0.25) {
   const fov = fovForAspect(fov16x9, camera.aspect);
-  if (Math.abs(camera.fov - fov) > 0.01) {
+  if (Math.abs(camera.fov - fov) > 0.01 || camera.near !== near) {
     camera.fov = fov;
+    camera.near = near;
     camera.updateProjectionMatrix();
   }
 }
@@ -173,7 +175,7 @@ export default function CameraRig() {
         camera.position.copy(v.eye);
         camera.lookAt(v.look);
       }
-      setFov(camera, fovSetting * c.zoom);
+      setFov(camera, fovSetting * c.zoom, 0.1); // the backrest is 25 cm away
       return;
     }
 
@@ -182,12 +184,17 @@ export default function CameraRig() {
       const c = s.door;
       const seat = sceneRefs.doorEye ?? { eye: [10.5, 2.9, -1.78], yawDeg: 12 };
       if (input.reset || snap) Object.assign(c, { yaw: seat.yawDeg * DEG, pitch: -4 * DEG, zoom: input.reset ? 1 : c.zoom });
-      c.yaw = clamp(c.yaw - input.dx * 0.004, -20 * DEG, 200 * DEG); // forward along the train … back down it
+      const round = seat.insideZ != null; // a real coach behind you: turn all the way round
+      c.yaw -= input.dx * 0.004;
+      if (!round) c.yaw = clamp(c.yaw, -20 * DEG, 200 * DEG); // forward along the train … back down it
       c.pitch = clamp(c.pitch - input.dy * 0.004, -45 * DEG, 35 * DEG);
       c.zoom = clamp(c.zoom * (1 + input.wheel * 0.001), 0.45, 1);
       const sway = Math.min(game.train.speedMps / 25, 1);
       const t = state.clock.elapsedTime;
-      const [ex, ey, ez] = seat.eye;
+      const [ex, ey] = seat.eye;
+      // leaning out while you look along the train or away from it, a step inside when you turn to the coach
+      const turnIn = round ? smoothstep(-Math.sin(c.yaw), -0.05, 0.6) : 0;
+      const ez = seat.eye[2] + ((seat.insideZ ?? 0) - seat.eye[2]) * turnIn;
       v.eye.set(ex, ey + Math.sin(t * 7.3) * 0.01 * sway, ez + Math.sin(t * 1.3) * 0.02 * sway);
       v.look.set(Math.cos(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), -Math.sin(c.yaw) * Math.cos(c.pitch)).add(v.eye);
       jolt(v.eye);
@@ -195,7 +202,7 @@ export default function CameraRig() {
       sceneRefs.doorway.localToWorld(v.look);
       camera.position.copy(v.eye);
       camera.lookAt(v.look);
-      setFov(camera, fovSetting * c.zoom);
+      setFov(camera, fovSetting * c.zoom, round ? 0.1 : 0.25);
       return;
     }
 

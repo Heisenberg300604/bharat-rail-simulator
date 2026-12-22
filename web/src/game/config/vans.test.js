@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { vanAt, vanTurned, CONSISTS, COACH_MODELS, COACH_DOORS, RAKE_LIMITS } from './gameConfig.js';
+import { vanAt, vanTurned, acAt, hasSaloon, CONSISTS, COACH_MODELS, COACH_DOORS, RAKE_LIMITS } from './gameConfig.js';
 import { coachVariantKey } from '../world/models/coaches.js';
 import { VAN_LAYOUT, VAN_END, vanSpec } from '../world/models/vans.js';
 
@@ -81,4 +81,26 @@ test('a premium generator car repaints every colour of the plain one', () => {
   const { paint } = vanSpec('lhb-eog');
   const all = [paint.body, ...paint.bands.map((b) => b[2]), paint.strip].sort();
   for (const liv of ['humsafar', 'tejas', 'duronto']) assert.deepEqual([...COACH_MODELS[`lhb-eog-${liv}`].recolour].sort(), all, liv);
+});
+
+test('AC coaches: only in the blue ICF, and the three coach mixes keep a guard coach at both ends', () => {
+  const ac = (n, mix, liv = 'icfBlue', type = 'icf') => Array.from({ length: n }, (_, i) => acAt(type, liv, i, n, mix));
+  assert.deepEqual(ac(8), [null, null, null, 'ac2', 'ac3', null, null, null]);
+  assert.deepEqual(ac(8, 'mixed'), ac(8));
+  assert.deepEqual(ac(8, 'ac'), [null, 'ac2', 'ac2', 'ac3', 'ac3', 'ac3', 'ac3', null]);
+  assert.ok(ac(12, 'ac', 'icfUtkrisht').every((x) => x === null) && ac(12, 'ac', 'lhb', 'lhb').every((x) => x === null));
+  for (let n = RAKE_LIMITS.icf.min; n <= RAKE_LIMITS.icf.max; n++) {
+    const inner = (mix) => ac(n, mix).slice(1, -1);
+    for (const mix of ['mixed', 'sleeper', 'ac']) assert.ok(ac(n, mix)[0] === null && ac(n, mix)[n - 1] === null, `${n} ${mix}: guards at the ends`);
+    assert.ok(inner('sleeper').every((x) => x === null));
+    assert.ok(inner('ac').every(Boolean));
+    assert.ok(inner('mixed').some(Boolean) && inner('mixed')[0] === null, `${n}: mixed starts with a sleeper`);
+    if (n >= 5) assert.equal(inner('mixed').at(-1), null, `${n}: sleepers again behind the AC coaches`);
+  }
+  assert.equal(hasSaloon({ coachLivery: 'icfBlue', icfRake: 'ac' }), false, 'no Coach or Door camera without a sleeper');
+  assert.ok(hasSaloon({ coachLivery: 'icfBlue', icfRake: 'mixed' }) && hasSaloon({ coachLivery: 'red', icfRake: 'ac' }));
+  for (const k of ['ac2', 'ac3']) {
+    assert.equal(coachVariantKey('icf', 'icfBlue', k), `icf-blue-${k}`);
+    assert.ok(COACH_DOORS[`icf-${k}`] && existsSync(new URL(`../../../public/assets/models/stock/${COACH_MODELS[`icf-blue-${k}`].file}`, import.meta.url)));
+  }
 });

@@ -45,3 +45,35 @@ export function roadClearance(s, lat, radius = 0) {
 export function onRoad(s, lat, radius = 0, verge = 2.5) {
   return roadClearance(s, lat, radius) < verge;
 }
+
+const GATE_UP = 4.6; // boom line beside the up main (lateral)
+const GATE_DOWN = -10.2; // and beyond the down main
+const DOWN_MAIN = -5.3;
+
+/**
+ * Where a level crossing's tracks and boom gates are. `extra` = the 3rd/4th running lines (trackLayout.extraLines; pass [] for Classic
+ * scenery, which has none). → { tracks: laterals of every track crossed, gateUp, gateDown }
+ */
+export function crossingGates(lc, extra = []) {
+  const tracks = [0, DOWN_MAIN];
+  let gateUp = GATE_UP;
+  let gateDown = GATE_DOWN;
+  for (const l of extra) {
+    if (lc.s < l.from || lc.s > l.to) continue;
+    const e = l.offsetAt(lc.s);
+    tracks.push(e);
+    if (l.extra.side === 'up') gateUp = Math.max(gateUp, e + GATE_UP);
+    else gateDown = Math.min(gateDown, e + (GATE_DOWN - DOWN_MAIN));
+  }
+  return { tracks, gateUp, gateDown };
+}
+
+const RAMP_FLAT = 2.4; // m beyond the outermost track centre that the road stays level with the rails
+const RAMP = 9; // m of slope down to the ordinary road
+/** Road height (above the road base) at lateral `lat` of a crossing over `tracks`: level with every rail, then an even slope. */
+export function crossingRoadY(lat, tracks, top, low = 0.06) {
+  const hi = Math.max(...tracks) + RAMP_FLAT;
+  const lo = Math.min(...tracks) - RAMP_FLAT;
+  const d = lat > hi ? lat - hi : lat < lo ? lo - lat : 0;
+  return top + (low - top) * smoothstep(0, RAMP, d);
+}

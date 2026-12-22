@@ -16,17 +16,18 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { game, formation, useQuality, useGameValue } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { mainLine, extraLines } from '../../world/trackLayout.js';
-import { DOWN_LINE_OFFSET } from '../../routes/stationLayouts.js';
 import { ROAD, LEVEL_CROSSINGS, TRACK, STATIONS } from '../../config/gameConfig.js';
 import { terrain } from '../../world/terrain.js';
-import { highwayOffset, crossRoadSpan, ROAD_END_VEER } from '../../world/roadLayout.js';
+import { highwayOffset, crossRoadSpan, ROAD_END_VEER, CROSS_HALF_WIDTH, crossingGates, crossingRoadY } from '../../world/roadLayout.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
 import { seededRandom } from '../../world/geometry.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { VEHICLE_TYPES, createVehicleMaterial } from '../../world/models/roadVehicles.js';
+import { buildCrossing, buildBoom, buildDrops, buildWhistleBoardRich, crossingAtlas, HUMP_AT, PAVE } from '../../world/models/levelCrossing.js';
 import { createTraffic, stepTraffic, placeAlongLane } from '../../simulation/roadTraffic.js';
 import { createGlowMaterial, createPoolMaterial, makeGlowMesh, setGlow, disposeGlowMaterial } from '../../world/glow.js';
 import { envState, onEnvironmentChange } from '../../world/environment.js';
@@ -43,8 +44,6 @@ const _v = new THREE.Vector3();
 
 const LANE = 1.8;
 const KERB_SHIFT = 1.3; // kerbside vehicles (A3: bicycles, rickshaws, carts) ride this far left of the lane centre
-const GATE_UP = 4.6; // boom post lateral on the up (left) side
-const GATE_DOWN = -10.2; // and beyond the down line
 
 // Drawing only the traffic near the camera (the IDM still runs for every vehicle).
 const CULL_MARGIN = 60; // m beyond the preset's sceneryDistance, like the streetlights
@@ -323,23 +322,34 @@ function buildRoadNetwork(rich = false) {
     lanes[a].crossing = { lo, hi, dir: -1 };
     lanes[b] = makePath(offsetPath([...pts].reverse(), LANE));
     lanes[b].crossing = { lo, hi, dir: 1 };
-    surfaces.push(ribbon(pts, 3.8, (k) => crossingY(lats[k])));
-    markings.push(...dashes(pts.filter((_, k) => Math.abs(lats[k]) > 14)));
-    // stop lines in front of each boom while the gates are down
     // MT1 (Rich scenery): the booms stand beyond any extra line that crosses here
-    let gateUp = GATE_UP;
-    let gateDown = GATE_DOWN;
+    const gates = crossingGates(lc, rich ? extraLines : []);
+    const { gateUp, gateDown, tracks } = gates;
+    const yAt = rich ? richCrossingY(tracks, gateUp, gateDown) : crossingY;
+    lanes[a].crossing.yAt = yAt;
+    lanes[b].crossing.yAt = yAt;
     if (rich) {
-      for (const l of extraLines) {
-        if (lc.s < l.from || lc.s > l.to) continue;
-        const e = l.offsetAt(lc.s);
-        if (l.extra.side === 'up') gateUp = Math.max(gateUp, e + GATE_UP);
-        else gateDown = Math.min(gateDown, e + (GATE_DOWN - DOWN_LINE_OFFSET));
-      }
+      // asphalt up to the block paving (levelCrossing.js), in short steps where the road climbs
+      const at = (lat) => [p.x + p.lx * lat, p.z + p.lz * lat];
+      const road = (from, to) => {
+        const l = [from];
+        while (l[l.length - 1] > to + 1e-6) {
+          const here = l[l.length - 1];
+          l.push(Math.max(to, here - (here > gateUp + 16 || here < gateDown - 16 ? 4 : 0.5)));
+        }
+        surfaces.push(ribbon(l.map(at), CROSS_HALF_WIDTH, (k) => yAt(l[k])));
+      };
+      road(hi, Math.max(...tracks) + PAVE);
+      road(Math.min(...tracks) - PAVE, lo);
+      markings.push(crossingMarks(p, yAt, [...dashes(pts.filter((_, k) => lats[k] > gateUp + 14)), ...dashes(pts.filter((_, k) => lats[k] < gateDown - 14))], gateUp, gateDown));
+    } else {
+      surfaces.push(ribbon(pts, 3.8, (k) => crossingY(lats[k])));
+      markings.push(...dashes(pts.filter((_, k) => Math.abs(lats[k]) > 14)));
     }
+    // stop lines in front of each boom while the gates are down
     stops[a] = [hi - (gateUp + 3.2)];
     stops[b] = [-(gateDown - 3.2) + lo];
-    return { ...lc, index: i, x: p.x, z: p.z, lx: p.lx, lz: p.lz, heading: p.heading, laneA: a, laneB: b, gateUp, gateDown };
+    return { ...lc, index: i, x: p.x, z: p.z, lx: p.lx, lz: p.lz, heading: p.heading, laneA: a, laneB: b, gateUp, gateDown, gates, yAt, span: [lo, hi] };
   });
   // streetlights on the track side of the highway, arm reaching over the road
   const lights = [];
@@ -352,7 +362,46 @@ function buildRoadNetwork(rich = false) {
   return { lanes, surfaces, markings, stops, lights, crossings };
 }
 
-/** Road height across a level crossing: ramps up so the road meets the rail tops. */
+const HUMP = 0.07;
+/** Rich scenery: the road climbs evenly to the rails of every line it crosses, with a speed breaker before each gate. */
+function richCrossingY(tracks, gateUp, gateDown) {
+  const top = TRACK.railTop - 0.01;
+  const bump = (d) => (Math.abs(d) < 1 ? HUMP * Math.cos((d * Math.PI) / 2) ** 2 : 0);
+  return (lat) => crossingRoadY(lat, tracks, top) + bump(lat - gateUp - HUMP_AT) + bump(lat - gateDown + HUMP_AT);
+}
+
+/** Painted stop lines and speed-breaker stripes of one crossing, merged with its centre dashes (one draw call). `p` = the crossing's pose. */
+function crossingMarks(p, yAt, dashGeos, gateUp, gateDown) {
+  const pos = [];
+  const tx = -p.lz; // along the track (+s); lateral + is (lx, lz)
+  const tz = p.lx;
+  const quad = (x0, x1, lat0, lat1) => {
+    const v = [[x0, lat0], [x1, lat0], [x1, lat1], [x0, lat1]].map(([x, lat]) => [p.x + p.lx * lat + tx * x, yAt(lat) + 0.012, p.z + p.lz * lat + tz * x]);
+    for (const i of [0, 1, 2, 0, 2, 3]) pos.push(...v[i]);
+  };
+  for (const [gate, s] of [[gateUp, 1], [gateDown, -1]]) {
+    // India drives on the left: the approach lane is on the +x side for the up gate, −x for the down gate
+    quad(Math.min(0.15 * s, 3.6 * s), Math.max(0.15 * s, 3.6 * s), gate + s * 2.2 - 0.17, gate + s * 2.2 + 0.17);
+    const h = gate + s * HUMP_AT;
+    // painted as a chequered band, two rows (a plain row of bars reads as a zebra crossing)
+    for (let k = 0; k < 14; k++) quad(-3.5 + k * 0.5, -3 + k * 0.5, h + (k % 2 ? -0.5 : 0), h + (k % 2 ? 0 : 0.5));
+  }
+  const marks = new THREE.BufferGeometry();
+  marks.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  marks.computeVertexNormals();
+  if (marks.attributes.normal.getY(0) < 0) {
+    for (let i = 0; i < pos.length; i += 9) for (let k = 0; k < 3; k++) [pos[i + 3 + k], pos[i + 6 + k]] = [pos[i + 6 + k], pos[i + 3 + k]];
+    marks.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    marks.computeVertexNormals();
+  }
+  const parts = [marks, ...dashGeos.map((g) => g.toNonIndexed())];
+  const out = mergeGeometries(parts, false);
+  out.computeBoundingSphere();
+  [...parts, ...dashGeos].forEach((g) => g.dispose());
+  return out;
+}
+
+/** Classic scenery: road height across a level crossing, ramps up so the road meets the rail tops. */
 function crossingY(lat) {
   if (lat < 3.5 && lat > -9) return TRACK.railTop - 0.01;
   if (lat < 6 && lat > -11.5) return 0.35;
@@ -468,6 +517,27 @@ export default function Road() {
   const rich = useGameValue((st) => st.settings.scenery) !== 'classic' && !quality.forceClassic;
   const net = useMemo(() => buildRoadNetwork(rich), [rich]);
   const furniture = useMemo(() => crossingFurniture(net.crossings), [net]);
+  // Rich scenery: the new crossing (levelCrossing.js), one mesh of fixed parts each, two booms with their red drops, one shared sign atlas
+  const crossings = useMemo(() => {
+    if (!rich || !net.crossings.length) return null;
+    return {
+      list: net.crossings.map((lc, index) => buildCrossing({ gates: lc.gates, yAt: lc.yAt, half: CROSS_HALF_WIDTH, span: lc.span, index })),
+      boom: buildBoom(),
+      drops: buildDrops(),
+      board: buildWhistleBoardRich(),
+      map: crossingAtlas(net.crossings.map((lc) => lc.id), STATIONS[0]?.regionalScript),
+    };
+  }, [net, rich]);
+  useEffect(
+    () => () => {
+      if (!crossings) return;
+      for (const g of [...crossings.list.map((c) => c.fixed), crossings.boom, crossings.drops, crossings.board]) g.dispose();
+      crossings.map.dispose();
+    },
+    [crossings],
+  );
+  const crossingMat = useMemo(() => (crossings ? litMaterial({ vertexColors: true, map: crossings.map, roughness: 0.75 }, cheap) : null), [crossings, cheap]);
+  useEffect(() => () => crossingMat?.dispose(), [crossingMat]);
   const traffic = useMemo(() => buildFleet(net.lanes, quality.sceneryDensity, rich), [net, quality.sceneryDensity, rich]);
 
   // One InstancedMesh per vehicle type. Only the vehicles near the camera are
@@ -525,7 +595,19 @@ export default function Road() {
     }
     // twin red flashers on each boom post (visible by day too)
     const flashItems = [];
-    for (const f of furniture) {
+    if (crossings) {
+      net.crossings.forEach((lc, i) => {
+        const c = crossings.list[i];
+        const world = ({ x, y, z }) => ({ x: lc.x - lc.lz * x - lc.lx * z, y, z: lc.z + lc.lx * x - lc.lz * z }); // crossing frame → road group
+        for (const f of c.flash) flashItems.push({ ...world(f), size: 1.4, color: '#ff2a1a' });
+        for (const l of c.lamps) {
+          glowItems.push({ ...world(l), size: 4, color: '#fff0d8' });
+          poolItems.push({ ...world(l), y: lc.yAt(lc.gateUp) + 0.02, size: 15, color: '#ffe6c0' });
+        }
+        glowItems.push({ ...world(c.porch), size: 1.8, color: '#ffd9a0' });
+        poolItems.push({ ...world(c.porch), y: 0.12, size: 9, color: '#ffd9a0' }); // the lodge's porch lamp on the ground
+      });
+    } else for (const f of furniture) {
       for (const post of [f.postUp, f.postDown]) {
         const c = Math.cos(post.yaw);
         const sn = -Math.sin(post.yaw);
@@ -540,7 +622,7 @@ export default function Road() {
       veh: makeGlowMesh([], createGlowMaterial({ day: 0.0, night: 1.1 }), { maxCount: traffic.vehicles.length * 4 }),
       flash: makeGlowMesh(flashItems, flashMat),
     };
-  }, [net, traffic, furniture]);
+  }, [net, traffic, furniture, crossings]);
   // vehicle lamp colours (the same values setGlow made from the strings) and upload tracking
   const vehLamps = useMemo(
     () => ({
@@ -599,6 +681,7 @@ export default function Road() {
   const lightItems = useMemo(() => net.lights.map((l) => ({ x: l.x, y: 0, z: l.z, yaw: l.yaw })), [net]);
 
   const booms = useRef([]);
+  const drops = useRef([]);
   const gates = useRef(net.crossings.map(() => ({ angle: 1.35, closing: false })));
   const o = useMemo(() => ({ x: 0, z: 0, yaw: 0 }), []);
   const bounds = useMemo(() => laneBounds(net.lanes), [net]);
@@ -660,18 +743,26 @@ export default function Road() {
       }
       const fx = Math.cos(lc.heading);
       const fz = Math.sin(lc.heading);
+      const pivot = crossings?.list[i].boom;
+      const px = pivot ? pivot[0].x : 3.5;
+      for (let k = 0; k < 2; k++) {
+        const d = drops.current[i * 2 + k];
+        if (!d) continue;
+        d.visible = g.angle < 1; // the red drops fold up against the boom as it lifts
+        d.scale.y = Math.max(0.05, 1 - g.angle);
+      }
       const up = booms.current[i * 2];
       if (up) {
-        up.position.set(lc.x + lc.lx * lc.gateUp + fx * 3.5, 1.25, lc.z + lc.lz * lc.gateUp + fz * 3.5);
+        up.position.set(lc.x + lc.lx * lc.gateUp + fx * px, pivot ? pivot[0].y : 1.25, lc.z + lc.lz * lc.gateUp + fz * px);
         _quat.setFromAxisAngle(_up, -lc.heading + Math.PI);
         _qRot.setFromAxisAngle(_zAxis, g.angle);
         up.quaternion.copy(_quat).multiply(_qRot);
       }
       const down = booms.current[i * 2 + 1];
       if (down) {
-        down.position.set(lc.x + lc.lx * lc.gateDown - fx * 3.5, 1.25, lc.z + lc.lz * lc.gateDown - fz * 3.5);
+        down.position.set(lc.x + lc.lx * lc.gateDown - fx * px, pivot ? pivot[1].y : 1.25, lc.z + lc.lz * lc.gateDown - fz * px);
         _quat.setFromAxisAngle(_up, -lc.heading);
-        _qRot.setFromAxisAngle(_zAxis, -g.angle);
+        _qRot.setFromAxisAngle(_zAxis, g.angle); // was −angle: this boom used to open down into the ground
         down.quaternion.copy(_quat).multiply(_qRot);
       }
     }
@@ -756,7 +847,7 @@ export default function Road() {
         let y = 0.05;
         if (lane.crossing) {
           const cr = lane.crossing;
-          y = crossingY(cr.dir < 0 ? cr.hi - veh.d : cr.lo + veh.d);
+          y = cr.yAt(cr.dir < 0 ? cr.hi - veh.d : cr.lo + veh.d);
         }
         if (lit && !veh.kerb && gi < glowMax && Math.abs(o.x - cam.x) + Math.abs(o.z - cam.z) < GLOW_RANGE) {
           const reachL = veh.length / 2 + 0.1;
@@ -839,7 +930,21 @@ export default function Road() {
         <primitive key={`n${i}`} object={m} />
       ))}
 
-      {furniture.map((f, i) => (
+      {crossings && net.crossings.map((lc, i) => (
+        <group key={`lcr${i}`}>
+          <mesh position={[lc.x, 0, lc.z]} rotation={[0, -lc.heading, 0]} geometry={crossings.list[i].fixed} material={crossingMat} receiveShadow castShadow />
+          {furniture[i].boards.map((wb, k) => (
+            <mesh key={k} position={[wb.x, 0, wb.z]} rotation={[0, wb.yaw, 0]} geometry={crossings.board} material={crossingMat} />
+          ))}
+          {[0, 1].map((k) => (
+            <group key={`b${k}`} ref={(el) => (booms.current[i * 2 + k] = el)}>
+              <mesh geometry={crossings.boom} material={crossingMat} castShadow />
+              <mesh ref={(el) => (drops.current[i * 2 + k] = el)} geometry={crossings.drops} material={crossingMat} />
+            </group>
+          ))}
+        </group>
+      ))}
+      {!crossings && furniture.map((f, i) => (
         <group key={`lc${i}`}>
           <mesh position={[f.cabin.x, 0, f.cabin.z]} rotation={[0, f.cabin.yaw, 0]} geometry={assets.gateCabin} material={assets.mats.vc} receiveShadow castShadow />
           {f.boards.map((wb, k) => (

@@ -289,6 +289,31 @@ export function vanAt(type, livery, i, count) {
   return i > 0 && livery === 'lhb' ? 'slr' : 'eog';
 }
 
+/** What the passenger coaches of the blue ICF train are (setting `icfRake`; the owner's three choices, 2026-12-22). A guard coach stands at both ends in all of them. */
+export const RAKE_MIXES = {
+  mixed: { label: 'Mixed: sleeper + AC', meta: 'Guard · sleepers · AC · sleepers · guard' },
+  sleeper: { label: 'All sleeper', meta: 'Guard · sleepers · guard' },
+  ac: { label: 'All AC', meta: 'Guard · AC · guard. No Coach or Door camera yet' },
+};
+/** Does this consist offer RAKE_MIXES? Only the blue ICF has AC coach models. */
+export const hasRakeMix = (consistId) => consistFor(consistId).livery === 'icfBlue';
+/** Is there a coach to sit in (Coach and Door cameras)? The AC coaches have no saloon of their own yet. */
+export const hasSaloon = (settings) => consistFor(settings.coachLivery).passenger === true && !(hasRakeMix(settings.coachLivery) && settings.icfRake === 'ac');
+
+/**
+ * AC coaches of the blue ICF train: 'ac2' (AC 2-tier, sleeper-size sealed windows) | 'ac3' (AC 3-tier, long windows) | null.
+ * Mixed: about a third of the coaches between the vans, together in the middle (sleepers both sides from 5 coaches up); all AC: every one.
+ * AC 2-tier first, about one in four. How many of each is a game assumption.
+ */
+export function acAt(type, livery, i, count, mix = 'mixed') {
+  if (type !== 'icf' || livery !== 'icfBlue' || mix === 'sleeper' || count < 4 || i < 1 || i > count - 2) return null;
+  const between = count - 2;
+  const n = mix === 'ac' ? between : Math.max(1, Math.round(between / 3));
+  const k = i - 1 - Math.ceil((between - n) / 2);
+  if (k < 0 || k >= n) return null;
+  return k < (n < 2 ? 0 : Math.max(1, Math.round(n / 4))) ? 'ac2' : 'ac3';
+}
+
 /** Is that van turned round? Van frame: guard's end forward. SLRs have the guard outermost, the EOG its luggage end (photos). */
 export const vanTurned = (van, i) => (van === 'eog' ? i === 0 : van === 'slr' && i > 0);
 
@@ -440,7 +465,12 @@ const LHB_RED = '#c4222b'; // lhb-red.glb: red band and doors
 const LHB_GREY_BAND = '#b4b7bb'; // lhb-red.glb: grey lower and upper bands
 const EOG_PAINT = ['#b4b7bb', '#c8262b', '#4f9fdc', '#e9ad1b']; // lhb-eog.glb: body, red band, blue band, end strips
 export const COACH_MODELS = {
-  'icf-blue': { file: 'icf-blue.glb', treadDrop: 0.028, lodM: 100 }, // 76.5k triangles
+  // bayFile: the realistic sleeper saloon for the Coach and Door cameras with `interior: 'model'` (world/models/coachBay.js), fetched
+  // the first time it is needed
+  'icf-blue': { file: 'icf-blue.glb', treadDrop: 0.028, lodM: 100, bayFile: 'icf-bay.glb' }, // 76.5k triangles
+  // AC coaches built on the owner's ICF model (incoming-models/build-icf-ac.mjs); the game adds the lettering (models/acLettering.js)
+  'icf-blue-ac3': { file: 'icf-ac3.glb', treadDrop: 0.028, lodM: 100, lettering: true }, // 70.7k triangles
+  'icf-blue-ac2': { file: 'icf-ac2.glb', treadDrop: 0.028, lodM: 100, lettering: true }, // 72.8k triangles
   'icf-utkrisht': {
     file: 'icf-blue.glb',
     treadDrop: 0.028,
@@ -521,6 +551,8 @@ export const COACH_DOORS = {
   'icf-slr': { xs: [1.184, -1.036], w: 0.78, y0: 1.35, y1: 3.27, z: 1.62, style: 'inward' },
   lhb: { xs: [9.565, -9.565], w: 0.8, y0: 1.35, y1: 3.24, z: 1.62, style: 'inward' }, // IR coach doors open into the vestibule (owner, 2026-12-17)
   icf: { xs: [8.962, -8.962], w: 0.74, y0: 1.35, y1: 3.27, z: 1.615, style: 'inward' },
+  'icf-ac3': { xs: [8.419, -8.419], w: 0.74, y0: 1.35, y1: 3.27, z: 1.615, style: 'inward' }, // measured on the models
+  'icf-ac2': { xs: [8.419, -8.419], w: 0.74, y0: 1.35, y1: 3.27, z: 1.615, style: 'inward' },
   vb: { xs: [10.73, -10.73], w: 1.01, y0: 1.15, y1: 3.4, z: 1.633, style: 'slide', plug: 0.065, along: 1.03 },
   // the Vande Bharat driving car: one passenger door per side, behind the cab (its rear end)
   vbCab: { xs: [-10.73], w: 1.01, y0: 1.15, y1: 3.4, z: 1.633, style: 'slide', plug: 0.065, along: 1.03, paint: '#0a2e7a' },

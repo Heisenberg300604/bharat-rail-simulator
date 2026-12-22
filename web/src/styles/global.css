@@ -1403,7 +1403,7 @@ dialog.tdialog::backdrop {
 }
 .setting {
   display: grid;
-  grid-template-columns: minmax(130px, 165px) 1fr;
+  grid-template-columns: minmax(130px, 165px) minmax(0, 1fr); /* 0: a long choice is shortened, never wider than the window */
   align-items: center;
   gap: 12px;
   font-size: 0.88rem;

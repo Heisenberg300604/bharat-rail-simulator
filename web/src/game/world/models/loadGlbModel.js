@@ -91,7 +91,7 @@ async function downscaleTextures(materials, max) {
 }
 
 /** Copy any (possibly quantized/normalized) attribute into a plain float attribute. */
-function toFloat32(attr) {
+export function toFloat32(attr) {
   if (attr.array instanceof Float32Array && !attr.normalized && !attr.isInterleavedBufferAttribute) return attr;
   const n = attr.count;
   const size = attr.itemSize;
@@ -111,7 +111,7 @@ const cache = new Map();
  * problem with it (HTTP error, unexpected bytes, decompression or parse error) the plain
  * .glb is loaded exactly as before.
  */
-async function fetchGltf(url) {
+export async function fetchGltf(url) {
   await whenLoadAllowed();
   const gz = assetGzUrl(url);
   if (gz && typeof DecompressionStream !== 'undefined' && typeof fetch !== 'undefined') {

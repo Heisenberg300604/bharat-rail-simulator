@@ -201,6 +201,8 @@ for (const [key, liv] of Object.entries(ICF_VARIANTS)) {
   SIDE_VARIANTS[key] = ['icf', liv];
   SIDE_VARIANTS[`${key}-slr`] = ['icf', liv];
 }
+/** AC coaches of the blue ICF train (gameConfig acAt): the sleeper's shell with their own windows. */
+for (const ac of ['ac3', 'ac2']) SIDE_VARIANTS[`icf-blue-${ac}`] = ['icf', 'icfBlue', ac];
 /** LHB vans (vans.js): the grey generator car and LSLRD, and generator cars painted like their train. */
 for (const [key, liv] of [['lhb-eog', 'lhb'], ['lhb-slr', 'lhb'], ['lhb-eog-humsafar', 'humsafar'], ['lhb-eog-tejas', 'tejas'], ['lhb-eog-duronto', 'duronto']]) SIDE_VARIANTS[key] = ['lhb', liv];
 const isVanKey = (key) => key.includes('-eog') || key.endsWith('-slr');
@@ -210,7 +212,7 @@ function sideTexture(key) {
   const l = LIVERIES[liv];
   if (key === 'vb-white') return makeLhbSideTexture({ primary: l.paint2, secondary: l.paint2, label: SIDE_VARIANTS[key][2], ...boards, stripes: [[1.8, 1.93, l.paint], [3.4, 3.52, l.paint]] });
   if (type === 'lhb') return makeLhbSideTexture({ primary: l.paint, secondary: l.paint2, label: SIDE_VARIANTS[key][2], ...boards });
-  return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes });
+  return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes, ac: SIDE_VARIANTS[key][2] });
 }
 /** Variants whose parts (and side texture) exist: a variant is built on first use (getCoachVariants). */
 const builtSides = new Set();
@@ -321,12 +323,13 @@ export function vanModelParts(key, modelParts, outer) {
   return parts;
 }
 
-/** Which variant key a vehicle uses. van: 'eog' | 'slr' (or true = slr) for the vans at the rake's ends (vanAt). */
+/** Which variant key a vehicle uses. van: 'eog' | 'slr' (or true = slr) for the vans at the rake's ends (vanAt), 'ac3' | 'ac2' for the blue ICF's AC coaches (acAt). */
 export function coachVariantKey(type, livery, van = false) {
   const slr = van === true || van === 'slr';
   if (type === 'boxn' || livery === 'boxn') return 'boxn';
   if (type === 'icf' || livery === 'icfBlue' || livery === 'icfBrick' || livery === 'icfUtkrisht') {
     const key = livery === 'icfBrick' ? 'icf-brick' : livery === 'icfUtkrisht' ? 'icf-utkrisht' : 'icf-blue';
+    if ((van === 'ac3' || van === 'ac2') && key === 'icf-blue') return `${key}-${van}`;
     return slr ? `${key}-slr` : key;
   }
   if (type === 'vb' || livery === 'vandeBharat') return 'vb-white';

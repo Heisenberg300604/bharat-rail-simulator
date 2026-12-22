@@ -340,3 +340,39 @@ Planned separately once these land, because they reuse them:
 - Train Sim World railfan shots: https://live.dovetailgames.com/live/train-sim-world/articles/article/tsw2-railfan-shots
 - Derail Valley photo mode (pause time, change time of day and weather): https://manual.derailvalley.com/wiki/Photo_mode
 - TSW free camera / drone mode (forum, anecdotal): https://forums.dovetailgames.com/threads/tsw-free-camera-as-in-tsc.72955
+
+---
+
+## Interiors round 2: realistic ICF and LHB (2026-12-22, waiting for the owner's yes)
+
+**Why it looks artificial now** (seen in the Coach view on Medium, both `interior` settings)
+
+- The default `classic` interior is drawn in code. The owner's Blender interior shows only with the setting `model`.
+- Every surface in both is one flat colour: no seams, grain, wear, screws, labels or soft shadows in the corners.
+- `classic` LHB: the window is an open hole with no glass; poles hang in front of the windows.
+- `model` LHB: red outside paint shows at the window corners.
+- Passengers look like mannequins (visible elbow and knee joints, wrong-looking kurta).
+
+**What the photos show** (reference only; no photo goes into the game)
+
+| | ICF sleeper | LHB AC 3-tier |
+| --- | --- | --- |
+| Walls | cream or pale blue laminate, metal strips, teal-green posts | light grey panels |
+| Berths | blue rexine with a seam, metal front edge, chains or straps | blue rexine, metal edge, straps in blue covers |
+| Window | two per bay, horizontal bars, louvred shutters, latch plate between them | one wide sealed window, rounded corners, dark blue curtains |
+| Ceiling | black caged fans, tube lights | flat panels, lights, AC vents |
+| Fittings | tube ladders, mesh above the partitions, bottle nets, berth-number plate, red alarm chain | tube ladders, mirror, sockets, switches, bottle holders, small table |
+
+Sources: Wikimedia Commons categories *Interiors of sleeper coaches of India* and *Interiors of AC 3-tier railway coaches of India*
+(links in §8), plus image searches. The newer beige AC 3-tier Economy coach looks different and is not the target. RCF's berth
+specification (MDTS-26406) could not be opened, so sizes come from the owner's models.
+
+**Steps** (base = the owner's models; `classic` stays available)
+
+1. **R1 · One ICF bay as a sample:** new materials, berths, window, fan, ladder and fittings. Shown to the owner before anything else. **Built 2026-12-22** (only the middle bay; 0 extra draw calls, +36k triangles); approved by the owner the same day.
+2. **R2 · Whole ICF coach:** all 9 bays, aisle, ceiling, doorway; fans turn; day and night lighting. **Built 2026-12-22** (`icf-bay.glb`, `coachBay.js`; toilets are closed doors only). Doors, handles, handrails and the 360° Door camera added the same day; the owner's model is now the default interior.
+3. **R3 · LHB AC 3-tier:** the same treatment, plus curtains, glass, vents, and the red window corners fixed.
+4. **R4 · Passengers:** clothes and joints. Then `model` becomes the default, if the owner agrees.
+
+**Cost (estimate, to be measured on Medium):** about 3–6 extra draw calls and one shared texture per coach type, only in the Coach
+and Door views. Not included: Shatabdi chair car (I5), toilets.

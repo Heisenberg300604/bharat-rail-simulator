@@ -11,6 +11,7 @@ import { seededRandom } from './geometry.js';
 import { addSign, coachGuidance } from './stationSigns.js';
 import { amenitiesFor } from '../routes/stationRules.js';
 import { platformSpan } from '../routes/stationLayouts.js';
+import { buildStationFob, fobLook, fobStairRun, outside } from './stationFob.js';
 import { buildSignature, buildYardAndSheds, buildLongFob, buildHut, handPump, escalator } from './stationBuildings.js';
 
 export const PLATFORM_TOP = TRACK.railTop + 0.76; // high-level platform ≈ 760 mm above rail
@@ -283,7 +284,10 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
   const fobX = L / 2 - Math.min(70, L * 0.22);
   const fobX2 = -fobX;
   const wantFob = layout.fob && am.fob !== 'none';
-  const run = (FOB_DECK - PLATFORM_TOP) * 1.6; // classic FOB stair run
+  const big = PLATFORMS.length >= 3 && L >= 400;
+  const fobW = big ? 6 : 4; // deck width: 6 m at big stations, about 12 ft at small ones (docs/STATIONS_ROUND3_PLAN.md)
+  const fobFoot = fobX - fobW / 2 - fobStairRun(FOB_DECK - PLATFORM_TOP); // where the platform stairs start
+  const wantEsc = (pf) => am.escalators && Math.abs(pf.lat[1] - pf.lat[0]) >= 7.5;
   const zBack = zOf(PLATFORMS[0].lat[1]);
   const zRight = Math.max(...PLATFORMS.flatMap((p) => p.lat.map(zOf)), ...layout.tracks.map((t) => zOf(t.offset) + 2));
   const trackZ = [0, -5.3, ...layout.tracks.map((t) => t.offset)].map(zOf);
@@ -299,9 +303,13 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
     const width = z1 - z0;
     const C = Math.max(20, Math.min(layout.canopy, Lp - 60, am.canopyMax));
     const bay = (x) => -C / 2 + 5 + 10 * Math.round((x + C / 2 - 5) / 10); // centre of the canopy bay nearest x
-    const inCanopy = (x, m = 3) => Math.abs(x) <= C / 2 - m;
+    const inCanopy = (x, m = 3) => Math.abs(x) <= C / 2 - m && roofed(x, 1);
     const reserved = [];
     const free = (x, hw) => !reserved.some(([a, c]) => x + hw > a && x - hw < c);
+    // the platform roof stops where a bridge stair climbs through it (the stair has its own roof)
+    const cuts = wantFob ? [[fobFoot + 1.2, fobX + fobW / 2 + 0.6]] : [];
+    if (station.signature === 'vijayawada' && i > 0) cuts.push([fobX2 - 3.6, fobX2 + 3 + fobStairRun(FOB_DECK - PLATFORM_TOP) - 1.2]);
+    const roofed = (x, m = 0.2) => !cuts.some(([a, c]) => x + m > a && x - m < c);
 
     // platform body, surface, coping, yellow safety line; tactile path (NSG-1/2) 1.8 m from the edge
     b.box([x0, x1], [0, PLATFORM_TOP - 0.05], [z0, z1], '#b9b1a4', { mat: 'platform', uvScale: 6 });
@@ -320,6 +328,7 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
     // canopy (a tin shelter at a country halt)
     const roofCol = country ? '#8d9499' : style.roof;
     for (let x = -C / 2; x <= C / 2 + 1e-6; x += 10) {
+      if (!roofed(x)) continue;
       b.box([x - 0.15, x + 0.15], [PLATFORM_TOP, CANOPY_H], [zm - 0.15, zm + 0.15], country ? '#5a6066' : style.canopy);
       b.box([x - 0.08, x + 0.08], [CANOPY_H - 0.6, CANOPY_H], [zm - width / 2 + 1, zm + width / 2 - 1], country ? '#5a6066' : style.canopy);
       // tertiary name boards: round, tricolour, centre 2 m above the platform, on every other post (RB 2023)
@@ -327,12 +336,15 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
         for (const s of [-1, 1]) sign('disc', { w: 1, pos: [x, PLATFORM_TOP + 2.0, zm + s * 0.17], rotY: s > 0 ? 0 : Math.PI, double: false, disc: true });
       }
     }
-    b.box([-C / 2 - 2, C / 2 + 2], [CANOPY_H, CANOPY_H + 0.18], [z0 + 0.3, z1 - 0.3], roofCol, { mat: 'roof' });
-    if (!country) {
-      b.box([-C / 2 - 2, C / 2 + 2], [CANOPY_H - 0.35, CANOPY_H], [z0 + 0.3, z0 + 0.45], style.trim);
-      b.box([-C / 2 - 2, C / 2 + 2], [CANOPY_H - 0.35, CANOPY_H], [z1 - 0.45, z1 - 0.3], style.trim);
+    for (const [ra, rb] of outside(-C / 2 - 2, C / 2 + 2, cuts)) {
+      b.box([ra, rb], [CANOPY_H, CANOPY_H + 0.18], [z0 + 0.3, z1 - 0.3], roofCol, { mat: 'roof' });
+      if (!country) {
+        b.box([ra, rb], [CANOPY_H - 0.35, CANOPY_H], [z0 + 0.3, z0 + 0.45], style.trim);
+        b.box([ra, rb], [CANOPY_H - 0.35, CANOPY_H], [z1 - 0.45, z1 - 0.3], style.trim);
+      }
     }
     for (let x = -C / 2 + 5; x < C / 2; x += 10) {
+      if (!roofed(x, 0.8)) continue;
       for (const zt of [z0 + 2.2, z1 - 2.2]) {
         if (country && zt !== z0 + 2.2) continue;
         b.box([x - 0.6, x + 0.6], [CANOPY_H - 0.62, CANOPY_H - 0.56], [zt - 0.05, zt + 0.05], '#f4f1e6', { mat: 'lamp' });
@@ -341,7 +353,7 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
     }
 
     // FOB stairs (and escalators) keep the platform clear around them
-    if (wantFob) reserved.push([fobX - 2 - run - 1.5, fobX + 1]);
+    if (wantFob) reserved.push([fobFoot - 1.5, fobX + fobW / 2 + 0.6]);
     // the secondary name board, mid-platform, parallel to the track (RB: on long platforms)
     const xs = bay(-45);
     if (inCanopy(xs, 4) && !country) {
@@ -399,6 +411,7 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
       // ceiling fans in every other canopy bay, one or two across the platform
       const fanZ = width > 7 ? [zm - width / 4, zm + width / 4] : [zm + 1.2];
       for (let x = -C / 2 + 5; x < C / 2; x += 20) {
+        if (!roofed(x, 0.9)) continue;
         for (const fz of fanZ) {
           b.box([x - 0.02, x + 0.02], [CANOPY_H - 0.75, CANOPY_H], [fz - 0.02, fz + 0.02], '#3b3b3b'); // down-rod
           b.cylinder({ radius: 0.11, length: 0.14, position: [x, CANOPY_H - 0.8, fz], color: '#e9e6dc', segments: 10 });
@@ -568,6 +581,7 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
       const cg = cgAll[pf.id];
       const yc = CANOPY_H - 1.26;
       for (let x = -C / 2 + 18, k = 0; x < C / 2; x += 24, k++) {
+        if (!roofed(x, 0.6)) continue;
         b.box([x - 0.03, x + 0.03], [CANOPY_H - 1.1, CANOPY_H], [zm - 0.4, zm - 0.35], '#222');
         b.box([x - 0.03, x + 0.03], [CANOPY_H - 1.1, CANOPY_H], [zm + 0.35, zm + 0.4], '#222');
         b.box([x - 0.45, x + 0.45], [CANOPY_H - 1.42, CANOPY_H - 1.1], [zm - 0.7, zm + 0.7], '#141414');
@@ -594,6 +608,7 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
     // CCTV domes along the canopy fascia (NSG-1/2)
     if (am.cctv) {
       for (let x = -C / 2 + 20; x < C / 2; x += 40) {
+        if (!roofed(x)) continue;
         for (const zc of [z0 + 0.9, z1 - 0.9]) {
           b.box([x - 0.05, x + 0.05], [CANOPY_H - 0.5, CANOPY_H], [zc - 0.05, zc + 0.05], '#333');
           b.add(new THREE.SphereGeometry(0.12, 8, 4, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), { color: '#1d1d1d', position: [x, CANOPY_H - 0.5, zc] });
@@ -612,6 +627,7 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
     for (let k = 0; ; k++) {
       const x = bay(-C / 2 + 30 + 100 * k);
       if (x > C / 2 - 5) break;
+      if (!roofed(x, 0.8)) continue;
       numberXs.push(x);
       hangingSign(b, sign, atlas.rects.pf[pf.id], x, zm, 0.635, 0.635);
     }
@@ -624,7 +640,7 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
     }
     // lamp posts beyond the canopy, with a tertiary board on each; none where the end boards stand
     for (let x = x0 + 12; x < x1; x += 24) {
-      if (Math.abs(x) < C / 2 + 3 || x > x1 - 9) continue;
+      if (Math.abs(x) < C / 2 + 3 || x > x1 - 9 || (cuts.length && !roofed(x, 0.8))) continue;
       b.box([x - 0.08, x + 0.08], [PLATFORM_TOP, PLATFORM_TOP + 5.2], [zm - 0.08, zm + 0.08], '#5b6066');
       b.box([x - 0.25, x + 0.25], [PLATFORM_TOP + 5.1, PLATFORM_TOP + 5.3], [zm - 0.5, zm + 0.5], '#e9e6dc', { mat: 'lamp' });
       lights.posts.push({ x, y: PLATFORM_TOP + 5.0, z: zm });
@@ -644,20 +660,26 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
     const allLat = PLATFORMS.flatMap((p) => p.lat);
     const zMin = zOf(Math.max(...allLat)) - 2;
     const zMax = zOf(Math.min(...allLat)) + 1;
-    b.box([fobX - 2, fobX + 2], [FOB_DECK, FOB_DECK + 0.4], [zMin, zMax], '#c9c2b4');
-    b.box([fobX - 2, fobX + 2], [FOB_DECK + 0.4, FOB_DECK + 1.5], [zMin, zMin + 0.12], '#d8d0c0');
-    b.box([fobX - 2, fobX + 2], [FOB_DECK + 0.4, FOB_DECK + 1.5], [zMax - 0.12, zMax], '#d8d0c0');
-    if (am.fob === 'covered') b.box([fobX - 2.3, fobX + 2.3], [FOB_DECK + 3.0, FOB_DECK + 3.15], [zMin, zMax], style.roof, { mat: 'roof' });
-    for (const pf of PLATFORMS) {
-      const zm = (zOf(pf.lat[0]) + zOf(pf.lat[1])) / 2;
-      b.box([fobX - 0.3, fobX + 0.3], [PLATFORM_TOP, FOB_DECK], [zm - 0.3, zm + 0.3], style.canopy);
-      const len = Math.hypot(run, FOB_DECK - PLATFORM_TOP);
-      floor.blocks.push([fobX - 2 - run, fobX - 1.7, zm + 0.5, zm + 2.7]);
-      b.add(new THREE.BoxGeometry(len, 0.3, 2.2), { color: '#bfb7a8', position: [fobX - 2 - run / 2, (PLATFORM_TOP + FOB_DECK) / 2, zm + 1.6], rotation: [0, 0, Math.atan2(FOB_DECK - PLATFORM_TOP, run)] });
-      if (am.escalators && Math.abs(pf.lat[1] - pf.lat[0]) >= 7.5) {
-        escalator(b, fobX - 2, zm - 1.7, FOB_DECK);
-        floor.blocks.push([fobX - 3 - (FOB_DECK - PLATFORM_TOP) * 1.73, fobX - 1, zm - 2.5, zm - 0.9]);
-      }
+    const mids = PLATFORMS.map((pf) => ({ pf, zm: (zOf(pf.lat[0]) + zOf(pf.lat[1])) / 2 }));
+    const stairW = big ? 2.8 : 2.2;
+    const { blocks } = buildStationFob(b, {
+      x: fobX,
+      width: fobW,
+      deckY: FOB_DECK,
+      z0: zMin,
+      z1: zMax,
+      covered: am.fob === 'covered',
+      look: fobLook(style),
+      lights,
+      towers: mids.map(({ zm }) => ({ z: zm, deep: 0.9, y0: PLATFORM_TOP })),
+      // beside an escalator the stair takes the other half of the platform, else it stands in the middle
+      stairs: mids.map(({ pf, zm }) => (wantEsc(pf) ? { side: -1, z0: zm + 0.4, z1: zm + 2.8, y0: PLATFORM_TOP } : { side: -1, z0: zm - stairW / 2, z1: zm + stairW / 2, y0: PLATFORM_TOP })),
+    });
+    floor.blocks.push(...blocks);
+    for (const { pf, zm } of mids) {
+      if (!wantEsc(pf)) continue;
+      escalator(b, fobX - fobW / 2, zm - 1.7, FOB_DECK);
+      floor.blocks.push([fobX - fobW / 2 - 1 - (FOB_DECK - PLATFORM_TOP) * 1.73, fobX - 1, zm - 2.5, zm - 0.9]);
     }
   }
 

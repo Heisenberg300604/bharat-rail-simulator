@@ -5,7 +5,7 @@
 // immutable *snapshot* that we publish only when needed — ~10×/s for the HUD,
 // immediately for menu/screen changes.
 import { useSyncExternalStore } from 'react';
-import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, EXTRA_TRAFFIC, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, playerConsist, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
+import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, EXTRA_TRAFFIC, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, playerConsist, hasSaloon, RAKE_MIXES, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
 import { createRunStats, summarizeRunStats } from '../simulation/runStats.js';
 import { createRecords } from './records.js';
 import { createTrips, timeOfDayAt } from '../network/trip.js';
@@ -47,6 +47,7 @@ import {
 } from '../simulation/journeyManager.js';
 import { audioEngine } from '../audio/audioEngine.js';
 import { pauseAnnouncements, stopAnnouncements } from '../audio/announcements.js';
+import { interiorFor } from './interiorDefault.js';
 import { detectQuality } from './detectQuality.js';
 import { TIME_OF_DAY, WEATHER } from '../world/environment.js';
 import { createWeatherTimeline, weatherAt, climateFor } from '../simulation/weatherTimeline.js';
@@ -169,9 +170,10 @@ function loadSettings() {
     scenery: 'rich', // 'rich' (dense Indian towns, villages, trees, animals) | 'classic' (the original sparse lineside)
     people: 'real', // 'real' (LIVING_WORLD_PLAN L1: detailed near people, lamp light, walkers that avoid things) | 'classic' (the original people)
     stations: 'real', // 'real' (STATION_REALISM_PLAN: RB signage, category amenities, signature buildings, sheds, food stalls) | 'classic' (the original stations)
-    interior: 'classic', // coach + door views: 'model' (the owner's Blender coach inside, plan I1/I2) | 'classic' (the original)
+    ...interiorFor({}, detectQuality()), // coach + door views: interior 'model' (default: the owner's Blender coach inside) | 'classic' (the original)
     autoQuality: 'on', // 'on' | 'off': step the graphics preset down by itself when the game can't hold its frame rate (lowerQualityAuto)
     coachCount: null, // passenger rake length chosen by the player (RAKE_LIMITS); null = the consist's own (8)
+    icfRake: 'mixed', // blue ICF passenger coaches (RAKE_MIXES): 'mixed' | 'sleeper' | 'ac'
     wagonCount: null, // freight wagons chosen by the player; null = the consist's own (20)
   };
   try {
@@ -191,8 +193,9 @@ function loadSettings() {
     if (!['rich', 'classic'].includes(merged.scenery)) merged.scenery = defaults.scenery;
     if (!['real', 'classic'].includes(merged.stations)) merged.stations = defaults.stations;
     if (!['real', 'classic'].includes(merged.people)) merged.people = defaults.people;
-    if (!['model', 'classic'].includes(merged.interior)) merged.interior = defaults.interior;
+    Object.assign(merged, interiorFor(saved, merged.quality));
     if (!['on', 'off'].includes(merged.autoQuality)) merged.autoQuality = defaults.autoQuality;
+    if (!Object.hasOwn(RAKE_MIXES, merged.icfRake)) merged.icfRake = defaults.icfRake;
     for (const k of ['coachCount', 'wagonCount']) if (!Number.isInteger(merged[k])) merged[k] = null; // clamped to RAKE_LIMITS where used
     return merged;
   } catch {
@@ -848,11 +851,11 @@ export function exitPhotoMode() {
 const CAMERA_ORDER = ['cab', 'interior', 'door', 'rear', 'orbit', 'trackside']; // C cycles these
 /** Cameras chosen by their own key or the camera picker, outside the C cycle. */
 export const EXTRA_CAMERAS = ['drone', 'chase', 'bird'];
-/** Cameras available with the current consist (no coach interior/doorway on a freight train). */
+/** Cameras available with the current consist (no coach interior/doorway on a freight or all-AC train). */
 function cameraAvailable(mode) {
   const c = consistFor(game.settings.coachLivery);
   if (mode === 'door' && c.noDoorView) return false; // Vande Bharat: no door camera (owner, 2026-12-17)
-  return c.passenger || (mode !== 'interior' && mode !== 'door');
+  return hasSaloon(game.settings) || (mode !== 'interior' && mode !== 'door');
 }
 export function toggleCamera() {
   let i = CAMERA_ORDER.indexOf(game.cameraMode);
@@ -959,10 +962,10 @@ export function updateSettings(patch) {
     const c = playerConsist(game.settings);
     game.train.mass = trainMass(game.trainCfg, c.count);
     game.train.minDistance = formation.totalLength + 5;
-    // a freight train has no coach to sit in or doorway to stand in
-    if (!c.passenger && (game.cameraMode === 'interior' || game.cameraMode === 'door')) game.cameraMode = 'cab';
     if (c.noDoorView && game.cameraMode === 'door') game.cameraMode = 'interior';
   }
+  // a freight train, or one of AC coaches only, has no coach to sit in or doorway to stand in
+  if (!hasSaloon(game.settings) && (game.cameraMode === 'interior' || game.cameraMode === 'door')) game.cameraMode = 'cab';
   if (prev.difficulty !== game.settings.difficulty) refreshJourneyCfg(game.settings.difficulty);
   audioEngine.setVolume(game.settings.volume, game.settings.muted);
   saveSettings();

@@ -67,6 +67,18 @@ export class ModelBuilder {
     return this.add(geo, { ...opts, color, position, rotation });
   }
 
+  /** A straight bar of rectangular section (`w` wide, `h` deep) between two points: braces, rafters, sloping handrails. */
+  beam(p0, p1, w, h, color, opts = {}) {
+    const from = new THREE.Vector3(...p0);
+    const x = new THREE.Vector3(...p1).sub(from);
+    const len = x.length();
+    x.divideScalar(len);
+    const z = new THREE.Vector3().crossVectors(x, Math.abs(x.y) > 0.99 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0)).normalize();
+    const y = new THREE.Vector3().crossVectors(z, x);
+    const matrix = new THREE.Matrix4().makeBasis(x, y, z).setPosition(from.addScaledVector(x, len / 2));
+    return this.add(new THREE.BoxGeometry(len, h, w), { ...opts, color, matrix });
+  }
+
   /**
    * Prism: a 2D outline in the X/Y plane extruded along Z from z0 to z1.
    * Great for side profiles (e.g. a locomotive's sloped cab front).

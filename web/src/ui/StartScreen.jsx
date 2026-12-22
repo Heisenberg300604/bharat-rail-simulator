@@ -6,14 +6,14 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { consumeDispatchOnTitle, game, startJourney, updateSettings, records, startLesson, trips, useGameValue } from '../game/state/gameStore.js';
 import { LESSONS } from '../game/simulation/driverSchool.js';
-import { LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE, DIFFICULTY, difficultyFor, rakeCount } from '../game/config/gameConfig.js';
+import { LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE, DIFFICULTY, difficultyFor, rakeCount, hasRakeMix } from '../game/config/gameConfig.js';
 import { routeSummaries } from '../game/routes/activeRoute.js';
 import ControlsTable from './ControlsTable.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
 import { filterRoutes, RouteList, RouteDetail } from './RoutePicker.jsx';
 import NetworkMap from './NetworkMap.jsx';
 import CustomSelect from './CustomSelect.jsx';
-import RakeLengthStepper from './RakeLengthStepper.jsx';
+import RakeLengthStepper, { RAKE_MIX_OPTIONS } from './RakeLengthStepper.jsx';
 import Modal from './Modal.jsx';
 import SettingsPanel from './SettingsPanel.jsx';
 import { IconBack, IconHelp, IconNetwork, IconPlay, IconRecords, IconSchool, IconSettings } from './HudIcons.jsx';
@@ -473,6 +473,19 @@ export default memo(function StartScreen() {
                     <span className="setup__field-label">Train length</span>
                     <RakeLengthStepper settings={settings} />
                   </div>
+
+                  {hasRakeMix(settings.coachLivery) && (
+                    <div className="setup__field">
+                      <span className="setup__field-label">Coach mix</span>
+                      <CustomSelect
+                        ariaLabel="Coach mix"
+                        value={settings.icfRake}
+                        options={RAKE_MIX_OPTIONS}
+                        accent={ROUTE.meta.accent ?? '#f2a93b'}
+                        onChange={(icfRake) => updateSettings({ icfRake })}
+                      />
+                    </div>
+                  )}
 
                   {freightOnGhat && <p className="setup__note">Two WAG-9 bankers will push from the rear up the 1 in 37 ghat.</p>}
 
