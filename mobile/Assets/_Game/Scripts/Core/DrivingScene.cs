@@ -25,6 +25,10 @@ namespace BharatRailSim.Core
         // Added at runtime when not assigned in the scene (P3 world parts).
         public StructuresBuilder structures;
         public TrackBoards boards;
+        private LinesideBoards linesideBoards;
+        private TrackMachines machines;
+        private CrowdRenderer crowd;
+        private BoardingView boarding;
         public Landmarks landmarks;
         public Atmosphere atmosphere;
         public WeatherEffects weatherFx;
@@ -43,6 +47,7 @@ namespace BharatRailSim.Core
         private Signal[] playerSignals; // the player's line (signalling "up" list), same objects every frame
         private float lastLampLevel = -1f;
         private CoachInterior saloon, doorway;
+        private bool vbSaloon;
         private CabInterior cab;                 // web CabInterior + cabDisplays: the player's loco, cab view only   // web classic coach interior: coach view (vehicle 1), door view (vehicle 2)
 
         private T Part<T>(T existing) where T : Component
@@ -118,6 +123,15 @@ namespace BharatRailSim.Core
         private System.Collections.IEnumerator BuildFromRoute(RouteJson r)
         {
             RouteData = r;
+            var args = System.Environment.GetCommandLineArgs();
+            int at = System.Array.IndexOf(args, "-startat"); // self-test: start further along the line
+            if (at >= 0 && at + 1 < args.Length && r.journey != null && float.TryParse(args[at + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out float startAt))
+                r.journey.startDistance = startAt;
+            // self-test: begin standing at stop n (0 = the first halt), its dwell just started (doors, boarding)
+            int haltAt = System.Array.IndexOf(args, "-halt"), halt = -1;
+            if (haltAt >= 0 && haltAt + 1 < args.Length && int.TryParse(args[haltAt + 1], out halt) && r.journey?.stops != null && halt < r.journey.stops.Length)
+                r.journey.startDistance = r.journey.stops[halt].marker;
+            else halt = -1;
             route = RouteLoader.BuildRoute(r);
             string biome = string.IsNullOrEmpty(r.scenery?.biome) ? "plains" : r.scenery.biome;
 
@@ -130,13 +144,27 @@ namespace BharatRailSim.Core
             // the train at journey.startDistance, AI trains (Simulation/RunLoop.cs RunSetup).
             int signalSeed = UnityEngine.Random.Range(0, 1000000000);
             int incidentSeed = UnityEngine.Random.Range(0, 1000000000);
-            var run = RunSetup.Create(ConfigLoader.RunInputFor(r, gm.State.settings, signalSeed, incidentSeed));
+            // web richWorldOn(): extra running lines, their trains, crossovers and loop reception
+            bool rich = gm.State.settings.scenery != "classic";
+            var input = ConfigLoader.RunInputFor(r, gm.State.settings, signalSeed, incidentSeed, null, rich, () => UnityEngine.Random.value);
+            if (input.reception != null && System.Array.IndexOf(args, "-reception") >= 0)
+                input.reception.chance = 2; // self-test: always received on the loop when the station has one free
+            var run = RunSetup.Create(input);
+            if (halt >= 0)
+            {
+                run.journey.stopIndex = halt;
+                run.journey.state = JourneyState.Dwell;
+                run.journey.dwellTimer = Mathf.Max(20f, r.journey.stops[halt].dwell);
+            }
             gm.State.AttachRun(run);
+            playerLine = TrackLayout.PlayerLine(route, run.PlayerOffsetAt);
+            if (run.reception != null)
+                Debug.Log($"[DrivingScene] Reception: {run.reception.lineId} PF {run.reception.platform}, points {run.reception.xFrom:0}-{run.reception.xTo:0}, lat {run.reception.lat:0.0}");
             Debug.Log($"[DrivingScene] Run: {gm.State.settings.locomotive} + {gm.State.settings.coachLivery} " +
                       $"({run.formationLength:0.0} m, {run.train.mass.staticT:0} t), difficulty {run.difficulty.id}, " +
                       $"Kavach {(run.kavachActive ? "on" : "off")}, VCD {(run.difficulty.vcd ? "on" : "off")}, " +
                       $"incidents {gm.State.settings.incidents}, {run.signalling.up.Count} signals, " +
-                      $"{run.aiTrains.Count} AI trains, seeds {signalSeed}/{incidentSeed}");
+                      $"{run.aiTrains.Count} + {run.extraAi.Count} AI trains, seeds {signalSeed}/{incidentSeed}");
 
             yield return Step(0.1f);
 
@@ -149,8 +177,9 @@ namespace BharatRailSim.Core
             System.Func<float, float, float> groundY = (s, lat) => (float)field.GroundY(s, lat);
             System.Func<float, float, float> naturalY = (s, lat) => (float)field.NaturalAt(field.Row(s), lat);
 
-            track.Build(route, r, groundY);          // first: sets the shared material template
-            signals.Build(route, r);                 // both lines; lamps follow the run's signalling
+            track.Build(route, r, groundY, rich);          // first: sets the shared material template
+            CameraRig.SetSideLineClear(track.ExtraLines.Count > 0 ? ClearOfExtraLines : null);
+            signals.Build(route, r, rich);                 // both lines; lamps follow the run's signalling
             playerSignals = run.signalling.up.ToArray();
             yield return Step(0.4f);
             structures = Part(structures);
@@ -158,6 +187,10 @@ namespace BharatRailSim.Core
             boards = Part(boards);
             boards.Build(route, r);
             boards.SetIncidentBoards(run.incidents?.boards);
+            machines = Part(machines);
+            machines.Build(r, track.Lines, rich);
+            linesideBoards = Part(linesideBoards);
+            if (rich) linesideBoards.Build(route, run.geometry, r, (System.Collections.Generic.List<TrackLine>)track.Lines, track.ExtraLines);
             yield return Step(0.5f);
 
             stations.classicStations = gm.State.settings.scenery == "classic";
@@ -168,6 +201,10 @@ namespace BharatRailSim.Core
 
             if (scenery != null)
                 scenery.Build(r.id, -1f, gm.State.settings.scenery != "classic");   // web richScenery / classic, tier density
+            crowd = Part(crowd);
+            crowd.Build(route, stations.Models, r.@double, scenery);
+            var audioEngine = FindFirstObjectByType<AudioEngine>();
+            if (audioEngine != null) { audioEngine.kidSpots.Clear(); audioEngine.kidSpots.AddRange(crowd.kidSpots); }
             yield return Step(0.75f);
 
             // Sky, sun, fog, weather (web Atmosphere/Weather): replaces the old fixed time-of-day presets.
@@ -190,10 +227,11 @@ namespace BharatRailSim.Core
             // The player's train (web Train.jsx buildVehicleList + updateAll), then the parked and AI trains.
             CoachBodies.SetRoute(r);                 // destination boards on the coach sides (web routeBoards)
             BuildPlayerTrain(gm.State.settings.locomotive, gm.State.settings.coachLivery);
+            boarding = new BoardingView(trainController, r, r.stations.Length > 0 ? r.stations[0].regionalScript : null);
             yield return Step(0.9f);
             otherTrains = Part(otherTrains);
             ApplyModelLods();
-            otherTrains.Build(r, track.Lines, gm.State.settings.coachLivery);
+            otherTrains.Build(r, track.Lines, gm.State.settings.coachLivery, track.ExtraLines);
             viewDistance = QualityTier.ViewDistance;   // kept for this leg (fog is built with it), whatever AdaptiveQuality does
             otherTrains.BuildNear(cam.transform.position, viewDistance, run);
             QualityTier.Changed += OnQualityChanged;
@@ -306,7 +344,10 @@ namespace BharatRailSim.Core
             Vector3 camPos = cameraRig.cameraTransform.position;
             float night = atmosphere != null ? (float)atmosphere.Env.lamps : 0f;
             var camMode = cameraRig.mode;
-            trainController.forceProceduralIndex = camMode == CameraMode.Coach ? 1 : -1; // web: the saloon's own shell
+            // web: the saloon's own shell (the Vande Bharat keeps its model: it has its own interior)
+            trainController.forceProceduralIndex = camMode == CameraMode.Coach && !vbSaloon ? trainController.ViewCoach : -1;
+            // web BIRD_LOD_FACTOR 3.5: the whole train detailed from above; High only on phones
+            trainController.coachLodScale = camMode == CameraMode.Bird && QualityTier.Current == Tier.High ? 3.5f : 1f;
             trainController.Tick(drawD, camPos, night);
             if (otherTrains != null && RouteData != null)
                 otherTrains.Tick(gm.State.run, camPos, night, viewDistance);
@@ -327,6 +368,7 @@ namespace BharatRailSim.Core
                 else scenery.CullCells(cameraS);
             }
             if (structures != null) structures.Cull(cameraS);
+            if (machines != null) machines.Cull(cameraS, viewDistance);
             if (signals != null)
             {
                 if (RouteData != null)
@@ -369,27 +411,56 @@ namespace BharatRailSim.Core
                 train.speedMps, routeDistance, route.length,
                 trainController.locoLength, trainController.TotalLength);
 
+            // People and the open doors: after the camera moved, still inside Update (see CrowdRenderer.Draw)
+            if (crowd != null)
+            {
+                var view = cameraRig.mainCamera != null ? cameraRig.mainCamera : Camera.main;
+                float t = Time.time;
+                crowd.Pick(view, t);
+                if (boarding != null) boarding.Tick(gm.State.run.boarding, stepping, camMode == CameraMode.Cab, drawD, Time.deltaTime, crowd);
+                var env = atmosphere != null ? atmosphere.Env : null;
+                crowd.Draw(t, trainController.VehicleTransform(0) != null ? trainController.VehicleTransform(0).position : Vector3.zero,
+                    train.speedMps > 2f, env != null ? (float)env.night : 0f, night);
+            }
+
             // Camera gestures on the 3D view (drag / pinch / wheel) are read by TouchInput itself;
             // the driving controls write GameState.input from the HUD (UI/DrivingHUD).
             if (touchInput != null && touchInput.cameraRig == null) touchInput.cameraRig = cameraRig;
         }
 
+        private TrackLine playerLine; // web playerLine: the main line, or the crossover + loop on a reception
+
+        /// <summary>The trackside camera stands beyond an extra running line on its side, not on it.</summary>
+        private float ClearOfExtraLines(float s, float lat)
+        {
+            foreach (var l in track.ExtraLines)
+                if (s > l.from && s < l.to)
+                {
+                    float o = l.OffsetAt(s);
+                    if (Mathf.Abs(lat - o) < 5f) lat = o + (lat < 0f ? -5f : 5f);
+                }
+            return lat;
+        }
+
         /// <summary>The player's rake (TrainController.Build) and the classic coach interiors on it.</summary>
         private void BuildPlayerTrain(string locoId, string consistId)
         {
-            trainController.Build(route, locoId, consistId);
+            trainController.Build(route, locoId, consistId, RouteData != null ? ConfigLoader.RakeCount(consistId, gm.State.settings) : 0, playerLine);
             saloon = doorway = null;
+            vbSaloon = false;
             cab = trainController.VehicleCount > 0
                 ? CabInterior.Create(trainController.VehicleTransform(0), locoId, trainController.locoLength) : null;
-            if (trainController.VehicleCount > 1)
+            int view = trainController.ViewCoach, door = trainController.DoorCoach;
+            if (trainController.VehicleCount > view)
             {
-                var c = trainController.Vehicle(1);
-                saloon = CoachInterior.Create(trainController.VehicleTransform(1), c.spec.type, c.spec.livery, c.spec.length);
+                var c = trainController.Vehicle(view);
+                vbSaloon = c.spec.type == "vb";
+                saloon = CoachInterior.Create(trainController.VehicleTransform(view), c.spec.type, c.spec.livery, c.spec.length);
             }
-            if (trainController.VehicleCount > 2)
+            if (trainController.VehicleCount > door && !vbSaloon)
             {
-                var c = trainController.Vehicle(2);
-                doorway = CoachInterior.CreateDoorway(trainController.VehicleTransform(2), c.spec.type, c.spec.livery, c.spec.length);
+                var c = trainController.Vehicle(door);
+                doorway = CoachInterior.CreateDoorway(trainController.VehicleTransform(door), c.spec.type, c.spec.livery, c.spec.length);
             }
         }
 

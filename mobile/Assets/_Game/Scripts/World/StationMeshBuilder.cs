@@ -31,9 +31,16 @@ namespace BharatRailSim.World
     /// <summary>What stands on the platform floors (web recordFloor): for the crowds of a later phase.</summary>
     public sealed class StationFloor
     {
-        public readonly List<Vector4> blocks = new List<Vector4>(); // x0, x1, z0, z1 (station-local)
-        public readonly List<Vector2> seats = new List<Vector2>();  // x, z
-        public readonly List<Vector2> stalls = new List<Vector2>(); // x, z
+        public readonly List<Block> blocks = new List<Block>(); // x0, x1, z0, z1 (station-local)
+        public readonly List<Spot> seats = new List<Spot>();  // x, z
+        public readonly List<Spot> stalls = new List<Spot>(); // x, z
+        /// <summary>ST2: people sitting on the floor (or on their trunk) with their luggage.</summary>
+        public readonly List<Squat> squats = new List<Squat>();
+
+        /// <summary>Doubles, as on the web: a walker's lane is chosen by comparing exact lengths.</summary>
+        public struct Block { public double x, y, z, w; public Block(double x0, double x1, double z0, double z1) { x = x0; y = x1; z = z0; w = z1; } }
+        public struct Spot { public double x, y; public Spot(double x, double z) { this.x = x; y = z; } }
+        public struct Squat { public double x, z; public int side; public bool onLuggage; }
     }
 
     public sealed class StationMeshBuilder
@@ -305,7 +312,7 @@ namespace BharatRailSim.World
         /// <summary>Web b.box([x0,x1],[y0,y1],[z0,z1], colour, {mat, uvScale}).</summary>
         public void Box(double x0, double x1, double y0, double y1, double z0, double z1, int col, string mat = "body", double uvScale = 0)
         {
-            if (floor != null && y0 <= floorTop + 0.06 && y1 >= floorTop + 0.3) floor.blocks.Add(new Vector4((float)x0, (float)x1, (float)z0, (float)z1));
+            if (floor != null && y0 <= floorTop + 0.06 && y1 >= floorTop + 0.3) floor.blocks.Add(new StationFloor.Block(x0, x1, z0, z1));
             Begin("BoxGeometry", mat, col, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, 0, 0, 0);
             BoxGeo(x1 - x0, y1 - y0, z1 - z0, uvScale);
             End();
@@ -339,6 +346,14 @@ namespace BharatRailSim.World
             End();
         }
 
+        /// <summary>Web b.add(new THREE.CylinderGeometry(rt, rb, h, seg).rotateZ(π/2), {position, scale: [1, scaleY, 1]}).</summary>
+        public void CylLying(double rt, double rb, double height, int segments, double px, double py, double pz, double scaleY, int col)
+        {
+            Begin("CylinderGeometry", "body", col, px, py, pz, 0, 0, Math.PI / 2, scaleY, 1, 1);
+            CylinderGeo(rt, rb, height, segments, 0, Math.PI * 2);
+            End();
+        }
+
         /// <summary>Web b.add(new THREE.ConeGeometry(r, h, seg), {position, rotation: [0, rotY, 0]}).</summary>
         public void Cone(double radius, double height, int segments, double px, double py, double pz, double rotY, int col, string mat = "body")
         {
@@ -349,9 +364,9 @@ namespace BharatRailSim.World
 
         /// <summary>Web b.add(new THREE.SphereGeometry(r, ws, hs, 0, 2π, thetaStart, thetaLength), {position, scale}).</summary>
         public void Sphere(double radius, int ws, int hs, double thetaStart, double thetaLength,
-            double px, double py, double pz, int col, double scaleY = 1, double scaleX = 1, double scaleZ = 1)
+            double px, double py, double pz, int col, double scaleY = 1, double scaleX = 1, double scaleZ = 1, double rotY = 0)
         {
-            Begin("SphereGeometry", "body", col, px, py, pz, 0, 0, 0, scaleX, scaleY, scaleZ);
+            Begin("SphereGeometry", "body", col, px, py, pz, 0, rotY, 0, scaleX, scaleY, scaleZ);
             SphereGeo(radius, ws, hs, thetaStart, thetaLength);
             End();
         }

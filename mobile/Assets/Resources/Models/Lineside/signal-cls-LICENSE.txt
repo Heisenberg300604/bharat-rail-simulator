@@ -1,0 +1,7 @@
+signal-cls.glb — Indian Railways multi-aspect colour-light signal (Bharat Rail Simulator)
+
+Original model made for this project in Blender 5.3 from a Python script (the .blend is kept in
+incoming-models/signal-cls/, not shipped). No third-party geometry, textures or other assets.
+Same terms as the rest of the project. One material with a 128x16 colour-palette texture.
+Lamp hoods sit at the game's lamp heights (Signals.jsx LAMP_Y: 3.5 / 3.9 / 4.3 / 4.7 m), facing +X.
+Details: docs/ASSET_CREDITS.md, section "Lineside models".

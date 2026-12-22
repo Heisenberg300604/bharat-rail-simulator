@@ -60,10 +60,10 @@ namespace BharatRailSim.Core
         }
 
         /// <summary>web setFormation: rebuild the axle list when the rake changes.</summary>
-        private void SetFormation(string type, int count)
+        private void SetFormation(string type, int count, int viewCoach)
         {
             coachType = type;
-            sched.SetFormation(type, count);
+            sched.SetFormation(type, count, viewCoach);
         }
 
         /// <summary>The bed voices, the recorded squeals and loco loops, once the rail recordings are in (web loadRail).</summary>
@@ -94,7 +94,9 @@ namespace BharatRailSim.Core
             double frontD = train.routeDistanceD;
             float front = (float)frontD;
             var consist = ConfigLoader.ConsistFor(G.settings.coachLivery);
-            SetFormation(consist != null && !string.IsNullOrEmpty(consist.type) ? consist.type : "lhb", consist != null ? consist.count : 8);
+            string ctype = consist != null && !string.IsNullOrEmpty(consist.type) ? consist.type : "lhb";
+            int coaches = ConfigLoader.RakeCount(G.settings.coachLivery, G.settings);
+            SetFormation(ctype, coaches, Train.RakeLayout.ViewCoachIndex(ctype, consist?.livery, coaches)); // the ears sit in the first passenger coach
 
             // ---- perspective & listener (route coordinates)
             var mode = rig != null ? rig.mode : CameraMode.Cab;
@@ -116,15 +118,17 @@ namespace BharatRailSim.Core
             var axles = sched.Axles;
             float rearOff = axles.Length > 0 ? (float)axles[axles.Length - 1].offset : 200f;
             float rear = front - rearOff;
-            float dTrain = L.ext ? Mathf.Sqrt(Sq(Mathf.Max(0f, Mathf.Max(L.s - front, rear - L.s))) + L.lat * L.lat) : 0f;
-            float dLoco = L.ext ? Mathf.Sqrt(Sq(L.s - (front - 10f)) + L.lat * L.lat + Sq(L.h - 3f)) : 0f;
+            L.pLat = L.ext && run != null ? (float)run.PlayerOffsetAt(front) : 0f;
+            float pLat = L.lat - L.pLat;
+            float dTrain = L.ext ? Mathf.Sqrt(Sq(Mathf.Max(0f, Mathf.Max(L.s - front, rear - L.s))) + pLat * pLat) : 0f;
+            float dLoco = L.ext ? Mathf.Sqrt(Sq(L.s - (front - 10f)) + pLat * pLat + Sq(L.h - 3f)) : 0f;
             float trainAtten = L.ext ? 1f / (1f + dTrain / 22f) : 1f;
             float locoAtten = L.ext ? 1f / (1f + dLoco / 14f) : 1f;
 
             // tunnel enclosure (web SimulationDriver: tunnelAt(front − 30), smoothed; halved for orbit/trackside)
             float inT = rd != null && TrackLayout.TunnelAt(rd, front - 30f) ? 1f : 0f;
             tunnelTrain += (inT - tunnelTrain) * Mathf.Min(1f, Mathf.Min(dt, 0.1f) * 3f);
-            float encl = mode == CameraMode.Orbit || mode == CameraMode.Trackside ? tunnelTrain * 0.5f : tunnelTrain;
+            float encl = mode == CameraMode.Orbit || mode == CameraMode.Trackside || mode == CameraMode.Bird ? tunnelTrain * 0.5f : tunnelTrain;
             const float k = 0.12f;
             trainBus.Set(P.train * trainAtten * (1f + 0.85f * encl), L.ext ? P.trainLp / (1f + dTrain / 400f) : P.trainLp, k);
             locoBus.Set(P.loco * locoAtten, P.locoLp, k);
@@ -285,9 +289,9 @@ namespace BharatRailSim.Core
                 bool loco = im.axleInfo.IsLoco;
                 // listener distance at the moment of impact
                 float along = (float)j.s - L.s;
-                float g = (float)RailAcoustics.JointGain(MIX, j.kind, loco, v, along, L.lat, L.h);
+                float g = (float)RailAcoustics.JointGain(MIX, j.kind, loco, v, along, L.lat - L.pLat, L.h);
                 if (g < RailAcoustics.MinJointGain) continue;
-                float d = Mathf.Sqrt(along * along + L.lat * L.lat + L.h * L.h);
+                float d = Mathf.Sqrt(along * along + Sq(L.lat - L.pLat) + L.h * L.h);
                 double delay = L.ext ? d / SpeedOfSound : 0;
                 bool frog = j.kind == "frog";
                 AudioClip clip;

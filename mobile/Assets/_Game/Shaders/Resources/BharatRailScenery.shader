@@ -38,6 +38,7 @@ Shader "BharatRail/Scenery"
                 float4 _MainTex_ST;
             CBUFFER_END
             float _BharatKitGlow;
+            float _BharatKitWind; // seconds (World/SceneryBuilder.cs)
 
             // Road vehicles (World/RoadBuilder.cs) are drawn instanced: parts built pure white take the
             // vehicle's own paint (the web's paint mask, world/models/roadVehicles.js).
@@ -84,6 +85,13 @@ Shader "BharatRail/Scenery"
                 if (min(paint.r, min(paint.g, paint.b)) > 0.995) paint = UNITY_ACCESS_INSTANCED_PROP(PerVehicle, _Paint).rgb;
             #endif
                 float3 positionWS = TransformObjectToWorld(v.positionOS.xyz);
+                // web TR5: leaves (atlas tile 28) sway a few cm; nearby vertices share a phase, so a clump moves as one
+                if (floor(v.uvt.z) == 28.0)
+                {
+                    float ph = dot(floor(positionWS.xz * 0.5), float2(0.71, 1.13));
+                    positionWS.x += sin(_BharatKitWind * 1.7 + ph) * 0.07;
+                    positionWS.z += cos(_BharatKitWind * 1.3 + ph * 1.4) * 0.05;
+                }
                 o.positionCS = TransformWorldToHClip(positionWS);
                 float3 n = normalize(TransformObjectToWorldNormal(v.normalOS));
                 float3 l = normalize(_MainLightPosition.xyz);

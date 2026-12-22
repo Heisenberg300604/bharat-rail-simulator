@@ -38,6 +38,7 @@ namespace BharatRailSim.Simulation
         public double v0;      // desired cruising speed (m/s)
         public double v;       // current speed
         public bool active;
+        public bool kerb;      // rides at the left edge of the lane (bicycles, cycle-rickshaws, bullock carts)
         public double waiting; // seconds spent (almost) standing
     }
 
@@ -85,6 +86,7 @@ namespace BharatRailSim.Simulation
                     d = v.d,
                     length = v.length,
                     v0 = v.v0,
+                    kerb = v.kerb,
                     v = v.v0 * 0.8,
                     active = true,
                     waiting = 0.0
@@ -174,10 +176,13 @@ namespace BharatRailSim.Simulation
                 List<double> laneStops = null;
                 if (stops != null) stops.TryGetValue(lane.id, out laneStops);
                 if (laneStops == null) laneStops = NoStops;
+                // kerbside vehicles follow only each other, and the rest of the traffic passes them
+                TrafficVehicle lastMain = null, lastKerb = null;
                 for (int i = 0; i < list.Count; i++)
                 {
                     var veh = list[i];
-                    TrafficVehicle leader = i > 0 ? list[i - 1] : null;
+                    TrafficVehicle leader = veh.kerb ? lastKerb : lastMain;
+                    if (veh.kerb) lastKerb = veh; else lastMain = veh;
                     double gap = leader != null ? leader.d - leader.length / 2.0 - (veh.d + veh.length / 2.0) : double.PositiveInfinity;
                     double dv = leader != null ? veh.v - leader.v : 0.0;
                     // closest stop line ahead that we can still stop for

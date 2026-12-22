@@ -117,10 +117,11 @@ function recordStation(routeId, station) {
   const classicPrims = rec;
   rec = null;
 
-  // atlas rects by key (pf rects as "pf:<id>")
+  // atlas rects by key (nested ones as "pf:<id>", "cg:<code>", "cgTrain:<pf>")
   const rects = [];
   for (const [k, r] of Object.entries(atlas.rects)) {
-    if (k === 'pf') for (const [id, q] of Object.entries(r)) rects.push({ key: `pf:${id}`, x: q.x, y: q.y, w: q.w, h: q.h });
+    // nested sets: platform numbers, ST3 coach codes and train numbers
+    if (k === 'pf' || k === 'cg' || k === 'cgTrain') for (const [id, q] of Object.entries(r)) rects.push({ key: `${k}:${id}`, x: q.x, y: q.y, w: q.w, h: q.h });
     else rects.push({ key: k, x: r.x, y: r.y, w: r.w, h: r.h });
   }
   const [AW, AH] = atlas.size;

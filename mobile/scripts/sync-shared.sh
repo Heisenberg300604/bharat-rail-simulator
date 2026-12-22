@@ -8,13 +8,17 @@
 #   - Node.js installed
 #   - web/scripts/export-shared.mjs exists and works
 #   - Unity project at mobile/Assets/_Game/Data/
+#
+# WEB_DIR=<dir>/web syncs from another copy of web/ (e.g. `git archive <commit> web | tar -x -C <dir>` when web/src
+# holds unfinished work): node_modules and the current web/scripts must be in it, and <dir>/mobile must link to this
+# folder (some recorders write here). <dir>/shared is copied to shared/.
 
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 MOBILE_DIR="$(dirname "$SCRIPT_DIR")"
 REPO_ROOT="$(dirname "$MOBILE_DIR")"
-WEB_DIR="$REPO_ROOT/web"
+export WEB_DIR="${WEB_DIR:-$REPO_ROOT/web}"
 SHARED_DIR="$REPO_ROOT/shared"
 DATA_DIR="$MOBILE_DIR/Assets/_Game/Data"
 TEST_DIR="$MOBILE_DIR/Assets/Tests/EditMode/TestData"
@@ -34,6 +38,10 @@ for g in scripts/golden/*.mjs; do
     echo "  golden: $g"
     node "$g"
 done
+
+if [ "$WEB_DIR" != "$REPO_ROOT/web" ]; then
+    rsync -a --delete "$(dirname "$WEB_DIR")/shared/" "$SHARED_DIR/"
+fi
 
 # Step 2: Copy route and config data
 echo "[2/6] Copying routes and config..."
@@ -68,6 +76,8 @@ fi
 echo "[4/6] Converting 3D models..."
 cd "$MOBILE_DIR"
 node scripts/convert-models.mjs
+# meshes the web builds in code and the app loads (golden/vans.mjs: the Utkrisht SLR's close-up body)
+cp "$SHARED_DIR/models/"*.bytes "$MOBILE_DIR/Assets/Resources/Models/Stock/"
 
 # Step 5: sounds (web MP3/FLAC -> WAV sources Unity encodes per platform; web loops baked seamless; index JSONs,
 # CREDITS.md and the audio manifest shared/audio/audio.json -> Assets/_Game/Audio/Resources/Audio/)

@@ -82,6 +82,11 @@ namespace BharatRailSim.Train
             eyeBay = 4, eyeHeight = 1.12f, eyeYawDeg = 40f,
         };
 
+        /// <summary>Web modelCoachEye('vb'): the right-hand window seat of row 8 of the chair car (seat rows from
+        /// -6.936 at 0.93 m), 1.28 m above the 1.32 m floor, looking forward and out (yaw -30°).</summary>
+        public static bool IsVb(string coachType) => coachType == "vb";
+        private static readonly Vector3 VbEye = new Vector3(1.1f, 1.32f + 1.28f, -6.936f + 0.93f * 7f - 0.17f);
+
         /// <summary>Web: consist.type === 'icf' ? 'icf' : 'lhb'.</summary>
         public static bool IsIcf(string coachType) => coachType == "icf";
         public static Layout LayoutFor(string coachType) => IsIcf(coachType) ? Icf : Lhb;
@@ -99,6 +104,7 @@ namespace BharatRailSim.Train
         /// </summary>
         public static Vector3 CoachEye(string coachType, out float yawDeg)
         {
+            if (IsVb(coachType)) { yawDeg = -30f; return VbEye; }
             Layout c = LayoutFor(coachType);
             yawDeg = c.eyeYawDeg;
             float xb = c.bayStart + c.eyeBay * c.bayPitch;
@@ -497,7 +503,7 @@ namespace BharatRailSim.Train
             go.transform.SetParent(coachVehicle, false);
             var ci = go.AddComponent<CoachInterior>();
             ci.part = part;
-            ci.coachType = IsIcf(coachType) ? "icf" : "lhb";
+            ci.coachType = IsIcf(coachType) ? "icf" : IsVb(coachType) ? "vb" : "lhb";
             ci.coachLength = coachLength;
             return ci;
         }
@@ -577,7 +583,11 @@ namespace BharatRailSim.Train
             built = true;
             EnsureMaterials();
             var list = new List<Renderer>(2);
-            if (part == Part.Saloon)
+            if (part == Part.Saloon && IsVb(coachType))
+            {
+                BuildModelSaloon(list);
+            }
+            else if (part == Part.Saloon)
             {
                 string kb = "saloon-" + coachType, kg = "saloon-glass-" + coachType;
                 if (!Cached(kb, out Mesh body) || (!IsIcf(coachType) && !Cached(kg, out _)))
@@ -602,6 +612,18 @@ namespace BharatRailSim.Train
                 list.Add(AddRenderer(gameObject, door, bodyMat));
             }
             renderers = list.ToArray();
+        }
+
+        /// <summary>Vande Bharat: its own saloon GLB (web COACH_MODELS[...].interiorFile), loaded the first time the
+        /// Coach camera is used, in the frame of the chair car's body model.</summary>
+        private void BuildModelSaloon(List<Renderer> list)
+        {
+            var cm = BharatRailSim.Core.ConfigLoader.CoachModelFor("vb-white");
+            var model = cm != null && !string.IsNullOrEmpty(cm.interiorFile) ? VehicleModels.Load("Stock", cm.interiorFile) : null;
+            if (model == null) return;
+            var go = VehicleModels.Instantiate(model, transform, "Saloon_" + model.file);
+            go.transform.localPosition = new Vector3(0f, -cm.treadDrop, 0f);
+            list.Add(go.GetComponent<MeshRenderer>());
         }
 
         private static Renderer AddRenderer(GameObject go, Mesh mesh, Material mat)

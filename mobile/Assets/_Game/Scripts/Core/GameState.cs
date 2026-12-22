@@ -17,6 +17,8 @@ namespace BharatRailSim.Core
         public string quality = "auto"; // "low", "medium", "high", "auto"
         public bool showFps;
         public string coachLivery = "red";
+        public int coachCount;   // chosen passenger train length (web settings.coachCount); 0 = the consist's own
+        public int wagonCount;   // chosen goods train length (web settings.wagonCount); 0 = the consist's own
         public string timeOfDay = "noon";
         public string weather = "clear";
         public string kavach = "auto"; // "auto", "on", "off"
@@ -89,6 +91,7 @@ namespace BharatRailSim.Core
         public IncidentState incidents;
         public HornReader hornReader;
         public List<AiTrain> aiTrains;
+        public List<AiTrain> extraAi;   // trains on the extra running lines (MT2)
 
         // ── Run state ──
         public SpeedLimit[] runLimits;  // route limits + caution order
@@ -129,6 +132,7 @@ namespace BharatRailSim.Core
             incidents = r.incidents;
             hornReader = r.horn;
             aiTrains = r.aiTrains;
+            extraAi = r.extraAi;
             runLimits = r.runLimits;
             routeLimits = r.routeLimits;
             elapsed = 0f;

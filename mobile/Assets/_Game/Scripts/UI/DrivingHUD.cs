@@ -108,7 +108,7 @@ namespace BharatRailSim.UI
         private static readonly (string title, (CameraMode mode, int drone, string label)[] items)[] CameraGroups =
         {
             ("ON THE TRAIN", new[] { (CameraMode.Cab, -1, "Cab"), (CameraMode.Coach, -1, "Coach"), (CameraMode.Door, -1, "Door"), (CameraMode.LastCoach, -1, "Last coach") }),
-            ("OUTSIDE", new[] { (CameraMode.Orbit, -1, "Orbit"), (CameraMode.Trackside, -1, "Trackside"), (CameraMode.Chase, -1, "Chase") }),
+            ("OUTSIDE", new[] { (CameraMode.Orbit, -1, "Orbit"), (CameraMode.Trackside, -1, "Trackside"), (CameraMode.Bird, -1, "Bird's eye"), (CameraMode.Chase, -1, "Chase") }),
             ("DRONE", new[] { (CameraMode.Drone, (int)DroneMode.Fly, "Fly"), (CameraMode.Drone, (int)DroneMode.Hover, "Hover"), (CameraMode.Drone, (int)DroneMode.Follow, "Follow") }),
         };
         private readonly System.Collections.Generic.List<(HudButton b, CameraMode mode, int drone)> cameraItems = new();
@@ -629,14 +629,11 @@ namespace BharatRailSim.UI
                 var rig = Rig;
                 var current = rig != null ? rig.mode : CameraMode.Cab;
                 int droneMode = rig != null ? (int)rig.Drone.mode : -1;
-                // web cameraAvailable: no coach interior or doorway on a freight train
-                var gm = GameManager.Instance;
-                var consist = gm != null ? ConfigLoader.ConsistFor(gm.State.settings.coachLivery) : null;
-                bool passenger = consist == null || consist.passenger;
+                // web cameraAvailable: no coach interior or doorway on a freight train, no doorway on a Vande Bharat
                 foreach (var (b, mode, dm) in cameraItems)
                 {
                     b.EnableInClassList("is-current", mode == current && (dm < 0 || dm == droneMode));
-                    b.EnableInClassList("is-disabled", !passenger && (mode == CameraMode.Coach || mode == CameraMode.Door));
+                    b.EnableInClassList("is-disabled", !CameraRig.Available(mode));
                 }
             }
             bool was = cameraOpen;

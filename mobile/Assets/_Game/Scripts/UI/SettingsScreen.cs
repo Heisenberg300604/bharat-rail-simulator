@@ -176,6 +176,9 @@ namespace BharatRailSim.UI
             bool anyConsist = false, consistOk = false;
             foreach (var c in ConfigLoader.Consists) { anyConsist = true; if (c.id == s.coachLivery) consistOk = true; }
             if (anyConsist && !consistOk) s.coachLivery = d.coachLivery; // e.g. the retired blue LHB option
+            if (anyLoco && anyConsist) ConfigLoader.PairTrain(ref s.locomotive, ref s.coachLivery, true);
+            s.coachCount = Mathf.Max(0, s.coachCount);
+            s.wagonCount = Mathf.Max(0, s.wagonCount);
         }
 
         private static bool Has(UiOption[] opts, string v)
@@ -217,6 +220,7 @@ namespace BharatRailSim.UI
 
         /// <summary>The loco + coaches when the window opened (the pause menu offers a restart if they change).</summary>
         public readonly string openedLoco, openedConsist;
+        public readonly int openedCount;
 
         private SettingsScreen(VisualElement host, Action onClose, bool inRun)
         {
@@ -227,6 +231,7 @@ namespace BharatRailSim.UI
             Validate(settings);
             openedLoco = settings.locomotive;
             openedConsist = settings.coachLivery;
+            openedCount = ConfigLoader.RakeCount(settings.coachLivery, settings);
 
             layer = UiKit.Layer(host, "set-layer", "Settings/Settings");
             UiKit.Scrim(layer, "ui-scrim--dark", null);
@@ -339,14 +344,39 @@ namespace BharatRailSim.UI
             foreach (var l in ConfigLoader.Locomotives)
                 if (!l.standIn || l.id == settings.locomotive) // web pickableLocos: stand-ins only with their model
                     locos.Add(new UiOption(l.id, string.IsNullOrEmpty(l.label) ? l.id : l.label));
-            PickerRow(p, "Locomotive", "The loco you drive.", locos.ToArray(), () => settings.locomotive, v => settings.locomotive = v);
+            refreshLoco = PickerRow(p, "Locomotive", "The loco you drive.", locos.ToArray(), () => settings.locomotive, v =>
+            {
+                settings.locomotive = v;
+                Pair(true);
+            });
 
             var consists = new List<UiOption>();
             foreach (var c in ConfigLoader.Consists)
-                consists.Add(new UiOption(c.id, ConsistLabel(c.id), c.passenger ? $"{c.count} coaches" : $"{c.count} wagons"));
-            PickerRow(p, "Coaches", "What the loco hauls.", consists.ToArray(), () => settings.coachLivery, v => settings.coachLivery = v);
+                consists.Add(new UiOption(c.id, ConsistLabel(c.id), !string.IsNullOrEmpty(c.rearCab) ? $"{c.count + 2} cars" : c.passenger ? "Passenger" : "Goods"));
+            refreshConsist = PickerRow(p, "Coaches", "What the loco hauls.", consists.ToArray(), () => settings.coachLivery, v =>
+            {
+                settings.coachLivery = v;
+                Pair(false);
+            });
+            var (_, lenBox, _) = Row(p, "Train length", "Number of coaches or wagons.");
+            stepper = new RakeStepper(settings);
+            stepper.Changed += Save;
+            lenBox.Add(stepper);
             Note(p, "Time of day and weather change now. A new loco or rake is built when the run restarts.");
         }
+
+        private RakeStepper stepper;
+
+        /// <summary>Web pairTrain: a trainset runs only with its own cars; the other row's button follows.</summary>
+        private void Pair(bool locoChanged)
+        {
+            string l0 = settings.locomotive, c0 = settings.coachLivery;
+            ConfigLoader.PairTrain(ref settings.locomotive, ref settings.coachLivery, locoChanged);
+            stepper?.Refresh();
+            if (l0 != settings.locomotive) refreshLoco?.Invoke();
+            if (c0 != settings.coachLivery) refreshConsist?.Invoke();
+        }
+        private Action refreshLoco, refreshConsist;
 
         private void BuildDrivingPage()
         {
@@ -509,7 +539,7 @@ namespace BharatRailSim.UI
         }
 
         /// <summary>A row showing the current choice; tapping it opens a list sheet.</summary>
-        private void PickerRow(VisualElement page, string label, string sub, UiOption[] opts, Func<string> get, Action<string> set)
+        private Action PickerRow(VisualElement page, string label, string sub, UiOption[] opts, Func<string> get, Action<string> set)
         {
             var (row, box, _) = Row(page, label, sub);
             var btn = new UiButton(LabelOf(opts, get()), HudIconKind.Chevron, 16f, "set-pick-btn");
@@ -522,6 +552,7 @@ namespace BharatRailSim.UI
                 Save();
             });
             box.Add(btn);
+            return () => UiKit.SetText(btn.label, LabelOf(opts, get())); // refresh when another row changed it
         }
 
         private static string LabelOf(UiOption[] opts, string v)

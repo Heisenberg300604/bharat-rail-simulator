@@ -224,7 +224,7 @@ function roadScenario(name, o) {
     sampleEvery,
     samples,
     lanes: lanes.map((l) => ({ id: l.id, length: l.length })),
-    vehicles: vehicles.map((x) => ({ type: x.type, lane: x.lane, d: x.d, length: x.length, v0: x.v0 })),
+    vehicles: vehicles.map((x) => ({ type: x.type, lane: x.lane, d: x.d, length: x.length, v0: x.v0, kerb: !!x.kerb })),
     stopLanes,
     stopPos,
     toggleStep: toggles.map((t) => t.step),
@@ -250,6 +250,19 @@ function buildFleet(laneDefs, seed) {
 }
 
 const roadScenarios = [];
+{
+  // A3: bicycles, rickshaws and bullock carts at the kerb follow only each other; the rest passes them
+  const laneDefs = [{ id: 'up', length: 1200, count: 14 }, { id: 'x0A', length: 420, count: 6 }];
+  const slow = [{ type: 'bicycle', length: 1.75, v0: 4.2 }, { type: 'rickshaw', length: 2.7, v0: 3.1 }, { type: 'cart', length: 5.3, v0: 2 }];
+  const vehicles = buildFleet(laneDefs, 57);
+  [40, 200, 230, 700, 720, 1000].forEach((d, i) => vehicles.push({ ...slow[i % 3], lane: 'up', d, kerb: true }));
+  vehicles.push({ ...slow[1], lane: 'x0A', d: 60, kerb: true });
+  roadScenarios.push(
+    roadScenario('kerbside slow vehicles', {
+      lanes: laneDefs.map(({ id, length }) => ({ id, length })), vehicles, steps: 60 * 90, shutPeriod: 1500, stopLanes: ['x0A'], stopPos: [210],
+    }),
+  );
+}
 {
   // R1: seeded spawn, a highway pair and two level-crossing lanes; the gates shut from 20 s to 70 s of a 120 s run
   const laneDefs = [

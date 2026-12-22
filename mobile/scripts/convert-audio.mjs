@@ -33,7 +33,7 @@ import { execFileSync } from 'child_process';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MOBILE = join(__dirname, '..');
 const REPO = join(MOBILE, '..');
-const WEB_AUDIO = join(REPO, 'web', 'public', 'assets', 'audio');
+const WEB_AUDIO = join(process.env.WEB_DIR ?? join(REPO, 'web'), 'public', 'assets', 'audio');
 const MANIFEST = join(REPO, 'shared', 'audio', 'audio.json');
 const OUT = join(MOBILE, 'Assets', '_Game', 'Audio', 'Resources', 'Audio');
 const FFMPEG = ['/opt/homebrew/bin/ffmpeg', '/usr/local/bin/ffmpeg', '/usr/bin/ffmpeg'].find((p) => existsSync(p)) ?? 'ffmpeg';

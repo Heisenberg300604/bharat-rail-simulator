@@ -29,7 +29,7 @@ using UnityEngine;
 
 namespace BharatRailSim.World
 {
-    public static class StationSigns
+    public static partial class StationSigns
     {
         /// <summary>Atlas pixels per web canvas pixel.</summary>
         public const float Scale = 0.5f;
@@ -508,6 +508,16 @@ namespace BharatRailSim.World
             FitText(g, text, script, size, r.x + r.w / 2f, r.y + r.h * 0.5f + 2, r.w - 30, col);
         }
 
+        /// <summary>Web drawLed: amber LED-matrix text on a black face, a dot grid drawn over the glyphs.</summary>
+        private static void DrawLed(Canvas g, StationSignLayout.Rect r, string text, float size)
+        {
+            g.FillRect(r.x, r.y, r.w, r.h, Hex(0x0b0b0b));
+            FitText(g, text, null, size, r.x + r.w / 2f, r.y + r.h / 2f + 2, r.w - 14, Hex(0xffb21a));
+            var gap = new Color32(11, 11, 11, 140);
+            for (int x = r.x; x < r.x + r.w; x += 6) g.FillRect(x, r.y, 2, r.h, gap);
+            for (int y = r.y; y < r.y + r.h; y += 6) g.FillRect(r.x, y, r.w, 2, gap);
+        }
+
         /// <summary>Web buildSignAtlas: every sign of the station in one texture (drawn at `Scale`).</summary>
         public static Texture2D BuildAtlas(StationInput st, StationSignLayout layout)
         {
@@ -572,6 +582,10 @@ namespace BharatRailSim.World
                 FitText(g, "ब्रेक पावर परीक्षण", "deva", 64, r.x + r.w / 2f, r.y + 84, r.w - 50, ink);
                 FitText(g, "BRAKE POWER TEST", null, 56, r.x + r.w / 2f, r.y + 176, r.w - 50, ink);
             }
+            foreach (var cg in layout.guidance)
+                if (layout.TryGet("cgTrain:" + cg.platform, out r)) DrawLed(g, r, cg.train, 62);
+            foreach (var q in layout.rects)
+                if (q.key.StartsWith("cg:", StringComparison.Ordinal)) DrawLed(g, q, q.key.Substring(3), 78);
             return g.ToTexture("StationSigns_" + st.code, false, false);
         }
 

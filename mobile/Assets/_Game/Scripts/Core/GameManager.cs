@@ -118,6 +118,8 @@ namespace BharatRailSim.Core
 
         public void SaveSettings()
         {
+            // a self-test drive overrides the train and the time of day: never keep those
+            if (System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-autodrive") >= 0) return;
             PlayerPrefs.SetString("brs-settings", JsonUtility.ToJson(State.settings));
             PlayerPrefs.Save();
         }
@@ -146,6 +148,7 @@ namespace BharatRailSim.Core
             TripManager.ClearTrip();
             if (!string.IsNullOrEmpty(locoId)) State.settings.locomotive = locoId;
             if (!string.IsNullOrEmpty(rakeId)) State.settings.coachLivery = rakeId;
+            ConfigLoader.PairTrain(ref State.settings.locomotive, ref State.settings.coachLivery, string.IsNullOrEmpty(rakeId));
             SaveSettings();
             Load(routeId, routeId, 1, "Quick play", LegTitle(routeId));
         }

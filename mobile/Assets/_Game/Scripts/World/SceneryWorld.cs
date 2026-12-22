@@ -45,6 +45,8 @@ namespace BharatRailSim.World
         public SrScenery scenery;
         public SrRoad road;
         public SrJourney journey;
+        public SrSignal[] signals;
+        public SrExtraLine[] extraLines;
 
         public static SceneryRouteData Parse(string json)
         {
@@ -112,6 +114,8 @@ namespace BharatRailSim.World
     }
     [Serializable] public class SrScenery { public string biome; public double[] villages; }
     [Serializable] public class SrRoad { public double lateral, width; public double from = double.NaN, to; }
+    [Serializable] public class SrSignal { public double s, lat; }
+    [Serializable] public class SrExtraLine { public string side; public double from, to; }
     [Serializable] public class SrJourney { public double bufferStop; }
 
     // =====================================================================================================
@@ -171,6 +175,30 @@ namespace BharatRailSim.World
             int i = 0;
             while (i < n - 2 && s >= ps[i + 1]) i++;
             return pz[i] + grades[i] * (s - ps[i]);
+        }
+
+        /// <summary>Signed curvature (1/radius) at s.</summary>
+        public double CurvatureAt(double dist)
+        {
+            double d = Math.Min(Math.Max(dist, 0), length);
+            for (int i = segs.Length - 1; i >= 0; i--) if (d >= segs[i].startS) return segs[i].curvature;
+            return segs[0].curvature;
+        }
+
+        /// <summary>Gradient (rise per metre) at s, linear through each vertical curve (routeMath.js gradeAt).</summary>
+        public double GradeAt(double dist)
+        {
+            int n = ps.Length;
+            double s = Math.Min(Math.Max(dist, 0), length);
+            if (n < 2 || s <= ps[0] || s >= ps[n - 1]) return 0;
+            for (int k = 1; k < n - 1; k++)
+            {
+                double L = curves[k];
+                if (L > 0 && Math.Abs(s - ps[k]) < L / 2) return grades[k - 1] + (grades[k] - grades[k - 1]) * (s - ps[k] + L / 2) / L;
+            }
+            int i = 0;
+            while (i < n - 2 && s >= ps[i + 1]) i++;
+            return grades[i];
         }
 
         /// <summary>Track (formation) elevation at s; s is clamped to the line.</summary>
@@ -663,6 +691,7 @@ namespace BharatRailSim.World
 
     public sealed class RichScenery
     {
+        public int gangs; // track gangs placed (10d)
         public readonly List<SceneryPatch> far = new List<SceneryPatch>(), near = new List<SceneryPatch>();
         public readonly HashSet<ClassicItem> removed = new HashSet<ClassicItem>();
         public readonly List<SceneryPerson> people = new List<SceneryPerson>();
@@ -671,7 +700,7 @@ namespace BharatRailSim.World
 
     // =====================================================================================================
 
-    public sealed class SceneryWorld
+    public sealed partial class SceneryWorld
     {
         public const double RICH_CELL = 600;
         public const double CROSS_FROM = 300, CROSS_TO = -260, CROSS_HALF_WIDTH = 3.8;
@@ -1135,7 +1164,7 @@ namespace BharatRailSim.World
         static readonly string[] CHILD_TOP = { "#e91e63", "#ff7043", "#26a69a", "#7e57c2", "#ffca28", "#ec407a", "#42a5f5", "#8d6e63",
             "#f4f1ea", "#bcd3e6", "#e8e1d0", "#3c5a8a", "#7a2e2e", "#2f6b4f", "#d9a441", "#9aa3ad", "#f2f2f2", "#c8b28a", "#5b4e7a" };
 
-        static void RandomPerson(Func<double> rand, string kind, SceneryPerson p)
+        internal static void RandomPerson(Func<double> rand, string kind, SceneryPerson p)
         {
             string k = kind ?? (rand() < 0.08 ? "porter" : rand() < 0.12 ? "child" : rand() < 0.5 ? "woman" : "man");
             string skin = Pick(rand, SKIN);
@@ -1357,7 +1386,9 @@ namespace BharatRailSim.World
         /// Build the rich scenery on top of the classic placement (web buildRichScenery(classic, density)).
         /// density: the quality tier's scenery density (web presets: 0.45 Low, 0.75 Medium, 1 High).
         /// </summary>
-        public RichScenery BuildRich(ClassicScenery classic, double densityIn = 1)
+        public RichScenery BuildRich(ClassicScenery classic, double densityIn = 1) => BuildRich(classic, densityIn, RichOptions.Full);
+
+        public RichScenery BuildRich(ClassicScenery classic, double densityIn, RichOptions opt)
         {
             rand = SeededRandom(9001);
             density = densityIn;
@@ -1378,6 +1409,8 @@ namespace BharatRailSim.World
             double[] villages = R.scenery.villages;
 
             // ---- 0. what's already there: classic fields and ponds (soft), houses (solid)
+            BuildSideLines();
+            MarkExtraLines();
             foreach (var f in classic.fields) occ.Mark(f.s, f.lat, f.sx, f.sz, 1);
             foreach (var pd in classic.ponds) occ.Mark(pd.s, pd.lat, pd.rad * 2.2, pd.rad * 2.2, 2);
 
@@ -1415,7 +1448,6 @@ namespace BharatRailSim.World
                     double to = seg == 0 ? st.platformEnd + 1500 : st.platformStart - 455;
                     for (int side = 1; side >= -1; side -= 2)
                     {
-                        double lat = side * 19;
                         int k = 0;
                         for (double s = Math.Max(-200, from); s < Math.Min(L + 200, to);)
                         {
@@ -1424,6 +1456,10 @@ namespace BharatRailSim.World
                             double sc = s + len / 2;
                             k++;
                             s += len;
+                            // MT1: the wall stands beyond an extra running line (and its masts) on this side
+                            double lat = side * 19;
+                            foreach (var l in extras)
+                                if (sc > l.from && sc < l.to && Sgn(l.offset) == side) lat = side * Math.Max(Math.Abs(lat), Math.Abs(l.OffsetAt(sc)) + 6.2);
                             if (OverTunnelOrBridge(sc) || OnBridgeOrPortal(sc, lat) || OnRoad(sc, lat, len / 2, 1) || T.Underwater(sc, lat)) continue;
                             if (Math.Abs(T.GroundY(sc, lat) - T.GroundY(sc, side * 8)) > 2.5) continue; // cutting / embankment
                             Place(sc, lat, out double px, out double pz, out _);
@@ -1880,6 +1916,11 @@ namespace BharatRailSim.World
                 else SceneryPlants.Grass(kit, rand, 0.8 + rand() * 0.6, grassCol);
             }
 
+            if (opt.verge > 0) VergeGrass(opt.verge);
+            LinesideProps();
+            TrackGangs();
+            if (opt.litter) Litter();
+
             // ---- 11. herds in the fields (with egrets and a herder), farmers at work, cows on the verge
             W[] herdMix = HERD.TryGetValue(biomeKey, out var hm) ? hm : HERD["plains"];
             foreach (var f in classic.fields)
@@ -1936,10 +1977,14 @@ namespace BharatRailSim.World
                 }
             }
 
+            CabinsAndYards();
+
             // ---- 12. classic trees now standing inside a building are removed
             foreach (var t in classic.roundTrees) if (!removed.Contains(t) && occ.At(t.s, t.lat) >= 2) removed.Add(t);
             foreach (var t in classic.tallTrees) if (!removed.Contains(t) && occ.At(t.s, t.lat) >= 2) removed.Add(t);
             foreach (var t in classic.palms) if (!removed.Contains(t) && occ.At(t.s, t.lat) >= 2) removed.Add(t);
+
+            if (opt.lastTreePass) LastTreePass(classic, tm);
 
             CloseSpot();
             lastKit = null;

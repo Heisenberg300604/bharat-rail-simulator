@@ -1,4 +1,4 @@
-// RecordedRunTests — the whole game loop (Simulation/RunLoop.cs: RunSetup + RunLoop.Step) against four
+// RecordedRunTests — the whole game loop (Simulation/RunLoop.cs: RunSetup + RunLoop.Step) against five
 // complete runs recorded from the web game (TestData/recorded-runs.json, written by
 // web/scripts/golden/recorded-run.mjs; spec: mobile/docs/RECORDED_RUN_SPEC.md). Nothing here is typed by hand.
 //
@@ -33,6 +33,7 @@ namespace BharatRailSim.Tests
         public string kavach; public string incidents; public string timeOfDay; public string weather;
         public int signalSeed; public int incidentSeed; public double holdChance; public double rain; public double fog;
         public double dt; public int sampleEverySteps;
+        public bool rich; public int coachCount; public double receptionRand; // run 5: Rich scenery's trains and loop reception
     }
     [Serializable]
     public class RrSignal
@@ -87,6 +88,19 @@ namespace BharatRailSim.Tests
         public string id; public double length; public double departAt; public double startFront; public double stopFront; public double maxKmh;
         public double[] front; public double[] speed; public int[] state; public double[] dwellLeft; public int[] haltIndex;
     }
+    /// <summary>MT2-MT4 + L4, sampled with every row: the extra-line trains, the player's own track, the doors.</summary>
+    [Serializable]
+    public class RrMulti
+    {
+        public RrAi[] extraAi; public double[] playerOffset; public string[] boardPhase; public int[] boardSide; public int[] doors;
+        public double[] alightFrac; public double[] boardFrac; public double[] openT;
+    }
+    [Serializable]
+    public class RrReception
+    {
+        public bool on; public string stationId; public string lineId; public string trackId; public string platform;
+        public double lat; public int side; public double xFrom; public double xTo; public double limitFrom; public double limitTo; public double kmh;
+    }
     [Serializable] public class RrAspect { public int step; public int id; public string aspect; }
     [Serializable]
     public class RrEvent { public int step; public double t; public string kind; public string name; public int signalId; public double value; public string station; }
@@ -110,7 +124,7 @@ namespace BharatRailSim.Tests
     public class RrRun
     {
         public string id; public string description; public RrSetup setup; public RrInitial initial; public RrControls controls;
-        public RrSamples samples; public RrAi[] ai; public RrAspect[] aspectChanges; public RrEvent[] events; public RrResult result;
+        public RrSamples samples; public RrAi[] ai; public RrMulti multi; public RrReception reception; public RrAspect[] aspectChanges; public RrEvent[] events; public RrResult result;
     }
     [Serializable]
     public class RrFile { public double fixedDt; public string[] sampleColumns; public string[] controlColumns; public RrRun[] runs; }
@@ -137,6 +151,7 @@ namespace BharatRailSim.Tests
         [Test] public void Run2_CsmtPune_Wag9_Freight_Realistic() => Replay("csmt-pune-wag9-freight-realistic");
         [Test] public void Run3_NdlsAgc_Careless_Kavach_Vcd() => Replay("ndls-agc-careless-kavach-vcd");
         [Test] public void Run4_NdlsAgc_Incidents_Always() => Replay("ndls-agc-incidents-always");
+        [Test] public void Run5_BspR_ExtraLines_Reception_LongRake() => Replay("rich-reception-long-rake");
 
         [Test]
         public void File_Has_All_Sample_Columns()
@@ -145,7 +160,7 @@ namespace BharatRailSim.Tests
             Assert.AreEqual(61, d.sampleColumns.Length, "sample columns");
             foreach (string c in d.sampleColumns)
                 Assert.IsNotNull(typeof(RrSamples).GetField(c), "RrSamples has no field for column " + c);
-            Assert.AreEqual(4, d.runs.Length, "runs");
+            Assert.AreEqual(5, d.runs.Length, "runs");
         }
 
         // ── helpers ──
@@ -291,6 +306,50 @@ namespace BharatRailSim.Tests
             }
         }
 
+        private static void CheckReception(Check c, RrRun r, RunState run)
+        {
+            const string w = "reception";
+            var e = r.reception;
+            var a = run.reception;
+            c.Bool(w, "on", e.on, a != null);
+            if (!e.on || a == null) return;
+            c.Str(w, "lineId", e.lineId, a.lineId);
+            c.Str(w, "platform", e.platform, a.platform);
+            c.Num(w, "side", e.side, a.side, true);
+            c.Num(w, "lat", e.lat, a.lat);
+            c.Num(w, "xFrom", e.xFrom, a.xFrom);
+            c.Num(w, "xTo", e.xTo, a.xTo);
+            c.Num(w, "limitFrom", e.limitFrom, a.limitFrom);
+            c.Num(w, "limitTo", e.limitTo, a.limitTo);
+            c.Num(w, "kmh", e.kmh, a.kmh, true);
+        }
+
+        private static int AiStateId(string s) => s == "waiting" ? 0 : s == "running" ? 1 : s == "arrived" ? 2 : 3;
+
+        private static void CheckMulti(Check c, RrMulti m, RunState run, int i, string w)
+        {
+            c.Num(w, "extraAi.length", m.extraAi.Length, run.extraAi.Count, true);
+            c.Num(w, "playerOffset", m.playerOffset[i], run.PlayerOffsetAt(run.train.routeDistanceD));
+            var b = run.boarding;
+            c.Str(w, "boarding phase", m.boardPhase[i], b.phase.ToString().ToLowerInvariant());
+            c.Num(w, "boarding side", m.boardSide[i], b.side, true);
+            c.Num(w, "boarding doors", m.doors[i], b.doors, true);
+            c.Num(w, "alightFrac", m.alightFrac[i], b.alightFrac);
+            c.Num(w, "boardFrac", m.boardFrac[i], b.boardFrac);
+            c.Num(w, "openT", m.openT[i], b.openT);
+            for (int k = 0; k < m.extraAi.Length && k < run.extraAi.Count; k++)
+            {
+                var e = m.extraAi[k];
+                var x = run.extraAi[k];
+                string id = "extra." + e.id + ".";
+                c.Num(w, id + "length", e.length, x.length);
+                c.Num(w, id + "front", e.front[i], x.front);
+                c.Num(w, id + "speed", e.speed[i], x.speed);
+                c.Num(w, id + "state", e.state[i], AiStateId(x.state), true);
+                c.Num(w, id + "haltIndex", e.haltIndex[i], x.haltIndex, true);
+            }
+        }
+
         // ── one sample row: all 61 columns + the AI trains ──
         private static void CheckRow(Check c, RrRun r, RunState run, int i)
         {
@@ -366,6 +425,7 @@ namespace BharatRailSim.Tests
             c.Num(w, "guardSignals", s.guardSignals[i], st.guardSignals, true);
             c.Num(w, "guardAcks", s.guardAcks[i], st.guardAcks, true);
 
+            CheckMulti(c, r.multi, run, i, w);
             for (int a = 0; a < r.ai.Length && a < run.aiTrains.Count; a++)
             {
                 var e = r.ai[a];
@@ -443,9 +503,9 @@ namespace BharatRailSim.Tests
             var settings = new GameSettings
             {
                 locomotive = r.setup.locomotive, coachLivery = r.setup.coachLivery, difficulty = r.setup.difficulty,
-                kavach = r.setup.kavach, incidents = r.setup.incidents, timeOfDay = r.setup.timeOfDay, weather = r.setup.weather,
+                kavach = r.setup.kavach, incidents = r.setup.incidents, timeOfDay = r.setup.timeOfDay, weather = r.setup.weather, coachCount = r.setup.coachCount,
             };
-            var input = ConfigLoader.RunInputFor(route, settings, r.setup.signalSeed, r.setup.incidentSeed);
+            var input = ConfigLoader.RunInputFor(route, settings, r.setup.signalSeed, r.setup.incidentSeed, null, r.setup.rich, () => r.setup.receptionRand);
             input.holdChance = r.setup.holdChance;
             return RunSetup.Create(input);
         }
@@ -459,6 +519,7 @@ namespace BharatRailSim.Tests
             var run = Build(r);
 
             CheckInitial(c, r, run);
+            CheckReception(c, r, run);
             if (c.first != null) Assert.Fail($"[{id}] setup differs (seeds/config, not the loop) — {c.first}");
 
             var all = AllSignals(run);

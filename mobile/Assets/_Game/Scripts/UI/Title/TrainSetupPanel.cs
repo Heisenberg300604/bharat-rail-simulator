@@ -55,6 +55,8 @@ namespace BharatRailSim.UI.Title
         internal Segmented kavach;
         private readonly VisualElement kavachRow;
         internal readonly ScrollView locoRow, rakeRow;
+        internal readonly RakeStepper stepper;
+        private readonly Label lengthSub;
 
         /// <summary>The time of day changed (the planner redraws its clocks).</summary>
         public event Action<string> TimeChanged;
@@ -86,6 +88,7 @@ namespace BharatRailSim.UI.Title
                 if (l.standIn) continue; // web pickableLocos: stand-in bodies (no licensed model yet) stay hidden
                 string id = l.id;
                 var b = TitleUi.Button(LocoName(l.label), TIcon.None, "tt-chip", () => PickLoco(id), locoRow);
+                if (l.isNew) TitleUi.Text("NEW", "ui-new", b);
                 locoChips.Add((id, b));
             }
             Root.Add(locoRow);
@@ -103,9 +106,16 @@ namespace BharatRailSim.UI.Title
                 var band = TitleUi.El("tt-chip__band", sw);
                 band.style.backgroundColor = TitleColors.Hex(c.paint2, TitleColors.Hex(c.paint, grey));
                 TitleUi.Text(RakeName(c.label ?? id), "tt-chip__text", b);
+                if (c.isNew) TitleUi.Text("NEW", "ui-new", b);
                 rakeChips.Add((id, b));
             }
             Root.Add(rakeRow);
+
+            // ── train length (web RakeLengthStepper)
+            lengthSub = Head("TRAIN LENGTH");
+            stepper = new RakeStepper(settings);
+            stepper.Changed += Sync;
+            Root.Add(stepper);
 
             // ── difficulty
             Head("DIFFICULTY").RemoveFromHierarchy();
@@ -220,8 +230,22 @@ namespace BharatRailSim.UI.Title
             return s;
         }
 
-        private void PickLoco(string id) { settings.locomotive = id; Sync(); ScrollTo(locoRow, locoChips, id); }
-        private void PickRake(string id) { settings.coachLivery = id; Sync(); ScrollTo(rakeRow, rakeChips, id); }
+        private void PickLoco(string id) 
+        {
+            settings.locomotive = id;
+            ConfigLoader.PairTrain(ref settings.locomotive, ref settings.coachLivery, true); // a trainset brings its own cars
+            Sync();
+            ScrollTo(locoRow, locoChips, settings.locomotive);
+            ScrollTo(rakeRow, rakeChips, settings.coachLivery);
+        }
+        private void PickRake(string id) 
+        {
+            settings.coachLivery = id;
+            ConfigLoader.PairTrain(ref settings.locomotive, ref settings.coachLivery, false);
+            Sync();
+            ScrollTo(locoRow, locoChips, settings.locomotive);
+            ScrollTo(rakeRow, rakeChips, settings.coachLivery);
+        }
 
         private static void ScrollTo(ScrollView sv, List<(string id, UiButton b)> chips, string id)
         {
@@ -241,6 +265,8 @@ namespace BharatRailSim.UI.Title
             UiKit.SetText(locoSub, LocoRole(loco?.label));
             var rake = ConfigLoader.ConsistFor(settings.coachLivery);
             UiKit.SetText(rakeSub, rake == null ? "" : RakeSub(rake));
+            stepper.Refresh();
+            UiKit.SetText(lengthSub, $"{ConfigLoader.FormationLength(settings.locomotive, settings.coachLivery, ConfigLoader.RakeCount(settings.coachLivery, settings)):0} m");
             difficulty.SetValue(settings.difficulty);
             string b2 = "";
             foreach (var d in ConfigLoader.Difficulties) if (d.id == settings.difficulty) b2 = d.blurb;
@@ -263,8 +289,7 @@ namespace BharatRailSim.UI.Title
         {
             string label = rake.label ?? "";
             int p = label.IndexOf(" (", StringComparison.Ordinal);
-            string extra = p > 0 ? label.Substring(p + 2).TrimEnd(')') + " · " : "";
-            return $"{extra}{rake.count} {(rake.passenger ? "coaches" : "wagons")}";
+            return p > 0 ? label.Substring(p + 2).TrimEnd(')') : rake.passenger ? "passenger" : "goods";
         }
 
         /// <summary>"Morning · 07:10" -> "at 07:10".</summary>

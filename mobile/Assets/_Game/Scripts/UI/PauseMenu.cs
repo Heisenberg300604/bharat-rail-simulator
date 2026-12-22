@@ -167,7 +167,8 @@ namespace BharatRailSim.UI
                 if (!IsOpen) return;
                 SetPanelHidden(false);
                 var st = GameManager.Instance != null ? GameManager.Instance.State.settings : null;
-                if (st != null && s != null && (st.locomotive != s.openedLoco || st.coachLivery != s.openedConsist))
+                if (st != null && s != null && (st.locomotive != s.openedLoco || st.coachLivery != s.openedConsist
+                    || ConfigLoader.RakeCount(st.coachLivery, st) != s.openedCount))
                     UiDialog.Confirm(layer, "Restart with the new train?",
                         $"{SettingsScreen.LocoLabel(st.locomotive)} with {SettingsScreen.ConsistLabel(st.coachLivery)} is built when the run starts.",
                         "Restart now", false, () => RestartRequested?.Invoke(), "Later");

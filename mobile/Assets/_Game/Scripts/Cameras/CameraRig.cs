@@ -7,6 +7,7 @@
 //   Orbit      – circle the train; pivot slides from the loco to mid-train as you zoom out
 //   Trackside  – waits beside the line ahead; the train passes it
 //   Chase      – smooth elevated follow behind the loco
+//   Bird       – bird's eye, high above and behind the loco (web 'bird'): drag to circle / tilt, pinch 40-220 m
 //   Drone      – web drone.js (Cameras/Drone.cs): Fly (touch stick + up/down, or W A S D Q Z Shift on the Mac),
 //                Hover (holds still, drifts a little), Follow (keeps its offset to the train); look Free (drag) or Train
 //   Photo      – GameScreen.Photo (web screen 'photo'): the run is frozen, a free camera orbits a pivot (drag orbit,
@@ -35,7 +36,8 @@ namespace BharatRailSim.Cameras
         Orbit,          // Third person orbit around the train
         Trackside,      // Fixed beside the track, train passes by
         Chase,          // Behind the train, following
-        Drone           // Drone: Fly / Hover / Follow (Drone.cs)
+        Drone,          // Drone: Fly / Hover / Follow (Drone.cs)
+        Bird            // Bird's eye: high above and behind, turns with the track (web 'bird')
     }
 
     public class CameraRig : MonoBehaviour
@@ -82,6 +84,9 @@ namespace BharatRailSim.Cameras
         [SerializeField] private float orbitPitchDeg = 18f;
         [SerializeField] private float orbitDist = 45f;
 
+        // Bird's eye (web BIRD_START): yaw 0 = straight behind, tilted so buildings and trees still read
+        private float birdYawDeg, birdPitchDeg = 35f, birdDist = 110f;
+
         [Header("Trackside")]
         [SerializeField] private float tracksideLat = 9f;
 
@@ -89,6 +94,9 @@ namespace BharatRailSim.Cameras
         // taken as route y - 1 (the web clamps to that on embankments and bridges).
         private static System.Func<float, float, float> _groundSampler;
         public static void SetGroundSampler(System.Func<float, float, float> groundY) => _groundSampler = groundY;
+        // (s, lat) → a lateral place clear of the extra running lines; null = none on this leg
+        private static System.Func<float, float, float> _sideLine;
+        public static void SetSideLineClear(System.Func<float, float, float> clear) => _sideLine = clear;
 
         // Look-around state per interior view (degrees), as web st.cab / st.interior / st.door / st.rear
         private class LookState
@@ -111,6 +119,7 @@ namespace BharatRailSim.Cameras
         private readonly LookState rearLook = new(0f, RearDefaultPitch, -185f, 185f, -50f, 30f, 0.4f);
 
         // Internal
+        private string coachYawFor;
         private bool initialised;
         private CameraMode lastMode;
         private bool forceSnap;
@@ -144,19 +153,33 @@ namespace BharatRailSim.Cameras
         {
             CameraMode.Cab, CameraMode.Coach, CameraMode.Door,
             CameraMode.LastCoach, CameraMode.Orbit, CameraMode.Trackside,
-            CameraMode.Chase, CameraMode.Drone
+            CameraMode.Bird, CameraMode.Chase, CameraMode.Drone
         };
+
+        /// <summary>Web cameraAvailable: no coach interior or doorway on a goods train, no Door view on a Vande Bharat.</summary>
+        public static bool Available(CameraMode m)
+        {
+            if (m != CameraMode.Coach && m != CameraMode.Door) return true;
+            var gm = GameManager.Instance;
+            var c = gm != null ? ConfigLoader.ConsistFor(gm.State.settings.coachLivery) : null;
+            return c == null || c.passenger && !(m == CameraMode.Door && c.noDoorView);
+        }
 
         public void CycleMode(int direction)
         {
             int idx = System.Array.IndexOf(ModeOrder, mode);
             if (idx < 0) idx = 0;
-            idx = ((idx + direction) % ModeOrder.Length + ModeOrder.Length) % ModeOrder.Length;
+            for (int n = 0; n < ModeOrder.Length; n++)
+            {
+                idx = ((idx + direction) % ModeOrder.Length + ModeOrder.Length) % ModeOrder.Length;
+                if (Available(ModeOrder[idx])) break;
+            }
             SetMode(ModeOrder[idx]);
         }
 
         public void SetMode(CameraMode newMode)
         {
+            if (!Available(newMode)) newMode = newMode == CameraMode.Door && Available(CameraMode.Coach) ? CameraMode.Coach : CameraMode.Cab;
             mode = newMode;
             forceSnap = true;
         }
@@ -185,6 +208,7 @@ namespace BharatRailSim.Cameras
                 case CameraMode.Door: doorLook.Reset(); break;
                 case CameraMode.LastCoach: rearLook.Reset(); break;
                 case CameraMode.Orbit: orbitYawDeg = -140f; orbitPitchDeg = 18f; orbitDist = 45f; break;
+                case CameraMode.Bird: birdYawDeg = 0f; birdPitchDeg = 35f; birdDist = 110f; break;
                 case CameraMode.Drone: pendReset = true; break;
             }
             if (InPhoto) pendReset = true;
@@ -293,7 +317,7 @@ namespace BharatRailSim.Cameras
                 case CameraMode.Coach:
                 {
                     var c = coachLook;
-                    int idx = count > 1 ? 1 : Mathf.Max(0, count - 1);
+                    int idx = Mathf.Max(0, Mathf.Min(train != null ? train.ViewCoach : 1, count - 1)); // the first passenger coach
                     float len = VehicleLen(idx, 23.54f);
                     float centreOff = count > 1 ? (train.VehicleFrontOffset(idx) + train.VehicleRearOffset(idx)) * 0.5f
                                                 : locoLength + 0.3f + len * 0.5f;
@@ -303,7 +327,14 @@ namespace BharatRailSim.Cameras
                     SetHiddenVehicle(null);
                     Vector3 seat = CoachEye;
                     if (idx > 0 && idx < count)
-                        seat = BharatRailSim.Train.CoachInterior.CoachEye(train.Vehicle(idx).spec.type, out _);
+                    {
+                        string type = train.Vehicle(idx).spec.type;
+                        seat = BharatRailSim.Train.CoachInterior.CoachEye(type, out float seatYaw);
+                        // the chair car's seat is on the right: look that way when first sitting down
+                        if (type == "vb" && coachYawFor != type) c.yaw = seatYaw;
+                        else if (type != "vb" && coachYawFor == "vb") c.yaw = c.defYaw;
+                        coachYawFor = type;
+                    }
                     Vector3 eye = seat + new Vector3(Mathf.Sin(t * 1.5f) * 0.015f * sway,
                                                          railTop + Mathf.Sin(t * 8.5f) * 0.008f * sway, 0f);
                     PlaceLocal(p, eye, LocalDir(c.yaw, CoachLookPitch + c.pitch));
@@ -315,7 +346,7 @@ namespace BharatRailSim.Cameras
                 {
                     var c = doorLook;
                     if (snap) { c.yaw = c.defYaw; c.pitch = c.defPitch; } // web: re-seat on entering, keep zoom
-                    int idx = count > 2 ? 2 : Mathf.Max(0, count - 1);
+                    int idx = Mathf.Max(0, Mathf.Min(train != null ? train.DoorCoach : 2, count - 1));
                     float len = VehicleLen(idx, 23.54f);
                     float centreOff = count > 0 ? (train.VehicleFrontOffset(idx) + train.VehicleRearOffset(idx)) * 0.5f
                                                 : locoLength + 0.8f + 23.54f * 1.5f;
@@ -346,8 +377,11 @@ namespace BharatRailSim.Cameras
                         Mathf.Sin(t * 1.1f) * 0.03f * sway,
                         railTop + RearEyeUp + Mathf.Sin(t * 6.1f) * 0.012f * sway,
                         -len * 0.5f - RearBehind);
+                    float turn = 180f;
+                    // a trainset's rear driving car is drawn facing back: its own nose is the rear of the train
+                    if (idx > 0 && train.Vehicle(idx).reverseHeading) { eye.z = -eye.z; turn = 0f; }
                     // base direction = backwards; yaw turns round towards the coach
-                    PlaceLocal(p, eye, LocalDir(c.yaw + 180f, c.pitch));
+                    PlaceLocal(p, eye, LocalDir(c.yaw + turn, c.pitch));
                     SetFov(baseFov * c.zoom);
                     return;
                 }
@@ -372,6 +406,8 @@ namespace BharatRailSim.Cameras
                     }
                     RouteSample ps = SampleRoute(tsS);
                     float lat = tsSide * tracksideLat;
+                    // an extra running line lies there on some legs: stand beyond it, not on it (mobile choice)
+                    if (_sideLine != null) lat = _sideLine(tsS, lat);
                     Vector3 left = ps.rotation * Vector3.left;
                     float groundY = ps.position.y - 1f;
                     if (_groundSampler != null) groundY = Mathf.Max(_groundSampler(tsS, lat), ps.position.y - 1f);
@@ -403,6 +439,16 @@ namespace BharatRailSim.Cameras
                 float bas = loco.position.y;
                 eyeW.y = Mathf.Max(eyeW.y, Mathf.Max(bas + 1.2f, bas + orbitDist * 0.18f));
                 k = Damp(10f, dt);
+            }
+            else if (mode == CameraMode.Bird)
+            {
+                // web: aim just ahead of the loco, in its frame, so the view turns with the track
+                Vector3 aim = new(0f, railTop + 2f, 15f);
+                float yaw = birdYawDeg * Mathf.Deg2Rad, pitch = birdPitchDeg * Mathf.Deg2Rad;
+                Vector3 off = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(pitch), Mathf.Sin(pitch), -Mathf.Cos(yaw) * Mathf.Cos(pitch)) * birdDist;
+                lookW = Local(loco, aim);
+                eyeW = Local(loco, aim + off);
+                k = Damp(4f, dt);
             }
             else // Chase (and any unknown mode)
             {
@@ -623,6 +669,9 @@ namespace BharatRailSim.Cameras
                 case CameraMode.Orbit:
                     orbitDist = Mathf.Clamp(orbitDist * (1f - delta * 0.004f), 8f, 300f);
                     break;
+                case CameraMode.Bird:
+                    birdDist = Mathf.Clamp(birdDist * (1f - delta * 0.004f), 40f, 220f);
+                    break;
                 case CameraMode.Trackside:
                     tracksideLat = Mathf.Clamp(tracksideLat - delta * 0.05f, 5f, 50f);
                     break;
@@ -656,6 +705,10 @@ namespace BharatRailSim.Cameras
                 case CameraMode.Orbit:
                     orbitYawDeg -= dx * 0.005f * R2D;
                     orbitPitchDeg = Mathf.Clamp(orbitPitchDeg - dy * 0.004f * R2D, 2f, 85f);
+                    break;
+                case CameraMode.Bird:
+                    birdYawDeg -= dx * 0.005f * R2D;
+                    birdPitchDeg = Mathf.Clamp(birdPitchDeg - dy * 0.004f * R2D, 25f, 85f);
                     break;
                 case CameraMode.Cab: Look(cabLook, dx, dy); break;
                 case CameraMode.Coach: Look(coachLook, dx, dy); break;

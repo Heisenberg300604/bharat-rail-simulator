@@ -1,5 +1,5 @@
 {
-  "_generated": "2026-12-12T10:24:46.539Z",
+  "_generated": "2026-12-22T15:28:06.590Z",
   "_source": "web/scripts/export-shared.mjs (from src/game/config/gameConfig.js)",
   "train": {
     "loco": {
@@ -62,6 +62,49 @@
       "livery": "",
       "couplerReach": 0.384,
       "ownRunningGear": false,
+      "lamps": {
+        "head": [
+          9.93,
+          2.29,
+          0
+        ],
+        "markers": [
+          {
+            "at": [
+              9.92,
+              2.16,
+              1.01
+            ]
+          },
+          {
+            "at": [
+              9.92,
+              2.16,
+              -1.01
+            ]
+          }
+        ],
+        "tails": [
+          {
+            "at": [
+              9.92,
+              2.33,
+              1.01
+            ]
+          },
+          {
+            "at": [
+              9.92,
+              2.33,
+              -1.01
+            ]
+          }
+        ]
+      },
+      "trainset": "",
+      "isNew": false,
+      "bogieSpacing": 0,
+      "treadDrop": 0,
       "config": {
         "loco": {
           "massT": 123,
@@ -123,6 +166,49 @@
       "livery": "",
       "couplerReach": 0.384,
       "ownRunningGear": false,
+      "lamps": {
+        "head": [
+          9.93,
+          2.29,
+          0
+        ],
+        "markers": [
+          {
+            "at": [
+              9.92,
+              2.16,
+              1.01
+            ]
+          },
+          {
+            "at": [
+              9.92,
+              2.16,
+              -1.01
+            ]
+          }
+        ],
+        "tails": [
+          {
+            "at": [
+              9.92,
+              2.33,
+              1.01
+            ]
+          },
+          {
+            "at": [
+              9.92,
+              2.33,
+              -1.01
+            ]
+          }
+        ]
+      },
+      "trainset": "",
+      "isNew": false,
+      "bogieSpacing": 0,
+      "treadDrop": 0,
       "config": {
         "loco": {
           "massT": 123,
@@ -184,6 +270,10 @@
       "livery": "wap5",
       "couplerReach": 0,
       "ownRunningGear": false,
+      "trainset": "",
+      "isNew": false,
+      "bogieSpacing": 0,
+      "treadDrop": 0,
       "config": {
         "loco": {
           "massT": 78,
@@ -245,6 +335,49 @@
       "livery": "wap4",
       "couplerReach": 0,
       "ownRunningGear": true,
+      "lamps": {
+        "head": [
+          8.17,
+          3.72,
+          0
+        ],
+        "markers": [
+          {
+            "at": [
+              8.95,
+              2.08,
+              0.84
+            ]
+          },
+          {
+            "at": [
+              8.93,
+              2.08,
+              -0.89
+            ]
+          }
+        ],
+        "tails": [
+          {
+            "at": [
+              8.95,
+              2.21,
+              0.84
+            ]
+          },
+          {
+            "at": [
+              8.93,
+              2.21,
+              -0.89
+            ]
+          }
+        ]
+      },
+      "trainset": "",
+      "isNew": false,
+      "bogieSpacing": 0,
+      "treadDrop": 0,
       "config": {
         "loco": {
           "massT": 112.8,
@@ -306,6 +439,49 @@
       "livery": "",
       "couplerReach": 0,
       "ownRunningGear": true,
+      "lamps": {
+        "head": [
+          8.59,
+          3.85,
+          0
+        ],
+        "markers": [
+          {
+            "at": [
+              8.71,
+              1.7,
+              0.88
+            ]
+          },
+          {
+            "at": [
+              8.71,
+              1.7,
+              -0.86
+            ]
+          }
+        ],
+        "tails": [
+          {
+            "at": [
+              8.73,
+              1.82,
+              0.88
+            ]
+          },
+          {
+            "at": [
+              8.73,
+              1.82,
+              -0.86
+            ]
+          }
+        ]
+      },
+      "trainset": "",
+      "isNew": false,
+      "bogieSpacing": 0,
+      "treadDrop": 0,
       "config": {
         "loco": {
           "massT": 112.8,
@@ -357,6 +533,184 @@
         "directionChangeMaxSpeed": 0.1,
         "stopSnapSpeed": 0.03
       }
+    },
+    {
+      "id": "wdm3d",
+      "label": "WDM-3D · diesel (ALCO)",
+      "length": 18.65,
+      "standIn": false,
+      "model": "wdm3d.glb",
+      "livery": "wdm3d",
+      "couplerReach": 0,
+      "ownRunningGear": true,
+      "lamps": {
+        "head": [
+          8.61,
+          3.84,
+          0
+        ],
+        "markers": [],
+        "tails": []
+      },
+      "trainset": "",
+      "isNew": true,
+      "bogieSpacing": 0,
+      "treadDrop": 0,
+      "config": {
+        "loco": {
+          "massT": 117,
+          "rotFactor": 1.15,
+          "axles": 6
+        },
+        "coach": {
+          "massT": 50,
+          "rotFactor": 1.04
+        },
+        "startingTE_kN": 378.6,
+        "power_kW": 2460,
+        "teRamp_kNps": 30,
+        "leverRate": 0.45,
+        "regenMax_kN": 0,
+        "regenFadeBelowKmh": 10,
+        "coachRes": [
+          0.6855,
+          0.02112,
+          0.000082
+        ],
+        "locoRes": [
+          1.2894390243902438,
+          0.00933,
+          0.0004634146341463415
+        ],
+        "startResCoach_kgpt": 4,
+        "startResLoco_kgpt": 6,
+        "curveRes_kgpt_R": 700,
+        "bpNormal": 5,
+        "bpMinReduction": 4.4,
+        "bpFullService": 3.4,
+        "bpChargeRate": 1.5,
+        "bpServiceRate": 0.7,
+        "bpEmergencyRate": 8,
+        "bpAlarmVentRate": 0.5,
+        "bcServiceMax": 3,
+        "bcEmergencyMax": 3.8,
+        "bcPerBpDrop": 2.14,
+        "signalTau": 0.7,
+        "bcApplyTau": 1.5,
+        "bcReleaseTau": 5,
+        "decelAtEmergency": 0.7,
+        "brakeHandleRate": 0.55,
+        "tractionCutBp": 4.75,
+        "sectionalSpeedKmh": 110,
+        "designMaxKmh": 140,
+        "locoMaxKmh": 120,
+        "directionChangeMaxSpeed": 0.1,
+        "stopSnapSpeed": 0.03
+      }
+    },
+    {
+      "id": "vb",
+      "label": "Vande Bharat · 8-car trainset",
+      "length": 23.54,
+      "standIn": false,
+      "model": "vb-cab.glb",
+      "livery": "vandeBharat",
+      "couplerReach": 0.23,
+      "ownRunningGear": true,
+      "lamps": {
+        "head": [
+          9.85,
+          3.88,
+          0
+        ],
+        "markers": [
+          {
+            "at": [
+              11.14,
+              2.02,
+              1.05
+            ]
+          },
+          {
+            "at": [
+              11.14,
+              2.02,
+              -1.05
+            ]
+          }
+        ],
+        "tails": [
+          {
+            "at": [
+              10.97,
+              2.23,
+              1.11
+            ]
+          },
+          {
+            "at": [
+              10.97,
+              2.23,
+              -1.11
+            ]
+          }
+        ]
+      },
+      "trainset": "vandeBharat",
+      "isNew": true,
+      "bogieSpacing": 14.9,
+      "treadDrop": 0.028,
+      "config": {
+        "loco": {
+          "massT": 108,
+          "rotFactor": 1.08,
+          "axles": 16
+        },
+        "coach": {
+          "massT": 50,
+          "rotFactor": 1.04
+        },
+        "startingTE_kN": 175,
+        "power_kW": 3360,
+        "teRamp_kNps": 80,
+        "leverRate": 0.45,
+        "regenMax_kN": 160,
+        "regenFadeBelowKmh": 10,
+        "coachRes": [
+          0.6855,
+          0.02112,
+          0.000082
+        ],
+        "locoRes": [
+          1.2894390243902438,
+          0.00933,
+          0.0004634146341463415
+        ],
+        "startResCoach_kgpt": 4,
+        "startResLoco_kgpt": 6,
+        "curveRes_kgpt_R": 700,
+        "bpNormal": 5,
+        "bpMinReduction": 4.4,
+        "bpFullService": 3.4,
+        "bpChargeRate": 1.5,
+        "bpServiceRate": 0.7,
+        "bpEmergencyRate": 8,
+        "bpAlarmVentRate": 0.5,
+        "bcServiceMax": 3,
+        "bcEmergencyMax": 3.8,
+        "bcPerBpDrop": 2.14,
+        "signalTau": 0.7,
+        "bcApplyTau": 1.5,
+        "bcReleaseTau": 5,
+        "decelAtEmergency": 0.7,
+        "brakeHandleRate": 0.55,
+        "tractionCutBp": 4.75,
+        "sectionalSpeedKmh": 110,
+        "designMaxKmh": 140,
+        "locoMaxKmh": 160,
+        "directionChangeMaxSpeed": 0.1,
+        "stopSnapSpeed": 0.03
+      }
     }
   ],
   "consists": [
@@ -369,7 +723,10 @@
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false,
+      "loco": "",
+      "rearCab": "",
+      "noDoorView": false,
+      "isNew": false,
       "paint": "#24448f",
       "paint2": "#a9d3e0"
     },
@@ -382,7 +739,10 @@
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false,
+      "loco": "",
+      "rearCab": "",
+      "noDoorView": false,
+      "isNew": false,
       "paint": "#d8262b",
       "paint2": "#b9bdc1"
     },
@@ -395,7 +755,10 @@
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false,
+      "loco": "",
+      "rearCab": "",
+      "noDoorView": false,
+      "isNew": false,
       "paint": "#27b2d3",
       "paint2": "#ec9a35"
     },
@@ -408,7 +771,10 @@
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false,
+      "loco": "",
+      "rearCab": "",
+      "noDoorView": false,
+      "isNew": false,
       "paint": "#3a8ee2",
       "paint2": "#bcc1c6"
     },
@@ -421,7 +787,10 @@
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false,
+      "loco": "",
+      "rearCab": "",
+      "noDoorView": false,
+      "isNew": false,
       "paint": "#f6a326",
       "paint2": "#ec7a1b"
     },
@@ -434,7 +803,10 @@
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": false,
+      "loco": "",
+      "rearCab": "",
+      "noDoorView": false,
+      "isNew": false,
       "paint": "#9cbd3a",
       "paint2": "#b9bcbe"
     },
@@ -447,7 +819,10 @@
       "massT": 81,
       "passenger": false,
       "brakeVan": "bvzi",
-      "slr": false,
+      "loco": "",
+      "rearCab": "",
+      "noDoorView": false,
+      "isNew": false,
       "paint": "",
       "paint2": ""
     },
@@ -460,7 +835,10 @@
       "massT": 81.28,
       "passenger": false,
       "brakeVan": "bvzi",
-      "slr": false,
+      "loco": "",
+      "rearCab": "",
+      "noDoorView": false,
+      "isNew": false,
       "paint": "",
       "paint2": ""
     },
@@ -473,7 +851,10 @@
       "massT": 81.28,
       "passenger": false,
       "brakeVan": "bvzi",
-      "slr": false,
+      "loco": "",
+      "rearCab": "",
+      "noDoorView": false,
+      "isNew": false,
       "paint": "",
       "paint2": ""
     },
@@ -486,7 +867,10 @@
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": true,
+      "loco": "",
+      "rearCab": "",
+      "noDoorView": false,
+      "isNew": false,
       "paint": "#8a3726",
       "paint2": "#7d3022"
     },
@@ -499,9 +883,28 @@
       "massT": 50,
       "passenger": true,
       "brakeVan": "",
-      "slr": true,
+      "loco": "",
+      "rearCab": "",
+      "noDoorView": false,
+      "isNew": false,
       "paint": "#e6d4a6",
       "paint2": "#e6d4a6"
+    },
+    {
+      "id": "vandeBharat",
+      "label": "Vande Bharat chair cars (white & blue)",
+      "type": "vb",
+      "livery": "vandeBharat",
+      "count": 6,
+      "massT": 14.67,
+      "passenger": true,
+      "brakeVan": "",
+      "loco": "vb",
+      "rearCab": "vb",
+      "noDoorView": true,
+      "isNew": true,
+      "paint": "#0a2e7a",
+      "paint2": "#eaecef"
     }
   ],
   "coachTypes": [
@@ -582,6 +985,19 @@
       ],
       "couplerReach": 0,
       "model": "btpn.glb"
+    },
+    {
+      "id": "vb",
+      "length": 23.54,
+      "gap": 0.46,
+      "bogieSpacing": 14.9,
+      "wheelRadius": 0.476,
+      "axleOffsets": [
+        -1.25,
+        1.25
+      ],
+      "couplerReach": 0.23,
+      "model": ""
     }
   ],
   "formation": {
@@ -617,6 +1033,9 @@
       "treadDrop": 0.028,
       "lodM": 100,
       "livery": "",
+      "interiorFile": "",
+      "vanOuter": 0,
+      "vanBody": false,
       "recolour": [],
       "swap": []
     },
@@ -626,6 +1045,9 @@
       "treadDrop": 0.028,
       "lodM": 100,
       "livery": "icfUtkrisht",
+      "interiorFile": "",
+      "vanOuter": 0,
+      "vanBody": false,
       "recolour": [
         "#24448f",
         "#a9d3e0"
@@ -651,6 +1073,9 @@
       "treadDrop": 0.028,
       "lodM": 100,
       "livery": "",
+      "interiorFile": "",
+      "vanOuter": 0,
+      "vanBody": false,
       "recolour": [],
       "swap": []
     },
@@ -660,6 +1085,9 @@
       "treadDrop": 0.028,
       "lodM": 100,
       "livery": "",
+      "interiorFile": "",
+      "vanOuter": 0,
+      "vanBody": false,
       "recolour": [],
       "swap": [
         {
@@ -674,6 +1102,9 @@
       "treadDrop": 0.028,
       "lodM": 100,
       "livery": "humsafar",
+      "interiorFile": "",
+      "vanOuter": 0,
+      "vanBody": false,
       "recolour": [
         "#c4222b",
         "#b4b7bb"
@@ -695,6 +1126,9 @@
       "treadDrop": 0.028,
       "lodM": 100,
       "livery": "tejas",
+      "interiorFile": "",
+      "vanOuter": 0,
+      "vanBody": false,
       "recolour": [
         "#c4222b",
         "#b4b7bb"
@@ -707,11 +1141,248 @@
       "treadDrop": 0.028,
       "lodM": 100,
       "livery": "duronto",
+      "interiorFile": "",
+      "vanOuter": 0,
+      "vanBody": false,
       "recolour": [
         "#c4222b",
         "#b4b7bb"
       ],
       "swap": []
+    },
+    {
+      "id": "lhb-eog",
+      "file": "lhb-eog.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "",
+      "interiorFile": "",
+      "vanOuter": -1,
+      "vanBody": true,
+      "recolour": [],
+      "swap": []
+    },
+    {
+      "id": "lhb-eog-humsafar",
+      "file": "lhb-eog.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "humsafar",
+      "interiorFile": "",
+      "vanOuter": -1,
+      "vanBody": true,
+      "recolour": [
+        "#b4b7bb",
+        "#c8262b",
+        "#4f9fdc",
+        "#e9ad1b"
+      ],
+      "swap": [
+        {
+          "from": "#a7a9ab",
+          "to": "#eef0ef"
+        },
+        {
+          "from": "#a3a7ab",
+          "to": "#d9dcdc"
+        }
+      ]
+    },
+    {
+      "id": "lhb-eog-tejas",
+      "file": "lhb-eog.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "tejas",
+      "interiorFile": "",
+      "vanOuter": -1,
+      "vanBody": true,
+      "recolour": [
+        "#b4b7bb",
+        "#c8262b",
+        "#4f9fdc",
+        "#e9ad1b"
+      ],
+      "swap": []
+    },
+    {
+      "id": "lhb-eog-duronto",
+      "file": "lhb-eog.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "duronto",
+      "interiorFile": "",
+      "vanOuter": -1,
+      "vanBody": true,
+      "recolour": [
+        "#b4b7bb",
+        "#c8262b",
+        "#4f9fdc",
+        "#e9ad1b"
+      ],
+      "swap": []
+    },
+    {
+      "id": "lhb-slr",
+      "file": "lhb-slr.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "",
+      "interiorFile": "",
+      "vanOuter": 1,
+      "vanBody": true,
+      "recolour": [],
+      "swap": []
+    },
+    {
+      "id": "icf-blue-slr",
+      "file": "icf-slr.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "",
+      "interiorFile": "",
+      "vanOuter": 1,
+      "vanBody": true,
+      "recolour": [],
+      "swap": []
+    },
+    {
+      "id": "icf-utkrisht-slr",
+      "file": "icf-blue.glb",
+      "treadDrop": 0.028,
+      "lodM": 100,
+      "livery": "",
+      "interiorFile": "",
+      "vanOuter": 1,
+      "vanBody": false,
+      "recolour": [],
+      "swap": []
+    },
+    {
+      "id": "vb-white",
+      "file": "vb-mid.glb",
+      "treadDrop": 0.028,
+      "lodM": 150,
+      "livery": "",
+      "interiorFile": "vb-mid-interior.glb",
+      "vanOuter": 0,
+      "vanBody": false,
+      "recolour": [],
+      "swap": []
+    }
+  ],
+  "rakeLimits": [
+    {
+      "id": "lhb",
+      "min": 4,
+      "max": 16
+    },
+    {
+      "id": "icf",
+      "min": 4,
+      "max": 18
+    },
+    {
+      "id": "freight",
+      "min": 10,
+      "max": 40
+    }
+  ],
+  "coachDoors": [
+    {
+      "id": "lhb-slr",
+      "xs": [
+        -0.33,
+        -3.63
+      ],
+      "w": 0.8,
+      "y0": 1.35,
+      "y1": 3.24,
+      "z": 1.62,
+      "style": "inward",
+      "plug": 0,
+      "along": 0,
+      "maxDeg": 0,
+      "paint": "#93969b"
+    },
+    {
+      "id": "icf-slr",
+      "xs": [
+        1.184,
+        -1.036
+      ],
+      "w": 0.78,
+      "y0": 1.35,
+      "y1": 3.27,
+      "z": 1.62,
+      "style": "inward",
+      "plug": 0,
+      "along": 0,
+      "maxDeg": 0,
+      "paint": ""
+    },
+    {
+      "id": "lhb",
+      "xs": [
+        9.565,
+        -9.565
+      ],
+      "w": 0.8,
+      "y0": 1.35,
+      "y1": 3.24,
+      "z": 1.62,
+      "style": "inward",
+      "plug": 0,
+      "along": 0,
+      "maxDeg": 0,
+      "paint": ""
+    },
+    {
+      "id": "icf",
+      "xs": [
+        8.962,
+        -8.962
+      ],
+      "w": 0.74,
+      "y0": 1.35,
+      "y1": 3.27,
+      "z": 1.615,
+      "style": "inward",
+      "plug": 0,
+      "along": 0,
+      "maxDeg": 0,
+      "paint": ""
+    },
+    {
+      "id": "vb",
+      "xs": [
+        10.73,
+        -10.73
+      ],
+      "w": 1.01,
+      "y0": 1.15,
+      "y1": 3.4,
+      "z": 1.633,
+      "style": "slide",
+      "plug": 0.065,
+      "along": 1.03,
+      "maxDeg": 0,
+      "paint": ""
+    },
+    {
+      "id": "vbCab",
+      "xs": [
+        -10.73
+      ],
+      "w": 1.01,
+      "y0": 1.15,
+      "y1": 3.4,
+      "z": 1.633,
+      "style": "slide",
+      "plug": 0.065,
+      "along": 1.03,
+      "maxDeg": 0,
+      "paint": "#0a2e7a"
     }
   ],
   "difficulty": [

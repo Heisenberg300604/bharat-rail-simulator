@@ -53,6 +53,30 @@ namespace BharatRailSim.World
 
         public double seed = 0.5;
 
+        /// <summary>Draw nothing (web NULL_KIT): used to spend the random numbers of an old tree builder.</summary>
+        public bool mute;
+        /// <summary>Colour used when a part is given color = null (computed tones, not worth a string each).</summary>
+        public int rgb;
+        /// <summary>A stream of its own for the thing at the current frame (web plants.js localRand).</summary>
+        public Func<double> LocalRand()
+        {
+            unchecked
+            {
+                double X = Math.Floor(frame[9] * 8 + 0.5) * 73856093.0, Z = Math.Floor(frame[11] * 8 + 0.5) * 19349663.0;
+                uint h = (uint)(int)(long)X ^ (uint)(int)(long)Z ^ (uint)(int)(long)(WebVerts * 83492791.0);
+                return () =>
+                {
+                    unchecked
+                    {
+                        h += 0x6d2b79f5u;
+                        uint t = (h ^ (h >> 15)) * (1u | h);
+                        t = (t + (t ^ (t >> 7)) * (61u | t)) ^ t;
+                        return (t ^ (t >> 14)) / 4294967296.0;
+                    }
+                };
+            }
+        }
+
         readonly List<double[]> frames = new List<double[]>();
         int depth;
         double[] frame;
@@ -151,6 +175,14 @@ namespace BharatRailSim.World
 
         void SetColor(string hex)
         {
+            if (hex == null)
+            {
+                lastHex = null;
+                lr = (byte)(this.rgb >> 16);
+                lg = (byte)(this.rgb >> 8);
+                lb = (byte)this.rgb;
+                return;
+            }
             if ((object)hex == (object)lastHex) return;
             lastHex = hex;
             if (!ColorCache.TryGetValue(hex, out int rgb))
@@ -220,6 +252,7 @@ namespace BharatRailSim.World
         void TriRaw(double ax, double ay, double az, double bx, double by, double bz, double cx, double cy, double cz,
             string color, int tile, bool hasUv, double u0, double v0, double u1, double v1, double u2, double v2)
         {
+            if (mute) return;
             Grow(3);
             SetColor(color);
             float tv = (float)(tile + 0.05 + seed * 0.9);
@@ -249,6 +282,7 @@ namespace BharatRailSim.World
         void QuadRaw(double x0, double y0, double z0, double x1, double y1, double z1, double x2, double y2, double z2, double x3, double y3, double z3,
             string color, int tile, double uw, double uh, double u0, double v0)
         {
+            if (mute) return;
             Grow(4);
             SetColor(color);
             float tv = (float)(tile + 0.05 + seed * 0.9);
@@ -365,6 +399,7 @@ namespace BharatRailSim.World
         public Kit Shape(string key, double x, double y, double z, double sx, double sy, double sz, string color,
             double yaw = 0, double pitch = 0, double roll = 0, int tile = 0, double jitter = 0, double uvScale = 1)
         {
+            if (mute) return this;
             if (!SceneryShapes.TryGet(key, out float[] P, out float[] U)) throw new ArgumentException("unknown shape " + key);
             double js = seed * 97.13;
             bool hasUv = tile != 0;
@@ -398,6 +433,7 @@ namespace BharatRailSim.World
         /// <summary>Cylinder standing on y0 up to y1 (radius r0 at the bottom, r1 at the top).</summary>
         public Kit Cyl(double x, double y0, double z, double r0, double r1, double y1, string color, int segs = 8, int tile = 0, bool open = false)
         {
+            if (mute) return this;
             if (r0 == r1) return Shape((open ? "tube:" : "cyl:") + segs, x, (y0 + y1) / 2, z, r0, y1 - y0, r0, color, tile: tile);
             int n = segs;
             double h = y1 - y0;
@@ -415,6 +451,7 @@ namespace BharatRailSim.World
         /// <summary>A thin straight member (pole, rod, wire) from point a to point b, square section t.</summary>
         public Kit Rod(double ax, double ay, double az, double bx, double by, double bz, double t, string color)
         {
+            if (mute) return this;
             double dx = bx - ax, dy = by - ay, dz = bz - az;
             double len = Math.Sqrt(dx * dx + dy * dy + dz * dz);
             if (len < 1e-4) return this;
@@ -620,6 +657,7 @@ namespace BharatRailSim.World
             else kb.Gable(-w / 2 - ov, w / 2 + ov, y0 + h - 0.2, ridge, -d / 2 - ov, d / 2 + ov, roofCol, roofTile, wallCol, wallTile, 2);
             double vz = -d / 2 - 2.2;
             kb.Slope(-w / 2, w / 2, vz, y0 + 2.3, -d / 2, y0 + h - 0.3, roofCol, roofTile, 2);
+            kb.Slope(w / 2, -w / 2, vz, y0 + 2.26, -d / 2, y0 + h - 0.34, "#6f6a62"); // its underside (seen from below)
             double[] xs = { -w / 2 + 0.3, 0, w / 2 - 0.3 };
             for (int i = 0; i < 3; i++) kb.Box(xs[i] - 0.12, xs[i] + 0.12, y0, y0 + 2.3, vz + 0.2, vz + 0.44, rand() < 0.5 ? "#f1ece0" : "#6b4a2e");
         }
@@ -755,7 +793,7 @@ namespace BharatRailSim.World
             }
         }
 
-        public static void Peepal(Kit kb, Func<double> rand, double sc = 1)
+        static void PeepalV1(Kit kb, Func<double> rand, double sc = 1)
         {
             double h = 7 * sc;
             Trunk(kb, 0, 0, 0.3, h * 0.6, 0.2, 0.55 * sc, 0.35 * sc, "#8a7d6b");
@@ -764,7 +802,7 @@ namespace BharatRailSim.World
             Crown(kb, rand, 6, 0, h, 0, 6.5 * sc, 4.5 * sc, PeepalCols);
         }
 
-        public static void Banyan(Kit kb, Func<double> rand, double sc = 1)
+        static void BanyanV1(Kit kb, Func<double> rand, double sc = 1)
         {
             double h = 8 * sc;
             for (int k = 0; k < 3; k++)
@@ -788,14 +826,14 @@ namespace BharatRailSim.World
             }
         }
 
-        public static void Mango(Kit kb, Func<double> rand, double sc = 1)
+        static void MangoV1(Kit kb, Func<double> rand, double sc = 1)
         {
             double h = 4.5 * sc;
             Trunk(kb, 0, 0, 0.1, h * 0.7, 0, 0.35 * sc, 0.25 * sc, "#5b4633");
             Crown(kb, rand, 5, 0, h + 1.2 * sc, 0, 4.6 * sc, 4.4 * sc, MangoCols, 0.12);
         }
 
-        public static void Neem(Kit kb, Func<double> rand, double sc = 1)
+        static void NeemV1(Kit kb, Func<double> rand, double sc = 1)
         {
             double h = 6 * sc;
             Trunk(kb, 0, 0, -0.2, h * 0.7, 0.1, 0.3 * sc, 0.2 * sc, "#4f4034");
@@ -810,7 +848,7 @@ namespace BharatRailSim.World
             }
         }
 
-        public static void Areca(Kit kb, Func<double> rand, double sc = 1)
+        static void ArecaV1(Kit kb, Func<double> rand, double sc = 1)
         {
             double h = (11 + rand() * 5) * sc;
             double lean = (rand() - 0.5) * 0.6;
@@ -885,7 +923,7 @@ namespace BharatRailSim.World
             }
         }
 
-        public static void Scrub(Kit kb, Func<double> rand, double sc = 1)
+        static void ScrubV1(Kit kb, Func<double> rand, double sc = 1)
         {
             double h = (2.6 + rand() * 1.4) * sc;
             for (int k = 0; k < 3; k++)
@@ -927,6 +965,224 @@ namespace BharatRailSim.World
             }
         }
 
+        // ---- TR1/TR3: realistic crowns and more species (web plants.js). Each tree first runs its old builder on a
+        // mute kit, which draws nothing but takes the same numbers from the shared stream, so everything placed after
+        // it stays where it was; the new shape uses its own stream (Kit.LocalRand).
+
+        /// <summary>Low tier: the old light trees (about a third of the triangles). The placement is the same.</summary>
+        public static bool Simple;
+
+        [ThreadStatic] static Kit nullKit;
+        static Kit Null => nullKit ?? (nullKit = new Kit { mute = true });
+
+        static readonly string[] GulmoharCols = { "#6f9a3c", "#7da84a" }, GulmoharFlowers = { "#d8451f", "#c9391c", "#e8642a" };
+        static readonly string[] EucalyptusCols = { "#7d9470", "#88a07a", "#6f8a63" };
+
+        static int Ch(double v, double f, double warm) =>
+            (int)Math.Max(0, Math.Min(255, Math.Floor((f > 1 ? v * f + warm * (f - 1) * 120 : v * f) + 0.5)));
+
+        /// <summary>A colour lightened (f &gt; 1, towards warm yellow-green, sunlit) or darkened (f &lt; 1, shaded).</summary>
+        static int Tone(int n, double f) => (Ch(n >> 16, f, 0.5) << 16) | (Ch((n >> 8) & 255, f, 0.35) << 8) | Ch(n & 255, f, 0);
+
+        static void Leaf(Kit kb, double x, double y, double z, double sx, double sy, double sz, int rgb, double jitter, double yaw)
+        {
+            kb.rgb = rgb;
+            kb.Shape("ico", x, y, z, sx, sy, sz, null, tile: LEAVES, uvScale: 2, jitter: jitter, yaw: yaw);
+        }
+
+        /// <summary>A crown on visible branches: limbs fork out of the trunk top, each carrying a few clumps; inner and
+        /// lower clumps darker, the top ones lighter, with gaps between. flat &lt; 1 squashes it into an umbrella.</summary>
+        static void BranchyCrown(Kit kb, Func<double> r, double x, double y, double z, double R, double H, string[] cols, int branches, int perBranch,
+            double limb, string bark, double flat = 1, double jitter = 0.2, double flowerShare = 0, string[] flowerCols = null, double size = 1)
+        {
+            int bas = Kit.ParseHex(cols[(int)Math.Floor(r() * cols.Length)]);
+            Leaf(kb, x, y + H * 0.35 * flat, z, R * 0.42 * size, H * 0.36 * flat, R * 0.42 * size, Tone(bas, 0.62), jitter, r() * 6);
+            for (int b = 0; b < branches; b++)
+            {
+                double a = ((b + r() * 0.6) / branches) * Math.PI * 2;
+                double reach = R * (0.45 + r() * 0.25);
+                double ex = x + Math.Cos(a) * reach, ez = z + Math.Sin(a) * reach, ey = y + H * (0.25 + r() * 0.35) * flat;
+                kb.Rod(x, y - 0.2, z, ex, ey, ez, limb, bark);
+                kb.Rod(ex, ey, ez, ex + Math.Cos(a + 0.7) * reach * 0.35, ey + H * 0.15 * flat, ez + Math.Sin(a + 0.7) * reach * 0.35, limb * 0.55, bark);
+                for (int k = 0; k < perBranch; k++)
+                {
+                    double s = R * (0.24 + r() * 0.14) * size;
+                    double cx = ex + (r() - 0.5) * R * 0.45, cz = ez + (r() - 0.5) * R * 0.45;
+                    double cy = ey + (r() - 0.25) * H * 0.35 * flat;
+                    double up = (cy - y) / (H * flat + 1e-3); // 0 at the fork, ~1 at the top
+                    double sy = s * (0.62 + r() * 0.2) * Math.Max(flat, 0.75);
+                    Leaf(kb, cx, cy, cz, s, sy, s, Tone(bas, 0.78 + up * 0.42), jitter, r() * 6);
+                    // flower clusters sit on top of the leaves (gulmohar)
+                    if (flowerCols != null && r() < flowerShare)
+                    {
+                        double fx = cx + (r() - 0.5) * s, fz = cz + (r() - 0.5) * s;
+                        int fc = Kit.ParseHex(flowerCols[(int)Math.Floor(r() * flowerCols.Length)]);
+                        Leaf(kb, fx, cy + s * 0.45, fz, s * 0.45, s * 0.3, s * 0.45, fc, 0.35, r() * 6);
+                    }
+                }
+            }
+            // two sunlit clumps on top
+            for (int k = 0; k < 2; k++)
+            {
+                double a = r() * Math.PI * 2, d = R * r() * 0.3;
+                Leaf(kb, x + Math.Cos(a) * d, y + H * 0.75 * flat, z + Math.Sin(a) * d, R * 0.32, H * 0.22 * flat, R * 0.32, Tone(bas, 1.22), jitter, r() * 6);
+            }
+        }
+
+        static void MainTrunk(Kit kb, Func<double> r, double h, double r0, string color, out double tx, out double tz, double lean = 0.4)
+        {
+            tx = (r() - 0.5) * lean;
+            tz = (r() - 0.5) * lean;
+            kb.Cyl(0, -0.2, 0, r0, r0 * 0.6, h * 0.55, color, 6, tile: SceneryTile.BARK);
+            kb.Rod(0, h * 0.5, 0, tx, h, tz, r0 * 1.3, color);
+        }
+
+        /// <summary>Peepal (sacred fig): a broad, airy, light-green crown on a thick pale trunk.</summary>
+        public static void Peepal(Kit kb, Func<double> rand, double sc = 1)
+        {
+            if (Simple) { PeepalV1(kb, rand, sc); return; }
+            PeepalV1(Null, rand, sc);
+            var r = kb.LocalRand();
+            double h = 6.2 * sc;
+            MainTrunk(kb, r, h, 0.6 * sc, "#8a7d6b", out double tx, out double tz);
+            BranchyCrown(kb, r, tx, h, tz, 6.5 * sc, 5.2 * sc, PeepalCols, 5, 3, 0.32 * sc, "#8a7d6b", jitter: 0.26);
+        }
+
+        /// <summary>Banyan: very wide dark crown, several trunks, aerial roots dropping to the ground.</summary>
+        public static void Banyan(Kit kb, Func<double> rand, double sc = 1)
+        {
+            if (Simple) { BanyanV1(kb, rand, sc); return; }
+            BanyanV1(Null, rand, sc);
+            var r = kb.LocalRand();
+            double h = 7 * sc, R = 10 * sc;
+            for (int k = 0; k < 3; k++) kb.Cyl((k - 1) * 1.6 * sc, -0.2, (r() - 0.5) * 1.4, 0.65 * sc, 0.45 * sc, h, "#7d7061", 6, tile: SceneryTile.BARK);
+            BranchyCrown(kb, r, 0, h, 0, R, 5 * sc, BanyanCols, 8, 4, 0.45 * sc, "#7d7061", 0.9, 0.22, size: 0.85);
+            int roots = 12 + (int)Math.Floor(r() * 8);
+            for (int k = 0; k < roots; k++)
+            {
+                double a = r() * Math.PI * 2, d = R * (0.3 + r() * 0.5);
+                double x = Math.Cos(a) * d, z = Math.Sin(a) * d;
+                bool thick = r() < 0.15;
+                double y0 = thick ? 0 : 1.5 + r() * 2.5;
+                kb.Rod(x, y0, z, x + (r() - 0.5) * 0.4, h + 1.2, z, thick ? 0.24 * sc : 0.06, "#8a7a66");
+            }
+        }
+
+        /// <summary>Mango: a dense, dark, rounded dome on a short trunk. One in five is a gulmohar (flame tree).</summary>
+        public static void Mango(Kit kb, Func<double> rand, double sc = 1)
+        {
+            if (Simple) { MangoV1(kb, rand, sc); return; }
+            MangoV1(Null, rand, sc);
+            var r = kb.LocalRand();
+            if (r() < 0.2)
+            {
+                double gh = 4.2 * sc;
+                MainTrunk(kb, r, gh, 0.32 * sc, "#6b5d4c", out double gx, out double gz, 1);
+                BranchyCrown(kb, r, gx, gh, gz, 6 * sc, 3.2 * sc, GulmoharCols, 6, 2, 0.2 * sc, "#6b5d4c", 0.7, 0.3, 0.7, GulmoharFlowers);
+                return;
+            }
+            double h = 3.4 * sc;
+            MainTrunk(kb, r, h, 0.38 * sc, "#5b4633", out double tx, out double tz);
+            BranchyCrown(kb, r, tx, h, tz, 4.8 * sc, 4.8 * sc, MangoCols, 4, 3, 0.26 * sc, "#5b4633", jitter: 0.14);
+        }
+
+        /// <summary>Eucalyptus: tall, straight, pale peeling trunk, a narrow open crown of grey-green leaves high up.</summary>
+        static void EucalyptusTree(Kit kb, Func<double> r, double sc)
+        {
+            double h = (13 + r() * 6) * sc;
+            kb.Cyl(0, -0.2, 0, 0.28 * sc, 0.12 * sc, h, "#d9d2c2", 6, tile: SceneryTile.BARK);
+            for (int k = 0; k < 11; k++)
+            {
+                double y = h * (0.55 + k * 0.04 + r() * 0.04), a = r() * Math.PI * 2, d = (0.5 + r() * 1.1) * sc;
+                double ex = Math.Cos(a) * d, ez = Math.Sin(a) * d;
+                kb.Rod(0, y - 1.4 * sc, 0, ex, y, ez, 0.14 * sc, "#cfc6b3");
+                double sz = (0.8 + r() * 0.5) * sc;
+                Leaf(kb, ex * 1.15, y + 0.3 * sc, ez * 1.15, sz, sz * 1.4, sz, Tone(Kit.ParseHex(EucalyptusCols[k % 3]), 0.8 + (k / 11.0) * 0.4), 0.4, r() * 6);
+            }
+            // a leading clump on the top of the trunk
+            Leaf(kb, 0, h + 0.4 * sc, 0, 0.9 * sc, 1.4 * sc, 0.9 * sc, Tone(0x88a07a, 1.15), 0.4, r() * 6);
+        }
+
+        /// <summary>Neem: a lighter, feathery crown made of many small clumps. One in three is a eucalyptus.</summary>
+        public static void Neem(Kit kb, Func<double> rand, double sc = 1)
+        {
+            if (Simple) { NeemV1(kb, rand, sc); return; }
+            NeemV1(Null, rand, sc);
+            var r = kb.LocalRand();
+            if (r() < 0.33) { EucalyptusTree(kb, r, sc); return; }
+            double h = 5.2 * sc;
+            MainTrunk(kb, r, h, 0.3 * sc, "#4f4034", out double tx, out double tz);
+            BranchyCrown(kb, r, tx, h, tz, 3.8 * sc, 3.6 * sc, NeemCols, 5, 3, 0.18 * sc, "#4f4034", jitter: 0.3);
+        }
+
+        /// <summary>Areca nut palm (slender, small tuft), or half the time a coconut palm (curved trunk, long fronds).</summary>
+        public static void Areca(Kit kb, Func<double> rand, double sc = 1)
+        {
+            if (Simple) { ArecaV1(kb, rand, sc); return; }
+            var r = kb.LocalRand();
+            if (r() >= 0.5) { ArecaV1(kb, rand, sc); return; }
+            ArecaV1(Null, rand, sc);
+            double h = (9 + r() * 6) * sc;
+            double lean = (0.8 + r() * 1.6) * sc, a = r() * Math.PI * 2;
+            double lx = Math.Cos(a) * lean, lz = Math.Sin(a) * lean;
+            // a gently curved, ringed grey trunk in three pieces
+            kb.Rod(0, 0, 0, lx * 0.2, h * 0.4, lz * 0.2, 0.34, "#8d8273");
+            kb.Rod(lx * 0.2, h * 0.4, lz * 0.2, lx * 0.6, h * 0.75, lz * 0.6, 0.34 - 0.05, "#8d8273");
+            kb.Rod(lx * 0.6, h * 0.75, lz * 0.6, lx, h, lz, 0.34 - 2 * 0.05, "#8d8273");
+            for (int f = 0; f < 14; f++)
+            {
+                double fa = (f / 14.0) * Math.PI * 2 + r() * 0.4, droop = 0.45 + r() * 0.8, len = (3.6 + r() * 1.4) * sc;
+                kb.Push(lx, h, lz, fa, 0, 0);
+                double mx = len * 0.5, my = len * 0.18 - droop * 0.4, ex = len, ey = -droop * len * 0.45;
+                kb.Rod(0, 0, 0, mx, my, 0, 0.07, "#7a7a45");
+                kb.Rod(mx, my, 0, ex, ey, 0, 0.05, "#7a7a45");
+                string col = f % 3 != 0 ? "#4f7a2a" : "#5c8a32";
+                kb.Tri(0.2, 0, 0, mx, my - 0.15, 1.0, mx, my - 0.15, -1.0, col).Tri(0.2, 0, 0, mx, my - 0.15, -1.0, mx, my - 0.15, 1.0, col);
+                kb.Tri(mx, my - 0.15, 1.0, ex, ey, 0, mx, my - 0.15, -1.0, col).Tri(mx, my - 0.15, -1.0, ex, ey, 0, mx, my - 0.15, 1.0, col);
+                kb.Pop();
+            }
+            kb.Shape("ico", lx, h - 0.3, lz, 0.45, 0.4, 0.45, "#6b6a3a"); // nuts
+        }
+
+        /// <summary>Thorny scrub (babool / prosopis): crooked multi-stemmed, a flat, airy dark-olive umbrella.</summary>
+        public static void Scrub(Kit kb, Func<double> rand, double sc = 1)
+        {
+            if (Simple) { ScrubV1(kb, rand, sc); return; }
+            ScrubV1(Null, rand, sc);
+            var r = kb.LocalRand();
+            double h = (2.4 + r() * 1.4) * sc;
+            for (int k = 0; k < 3; k++)
+            {
+                double a = r() * Math.PI * 2, mx = Math.Cos(a) * 0.6 * sc, mz = Math.Sin(a) * 0.6 * sc;
+                kb.Rod(0, 0, 0, mx, h * 0.55, mz, 0.17, "#4a3d30");
+                kb.Rod(mx, h * 0.55, mz, mx * 1.8, h, mz * 1.8, 0.11, "#4a3d30");
+            }
+            for (int k = 0; k < 10; k++)
+            {
+                double a = r() * Math.PI * 2, d = r() * 1.9 * sc, s = (0.75 + r() * 0.5) * sc;
+                double y = h + 0.2 + r() * 0.5;
+                int c = Tone(Kit.ParseHex(ScrubCols[k % 3]), 0.75 + r() * 0.5);
+                Leaf(kb, Math.Cos(a) * d, y, Math.Sin(a) * d, s, s * 0.6, s, c, 0.35, r() * 6);
+            }
+        }
+
+        /// <summary>Low verge grass by the track (doob grass and weeds, T2): a short clump of blades in mixed shades.</summary>
+        public static void Verge(Kit kb, Func<double> rand, double sc, string[] cols)
+        {
+            int n = 9 + (int)Math.Floor(rand() * 7);
+            for (int k = 0; k < n; k++)
+            {
+                double a = rand() * Math.PI * 2;
+                double h = (0.22 + rand() * 0.45) * sc;
+                double bx = (rand() - 0.5) * 0.55 * sc, bz = (rand() - 0.5) * 0.55 * sc;
+                double x = bx + Math.Cos(a) * 0.4 * h, z = bz + Math.Sin(a) * 0.4 * h;
+                double w = 0.05 * sc;
+                string c = Shade(rand, cols);
+                kb.Tri(bx - w, 0, bz, bx + w, 0, bz, x, h, z, c);
+                kb.Tri(bx + w, 0, bz, bx - w, 0, bz, x, h, z, c);
+            }
+        }
+
         /// <summary>PLANTS[kind](kit, rand, sc).</summary>
         public static void Build(string kind, Kit kb, Func<double> rand, double sc)
         {
@@ -943,6 +1199,7 @@ namespace BharatRailSim.World
                 case "scrub": Scrub(kb, rand, sc); break;
                 case "bush": Bush(kb, rand, sc); break;
                 case "grass": Grass(kb, rand, sc); break;
+                case "eucalyptus": EucalyptusTree(kb, kb.LocalRand(), sc); break;
                 default: throw new ArgumentException("unknown plant " + kind);
             }
         }

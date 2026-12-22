@@ -81,7 +81,8 @@ namespace BharatRailSim.Core
         private enum PKey { Cab, InteriorAc, InteriorOpen, Exterior }
 
         /// <summary>Where the ears are, in route coordinates (web L).</summary>
-        private struct Listener { public float s, lat, h; public bool ext; }
+        private struct Listener { public float s, lat, h, pLat; // pLat: the player's own track (off the main in a loop), outside views only
+            public bool ext; }
 
         // ───────────────────────── refs
         private GameManager gm;

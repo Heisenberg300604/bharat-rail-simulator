@@ -27,11 +27,13 @@ namespace BharatRailSim.Train
         public string type;          // coach type id ("lhb", "icf", "boxn", "bvzi", ...) or "locomotive"
         public string locoId;        // for locomotives: LOCOMOTIVES id ("wap7", "wag9", "wap4", "wcam1", ...)
         public string livery;        // web livery id ("lhb", "lhbBlue", "humsafar", "icfBlue", "boxn", ...)
-        public bool slr;             // ICF luggage-cum-guard's van at the rear
+        public string van;           // "eog" | "slr": the luggage/generator van at an end of the rake (RakeLayout.VanAt); null = none
+        public bool turned;          // runs with its own rear (-Z) leading, so its +Z end faces the back of the train
         public bool isVan;           // goods train's brake van (bvzi)
         public bool isPlayer;
         public bool isAi;
         public bool parked;          // standing at a station yard (web '-parked' variants: no shadows, markers only)
+        public bool rearCab;         // a trainset's rear driving car: its own red lamps, no X / LV board
         public bool lastVehicle;     // rear of its train: carries the tail lamp / end-of-train indicators
         public float length;         // body length, metres
         public float bogieSpacing;   // between bogie pivots, metres

@@ -44,6 +44,7 @@ namespace BharatRailSim.Train
             public int trainIndex;
             public TrackLine line;
             public double length;      // front of the loco to the rear of the last vehicle
+            public int dir;            // -1 runs towards s = 0 (down line), +1 towards higher s (an extra up line)
             public double startFront;  // AI: where it waits before the run starts (web AI_TRAINS[i].startFront)
             public double midS;        // route distance of the train's middle, when midPos was computed
             public Vector3 midPos;
@@ -67,7 +68,8 @@ namespace BharatRailSim.Train
         /// TrackBuilder.Lines. playerConsistId decides the 'contrast' livery of parked rakes. Destroys what a
         /// previous Build drew. Builds no GameObject: Tick (or BuildNear) does, when a train comes into view.
         /// </summary>
-        public void Build(RouteJson r, IReadOnlyList<TrackLine> lines, string playerConsistId)
+        /// extraLines (Rich scenery): MT1 lines; their trains (route.extraTraffic) are laid out too.
+        public void Build(RouteJson r, IReadOnlyList<TrackLine> lines, string playerConsistId, IReadOnlyList<TrackLine> extraLines = null)
         {
             Clear();
             if (r == null || lines == null) return;
@@ -82,6 +84,11 @@ namespace BharatRailSim.Train
             var list = new List<RakeVehicle>();
             RakeLayout.AddParked(list, r.parkedTrains, playerConsistId, byId.Keys);
             RakeLayout.AddAi(list, r.aiTrains, r.@double && down != null);
+            if (extraLines != null && extraLines.Count > 0)
+            {
+                foreach (var l in extraLines) byId[l.id] = l;
+                RakeLayout.AddExtra(list, r.extraTraffic, r.extraLines, r.@double);
+            }
 
             var gs = new List<Group>();
             for (int i = 0; i < list.Count; i++)
@@ -93,14 +100,14 @@ namespace BharatRailSim.Train
                 {
                     gs.Add(new Group
                     {
-                        first = i, owner = d.owner, trainIndex = d.trainIndex, line = line, midS = double.NaN,
+                        first = i, owner = d.owner, trainIndex = d.trainIndex, line = line, midS = double.NaN, dir = d.reverseHeading ? -1 : 1,
                         startFront = d.owner == RakeOwner.Ai ? RunGeometry.Widen(r.aiTrains[d.trainIndex].startFront) : 0,
                     });
                 }
                 var g = gs[gs.Count - 1];
                 g.count++;
                 // rear of this vehicle, metres behind the train's front
-                double back = d.owner == RakeOwner.Ai
+                double back = d.owner == RakeOwner.Ai || d.owner == RakeOwner.Extra
                     ? d.offsetFromFront + d.spec.length * 0.5
                     : list[g.first].centerS + list[g.first].spec.length * 0.5 - (d.centerS - d.spec.length * 0.5);
                 if (back > g.length) g.length = back;
@@ -141,6 +148,7 @@ namespace BharatRailSim.Train
             float far2 = farM * farM;
             bool lit = night > 0.02f;        // web: envState.lamps > 0.02
             var ai = run != null ? run.aiTrains : null;
+            var extra = run != null ? run.extraAi : null;
             int active = 0;
 
             for (int gi = 0; gi < groups.Length; gi++)
@@ -149,7 +157,17 @@ namespace BharatRailSim.Train
                 // the train's front: lowest s for an AI train (it runs towards s = 0), highest for a parked one
                 double front = 0;
                 double midS;
-                if (g.owner == RakeOwner.Ai)
+                bool hidden = false;
+                bool moving = g.owner == RakeOwner.Ai || g.owner == RakeOwner.Extra;
+                if (g.owner == RakeOwner.Extra)
+                {
+                    // on its line only between setting off and being taken away (web: hidden while waiting / gone)
+                    var t = extra != null && g.trainIndex < extra.Count ? extra[g.trainIndex] : null;
+                    hidden = t == null || t.state == "waiting" || t.state == "gone";
+                    if (t != null) front = t.front;
+                    midS = front - g.dir * g.length * 0.5;
+                }
+                else if (g.owner == RakeOwner.Ai)
                 {
                     front = ai != null && g.trainIndex < ai.Count ? ai[g.trainIndex].front : g.startFront;
                     midS = front + g.length * 0.5;
@@ -159,7 +177,7 @@ namespace BharatRailSim.Train
                     var loco = vehicles[g.first].def;
                     midS = loco.centerS + loco.spec.length * 0.5 - g.length * 0.5;
                 }
-                if (midS != g.midS)
+                if (!hidden && midS != g.midS)
                 {
                     g.midS = midS;
                     LineSample m = g.line.Sample((float)midS);
@@ -167,7 +185,7 @@ namespace BharatRailSim.Train
                 }
                 // every point of the train is within length / 2 of its middle (a chord is never longer than its arc)
                 float reach = farM + (float)(g.length * 0.5) + 2f;
-                if ((cameraPos - g.midPos).sqrMagnitude > reach * reach)
+                if (hidden || (cameraPos - g.midPos).sqrMagnitude > reach * reach)
                 {
                     if (g.shown)
                     {
@@ -182,9 +200,9 @@ namespace BharatRailSim.Train
                 {
                     var v = vehicles[i];
                     double centerS, dist;
-                    if (g.owner == RakeOwner.Ai)
+                    if (moving)
                     {
-                        centerS = front + v.def.offsetFromFront; // web: centerS = front + offsetFromFront, dist = front
+                        centerS = front - g.dir * v.def.offsetFromFront; // web: centerS = front - dir * offsetFromFront, dist = front
                         dist = front;
                     }
                     else
@@ -215,7 +233,7 @@ namespace BharatRailSim.Train
                     // red marker lamps; nothing by day. Coaches and wagons of other trains carry no lamp.
                     if (v.def.spec.kind == VehicleKind.Locomotive)
                     {
-                        bool isAi = g.owner == RakeOwner.Ai;
+                        bool isAi = moving;
                         RakePlacer.Lamps(v, lit && isAi, lit, lit && !isAi, false, false, night);
                     }
                 }
@@ -342,7 +360,7 @@ namespace BharatRailSim.Train
         /// player's loco is always the detailed one. GLB wagons/vans: preset wagonModelLod (unset = any distance).
         /// forceFar: the coach whose classic interior the camera is in keeps its procedural shell (web `saloon`).
         /// </summary>
-        public static void Detail(PlacedVehicle v, float camD, float coachLod, float locoLod, float wagonLod, bool forceFar)
+        public static void Detail(PlacedVehicle v, float camD, float coachLod, float locoLod, float wagonLod, bool forceFar, float lodScale = 1f)
         {
             if (v.visual == null) return;
             bool near;
@@ -357,7 +375,7 @@ namespace BharatRailSim.Train
                     break;
                 default:
                     // coachLod > 0 (mobile Low tier, the player's train): a shorter limit than lodM
-                    near = !forceFar && camD < (coachLod == 0f ? 0f : (coachLod > 0f ? Mathf.Min(coachLod, v.def.lodM) : v.def.lodM) + hyst);
+                    near = !forceFar && camD < (coachLod == 0f ? 0f : (coachLod > 0f ? Mathf.Min(coachLod, v.def.lodM) : v.def.lodM * lodScale) + hyst);
                     break;
             }
             if (v.lodSet && near == v.lodNear) return;

@@ -51,7 +51,7 @@ namespace BharatRailSim.World
             }
         }
 
-        sealed class VehicleType { public string id; public double length, width, height, v0, v1, weight; public string[] colors; public Mesh mesh; }
+        sealed class VehicleType { public string id; public double length, width, height, v0, v1, weight; public bool kerb; public string[] colors; public Mesh mesh; }
         static VehicleType VT(string id, double len, double w, double h, double v0, double v1, double weight, params string[] colors) =>
             new VehicleType { id = id, length = len, width = w, height = h, v0 = v0, v1 = v1, weight = weight, colors = colors };
         // web VEHICLE_TYPES (length, speed range km/h, weight, colours); width/height from the web models
@@ -64,7 +64,19 @@ namespace BharatRailSim.World
             VT("bus", 10.6, 2.5, 3.1, 40, 55, 6, "#b8321d", "#d2691e", "#2f7d3b", "#2459a3"),
             VT("truck", 8.6, 2.4, 3.2, 30, 50, 8, "#e3542a", "#2a6fb3", "#d63a8a", "#e3b01c", "#2f8a4a"),
             VT("tractor", 6.8, 2.0, 2.3, 18, 28, 4, "#c4221a", "#2c6a3a", "#1f5aa8"),
+            // A3, Rich scenery only (they come after the Classic types, see TypeCount; weight = web richWeight)
+            VT("scooter", 1.8, 0.4, 1.6, 35, 55, 12, "#e8e8e8", "#b3242b", "#1f4f8f", "#2c2f33", "#8fb7c9", "#e3b01c"),
+            Kerb(VT("bicycle", 1.75, 0.4, 1.7, 12, 18, 7, "#f2f2f0", "#3b6ea8", "#c9b27a", "#7a3a3a", "#5f8a5a")),
+            Kerb(VT("rickshaw", 2.7, 1.1, 1.9, 9, 14, 3, "#1f4f8f", "#2f7d3b", "#b3242b", "#2c2f33")),
+            Kerb(VT("cart", 5.3, 2.0, 1.75, 6, 9, 2, "#d8b866", "#c9a24e", "#b5a17a")),
         };
+        const int ClassicTypes = 7;
+        const double KERB_SHIFT = 1.3; // kerbside vehicles ride this far left of the lane centre
+        static VehicleType Kerb(VehicleType t) { t.kerb = true; return t; }
+        int TypeCount => Rich ? Types.Length : ClassicTypes;
+
+        /// <summary>Rich scenery (web): two-wheelers and slow road users join the traffic. Set before Build.</summary>
+        public bool Rich = true;
 
         /// <summary>True when the built route has a highway or a level crossing.</summary>
         public bool HasRoads { get; private set; }
@@ -172,7 +184,7 @@ namespace BharatRailSim.World
         {
             var rand = SceneryWorld.SeededRandom(91);
             double total = 0;
-            foreach (var t in Types) total += t.weight;
+            for (int k = 0; k < TypeCount; k++) total += Types[k].weight;
             var vehicles = new List<TrafficVehicle>();
             var typeOf = new List<int>();
             var paint = new List<Vector4>();
@@ -182,11 +194,11 @@ namespace BharatRailSim.World
                 {
                     double r = rand() * total;
                     int ti = 0;
-                    for (int k = 0; k < Types.Length; k++) if ((r -= Types[k].weight) <= 0) { ti = k; break; }
+                    for (int k = 0; k < TypeCount; k++) if ((r -= Types[k].weight) <= 0) { ti = k; break; }
                     VehicleType t = Types[ti];
                     double v0 = (t.v0 + rand() * (t.v1 - t.v0)) / 3.6;
                     string color = t.colors[(int)Math.Floor(rand() * t.colors.Length)];
-                    vehicles.Add(new TrafficVehicle { lane = lane, d = d, type = t.id, length = t.length, v0 = v0 });
+                    vehicles.Add(new TrafficVehicle { lane = lane, d = d, type = t.id, length = t.length, v0 = v0, kerb = t.kerb });
                     typeOf.Add(ti);
                     int c = Kit.ParseHex(color);
                     paint.Add(new Vector4(((c >> 16) & 255) / 255f, ((c >> 8) & 255) / 255f, (c & 255) / 255f, 1));
@@ -219,6 +231,7 @@ namespace BharatRailSim.World
             k.Place(0, 0, 0);
             double L = t.length / 2, w = t.width / 2, h = t.height, wheel = Math.Min(0.5, h * 0.22);
             const string all = "xXyYzZ";
+            if (SlowRoadUser(k, t.id)) return SceneryBuilder.ToMesh(k, "Vehicle " + t.id, out _);
             if (t.id == "bike")
             {
                 k.Box(-0.6, 0.6, 0.45, 0.85, -0.12, 0.12, "#ffffff", faces: all);
@@ -242,6 +255,74 @@ namespace BharatRailSim.World
             return SceneryBuilder.ToMesh(k, "Vehicle " + t.id, out _);
         }
 
+        // ---- A3 two-wheelers and slow road users (web world/models/roadVehicles.js); #ffffff takes the paint
+        static bool SlowRoadUser(Kit k, string id)
+        {
+            const string all = "xXyYzZ", tyre = "#161616", skin = "#8a5a3c", hair = "#1b1b1b";
+            void B(double x0, double x1, double y0, double y1, double z0, double z1, string c) => k.Box(x0, x1, y0, y1, z0, z1, c, faces: all);
+            void Wheel(double x, double y, double z, double r, double w, string c) => k.Shape("cyl:10", x, y, z, r, w, r, c, 0, Math.PI / 2, 0);
+            void Bar(double x0, double y0, double x1, double y1, string c) => k.Rod(x0, y0, 0, x1, y1, 0, 0.035, c);
+            void Rider(double x, double seat, string shirt, double legs, double lean)
+            {
+                B(x - 0.17, x + 0.13, seat, seat + 0.6, -0.19, 0.19, shirt);
+                B(x - 0.12, x + legs, seat - 0.08, seat + 0.08, -0.2, 0.2, "#2a2f3a");
+                double c = Math.Cos(lean) * 0.25, s = Math.Sin(lean) * 0.25;
+                foreach (double z in new[] { -0.2, 0.2 }) k.Rod(x + 0.2 - c, seat + 0.42 - s, z, x + 0.2 + c, seat + 0.42 + s, z, 0.07, shirt);
+                k.Shape("ico", x - 0.02, seat + 0.76, 0, 0.12, 0.12, 0.12, skin);
+                k.Shape("ico", x - 0.04, seat + 0.81, 0, 0.125, 0.1, 0.125, hair);
+            }
+            switch (id)
+            {
+                case "scooter":
+                    Wheel(-0.58, 0.24, 0, 0.24, 0.1, tyre); Wheel(0.6, 0.24, 0, 0.24, 0.1, tyre);
+                    B(-0.35, 0.45, 0.28, 0.36, -0.16, 0.16, "#ffffff"); B(-0.82, -0.25, 0.32, 0.72, -0.2, 0.2, "#ffffff");
+                    B(0.45, 0.6, 0.3, 0.95, -0.2, 0.2, "#ffffff"); B(0.5, 0.72, 0.86, 1.02, -0.12, 0.12, "#ffffff");
+                    B(-0.75, -0.1, 0.72, 0.8, -0.15, 0.15, "#141414"); B(0.565, 0.595, 0.985, 1.015, -0.3, 0.3, "#222222");
+                    Rider(-0.25, 0.8, "#2f4f7f", 0.55, -0.2);
+                    B(-0.72, -0.48, 0.8, 1.35, -0.18, 0.18, "#c2185b"); B(-0.7, -0.5, 0.42, 0.82, 0.18, 0.34, "#c2185b"); // pillion in a sari
+                    k.Shape("ico", -0.6, 1.47, 0, 0.11, 0.11, 0.11, skin); k.Shape("ico", -0.62, 1.52, 0, 0.12, 0.1, 0.12, hair);
+                    return true;
+                case "bicycle":
+                    foreach (double x in new[] { -0.53, 0.53 }) { Wheel(x, 0.34, 0, 0.34, 0.04, tyre); Wheel(x, 0.34, 0, 0.3, 0.045, "#9aa0a6"); }
+                    Bar(-0.53, 0.34, -0.1, 0.36, "#1e1e1e"); Bar(-0.1, 0.36, -0.22, 0.86, "#1e1e1e"); Bar(-0.22, 0.82, 0.42, 0.86, "#1e1e1e");
+                    Bar(-0.1, 0.36, 0.42, 0.8, "#1e1e1e"); Bar(0.42, 0.95, 0.53, 0.34, "#9aa0a6"); Bar(-0.53, 0.34, -0.22, 0.86, "#1e1e1e");
+                    B(-0.32, -0.12, 0.88, 0.93, -0.08, 0.08, "#141414"); B(0.387, 0.413, 0.987, 1.013, -0.275, 0.275, "#222222");
+                    B(-0.7, -0.4, 0.75, 0.8, -0.12, 0.12, "#3a3a3a");
+                    Rider(-0.2, 0.92, "#ffffff", 0.25, -0.5);
+                    B(-0.05, 0.08, 0.25, 0.85, -0.2, -0.12, "#2a2f3a"); B(-0.05, 0.08, 0.25, 0.85, 0.12, 0.2, "#2a2f3a");
+                    return true;
+                case "rickshaw":
+                    Wheel(1.05, 0.33, 0, 0.33, 0.04, tyre); Wheel(-0.6, 0.33, -0.5, 0.33, 0.05, tyre); Wheel(-0.6, 0.33, 0.5, 0.33, 0.05, tyre);
+                    B(-0.63, -0.57, 0.3, 0.36, -0.52, 0.52, "#333333"); B(-0.25, 1.05, 0.5, 0.55, -0.04, 0.04, "#1e1e1e");
+                    B(0.35, 0.6, 0.9, 0.95, -0.08, 0.08, "#141414"); B(-0.95, -0.25, 0.55, 0.75, -0.55, 0.55, "#5c3b23");
+                    B(-1.0, -0.5, 0.75, 0.95, -0.5, 0.5, "#2d5aa0"); B(-1.05, -0.95, 0.95, 1.3, -0.5, 0.5, "#2d5aa0");
+                    B(-1.1, -0.3, 1.85, 1.9, -0.55, 0.55, "#ffffff"); B(-1.15, -1.05, 1.0, 1.9, -0.55, 0.55, "#ffffff"); // folding hood
+                    foreach (double z in new[] { -0.55, 0.55 })
+                    {
+                        B(-1.1, -0.75, 1.0, 1.9, z - 0.01, z + 0.01, "#ffffff"); B(-0.75, -0.3, 1.82, 1.9, z - 0.02, z + 0.02, "#ffffff");
+                        B(-0.36, -0.3, 1.3, 1.9, z - 0.02, z + 0.02, "#2a2a2a");
+                    }
+                    Rider(0.45, 0.95, "#e8e3d3", 0.3, -0.5); Rider(-0.75, 0.88, "#7a4a8a", 0.45, 0.4);
+                    return true;
+                case "cart":
+                    foreach (double z in new[] { -0.42, 0.42 })
+                    {
+                        B(1.15, 2.45, 0.75, 1.3, z - 0.24, z + 0.24, "#e7e1d4"); B(1.6, 1.95, 1.3, 1.5, z - 0.14, z + 0.14, "#e7e1d4");
+                        B(2.35, 2.85, 1.0, 1.35, z - 0.13, z + 0.13, "#d9d2c4");
+                        k.Rod(2.45, 1.32, z + Math.Sign(z) * 0.06, 2.45, 1.64, z + Math.Sign(z) * 0.16, 0.05, "#3b2e25"); // horn
+                        foreach (double lx in new[] { 1.3, 2.3 }) foreach (double lz in new[] { -0.13, 0.13 }) B(lx - 0.06, lx + 0.06, 0, 0.78, z + lz - 0.06, z + lz + 0.06, "#cfc7b8");
+                    }
+                    B(1.9, 2.0, 1.45, 1.55, -0.75, 0.75, "#6b4a2a"); B(-0.2, 1.95, 0.9, 0.98, -0.05, 0.05, "#6b4a2a"); // yoke and pole
+                    B(-2.3, 0.2, 0.85, 0.97, -0.85, 0.85, "#7a5232");
+                    foreach (double z in new[] { -0.85, 0.85 }) B(-2.3, 0.2, 0.97, 1.3, z - 0.03, z + 0.03, "#6b4a2a");
+                    foreach (double z in new[] { -0.98, 0.98 }) { Wheel(-1.0, 0.72, z, 0.72, 0.08, "#5a3d22"); Wheel(-1.0, 0.72, z, 0.6, 0.09, "#8a6a48"); }
+                    B(-1.05, -0.95, 0.67, 0.77, -1.0, 1.0, "#3b2e25"); B(-2.2, -0.2, 0.97, 1.75, -0.8, 0.8, "#ffffff"); // axle, load of straw
+                    Rider(0.05, 1.0, "#e8e3d3", 0.35, -0.3);
+                    return true;
+            }
+            return false;
+        }
+
         bool Draw(Vector3 cam, float limit)
         {
             bool any = false;
@@ -256,6 +337,7 @@ namespace BharatRailSim.World
                     TrafficVehicle v = list[i];
                     Lane lane = lanes[v.lane];
                     lane.Sample(v.d, out double x, out double z, out double yaw, out double lat);
+                    if (v.kerb) { x -= Math.Sin(yaw) * KERB_SHIFT; z -= Math.Cos(yaw) * KERB_SHIFT; }
                     var pos = new Vector3((float)x, roadBase + (float)(lane.crossing ? CrossingY(lat) : 0.05), (float)-z);
                     if ((pos - cam).sqrMagnitude > limit2) continue;
                     matrices[n] = Matrix4x4.TRS(pos, Quaternion.Euler(0, (float)(-yaw * Mathf.Rad2Deg), 0), Vector3.one);

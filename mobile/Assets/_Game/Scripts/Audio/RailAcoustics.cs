@@ -500,7 +500,8 @@ namespace BharatRailSim.Audio
         public Wheelset[] Axles { get; private set; } = Array.Empty<Wheelset>();
         public string CoachType { get; private set; }
         public int CoachCount { get; private set; }
-        /// <summary>Centre of the first coach behind the loco (web firstCoachCenter; 33 without coaches).</summary>
+        public int CoachIndex { get; private set; } = 1;
+        /// <summary>Centre of the coach the listener sits in (web firstCoachCenter; 33 without coaches).</summary>
         public double FirstCoachCenter { get; private set; } = 33;
         public RailJoints Joints { get; private set; }
         public RailJoint[] Specials { get; private set; } = Array.Empty<RailJoint>();
@@ -522,15 +523,17 @@ namespace BharatRailSim.Audio
         }
 
         /// <summary>Rebuild the axle list when the coach type or count changes (web setFormation).</summary>
-        public void SetFormation(string coachType, int count)
+        /// coachIndex = the vehicle the coach view's listener sits in (RakeLayout.ViewCoachIndex).
+        public void SetFormation(string coachType, int count, int coachIndex = 1)
         {
-            if (formationSet && coachType == CoachType && count == CoachCount) return;
-            SetFormation(RailAcoustics.TrainAxles(coachType, count), coachType, count);
+            if (formationSet && coachType == CoachType && count == CoachCount && coachIndex == CoachIndex) return;
+            SetFormation(RailAcoustics.TrainAxles(coachType, count), coachType, count, coachIndex);
         }
 
         /// <summary>SetFormation with an axle list computed elsewhere (tests).</summary>
-        public void SetFormation(Wheelset[] axles, string coachType, int count)
+        public void SetFormation(Wheelset[] axles, string coachType, int count, int coachIndex = 1)
         {
+            CoachIndex = coachIndex;
             formationSet = true;
             CoachCount = count;
             CoachType = coachType;
@@ -539,7 +542,7 @@ namespace BharatRailSim.Audio
             next = new RailJoint?[axles.Length];
             FirstCoachCenter = 33;
             foreach (var a in axles)
-                if (a.vehicle == 1) { FirstCoachCenter = a.vehicleCenter; break; }
+                if (a.vehicle == coachIndex) { FirstCoachCenter = a.vehicleCenter; break; }
         }
 
         /// <summary>

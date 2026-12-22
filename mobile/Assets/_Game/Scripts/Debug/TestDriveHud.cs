@@ -22,23 +22,27 @@ namespace BharatRailSim.Diagnostics
         //   -view s lat h lookS lookLat lookH   also save <dir>/view.png from a pinned camera at
         //                      web route coordinates (same meaning as the web dev helper
         //                      window.__BRS__.view: lat > 0 = left of the line, h = metres above
-        //                      the track at s).
+        //                      the track at s). May be given several times: view.png, view2.png …
+        //   -halt n            begin standing at stop n with its dwell just started; the train is not driven off.
+        //   -tour Cab,Orbit    only these camera modes ("none": only the -view shots).
+        //   -startat <s>       the train starts here instead of at the journey's start (DrivingScene).
         //   -drive <seconds>   how long to drive before the camera tour (default 14).
         private string autoDir;
         private bool showButtons;
         private float autoT;
         private float driveSeconds = 14f;
-        private float[] pinned; // s, lat, h, lookS, lookLat, lookH
+        private readonly System.Collections.Generic.List<float[]> views = new System.Collections.Generic.List<float[]>(); // s, lat, h, lookS, lookLat, lookH
         private int tourIndex = -1;
         private float nextShotAt;
-        private bool viewDone;
+        private int viewIndex = -1;
         private const float ShotGap = 1.5f;
+        private readonly bool standing = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-halt") >= 0; // stay at the platform
         private bool shotTaken;
 
-        private static readonly CameraMode[] Tour =
+        private CameraMode[] Tour =
         {
             CameraMode.Cab, CameraMode.Coach, CameraMode.Door, CameraMode.LastCoach,
-            CameraMode.Orbit, CameraMode.Trackside, CameraMode.Chase, CameraMode.Drone
+            CameraMode.Orbit, CameraMode.Trackside, CameraMode.Bird, CameraMode.Chase, CameraMode.Drone
         };
 
         private void Start()
@@ -50,9 +54,17 @@ namespace BharatRailSim.Diagnostics
             {
                 if (args[i] == "-autodrive") autoDir = args[i + 1];
                 if (args[i] == "-drive") float.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, ci, out driveSeconds);
+                if (args[i] == "-tour")
+                {
+                    var modes = new System.Collections.Generic.List<CameraMode>();
+                    foreach (var n in args[i + 1].Split(','))
+                        if (System.Enum.TryParse(n, out CameraMode m)) modes.Add(m);
+                    Tour = modes.ToArray();
+                }
                 if (args[i] == "-view" && i + 6 < args.Length)
                 {
-                    pinned = new float[6];
+                    var pinned = new float[6];
+                    views.Add(pinned);
                     for (int k = 0; k < 6; k++)
                         float.TryParse(args[i + 1 + k], System.Globalization.NumberStyles.Float, ci, out pinned[k]);
                 }
@@ -77,7 +89,7 @@ namespace BharatRailSim.Diagnostics
             if (autoDir == null || gm.State.screen != GameScreen.Driving) return;
             autoT += Time.deltaTime;
             if (autoT < 10f) input.brakeRelease = true;               // charge the brake pipe
-            else if (autoT < 14f) input.leverUp = true;               // notch up
+            else if (autoT < 14f && !standing) input.leverUp = true;               // notch up
             if (autoT < driveSeconds || cameraRig == null) return;
 
             if (Time.time < nextShotAt) return;
@@ -88,11 +100,8 @@ namespace BharatRailSim.Diagnostics
             {
                 if (tourIndex >= 0 && tourIndex < Tour.Length)
                     pendingShot = $"cam-{Tour[tourIndex]}.png";
-                else if (tourIndex >= Tour.Length && pinned != null && !viewDone)
-                {
-                    pendingShot = "view.png";
-                    viewDone = true;
-                }
+                else if (tourIndex >= Tour.Length && viewIndex >= 0 && viewIndex < views.Count)
+                    pendingShot = viewIndex == 0 ? "view.png" : $"view{viewIndex + 1}.png";
                 shotTaken = true;
                 return;
             }
@@ -105,8 +114,9 @@ namespace BharatRailSim.Diagnostics
             {
                 cameraRig.SetMode(Tour[tourIndex]);
             }
-            else if (pinned != null && !viewDone)
+            else if (++viewIndex < views.Count)
             {
+                var pinned = views[viewIndex];
                 var sd = FindFirstObjectByType<SimulationDriver>();
                 var route = sd != null ? sd.route : null;
                 if (route != null)
@@ -115,7 +125,6 @@ namespace BharatRailSim.Diagnostics
                     var b = route.Sample(pinned[3]);
                     cameraRig.PinView(RouteSpace.At(a, pinned[1], pinned[2]), RouteSpace.At(b, pinned[4], pinned[5]));
                 }
-                else viewDone = true;
             }
             else
             {

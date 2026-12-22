@@ -134,3 +134,28 @@
 .ui-dialog__text { font-size: 13px; color: #b6c2d2; -unity-font-style: normal; white-space: normal; margin-bottom: 16px; }
 .ui-dialog__buttons { flex-direction: row; justify-content: flex-end; }
 .ui-dialog__buttons .ui-btn { margin-left: 10px; min-width: 120px; }
+
+/* ───────────── train length stepper (Scripts/UI/RakeStepper.cs) ───────────── */
+
+.ui-stepper { flex-direction: row; align-items: center; height: 48px; flex-shrink: 0; }
+.ui-stepper__btn {
+    width: 56px; height: 48px;
+    padding: 0;
+    border-radius: 13px;
+}
+.ui-stepper__btn .ui-btn__label { font-size: 24px; }
+.ui-stepper__mid { width: 108px; flex-direction: row; justify-content: center; align-items: center; }
+.ui-stepper__value { font-size: 20px; color: #f4f6f9; }
+.ui-stepper__unit { font-size: 12px; color: #b6c2d2; -unity-font-style: normal; margin-left: 5px; }
+.ui-stepper__hint { font-size: 12px; color: #8b98ab; -unity-font-style: normal; margin-left: 12px; }
+.ui-stepper__reset { height: 44px; padding: 0 12px; margin-left: 10px; border-radius: 11px; }
+.ui-stepper__reset .ui-btn__label { font-size: 12px; color: #b6c2d2; }
+
+.ui-new {
+    font-size: 9px;
+    color: #171003;
+    background-color: #f2a93b;
+    border-radius: 5px;
+    padding: 1px 5px;
+    margin-left: 6px;
+}

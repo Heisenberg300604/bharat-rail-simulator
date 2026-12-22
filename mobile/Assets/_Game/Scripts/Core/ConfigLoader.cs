@@ -19,8 +19,25 @@ namespace BharatRailSim.Core
         public string livery;        // web LOCOMOTIVES[id].livery ("" = the WAP-7 colours)
         public float couplerReach;   // how far the model's couplers/buffers reach past each end of `length`
         public bool ownRunningGear;  // the model has its own bogies and wheels (procedural ones hidden)
+        public string trainset;      // the only consist it runs with (Vande Bharat); "" = any
+        public bool isNew;           // NEW tag in the pickers
+        public float bogieSpacing;   // real bogie centres; 0 = scaled from the WAP-7's by length
+        public float treadDrop;      // the model's wheel flanges reach this far below the rail top
+        public LocoLampsJson lamps;  // head empty = not given
         public TrainConfig config; // web trainConfigFor(id): TRAIN with this loco's figures
     }
+
+    /// <summary>Web LOCOMOTIVES[id].lamps: the lamp housings on the model, [x forward, y above the rail, z right], metres.</summary>
+    [Serializable]
+    public class LocoLampsJson
+    {
+        public float[] head;
+        public LampAtJson[] markers; // white, running; empty = the model has none
+        public LampAtJson[] tails;   // red, on a parked loco or a rear driving car
+    }
+
+    [Serializable]
+    public class LampAtJson { public float[] at; }
 
     [Serializable]
     public class ConsistJson
@@ -33,7 +50,10 @@ namespace BharatRailSim.Core
         public float massT;    // per vehicle, loaded
         public bool passenger;
         public string brakeVan;
-        public bool slr;       // last coach is a luggage-cum-guard's van (SLR)
+        public string loco;    // trainset: the loco it belongs to ("" = any)
+        public string rearCab; // trainset: the second driving car at the rear ("" = none)
+        public bool noDoorView;// no Door camera
+        public bool isNew;
         public string paint;   // web LIVERIES[livery].paint: body colour ("" for wagons), for the rake picker
         public string paint2;  // web LIVERIES[livery].paint2: band colour
     }
@@ -86,6 +106,9 @@ namespace BharatRailSim.Core
         public string file;          // GLB in Resources/Models/Stock
         public float treadDrop;      // wheel flanges reach this far below the rail top
         public float lodM;           // drawn within this distance of the camera; procedural body beyond
+        public int vanOuter;         // luggage/generator vans: which end is the closed wall (+1 = the guard's end), 0 = a coach
+        public bool vanBody;         // the van is a whole model of its own (the app adds the lettering)
+        public string interiorFile;  // the saloon GLB for the Coach camera (Vande Bharat)
         public string livery;        // repaint with this livery's colours / artwork ("" = own colours)
         public string[] recolour;    // the model's own colours that take the livery
         public ColourSwapJson[] swap;
@@ -107,6 +130,14 @@ namespace BharatRailSim.Core
         public bool hints;
     }
 
+    /// <summary>Web RAKE_LIMITS row: how many coaches/wagons the player may choose.</summary>
+    [Serializable]
+    public class RakeLimitJson
+    {
+        public string id; // "lhb", "icf", "freight"
+        public int min, max;
+    }
+
     [Serializable]
     public class GameConfigJson
     {
@@ -118,6 +149,8 @@ namespace BharatRailSim.Core
         public FormationJson formation;
         public float coachModelLodM;
         public CoachModelJson[] coachModels;
+        public RakeLimitJson[] rakeLimits;
+        public CoachDoorDef[] coachDoors;
     }
 
     public static class ConfigLoader
@@ -128,6 +161,8 @@ namespace BharatRailSim.Core
         private static Dictionary<string, DifficultyRules> difficulties = new();
         private static Dictionary<string, CoachModelJson> coachModels = new();
         private static List<DifficultyJson> difficultyRows = new();
+        private static readonly Dictionary<string, RakeLimitJson> rakeLimits = new();
+        private static readonly Dictionary<string, CoachDoorDef> coachDoors = new();
 
         /// <summary>Web FORMATION (null before Load or with an old export).</summary>
         public static FormationJson Formation { get; private set; }
@@ -176,6 +211,11 @@ namespace BharatRailSim.Core
                 foreach (var m in cfg.coachModels)
                     coachModels[m.id] = m;
 
+            rakeLimits.Clear();
+            if (cfg.rakeLimits != null) foreach (var l in cfg.rakeLimits) rakeLimits[l.id] = l;
+            coachDoors.Clear();
+            if (cfg.coachDoors != null) foreach (var d in cfg.coachDoors) coachDoors[d.id] = d;
+
             difficulties.Clear();
             difficultyRows.Clear();
             if (cfg.difficulty != null) difficultyRows.AddRange(cfg.difficulty);
@@ -221,12 +261,77 @@ namespace BharatRailSim.Core
             return consists.TryGetValue("red", out var red) ? red : null;
         }
 
-        /// <summary>Web formationFor(consist, loco).totalLength: loco + coaches with their coupling gaps (+ brake van).</summary>
-        public static double FormationLength(string locoId, string consistId)
+        // ── train length and trainsets (web gameConfig.js rakeKind … pairTrain) ──
+
+        /// <summary>Web COACH_DOORS[id]: "lhb", "icf", "vb", "vbCab"; null = no boarding doors.</summary>
+        public static CoachDoorDef CoachDoors(string id) => id != null && coachDoors.TryGetValue(id, out var d) ? d : null;
+
+        /// <summary>Web rakeKind: "passenger", "freight", or null (a trainset: fixed length).</summary>
+        public static string RakeKind(string consistId)
+        {
+            var c = ConsistFor(consistId);
+            if (c == null || !string.IsNullOrEmpty(c.rearCab)) return null;
+            return c.passenger ? "passenger" : "freight";
+        }
+
+        /// <summary>Web rakeLimits: false = its length is fixed.</summary>
+        public static bool RakeLimits(string consistId, out int min, out int max)
+        {
+            min = max = 0;
+            string kind = RakeKind(consistId);
+            if (kind == null) return false;
+            string key = kind == "freight" ? "freight" : ConsistFor(consistId).type;
+            if (!rakeLimits.TryGetValue(key ?? "", out var l) && !rakeLimits.TryGetValue("lhb", out l)) return false;
+            min = l.min;
+            max = l.max;
+            return true;
+        }
+
+        /// <summary>Web rakeCount: coaches/wagons for this consist and these choices (0 = its own number).</summary>
+        public static int RakeCount(string consistId, int coachCount, int wagonCount)
+        {
+            var c = ConsistFor(consistId);
+            int own = c != null ? c.count : 8;
+            if (!RakeLimits(consistId, out int min, out int max)) return own;
+            int want = RakeKind(consistId) == "freight" ? wagonCount : coachCount;
+            return want <= 0 ? own : Math.Min(max, Math.Max(min, want));
+        }
+
+        public static int RakeCount(string consistId, GameSettings s) => RakeCount(consistId, s != null ? s.coachCount : 0, s != null ? s.wagonCount : 0);
+
+        /// <summary>Web updateSettings from the stepper: remember the length (0 = the consist's own again); passenger and
+        /// goods trains are remembered apart.</summary>
+        public static void SetRakeCount(GameSettings s, int n)
+        {
+            if (!RakeLimits(s.coachLivery, out int min, out int max)) return;
+            int v = n <= 0 ? 0 : Math.Min(max, Math.Max(min, n));
+            if (RakeKind(s.coachLivery) == "freight") s.wagonCount = v;
+            else s.coachCount = v;
+        }
+
+        /// <summary>Web pairTrain: a trainset runs only with its own cars, and its cars only behind it.</summary>
+        public static void PairTrain(ref string loco, ref string consist, bool locoChanged)
+        {
+            var l = GetLocomotive(loco ?? "");
+            var c = GetConsist(consist ?? "");
+            bool trainset = l != null && !string.IsNullOrEmpty(l.trainset);
+            bool bound = c != null && !string.IsNullOrEmpty(c.loco);
+            if (locoChanged)
+            {
+                if (trainset) consist = l.trainset;
+                else if (bound) consist = "red";
+            }
+            else if (bound) loco = c.loco;
+            else if (trainset) loco = "wap7";
+        }
+
+        /// <summary>Web formationFor(consist, loco).totalLength: loco + coaches with their coupling gaps (+ brake van, + rear
+        /// driving car). count &lt;= 0 = the consist's own number.</summary>
+        public static double FormationLength(string locoId, string consistId, int count = 0)
         {
             var c = ConsistFor(consistId);
             string type = c != null ? c.type : "lhb";
-            int count = c != null ? c.count : 8;
+            if (count <= 0) count = c != null ? c.count : 8;
             double coach = CoachLengthExact(type), gap = GapExact(type);
             double back = LocoLengthExact(locoId);
             for (int i = 0; i < count; i++)
@@ -236,6 +341,8 @@ namespace BharatRailSim.Core
             }
             if (c != null && !string.IsNullOrEmpty(c.brakeVan) && coachTypes.TryGetValue(c.brakeVan, out var van))
                 back += gap + W(van.length);
+            if (c != null && !string.IsNullOrEmpty(c.rearCab))
+                back += Train.RakeLayout.FirstCoachGap(c.rearCab, type) + LocoLengthExact(c.rearCab);
             return back;
         }
 
@@ -251,9 +358,11 @@ namespace BharatRailSim.Core
         /// <summary>
         /// Everything RunSetup.Create needs for a run on route r with these settings: what web resetJourney reads
         /// from the active route, gameConfig.js and game.settings. The web draws both seeds from Math.random.
+        /// richWorld (web richWorldOn(), i.e. not Classic scenery) adds the extra lines' trains and loop reception;
+        /// rand = the web's Math.random for "is this run received on a loop".
         /// </summary>
         public static RunSetupInput RunInputFor(RouteJson r, GameSettings settings, int signalSeed, int incidentSeed,
-            Func<double, bool> siteOk = null)
+            Func<double, bool> siteOk = null, bool richWorld = false, Func<double> rand = null)
         {
             if (r == null) throw new ArgumentNullException(nameof(r));
             settings ??= new GameSettings();
@@ -307,8 +416,34 @@ namespace BharatRailSim.Core
                 for (int i = 0; i < crossings.Length; i++) crossings[i] = r.levelCrossings[i].s;
             }
 
+            int coachCount = RakeCount(settings.coachLivery, settings);
+            AiTrainDef[] extra = null;
+            double[] extraLen = null;
+            SRange[] extraSpans = null;
+            if (richWorld && r.@double && r.extraLines != null && r.extraTraffic != null)
+            {
+                extraSpans = new SRange[r.extraLines.Length];
+                for (int i = 0; i < extraSpans.Length; i++) extraSpans[i] = new SRange(W(r.extraLines[i].from), W(r.extraLines[i].to));
+                extra = new AiTrainDef[r.extraTraffic.Length];
+                extraLen = new double[extra.Length];
+                for (int i = 0; i < extra.Length; i++)
+                {
+                    var t = r.extraTraffic[i];
+                    extra[i] = new AiTrainDef
+                    {
+                        id = t.id, type = t.type, livery = t.livery, loco = t.loco, coaches = t.coaches,
+                        startFront = W(t.startFront), stopFront = W(t.stopFront), departAt = W(t.departAt), maxKmh = W(t.maxKmh),
+                        line = t.line, dir = t.dir == 1 ? 1 : -1, lat = W(t.lat), appear = t.appear, vanish = t.vanish,
+                    };
+                    extraLen[i] = AiTrainLength(t.type, t.loco, t.coaches);
+                }
+            }
+
             return new RunSetupInput
             {
+                extraTraffic = extra, extraLengths = extraLen, extraLines = extraSpans,
+                reception = richWorld ? World.TrackLayout.ReceptionInputFor(r, rand) : null,
+                platforms = World.TrackLayout.PlatformsOf(r),
                 segmentLength = segLen, segmentCurvature = segCurv, profileS = ps, profileZ = pz,
                 signals = RouteLoader.ToSignalDefs(r),
                 stations = RouteLoader.ToStationDefs(r),
@@ -320,9 +455,9 @@ namespace BharatRailSim.Core
                 blockedFrom = from.ToArray(), blockedTo = to.ToArray(),
                 levelCrossings = crossings,
                 trainCfg = TrainConfigExactFor(settings.locomotive, settings.coachLivery),
-                coachCount = consist != null ? consist.count : 8,
+                coachCount = coachCount,
                 passenger = consist == null || consist.passenger,
-                formationLength = FormationLength(settings.locomotive, settings.coachLivery),
+                formationLength = FormationLength(settings.locomotive, settings.coachLivery, coachCount),
                 difficulty = DifficultyFor(settings.difficulty),
                 kavach = settings.kavach, incidents = settings.incidents,
                 timeOfDay = settings.timeOfDay, weather = settings.weather,

@@ -32,7 +32,7 @@ namespace BharatRailSim.Tests
     [Serializable] public class AuAxles { public string coachType; public int count; public AuAxle[] axles; }
     [Serializable] public class AuFrame { public double front, v; public int dir; }
     [Serializable] public class AuImpact { public int frame, axle; public double s, t; public string kind; }
-    [Serializable] public class AuSchedule { public string id, config, coachType; public int count; public double firstCoachCenter, lookahead; public AuFrame[] frames; public AuImpact[] impacts; }
+    [Serializable] public class AuSchedule { public string id, config, coachType; public int count; public double firstCoachCenter, secondCoachCenter, lookahead; public AuFrame[] frames; public AuImpact[] impacts; }
     [Serializable] public class AuGain { public string kind; public bool loco; public double v, along, lat, h, g; }
     [Serializable] public class AuTone { public double v, freq, motorHz; public int pulses; }
     [Serializable] public class AuBand { public double[] speeds; public double kmh; public double[] w; }
@@ -264,6 +264,9 @@ namespace BharatRailSim.Tests
                 s.SetJoints(Cfg(sc.config));
                 s.SetFormation(sc.coachType, sc.count);
                 Assert.AreEqual(sc.firstCoachCenter, s.FirstCoachCenter, 1e-9, sc.id + " firstCoachCenter");
+                s.SetFormation(sc.coachType, sc.count, 2); // a van behind the loco: the listener sits one coach further back
+                Assert.AreEqual(sc.secondCoachCenter, s.FirstCoachCenter, 1e-9, sc.id + " secondCoachCenter");
+                s.SetFormation(sc.coachType, sc.count);
                 var got = new List<(int frame, JointImpact imp)>();
                 var buf = new List<JointImpact>();
                 for (int f = 0; f < sc.frames.Length; f++)
@@ -452,7 +455,7 @@ namespace BharatRailSim.Tests
                 Assert.IsNotNull(f, key);
                 Assert.IsTrue(m.Clip(f.resource).seamlessBaked, key + " loop is baked");
             }
-            Assert.AreEqual(3, m.Horns.Count);
+            Assert.AreEqual(4, m.Horns.Count); // three player horns (the CC0 one added 2026-12) and one distant
             Assert.IsNotNull(m.Horn("kerala-single"));
         }
 

@@ -1,7 +1,7 @@
 # CLAUDE.md — Bharat Rail Simulator Mobile (Unity 6)
 
 Read this first. It is the full context for the mobile app project.
-Updated: 2026-12-12.
+Updated: 2026-12-22.
 
 ---
 
@@ -27,8 +27,8 @@ UI:     Unity UI Toolkit, touch-first, thumb-zone design
 Audio:  Unity AudioSource with PlayScheduled (sample-accurate)
 ```
 
-**Status (2026-12-12, P4 + touch HUD of `prompts/PORT_ORCHESTRATOR.md`):** Unity **6000.7.0f1**, 0 compile errors,
-167/167 EditMode tests. P1: the app drives the web's REAL Bharat Network legs (104 routes `net-<from>-<to>`, loaded by
+**Status (2026-12-22, web catch-up up to web commit `9517697`; see P10, P11 below):** Unity **6000.7.0f1**, 0 compile errors,
+185/185 EditMode tests. P1: the app drives the web's REAL Bharat Network legs (104 routes `net-<from>-<to>`, loaded by
 `RouteLoader.LoadById`, checked by `RouteDataTests`/`NetworkDataTests`). P2: every simulation module and the whole step
 loop (`Simulation/RunLoop.cs` = web `SimulationDriver.jsx` step + `resetJourney`) match the web; `RecordedRunTests`
 replays 4 recorded web drives step by step. P3: the world is ported from the web builders, placement golden-tested
@@ -96,7 +96,33 @@ Credits/About screen `UI/CreditsScreen.cs` from `Resources/Credits/credits.json`
 Auto quality: `QualityTier.Classify` (GPU + RAM; unknown -> Medium), `Core/AdaptiveQuality.cs` + pure
 `FrameRateGovernor.cs` (scale then tier ladder, hysteresis, remembered per device; flags `-fakeframems`, `-aqshots`,
 `-aqfresh`, `-showfps`); frame timing stats on.
-Still missing: crowds and coach passengers, 'model' interiors, photo lens not saved,
+P10 (2026-12-22, web catch-up; details in `docs/PORT_LOG.md`): Vande Bharat trainset (`ConfigLoader.PairTrain`, rear cab,
+saloon, no Door view), WDM-3D, train length (`UI/RakeStepper.cs`, `coachCount`/`wagonCount`), CC0 horn, bird's-eye camera.
+Extra running lines with trains both ways and a slower train ahead (`TrackLayout`, `TrackBuilder`, `AiTraffic`),
+loop reception (`Simulation/Reception.cs`): **whatever draws, films or sounds the PLAYER's train samples `playerLine`,
+never the main line.** Lineside: `LinesideModels` (Blender masts, signals, track machines), `LinesideBoards`,
+`NeutralSection`, `SceneryWorld.Lineside.cs`, new trees (`SceneryPlants`; Low keeps the old light ones through
+`Simple`), ST1-ST3 in `StationGeometry`/`StationBuilder`. Crowds: `CrowdPlan` (pure, golden) -> `CrowdRenderer`
+(2 instanced draws in all; budget and distance by tier) with `PersonMesh` + `BharatRailCrowd.shader`. Boarding:
+`Simulation/Boarding.cs` (pure, golden) -> `Train/BoardingView.cs` (doorways, leaves, walkers).
+Rules learnt: every `Graphics.DrawMesh*` is issued from `Update` (batch-mode shots render before LateUpdate); an
+instanced material needs an asset with instancing on in `Shaders/Resources/*Instanced.mat`, or the variant is stripped;
+a web mesh mirrored into Unity must have its triangle order REVERSED (until 2026-12-22 all kit scenery was inside out).
+Self-test flags: `-reception`, `-startat <s>`, `-halt <n>` (stand at stop n, doors open), `-time <timeOfDay>`,
+`-count <n>`, `-loco <id>`, `-spots` (logs where scenery stands). `-autodrive` runs never save settings.
+Test on Medium (`-quality medium`), not Low (owner, 2026-12-22). Medium, M4 720p, net-ndls-agc start: cab 89 draws/476k
+tris before P10 -> 99/565k; orbit 133/955k -> 139/1.03M (over the 800k budget before and after). Low not measured.
+P11 (2026-12-22, web `9517697`): luggage/generator vans and loco lamp positions. `RakeLayout.VanAt`/`VanTurned` put a van
+in place of each end coach (ICF: SLR both ends; red-grey LHB: generator car behind the loco, LSLRD last; other LHB:
+generator cars both ends; rakes under 4 coaches none); `spec.van`, `spec.turned` + `reverseHeading`. `Train/VanModels.cs`:
+layout, paint, far body, lettering decals, Utkrisht SLR body (`van-body-icf.bytes`, recorded from the web); models
+`icf-slr`, `lhb-eog`, `lhb-slr.glb`. The Coach/Door cameras and their sound use the first/second PASSENGER coach
+(`TrainController.ViewCoach`/`DoorCoach`), never vehicle 1/2. Lamps: `LocoFor(id).lamps` (head, white markers, red
+tails; WDM-3D has no markers). A one-node GLB imports with that node as the prefab root, scale included, so
+`VehicleModels.Merge` uses the full `localToWorldMatrix`. `-view` shots keep the last tour camera's bodies: use
+`-tour Orbit`, not `none`, to photograph the player's loco. Medium, same views as P10: orbit 139/1.03M -> 142/1.01M,
+last coach 57/416k -> 59/412k, cab unchanged.
+Still missing: seated coach passengers, platform lamp light pools at night, 'model' interiors, photo lens not saved,
 ground grain texture (Simple Lit has no vertex colours), Indic shaping off Android (letters unjoined on Mac/Editor),
 Never run on a phone yet: multi-touch and FPS unmeasured.
 
@@ -214,8 +240,8 @@ web/simulation/*.js  -->  export-shared.mjs  -->  shared/
 | `Assets/_Game/Scripts/Core/` | GameState, SimulationDriver, RouteLoader, ConfigLoader, QualityTier, ThermalManager, RouteSpace (route → Unity coordinates) |
 | `Assets/_Game/Scripts/Network/` | IndiaNetwork (the exported graph: hubs, corridors, legs, map), TripPlanner (port of web `planner.js`), NetworkTripManager (port of web `trip.js`), NetworkSaveData |
 | `Assets/_Game/Scripts/Audio/` | AudioEngine, RailAcoustics (axle scheduling), AudioManifest |
-| `Assets/_Game/Scripts/World/` | TerrainGenerator, SceneryBuilder, TrackBuilder, StationBuilder, RoadBuilder |
-| `Assets/_Game/Scripts/Train/` | TrainController + RakeLayout, VehicleModels/VehicleVisual/RunningGear, CoachBodies/CoachLiveries/CoachTextures/LiveryArt, OtherTrains, CabInterior/CabDisplays, CoachInterior, VehicleContract |
+| `Assets/_Game/Scripts/World/` | TerrainGenerator, SceneryBuilder, TrackBuilder, StationBuilder, RoadBuilder, LinesideModels, LinesideBoards, NeutralSection, CrowdPlan, CrowdRenderer, PersonMesh |
+| `Assets/_Game/Scripts/Train/` | TrainController + RakeLayout, VehicleModels/VehicleVisual/RunningGear, CoachBodies/CoachLiveries/CoachTextures/LiveryArt, OtherTrains, BoardingView, CabInterior/CabDisplays, CoachInterior, VehicleContract |
 | `Assets/_Game/Scripts/Cameras/` | CameraRig (cab, coach, door, last coach, orbit, trackside, chase, drone; web `CameraRig.jsx` numbers, placed from the vehicle transforms; `PinView` for the self-test) |
 | `Assets/_Game/Scripts/UI/` | All UI controllers — see §6; `DrivingHUD.cs` + `Hud/` = the touch driving HUD |
 | `Assets/_Game/Data/Resources/Routes/` | Route JSON `net-*.json` from `shared/routes/` (`Resources.Load("Routes/<id>")`) |
@@ -241,10 +267,14 @@ time. The golden test system ensures they produce identical results.
 
 | JS source | C# target | Golden data (`web/scripts/golden/…` → `TestData/…`) |
 | :-- | :-- | :-- |
+| `vans.js`, `LOCOMOTIVES[].lamps` | `VanModels.cs`, `RakeLayout.cs`, `RunningGear.cs`, `VehicleVisual.cs` | `vans.mjs`, `rake.mjs` → `vans`, `rake` (`VanTests`, `RakeGoldenTests`) |
 | `trainSimulation.js`, `kavach.js`, `vcd.js`, driver `protection()` | `TrainSimulation.cs`, `Kavach.cs` (+ `Protection`), `Vcd.cs` | `protection.mjs` → `physics-run-cases`, `kavach-run-cases`, `vcd-run-cases` |
 | `signalling.js`, `journeyManager.js`, `incidents.js` | `Signalling.cs`, `JourneyManager.cs`, `Incidents.cs` | `signalling-journey.mjs` → `signalling-journey` |
 | `aiTraffic.js`, `roadTraffic.js`, `runStats.js`, `hornCodes.js`, `weatherTimeline.js` | same names `.cs` | `traffic-stats.mjs` → `traffic-stats` |
 | `routeMath.js` + `buildRoute` | `RouteMath.cs`, `Core/RouteLoader.cs` | `export-shared.mjs` → `route-cases` |
+| `reception.js`, `neutralSection.js`, extra lines, `mainSpan`, rake length | `Reception.cs`, `World/NeutralSection.cs`, `TrackLayout.cs`, `AiTraffic.cs`, `ConfigLoader.cs` | `multi-track.mjs` → `multi-track`; `rake.mjs` → `rake` |
+| `boarding.js` | `Boarding.cs` | `boarding.mjs` → `boarding` |
+| `Crowds.jsx` placement | `World/CrowdPlan.cs` | `crowd.mjs` → `crowd` |
 | `SimulationDriver.jsx` step + `gameStore.js` `resetJourney` | `RunLoop.cs` (driven by `Core/SimulationDriver.cs`) | `recorded-run.mjs` → `recorded-runs` (spec: `docs/RECORDED_RUN_SPEC.md`) |
 
 **Porting rules:**
@@ -574,7 +604,9 @@ Export/import as a shareable code (base64 of the JSON).
 
 When the web game changes:
 1. `./scripts/sync-shared.sh` (from `mobile/`: runs `web/scripts/export-shared.mjs`, copies `shared/` into
-   `Assets/_Game/Data/` and the golden tests into `Assets/Tests/EditMode/TestData/`)
+   `Assets/_Game/Data/` and the golden tests into `Assets/Tests/EditMode/TestData/`). If `web/src` has uncommitted
+   work, export from a clean copy: `git archive <commit> web` into a temp folder, add the current `web/scripts`,
+   `node_modules` and a `mobile` link beside it, then `WEB_DIR=<temp>/web ./scripts/sync-shared.sh`
 2. Run the EditMode tests — all must pass
 4. If a golden test fails, update the C# sim to match
 

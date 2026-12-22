@@ -128,6 +128,8 @@ namespace BharatRailSim.Simulation
         /// <summary>The same spans in double, as the web has them; used instead of aiSpans when set
         /// (the run loop passes these, so an opposing train enters a block on the same step as on the web).</summary>
         public List<double[]> aiSpansExact;
+        /// <summary>[sMin, sMax] of trains on the player's OWN line (MT3 a slower train ahead, MT4 a held crossover).</summary>
+        public List<double[]> aheadSpans;
     }
 
     public struct NextSignalResult
@@ -335,6 +337,13 @@ namespace BharatRailSim.Simulation
             {
                 var sig = st.up[i];
                 bool danger = sig.held || sig.failed;
+                // MT3: a train in the block this signal protects (up to the next signal) holds it at danger
+                if (ctx.aheadSpans != null && ctx.aheadSpans.Count > 0)
+                {
+                    double upEnd = i + 1 < st.up.Count ? st.up[i + 1].s : double.PositiveInfinity;
+                    for (int k = 0; k < ctx.aheadSpans.Count; k++)
+                        if (ctx.aheadSpans[k][1] >= sig.s && ctx.aheadSpans[k][0] < upEnd) danger = true;
+                }
                 // the starter at a booked halt stays at danger until the right-away
                 // (leaving early or running through doesn't clear it — passing it then is a SPAD)
                 if (sig.kind == SignalKind.Starter && sig.stopIdx >= 0)

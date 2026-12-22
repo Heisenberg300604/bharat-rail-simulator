@@ -30,8 +30,14 @@ import { createKavach, updateKavach } from '../../src/game/simulation/kavach.js'
 import { createVcd, updateVcd } from '../../src/game/simulation/vcd.js';
 import { planIncidents, updateIncidents, incidentInputs, incidentLimitAt, runSpeedLimits, startCautiousRun, summarizeIncidents } from '../../src/game/simulation/incidents.js';
 import { createHornReader, updateHornReader, hasLongBlast } from '../../src/game/simulation/hornCodes.js';
-import { createAiTrains, stepAiTrains } from '../../src/game/simulation/aiTraffic.js';
+import { createAiTrains, stepAiTrains, mainSpan } from '../../src/game/simulation/aiTraffic.js';
 import { createRunStats, updateRunStats } from '../../src/game/simulation/runStats.js';
+import { planReception, receptionOffset, receptionLimit, crossoverAvoid } from '../../src/game/simulation/reception.js';
+import { boardingState } from '../../src/game/simulation/boarding.js';
+import { rakeCount } from '../../src/game/config/gameConfig.js';
+import { yardTrackSpans } from '../../src/game/routes/buildRoute.js';
+import { DOWN_LINE_OFFSET } from '../../src/game/routes/stationLayouts.js';
+import * as LAYOUT from '../../src/game/world/trackLayout.js';
 import { viewHidden } from '../../src/game/simulation/weatherTimeline.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -43,8 +49,8 @@ const HOLD_CHANCE = 0.35; // GS 556
 // ============================================================ run setup (gameStore.js)
 
 /** GS 53–60 formationFor */
-function formationFor(consistId, locoId = 'wap7') {
-  const c = consistFor(consistId);
+function formationFor(consistId, locoId = 'wap7', settings = {}) {
+  const c = { ...consistFor(consistId), count: rakeCount(consistId, settings) };
   const ct = COACH_TYPES[c.type] ?? COACH_TYPES.lhb;
   const f = computeFormation({ locomotive: { ...FORMATION.locomotive, length: locoLength(locoId) }, coach: ct, coachCount: c.count, couplingGap: ct.gap ?? FORMATION.couplingGap });
   if (c.brakeVan) f.totalLength += (ct.gap ?? FORMATION.couplingGap) + COACH_TYPES[c.brakeVan].length;
@@ -72,7 +78,7 @@ function lengthOfAiTrain(def) {
 function bankerFor(cfg, consistId) {
   const b = AR.ROUTE.banker;
   if (!b) return null;
-  const massT = cfg.loco.massT + consistFor(consistId).count * consistFor(consistId).massT;
+  const massT = cfg.loco.massT + consistFor(consistId).count * consistFor(consistId).massT; // (no recorded route has a banker)
   if (massT < (b.minTrainMassT ?? 0)) return null;
   const loco = { ...trainConfigFor('wap7'), ...(LOCOMOTIVES[b.loco]?.physics ?? {}) };
   return { ...b, massT: b.count * cfg.loco.massT, loco };
@@ -93,13 +99,13 @@ function createGame(setup) {
   if (AR.routeId !== setup.routeId) throw new Error(`route ${setup.routeId} not found`);
   const settings = { ...setup };
   const G = { settings, screen: 'playing' };
-  G.formation = formationFor(settings.coachLivery, settings.locomotive); // GS 193 / 883
+  G.formation = formationFor(settings.coachLivery, settings.locomotive, settings); // GS 193 / 883
   G.journeyCfg = journeyCfgFor(settings.difficulty); // GS 191 / 890
   G.trainCfg = trainCfgWithBanker(settings.locomotive, settings.coachLivery); // GS 549
   G.banker = bankerFor(G.trainCfg, settings.coachLivery); // GS 550
   G.stats = createRunStats(); // GS 554
   G.signalling = createSignalling(AR.ROUTE, { seed: setup.signalSeed, holdChance: HOLD_CHANCE }); // GS 556 (seed fixed here)
-  const consist = consistFor(settings.coachLivery);
+  const consist = { ...consistFor(settings.coachLivery), count: rakeCount(settings.coachLivery, settings) };
   G.incidents = planIncidents(AR.ROUTE, {
     // GS 559–572 (seed fixed here)
     seed: setup.incidentSeed,
@@ -113,12 +119,15 @@ function createGame(setup) {
   });
   if (G.incidents.failedSignal) failSignal(G.signalling, G.incidents.failedSignal.s, G.incidents.failedSignal.waitS); // GS 573
   G.runLimits = runSpeedLimits(AR.SPEED_LIMITS, G.incidents); // GS 574
+  G.rich = !!setup.rich; // richWorldOn(): extra lines, their trains, loop reception (MT1–MT4)
+  planPlayerReception(G);
   G.kavach = createKavach(); // GS 576
   G.vcd = createVcd(); // GS 577
   G.vcdAck = false; // GS 584
   G.train = createTrainState({
     // GS 122–130 newTrain
-    startDistance: AR.JOURNEY.startDistance,
+    // a long rake may not fit behind the usual start (GS newTrain)
+    startDistance: Math.max(AR.JOURNEY.startDistance, G.formation.totalLength + 5),
     minDistance: G.formation.totalLength + 5,
     maxDistance: AR.JOURNEY.bufferStop,
     coachCount: consist.count,
@@ -126,6 +135,7 @@ function createGame(setup) {
   });
   G.journey = createJourney(); // GS 586
   G.aiTrains = createAiTrains(AR.AI_TRAINS, lengthOfAiTrain); // GS 97–99, 587
+  G.extraAi = G.rich ? createAiTrains(AR.EXTRA_TRAFFIC ?? [], lengthOfAiTrain) : []; // GS initExtraAi
   G.input = { leverUp: false, leverDown: false, brakeApply: false, brakeRelease: false, horn: false, sand: false }; // GS 204
   // weather the physics sees (world/environment.js envState, blended inside a React
   // component): a recorded input here, see spec §6
@@ -137,6 +147,40 @@ function createGame(setup) {
   return G;
 }
 
+/** GS planPlayerReception (Math.random → setup.receptionRand) */
+function planPlayerReception(G) {
+  G.reception = null;
+  G.playerOffsetAt = () => 0;
+  if (!G.rich) return;
+  const stop = AR.JOURNEY.stops[AR.JOURNEY.stops.length - 1];
+  const rearAt = (stop?.marker ?? 0) - G.formation.totalLength;
+  const lineOf = (id) => LAYOUT.lines.find((l) => l.id === id);
+  const rec = planReception({
+    double: !!AR.ROUTE.double,
+    stations: AR.STATIONS,
+    destinationId: AR.JOURNEY.destinationId,
+    yardSpans: yardTrackSpans(AR.ROUTE),
+    avoid: crossoverAvoid(AR.ROUTE),
+    parkedLines: new Set((AR.ROUTE.parkedTrains ?? []).map((p) => p.line)),
+    rand: () => G.settings.receptionRand,
+    fits: (y) => {
+      const l = lineOf(`${y.station.id}-${y.track.id}`);
+      return !!l && rearAt > y.fanStart && Math.abs(l.offsetAt(rearAt) - DOWN_LINE_OFFSET) >= 4.5;
+    },
+  });
+  if (!rec) return;
+  const at = receptionOffset(rec, DOWN_LINE_OFFSET, lineOf(rec.lineId).offsetAt);
+  G.playerOffsetAt = (s) => (s >= rec.xFrom ? at(s) : 0); // trackLayout playerOffsetAt
+  G.runLimits = [...G.runLimits, receptionLimit(rec)];
+  G.reception = rec;
+}
+/** SD platformsOf */
+function platformsOf(G, stationId) {
+  const list = AR.STATIONS.find((st) => st.id === stationId)?.layout?.platforms ?? null;
+  const rec = G.reception;
+  if (!list || rec?.stationId !== stationId) return list;
+  return list.map((p) => ({ ...p, lat: (p.lat ?? []).map((e) => e - rec.lat).sort((a, b) => Math.abs(a) - Math.abs(b)) }));
+}
 /** GS 300–303 currentSpeedLimit */
 function currentSpeedLimit(G, train = G.train) {
   const route = speedLimitFor(G.runLimits ?? AR.SPEED_LIMITS, train.routeDistance - G.formation.totalLength, train.routeDistance);
@@ -301,6 +345,7 @@ function physicsStep(G, dt) {
   G.lastCurvature = kCurv;
   stepTrain(train, G.input, dt, G.trainCfg, env); // SD 411
   updateJourney(G.journey, train, dt, G.journeyCfg, currentSpeedLimit(G, train)); // SD 412
+  G.boarding = boardingState(G.journey, G.journeyCfg, (id) => platformsOf(G, id)); // SD (L4)
   updateRunStats(G.stats, train, dt); // SD 413
   const hornCode = updateHornReader(r.horn, G.input.horn, dt); // SD 415
   if (hornCode) ev(G, 'hornCode', hornCode);
@@ -323,11 +368,21 @@ function physicsStep(G, dt) {
       if (ai.state === 'waiting') continue;
       aiSpans.push([ai.front, ai.front + ai.length]);
     }
-    const sc = { front: train.routeDistance, speed: train.speedMps, dt, stopIndex: j.stopIndex, rightAway: j.rightAway, dwellDone: j.state === JOURNEY_STATE.DWELL && j.dwellTimer < 4, aiSpans };
+    // SD MT3/MT4: the parts of extra-line trains still on a main line; an opposing train over the crossover
+    const aheadSpans = [];
+    const rec = G.reception;
+    if (rec && aiSpans.some(([lo, hi]) => hi > rec.xFrom - 60 && lo < rec.xTo + 300)) aheadSpans.push([rec.xFrom, rec.xTo]);
+    for (const ai of G.extraAi) {
+      const line = AR.ROUTE.extraLines?.[ai.line];
+      const span = line && mainSpan(ai, line, [0, 0]);
+      if (span) (ai.dir === 1 ? aheadSpans : aiSpans).push(span);
+    }
+    const sc = { front: train.routeDistance, speed: train.speedMps, dt, stopIndex: j.stopIndex, rightAway: j.rightAway, dwellDone: j.state === JOURNEY_STATE.DWELL && j.dwellTimer < 4, aiSpans, aheadSpans };
     const evs = updateSignalling(G.signalling, sc);
     for (const e of evs) handleSignalEvent(G, e);
   }
   if (G.aiTrains) stepAiTrains(G.aiTrains, dt, G.journey.elapsed, { limits: AR.SPEED_LIMITS, playerFront: train.routeDistance }); // SD 450–454
+  if (G.extraAi.length) stepAiTrains(G.extraAi, dt, G.journey.elapsed, { limits: AR.SPEED_LIMITS, playerFront: train.routeDistance }); // SD (MT2)
   if (train.hitBufferStop && speedBefore > 0.5) ev(G, 'bufferStop'); // SD 455
 }
 
@@ -368,7 +423,7 @@ function afterSteps(G, delta) {
 
 const p7 = (x) => (Number.isFinite(x) ? Number(x.toPrecision(7)) : -1); // 7 significant digits; ±Infinity → -1
 const b01 = (x) => (x ? 1 : 0);
-const AI_STATE = { waiting: 0, running: 1, arrived: 2 };
+const AI_STATE = { waiting: 0, running: 1, arrived: 2, gone: 3 };
 
 const SAMPLE_COLUMNS = [
   'step', 't', 'front', 'speedMps', 'lever', 'brakeHandle', 'bp', 'bc', 'brakeSignal', 'teActual', 'direction', 'emergency', 'tractionCut', 'slipping',
@@ -471,6 +526,8 @@ function record(def) {
   const driver = def.driver(G);
   const samples = Object.fromEntries(SAMPLE_COLUMNS.map((c) => [c, []]));
   const ai = G.aiTrains.map((a) => ({ id: a.id, length: p7(a.length), departAt: a.departAt, startFront: a.startFront, stopFront: a.stopFront, maxKmh: a.maxKmh, front: [], speed: [], state: [], dwellLeft: [], haltIndex: [] }));
+  const aiRow = (a) => ({ id: a.id, length: p7(a.length), departAt: a.departAt, startFront: a.startFront, stopFront: a.stopFront, maxKmh: a.maxKmh, front: [], speed: [], state: [], dwellLeft: [], haltIndex: [] });
+  const multi = { extraAi: G.extraAi.map(aiRow), playerOffset: [], boardPhase: [], boardSide: [], doors: [], alightFrac: [], boardFrac: [], openT: [] };
   const controls = Object.fromEntries(CONTROL_COLUMNS.map((c) => [c, []]));
   const events = [];
   const aspectChanges = [];
@@ -486,6 +543,22 @@ function record(def) {
       ai[i].dwellLeft.push(p7(a.dwellLeft));
       ai[i].haltIndex.push(a.haltIndex);
     });
+    G.extraAi.forEach((a, i) => {
+      const x = multi.extraAi[i];
+      x.front.push(p7(a.front));
+      x.speed.push(p7(a.speed));
+      x.state.push(AI_STATE[a.state]);
+      x.dwellLeft.push(p7(a.dwellLeft));
+      x.haltIndex.push(a.haltIndex);
+    });
+    const bd = G.boarding;
+    multi.playerOffset.push(p7(G.playerOffsetAt(G.train.routeDistance)));
+    multi.boardPhase.push(bd?.phase ?? 'none');
+    multi.boardSide.push(bd?.side ?? 0);
+    multi.doors.push(bd?.doors ?? 0);
+    multi.alightFrac.push(p7(bd?.alightFrac ?? 0));
+    multi.boardFrac.push(p7(bd?.boardFrac ?? 0));
+    multi.openT.push(p7(bd?.openT ?? 0));
   };
 
   // what the port must reproduce from the seeds, before the first step
@@ -610,6 +683,8 @@ function record(def) {
     controls,
     samples,
     ai,
+    multi,
+    reception: { on: !!G.reception, ...(G.reception ? { ...G.reception, platform: G.reception.platform ?? '' } : {}) },
     aspectChanges,
     events,
     result,
@@ -808,7 +883,7 @@ function carelessDriver() {
   };
 }
 
-// ============================================================ the four runs
+// ============================================================ the runs
 
 const RUNS = [
   {
@@ -839,6 +914,13 @@ const RUNS = [
     setup: { routeId: 'net-ndls-agc', locomotive: 'wap7', coachLivery: 'red', difficulty: 'pilot', kavach: 'auto', incidents: 'always', timeOfDay: 'noon', weather: 'clear', signalSeed: 99, incidentSeed: 20261211 },
     driver: ruleDriver({ margin: 4, aPlan: 0.25 }),
     maxSeconds: 3000,
+  },
+  {
+    id: 'rich-reception-long-rake',
+    description: 'net-bsp-r, Rich scenery: 18-coach red rake, trains on the extra running lines (their parts on a main line hold signals), received on a loop at the destination (30 km/h over the points, boarding on the loop platform side).',
+    setup: { routeId: 'net-bsp-r', locomotive: 'wap7', coachLivery: 'red', difficulty: 'pilot', kavach: 'on', incidents: 'off', timeOfDay: 'noon', weather: 'clear', signalSeed: 7, incidentSeed: 1, rich: true, coachCount: 18, receptionRand: 0 },
+    driver: ruleDriver({ margin: 4, aPlan: 0.25 }),
+    maxSeconds: 3600,
   },
 ];
 

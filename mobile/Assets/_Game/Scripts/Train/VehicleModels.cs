@@ -37,6 +37,8 @@ namespace BharatRailSim.Train
         /// <summary>Web measureLampAnchors, Unity frame; valid when <see cref="hasAnchors"/>.</summary>
         public Vector3 headAnchor, markerRight, markerLeft;
         public bool hasAnchors;
+        /// <summary>What centring moved the model by.</summary>
+        internal Vector3 shift;
     }
 
     public static class VehicleModels
@@ -102,6 +104,30 @@ namespace BharatRailSim.Train
         private static Material FlatDoubleSidedMaterial =>
             flatDoubleMat != null ? flatDoubleMat : flatDoubleMat = NewVehicleMaterial("VehicleFlat", true, true, 1f);
 
+        /// <summary>Lettering on thin quads off a body (web buildVanDecals material): transparent, a faint shine after dark.</summary>
+        internal static Material DecalMaterial(string name, Texture2D map, float nightShine)
+        {
+            var m = NewVehicleMaterial(name, false, false, 0.27f);
+            m.SetTexture("_BaseMap", map);
+            m.EnableKeyword("_BASEMAP");
+            m.SetTexture("_EmissionMap", map);
+            m.EnableKeyword("_EMISSIONMAP");
+            m.SetColor("_EmissionLamp", new Color(nightShine, nightShine, nightShine, 1f));
+            SetTransparent(m);
+            return m;
+        }
+
+        private static void SetTransparent(Material m)
+        {
+            m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
+            m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
+            m.SetFloat("_ZWrite", 0f); // web: transparent -> depthWrite false
+            m.renderQueue = (int)RenderQueue.Transparent;
+            m.SetOverrideTag("RenderType", "Transparent");
+            m.SetShaderPassEnabled("ShadowCaster", false);
+            m.SetShaderPassEnabled("DepthOnly", false);
+        }
+
         /// <summary>Web env.lamps for every vehicle material and glow (also set by VehicleVisual.SetLamps).</summary>
         public static void SetLampLevel(float lamps)
         {
@@ -158,7 +184,7 @@ namespace BharatRailSim.Train
         {
             if (material != "PaletteMaterial003") return 1f;
             if (file == "wap7" || file == "wag9") return 10f;
-            if (file == "icf-blue" || file == "lhb-red") return 3f;
+            if (file == "icf-blue" || file == "lhb-red" || file == "icf-slr") return 3f;
             return 1f;
         }
 
@@ -192,6 +218,20 @@ namespace BharatRailSim.Train
             return model;
         }
 
+        /// <summary>One named node of a model as its own mesh, in the frame of the whole (centred) model: the Vande Bharat's
+        /// door leaves (web loadMergedModel `separate`). Null when missing; cached.</summary>
+        public static GlbModel LoadNode(string folder, string fileName, string node, bool coach = false)
+        {
+            var whole = Load(folder, fileName, coach);
+            if (whole == null) return null;
+            string path = "Models/" + folder + "/" + Stem(fileName), key = path + "#" + node;
+            if (models.TryGetValue(key, out var cached)) return cached;
+            var prefab = Resources.Load<GameObject>(path);
+            var part = prefab != null ? Merge(prefab, Stem(fileName), coach, false, node, whole.shift) : null;
+            models[key] = part;
+            return part;
+        }
+
         private sealed class Bucket
         {
             public Material source;          // null = the shared flat (vertex-coloured) bucket
@@ -199,7 +239,7 @@ namespace BharatRailSim.Train
             public readonly List<int> indices = new List<int>();
         }
 
-        private static GlbModel Merge(GameObject prefab, string stem, bool coach, bool measureLamps)
+        private static GlbModel Merge(GameObject prefab, string stem, bool coach, bool measureLamps, string onlyNode = null, Vector3 nodeShift = default)
         {
             var filters = prefab.GetComponentsInChildren<MeshFilter>(true);
             var positions = new List<Vector3>(65536);
@@ -215,21 +255,20 @@ namespace BharatRailSim.Train
             var nBuf = new List<Vector3>();
             var uvBuf = new List<Vector2>();
             var iBuf = new List<int>();
-            Matrix4x4 rootInv = prefab.transform.worldToLocalMatrix;
             var white = new Color32(255, 255, 255, 255);
 
             foreach (var mf in filters)
             {
                 var mesh = mf.sharedMesh;
                 var mr = mf.GetComponent<MeshRenderer>();
-                if (mesh == null || mr == null) continue;
+                if (mesh == null || mr == null || (onlyNode != null && mf.name != onlyNode)) continue;
                 if (!mesh.isReadable)
                 {
                     Debug.LogWarning($"VehicleModels: mesh {mesh.name} of {stem} is not readable; using the procedural body.");
                     return null;
                 }
                 var mats = mr.sharedMaterials;
-                Matrix4x4 m = rootInv * mf.transform.localToWorldMatrix;
+                Matrix4x4 m = mf.transform.localToWorldMatrix; // in a one-node model (the vans) the prefab root is that node, with its scale
                 Matrix4x4 nm = m.inverse.transpose;
                 bool flip = m.determinant < 0f;
                 mesh.GetVertices(vBuf);
@@ -293,9 +332,10 @@ namespace BharatRailSim.Train
             Vector3 min = positions[0], max = positions[0];
             for (int i = 1; i < positions.Count; i++) { min = Vector3.Min(min, positions[i]); max = Vector3.Max(max, positions[i]); }
             var shift = new Vector3(-(min.x + max.x) * 0.5f, -min.y, -(min.z + max.z) * 0.5f);
+            if (onlyNode != null) shift = nodeShift;
             for (int i = 0; i < positions.Count; i++) positions[i] += shift;
 
-            var model = new GlbModel { file = stem };
+            var model = new GlbModel { file = stem, shift = shift };
             model.bounds = new Bounds(new Vector3(0f, (max.y - min.y) * 0.5f, 0f), max - min);
             if (measureLamps) MeasureLampAnchors(positions, model);
 
@@ -317,7 +357,8 @@ namespace BharatRailSim.Train
                 if (buckets[b].source != null) sourceOf[model.materials[b]] = buckets[b].source;
             }
             if (missingNormals) mesh2.RecalculateNormals();
-            mesh2.bounds = model.bounds;
+            if (onlyNode != null) mesh2.RecalculateBounds();
+            else mesh2.bounds = model.bounds;
             mesh2.UploadMeshData(!KeepMeshesReadable);
             model.mesh = mesh2;
             return model;
@@ -389,16 +430,7 @@ namespace BharatRailSim.Train
                 m.EnableKeyword("_EMISSIONMAP");
             }
 
-            if (transparent)
-            {
-                m.SetFloat("_SrcBlend", (float)BlendMode.SrcAlpha);
-                m.SetFloat("_DstBlend", (float)BlendMode.OneMinusSrcAlpha);
-                m.SetFloat("_ZWrite", 0f); // web: transparent -> depthWrite false
-                m.renderQueue = (int)RenderQueue.Transparent;
-                m.SetOverrideTag("RenderType", "Transparent");
-                m.SetShaderPassEnabled("ShadowCaster", false);
-                m.SetShaderPassEnabled("DepthOnly", false);
-            }
+            if (transparent) SetTransparent(m);
             return m;
         }
 
@@ -500,6 +532,8 @@ namespace BharatRailSim.Train
                     if (model == null) return null;
                     ownGear = loco.ownRunningGear;
                     var go = Instantiate(model, parent, "Body_" + model.file);
+                    // models that bring their own wheels (VB): the treads on the rail, not the flanges
+                    if (loco.treadDrop > 0f) go.transform.localPosition = new Vector3(0f, -loco.treadDrop, 0f);
                     // web locoShadowProxy: the player's GLB loco casts its shadow through a cheap silhouette
                     if (shadows && spec.isPlayer)
                     {
@@ -512,15 +546,19 @@ namespace BharatRailSim.Train
                 case VehicleKind.Coach:
                 {
                     if (!GlbCoaches) return null;
-                    var cm = ConfigLoader.CoachModelFor(CoachBodies.VariantKey(spec.type, spec.livery, spec.slr));
+                    string key = RakeLayout.CoachVariantKey(spec.type, spec.livery, spec.van);
+                    var cm = ConfigLoader.CoachModelFor(key);
                     if (cm == null || string.IsNullOrEmpty(cm.file)) return null;
                     model = Load("Stock", cm.file, true);
                     if (model == null) return null;
                     ownGear = true; // the model has its own bogies, wheelsets, buffers and couplers
-                    var go = Instantiate(model, parent, "Body_" + cm.id);
+                    // the Utkrisht SLR: the game's own body on the blue coach model's running gear; other vans are whole models
+                    var go = cm.vanOuter != 0 && !cm.vanBody ? VanModels.CreateIcfBody(key, model, cm.treadDrop, parent) : Instantiate(model, parent, "Body_" + cm.id);
+                    if (go == null) return null;
                     // the loader sits the lowest point (the wheel flanges) on the rail; the treads belong there
                     go.transform.localPosition = new Vector3(0f, -cm.treadDrop, 0f);
                     CoachLiveries.Apply(go, cm);
+                    if (cm.vanBody) VanModels.AddLettering(key, go.transform, cm.treadDrop);
                     if (shadows)
                     {
                         // web shadowBox: an invisible coach-sized box casts the detailed body's shadow
@@ -567,7 +605,7 @@ namespace BharatRailSim.Train
                 }
                 case VehicleKind.Coach:
                 {
-                    var go = CoachBodies.CreateProcedural(spec.type, spec.livery, spec.slr, parent);
+                    var go = CoachBodies.CreateProcedural(spec.type, spec.livery, spec.van, parent);
                     if (go != null && spec.parked)
                         foreach (var r in go.GetComponentsInChildren<Renderer>(true)) r.shadowCastingMode = ShadowCastingMode.Off;
                     return go;

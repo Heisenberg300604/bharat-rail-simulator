@@ -56,6 +56,13 @@ namespace BharatRailSim.Simulation
         public double[] blockedTo;
         public float[] levelCrossings;
 
+        // MT2-MT4 (web Rich scenery only: null = no extra lines, no reception)
+        public AiTrainDef[] extraTraffic;
+        public double[] extraLengths;
+        public SRange[] extraLines;       // route.extraLines[i].from / .to (the fully diverged span)
+        public ReceptionInput reception;
+        public ReceptionStation[] platforms; // every station's platforms (boarding: which side the doors open)
+
         // train
         public TrainConfig trainCfg;      // web trainConfigFor(loco, consist)
         public int coachCount = 8;
@@ -166,6 +173,24 @@ namespace BharatRailSim.Simulation
 
         private static double Clamp(double v, double lo, double hi) => Math.Min(Math.Max(v, lo), hi);
 
+        /// <summary>Gradient (rise per metre) at s, web profile gradeAt: linear through each vertical curve.</summary>
+        public double GradeAt(double dist)
+        {
+            int n = ps.Length;
+            if (n < 2) return 0;
+            double s = Clamp(dist, 0, length);
+            if (s <= ps[0] || s >= ps[n - 1]) return 0;
+            for (int k = 1; k < n - 1; k++)
+            {
+                double L = curves[k];
+                if (L > 0 && Math.Abs(s - ps[k]) < L / 2)
+                    return grades[k - 1] + ((grades[k] - grades[k - 1]) * (s - ps[k] + L / 2)) / L;
+            }
+            int i = 0;
+            while (i < n - 2 && s >= ps[i + 1]) i++;
+            return grades[i];
+        }
+
         /// <summary>Signed curvature (1/radius) at distance s; 0 on straights.</summary>
         public double CurvatureAt(double dist)
         {
@@ -243,6 +268,19 @@ namespace BharatRailSim.Simulation
         public RunStats stats;
         public HornReader horn;
         public List<AiTrain> aiTrains;
+        public List<AiTrain> extraAi;       // trains on the extra running lines (empty = none)
+        public SRange[] extraLines = Array.Empty<SRange>();
+        public ReceptionPlan reception;     // MT4: this run is received on a platform loop, or null
+        public BoardingState boarding;      // L4: doors and passengers at a halt
+        internal Func<double, double> playerDiversion;
+        internal PlatformDef[] loopPlatforms;
+        internal ReceptionStation[] platforms;
+        internal Func<string, PlatformDef[]> platformsOf;
+
+        /// <summary>Web playerOffsetAt(s): how far left of the main line the player's track is at s (0 on the main).</summary>
+        public double PlayerOffsetAt(double s) =>
+            playerDiversion != null && s >= reception.xFrom ? playerDiversion(s) : 0;
+
         public bool vcdAck;
 
         // driver-side run state (web SimulationDriver runFor)
@@ -272,6 +310,8 @@ namespace BharatRailSim.Simulation
         internal KavachLimitAhead[][] limitPool;
         internal readonly List<double[]> aiSpans = new List<double[]>();
         internal readonly List<double[]> spanPool = new List<double[]>();
+        internal readonly List<double[]> aheadSpans = new List<double[]>();
+        internal readonly List<double[]> aheadPool = new List<double[]>();
     }
 
     // ───────────────────── Setup ─────────────────────
@@ -358,6 +398,14 @@ namespace BharatRailSim.Simulation
             var fs = run.incidents.failedSignal;
             if (fs != null) Signalling.FailSignal(run.signalling, fs.s, fs.waitS);
             run.runLimits = Incidents.RunSpeedLimits(run.routeLimits, run.incidents);
+            Reception.PlanForRun(run, i.reception);
+            run.platforms = i.platforms;
+            run.platformsOf = id =>
+            {
+                if (run.reception != null && run.reception.stationId == id) return run.loopPlatforms;
+                if (run.platforms != null) foreach (var p in run.platforms) if (p.id == id) return p.platforms;
+                return null;
+            };
 
             run.kavach = Kavach.Create();
             run.vcd = Vcd.Create();
@@ -366,9 +414,11 @@ namespace BharatRailSim.Simulation
 
             // web newTrain
             float start = i.journey != null ? i.journey.startDistance : 0f;
-            run.train = TrainSimulation.CreateState(start, (float)(i.formationLength + 5), i.bufferStop, i.coachCount, i.trainCfg);
+            double minDistance = i.formationLength + 5; // rear of the train can't pass the route start
+            run.train = TrainSimulation.CreateState(start, (float)minDistance, i.bufferStop, i.coachCount, i.trainCfg);
             // the exact start (a float start distance is whole metres in every route; this keeps it exact anyway)
-            run.train.routeDistanceD = RunGeometry.Widen(start);
+            // a long rake (chosen coach count) may not fit behind the usual start: it starts just far enough ahead
+            run.train.routeDistanceD = Math.Max(RunGeometry.Widen(start), minDistance);
             run.train.previousRouteDistanceD = run.train.routeDistanceD;
 
             run.journey = new Journey();
@@ -378,6 +428,14 @@ namespace BharatRailSim.Simulation
             {
                 int k = Array.IndexOf(defs, def);
                 return k >= 0 && k < lengths.Length ? lengths[k] : 0;
+            });
+            var xdefs = i.extraTraffic ?? Array.Empty<AiTrainDef>();
+            var xlen = i.extraLengths ?? Array.Empty<double>();
+            run.extraLines = i.extraLines ?? Array.Empty<SRange>();
+            run.extraAi = AiTraffic.Create(xdefs, def =>
+            {
+                int k = Array.IndexOf(xdefs, def);
+                return k >= 0 && k < xlen.Length ? xlen[k] : 0;
             });
             run.horn = new HornReader();
             run.limitPool = new KavachLimitAhead[run.runLimits.Length + 1][];
@@ -394,6 +452,15 @@ namespace BharatRailSim.Simulation
         private static void Ev(RunState run, string kind, string name = "", int signalId = -1, double value = 0, string station = "")
         {
             run.events.Add(new RunEvent { step = run.step, kind = kind, name = name ?? "", signalId = signalId, value = value, station = station ?? "" });
+        }
+
+        private static void AddSpan(List<double[]> spans, List<double[]> pool, double lo, double hi)
+        {
+            int n = spans.Count;
+            if (pool.Count <= n) pool.Add(new double[2]);
+            pool[n][0] = lo;
+            pool[n][1] = hi;
+            spans.Add(pool[n]);
         }
 
         private static string Int(double x) => RulesJs.Num(RulesJs.Round(x));
@@ -725,6 +792,8 @@ namespace BharatRailSim.Simulation
 
             var j = run.journey;
             j.Update(train.routeDistanceD, train.speedMpsD, train.emergency, train.maxSpeedReachedMpsD, dt, run.journeyCfg, CurrentSpeedLimit(run));
+            // L4 boarding: doors and passengers at a halt (Train/BoardingView.cs draws them)
+            run.boarding = Boarding.StateOf(j, run.journeyCfg, run.platformsOf);
             run.stats.Update(train, dt);
 
             // horn codes (IRFCA notation) and the incidents that listen for them
@@ -739,6 +808,14 @@ namespace BharatRailSim.Simulation
                 hornCode = hornCode, waitingAtFailed = waitingAtFailed
             });
             for (int i = 0; i < incEvents.Count; i++) HandleIncidentEvent(run, incEvents[i]);
+
+            // MT4: the home signal ahead is set for the loop (told once, about 700 m before the crossover)
+            var recp = run.reception;
+            if (recp != null && !recp.told && front > recp.xFrom - 700 && front < recp.xFrom)
+            {
+                recp.told = true;
+                run.toasts.Add("Home signal set for the loop line · PF " + (recp.platform != "" ? recp.platform : recp.trackId) + " · " + RulesJs.Num(recp.kmh) + " km/h over the points");
+            }
 
             // the driver acknowledges the guard's right-away with a long blast ('--', IRFCA)
             if (run.hasDepart)
@@ -771,17 +848,37 @@ namespace BharatRailSim.Simulation
                         run.aiSpans.Add(span);
                     }
                 }
+                // MT2/MT3: the parts of extra-line trains still on a main line
+                run.aheadSpans.Clear();
+                if (recp != null)
+                {
+                    // MT4: an opposing train on the down main over the crossover holds the home signal before it
+                    double a = recp.xFrom - 60, b = recp.xTo + 300;
+                    for (int i = 0; i < run.aiSpans.Count; i++)
+                        if (run.aiSpans[i][1] > a && run.aiSpans[i][0] < b) { AddSpan(run.aheadSpans, run.aheadPool, recp.xFrom, recp.xTo); break; }
+                }
+                for (int i = 0; i < run.extraAi.Count; i++)
+                {
+                    var ai = run.extraAi[i];
+                    if (ai.line < 0 || ai.line >= run.extraLines.Length) continue;
+                    var line = run.extraLines[ai.line];
+                    if (!AiTraffic.MainSpan(ai, line.from, line.to, out double lo, out double hi)) continue;
+                    if (ai.dir == 1) AddSpan(run.aheadSpans, run.aheadPool, lo, hi); // on the player's line
+                    else AddSpan(run.aiSpans, run.spanPool, lo, hi);                 // on the down main: an opposing train
+                }
                 var evs = Signalling.Update(run.signalling, new SignallingContext
                 {
                     front = front, speed = train.speedMpsD, dt = dt, stopIndex = j.stopIndex, rightAway = j.rightAway,
                     // the starter clears a few seconds before the guard's whistle
                     dwellDone = j.state == JourneyState.Dwell && j.dwellTimer < 4,
-                    aiSpansExact = run.aiSpans
+                    aiSpansExact = run.aiSpans, aheadSpans = run.aheadSpans
                 });
                 for (int i = 0; i < evs.Count; i++) HandleSignalEvent(run, evs[i], c);
             }
             // AI trains obey the route's own limits, never the player's caution order
             if (run.aiTrains != null) AiTraffic.Step(run.aiTrains, dt, j.elapsed, run.routeLimits, train.routeDistanceD);
+            // MT2: trains on the extra running lines
+            if (run.extraAi.Count > 0) AiTraffic.Step(run.extraAi, dt, j.elapsed, run.routeLimits, train.routeDistanceD);
             if (train.hitBufferStop && speedBefore > 0.5)
             {
                 run.toasts.Add("End of the line — the train hit the buffer stop");

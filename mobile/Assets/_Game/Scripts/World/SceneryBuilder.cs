@@ -9,11 +9,12 @@
 //   * one shared material (BharatRail/Scenery: vertex colour x atlas tile, lit windows at night)
 //   * patches beyond the scenery distance (near layer: the detail distance) are switched off
 // Web coordinates are converted here (Unity z = -web z, as Core/RouteSpace does); triangle order is kept,
-// which makes the web's counter-clockwise fronts clockwise (= front) in Unity.
+// which looks the same on screen, so the web's counter-clockwise fronts are reversed for Unity (front = clockwise).
 //
 // Call order (DrivingScene): Build(routeId, density, rich) once after the route is loaded, then
 // Cull(cameraPosition) every frame (it only does work every 10th call or after a camera jump).
 
+using Math = System.Math;
 using System.Collections.Generic;
 using UnityEngine;
 using BharatRailSim.Simulation;
@@ -133,7 +134,15 @@ namespace BharatRailSim.World
             if (density < 0) density = QualityTier.SceneryDensity;
             World = new SceneryWorld(routeJson);
             ClassicScenery classic = World.GenerateClassic();
-            RichScenery richWorld = rich ? World.BuildRich(classic, density) : null;
+            // The web's newest vegetation is heavy (verge grass, branching trees): by tier. Low keeps the earlier light
+            // trees and has no verge, litter or last tree pass; Medium and High take a share of the verge tufts.
+            Tier tier = QualityTier.Current;
+            var options = tier == Tier.Low ? new RichOptions { verge = 0, litter = false, lastTreePass = false }
+                : new RichOptions { verge = tier == Tier.High ? 0.5 : 0.2, litter = true, lastTreePass = true };
+            SceneryPlants.Simple = tier == Tier.Low;
+            RichScenery richWorld;
+            try { richWorld = rich ? World.BuildRich(classic, density, options) : null; }
+            finally { SceneryPlants.Simple = false; }
             if (richWorld != null) villagers.AddRange(richWorld.people);
 
             EnsureMaterial();
@@ -149,6 +158,29 @@ namespace BharatRailSim.World
             Debug.Log($"[scenery] {World.R.id}: {patches.Count} patches, {TotalTriangles} triangles, {villagers.Count} villagers, density {density:0.##}, {(rich ? "rich" : "classic")}, built in {LastBuildMs:0} ms");
             cullTick = 0;
             lastCull = new Vector3(1e9f, 0, 0);
+            if (richWorld != null && System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-spots") >= 0) LogSpots(richWorld);
+        }
+
+        /// <summary>Self-test (-spots): where the first few of each kind of scenery stand, as s and lat for -view.</summary>
+        private void LogSpots(RichScenery w)
+        {
+            var seen = new Dictionary<string, int>();
+            void Log(string kind, double x, double z)
+            {
+                seen.TryGetValue(kind, out int n);
+                if (n >= 3) return;
+                seen[kind] = n + 1;
+                double best = 1e18, bs = 0, bl = 0;
+                for (double s = 0; s <= World.route.length; s += 2)
+                {
+                    World.route.SampleAt(s, out var q);
+                    double dx = x - q.x, dz = z - q.z, d = dx * dx + dz * dz;
+                    if (d < best) { best = d; bs = s; bl = dx * q.lx + dz * q.lz; }
+                }
+                Debug.Log($"[spot] {kind} s={bs:0} lat={bl:0.0}");
+            }
+            foreach (var s in w.spots) if (s.kind != null) Log(s.kind, s.x, s.z);
+            foreach (var p in w.people) Log("person top " + p.top + (p.anim == 0 ? "" : " anim " + p.anim), p.x, p.z);
         }
 
         /// <summary>Switch patches on/off by distance from the camera (Unity world position). Cheap: every 10th call.</summary>
@@ -178,6 +210,9 @@ namespace BharatRailSim.World
 
         /// <summary>Night windows and shop boards: web kitGlow = 1.4 × lamps × night (0 by day).</summary>
         public static void SetNightGlow(float lamps, float night) { Shader.SetGlobalFloat(GlowId, 1.4f * lamps * night); }
+
+        static readonly int WindId = Shader.PropertyToID("_BharatKitWind");
+        void Update() { Shader.SetGlobalFloat(WindId, Mathf.Repeat(Time.time, 3600f)); } // web kitWind: leaves sway (TR5)
 
         /// <summary>Hook for Atmosphere.Changed.</summary>
         public void OnEnvironment(EnvironmentState e) { SetNightGlow((float)e.lamps, (float)e.night); }
@@ -218,7 +253,7 @@ namespace BharatRailSim.World
             TotalTriangles += tris;
         }
 
-        /// <summary>One Kit → one Unity mesh (web z negated; quads become two triangles 0-1-2, 0-2-3).</summary>
+        /// <summary>One Kit → one Unity mesh (web z negated; winding reversed; quads become two triangles).</summary>
         public static Mesh ToMesh(Kit kit, string name, out int triangles)
         {
             int n = kit.count;
@@ -240,10 +275,10 @@ namespace BharatRailSim.World
             var idx = new int[count];
             for (int p = 0, b = 0, k = 0; p < kit.primCount; p++)
             {
-                idx[k++] = b; idx[k++] = b + 1; idx[k++] = b + 2;
+                idx[k++] = b; idx[k++] = b + 2; idx[k++] = b + 1; // reversed: Unity's front is clockwise
                 if (kit.prims[p] == 4)
                 {
-                    idx[k++] = b; idx[k++] = b + 2; idx[k++] = b + 3;
+                    idx[k++] = b; idx[k++] = b + 3; idx[k++] = b + 2;
                     b += 4;
                 }
                 else b += 3;
@@ -373,7 +408,9 @@ namespace BharatRailSim.World
                 {
                     lean = 0.18 * seg * seg;
                     double y0 = seg * 11.0 / 5;
-                    k.Cyl(lean * s, y0 * h, 0, 0.21 * s, 0.17 * s, (y0 + 11.0 / 5 + 0.05) * h, trunk, 6);
+                    // joined pieces (the web's stand side by side with gaps between them)
+                    double next = 0.18 * Math.Min(4, seg + 1) * Math.Min(4, seg + 1);
+                    k.Rod(lean * s, y0 * h, 0, next * s, (y0 + 11.0 / 5 + 0.05) * h, 0, (0.4 - seg * 0.02) * s, trunk);
                 }
                 for (int f = 0; f < 8; f++)
                 {
@@ -388,9 +425,11 @@ namespace BharatRailSim.World
             foreach (var it in c.buildings)
                 if (Keep(it)) At(it).Box(-it.sx / 2, it.sx / 2, -it.sy / 2, it.sy / 2, -it.sz / 2, it.sz / 2, it.color, tile: SceneryTile.WIN, top: SceneryTile.PLAIN, tw: 4, th: 3);
             foreach (var it in c.tanks)
-                if (Keep(it)) At(it).Cyl(0, -0.75, 0, 0.75, 0.75, 0.75, "#1c1c1c", 10);
+                if (Keep(it) && (it.building == null || Keep(it.building))) // no tank in the air over a thinned-out house
+                    At(it).Cyl(0, -0.75, 0, 0.75, 0.75, 0.75, "#1c1c1c", 10);
             foreach (var it in c.kmPosts)
-                if (Keep(it)) At(it).Box(-it.sx / 2, it.sx / 2, -it.sy / 2, it.sy / 2, -it.sz / 2, it.sz / 2, "#f4f1e8");
+                if (!rich && Keep(it)) // Rich scenery: World/LinesideBoards.cs draws the km posts
+                    At(it).Box(-it.sx / 2, it.sx / 2, -it.sy / 2, it.sy / 2, -it.sz / 2, it.sz / 2, "#f4f1e8");
             return kits;
         }
     }

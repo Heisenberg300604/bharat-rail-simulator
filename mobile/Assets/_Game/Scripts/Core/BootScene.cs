@@ -104,8 +104,16 @@ namespace BharatRailSim.Core
                 // the self-tests always drive the WAP-7 + red LHB rake they were written for (settings not saved)
                 GameManager.Instance.State.settings.locomotive = "wap7";
                 GameManager.Instance.State.settings.coachLivery = "red";
+                GameManager.Instance.State.settings.coachCount = GameManager.Instance.State.settings.wagonCount = 0;
                 for (int i = 0; i < args.Length - 1; i++)   // "-rake duronto": test another coach set
-                    if (args[i] == "-rake") GameManager.Instance.State.settings.coachLivery = args[i + 1];
+                {
+                    var set = GameManager.Instance.State.settings;
+                    if (args[i] == "-rake") set.coachLivery = args[i + 1];
+                    if (args[i] == "-time") set.timeOfDay = args[i + 1]; // morning, noon, evening, night
+                    if (args[i] == "-loco") { set.locomotive = args[i + 1]; ConfigLoader.PairTrain(ref set.locomotive, ref set.coachLivery, true); }
+                    if (args[i] == "-count" && int.TryParse(args[i + 1], out int n)) { set.coachCount = n; set.wagonCount = n; }
+                }
+                ConfigLoader.PairTrain(ref GameManager.Instance.State.settings.locomotive, ref GameManager.Instance.State.settings.coachLivery, false);
                 GameManager.Instance.StartQuickPlay(routeId, null, null);
             }
         }

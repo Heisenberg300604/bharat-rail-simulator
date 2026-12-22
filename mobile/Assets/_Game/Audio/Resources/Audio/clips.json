@@ -1282,6 +1282,26 @@
       "loadInBackground": false
     },
     {
+      "resource": "Audio/horns/horn-india-cc0",
+      "key": "india-cc0-single",
+      "role": "hornPlayer",
+      "slot": "",
+      "group": "",
+      "seconds": 4,
+      "samples": 192000,
+      "sampleRate": 48000,
+      "channels": 1,
+      "looped": false,
+      "seamlessBaked": false,
+      "loopStartSample": 90907,
+      "loopEndSample": 124351,
+      "format": "pcm",
+      "load": "decompress",
+      "quality": 1,
+      "preload": true,
+      "loadInBackground": false
+    },
+    {
       "resource": "Audio/horns/horn-passing-kerala",
       "key": "kerala-passing",
       "role": "hornDistant",

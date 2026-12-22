@@ -41,7 +41,7 @@ namespace BharatRailSim.Tests
     public class TsAi { public string name; public double dt; public int samples; public TsLimit[] limits; public double[] player; public TsAiTrain[] trains; }
 
     [Serializable] public class TsLane { public string id; public double length; }
-    [Serializable] public class TsVeh { public string type; public string lane; public double d; public double length; public double v0; }
+    [Serializable] public class TsVeh { public string type; public string lane; public double d; public double length; public double v0; public bool kerb; }
     [Serializable]
     public class TsRoad
     {
@@ -259,7 +259,7 @@ namespace BharatRailSim.Tests
                 for (int i = 0; i < vehicles.Length; i++)
                 {
                     var v = sc.vehicles[i];
-                    vehicles[i] = new TrafficVehicle { type = v.type, lane = v.lane, d = v.d, length = v.length, v0 = v.v0 };
+                    vehicles[i] = new TrafficVehicle { type = v.type, lane = v.lane, d = v.d, length = v.length, v0 = v.v0, kerb = v.kerb };
                 }
                 var traffic = RoadTraffic.Create(lanes, vehicles);
 

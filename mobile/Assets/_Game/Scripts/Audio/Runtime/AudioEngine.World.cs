@@ -130,7 +130,7 @@ namespace BharatRailSim.Core
             if (!asked.Contains("day") && !quiet && envNight < 0.995f && envTimeKey != "night") bank.RequestGroup("day");
             if (!asked.Contains("wind") && v >= 0.5f) bank.RequestGroup("wind");
             if (!asked.Contains("road") && (lcBell || lcDistance < 2000f || RoadNear(road, L.s))) bank.RequestGroup("road");
-            if (!asked.Contains("aiPass") && AiTrainNear(front, L.s, 4000f)) bank.RequestGroup("aiPass");
+            if (!asked.Contains("aiPass") && (AiTrainNear(run.aiTrains, front, L.s, 4000f) || AiTrainNear(run.extraAi, front, L.s, 4000f))) bank.RequestGroup("aiPass");
         }
 
         private bool RoadNear(float roadHere, float s)
@@ -142,15 +142,14 @@ namespace BharatRailSim.Core
             return false;
         }
 
-        private bool AiTrainNear(float front, float s, float range)
+        private bool AiTrainNear(System.Collections.Generic.List<AiTrain> list, float front, float s, float range)
         {
-            var list = run.aiTrains;
             if (list == null) return false;
             for (int i = 0; i < list.Count; i++)
             {
                 var tr = list[i];
                 if (tr.state != "running") continue;
-                float a = (float)tr.front, b = (float)(tr.front + tr.length);
+                float a = (float)(tr.dir == 1 ? tr.front - tr.length : tr.front), b = a + (float)tr.length;
                 if (Mathf.Abs(s - Mathf.Clamp(s, a, b)) < range || Mathf.Abs(front - Mathf.Clamp(front, a, b)) < range) return true;
             }
             return false;
@@ -255,17 +254,22 @@ namespace BharatRailSim.Core
         private void UpdateAiPass(float vSigned, float encl)
         {
             AiTrain best = null;
-            float bestS = 0f, bestD = float.PositiveInfinity;
-            var list = run.aiTrains;
-            if (list != null)
+            float bLat = AiLat, bestS = 0f, bestD = float.PositiveInfinity;
+            // the down-line trains, then those on the extra lines: each at its own lateral, either direction
+            for (int k = 0; k < 2; k++)
+            {
+                var list = k == 0 ? run.aiTrains : run.extraAi;
+                if (list == null) continue;
                 for (int i = 0; i < list.Count; i++)
                 {
                     var tr = list[i];
                     if (tr.state != "running" || tr.speed < 1) continue;
-                    float sN = Mathf.Clamp(L.s, (float)tr.front, (float)(tr.front + tr.length));
-                    float d = Mathf.Sqrt(Sq(L.s - sN) + Sq(L.lat - AiLat) + Sq(L.h - 1f));
-                    if (d < bestD) { bestD = d; best = tr; bestS = sN; }
+                    double lo = tr.dir == 1 ? tr.front - tr.length : tr.front;
+                    float sN = Mathf.Clamp(L.s, (float)lo, (float)(lo + tr.length));
+                    float d = Mathf.Sqrt(Sq(L.s - sN) + Sq(L.lat - (k == 0 ? AiLat : (float)tr.lat)) + Sq(L.h - 1f));
+                    if (d < bestD) { bestD = d; best = tr; bestS = sN; bLat = k == 0 ? AiLat : (float)tr.lat; }
                 }
+            }
             // synthesized noise until the rail recordings are in, then a recorded rolling bed
             var beds = bank.rail.rollExt;
             if (aiRoll != null && aiRoll.synthetic && beds.Count > 0) { aiRoll.Sleep(); loops.Remove(aiRoll); Destroy(aiRoll.src.gameObject); aiRoll = null; }
@@ -286,11 +290,12 @@ namespace BharatRailSim.Core
             bool still = rig != null && rig.mode == CameraMode.Trackside;
             WorldAt(L.s, L.lat, out var lx, out var lz, out var lfx, out var lfz);
             var lisVel = still ? Vector2.zero : new Vector2(lfx * vSigned, lfz * vSigned);
-            WorldAt(bestS, AiLat, out var sx, out var sz, out var sfx, out var sfz);
+            float bDir = best.dir == 1 ? 1f : -1f;
+            WorldAt(bestS, bLat, out var sx, out var sz, out var sfx, out var sfz);
             float spd = (float)best.speed;
-            float doppler = RailAcoustics.DopplerFactor(new Vector2(sx, sz), new Vector2(-sfx * spd, -sfz * spd), new Vector2(lx, lz), lisVel);
-            WorldAt((float)best.front, AiLat, out var hx, out var hz, out var hfx, out var hfz);
-            aiHornRate = RailAcoustics.DopplerFactor(new Vector2(hx, hz), new Vector2(-hfx * spd, -hfz * spd), new Vector2(lx, lz), lisVel);
+            float doppler = RailAcoustics.DopplerFactor(new Vector2(sx, sz), new Vector2(bDir * sfx * spd, bDir * sfz * spd), new Vector2(lx, lz), lisVel);
+            WorldAt((float)best.front, bLat, out var hx, out var hz, out var hfx, out var hfz);
+            aiHornRate = RailAcoustics.DopplerFactor(new Vector2(hx, hz), new Vector2(bDir * hfx * spd, bDir * hfz * spd), new Vector2(lx, lz), lisVel);
             if (aiHornShot != null && aiHornShot.Busy(now)) aiHornShot.SetPitch(aiHornRate);
             float rate = Mathf.Clamp(spd * 3.6f / aiRoll.recordedKmh, 0.6f, 1.4f) * doppler;
             float level = MIX.aiRoll * Mathf.Clamp(spd / 25f, 0f, 1.2f) / (1f + bestD / 30f) * (L.ext ? 1f : 0.55f) * (1f - encl * 0.7f);

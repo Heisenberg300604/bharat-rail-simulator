@@ -16,21 +16,22 @@ using BharatRailSim.Simulation;
 
 namespace BharatRailSim.Train
 {
-    public enum RakeOwner { Player, Parked, Ai }
+    public enum RakeOwner { Player, Parked, Ai, Extra }
 
     /// <summary>One web buildVehicleList item: what to draw (spec) and where it sits in its train.</summary>
     public struct RakeVehicle
     {
         public VehicleSpec spec;
         public RakeOwner owner;
-        public string line;            // TrackLine id: "main" (player), a yard line such as "ndls-T3" (parked), "down" (AI)
+        public string line;            // TrackLine id: "player" (the main line, or a loop), a yard line such as "ndls-T3" (parked), "down" (AI)
         public bool dynamic;           // web `dynamic`: it moves (player and AI); parked trains never do
         public bool reverseHeading;    // AI trains run towards s = 0: the body faces the other way
+        public bool rearCab;           // the second driving car of a trainset (web isRearCab): faces back, red lamps, no X / LV board
         public int trainIndex;         // parked: index in route.parkedTrains; AI: index in route.aiTrains (web aiIndex); player 0
         public double offset;          // player: body centre, metres behind the loco front (web `offset`)
         public double centerS;         // parked: body centre, route distance (web `centerS`)
         public double offsetFromFront; // AI: body centre, metres behind (= higher s than) the train's front
-        public string variantKey;      // coaches: web coachVariantKey(type, livery, slr), the COACH_MODELS key; else null
+        public string variantKey;      // coaches: web coachVariantKey(type, livery, van), the COACH_MODELS key; else null
         public float lodM;             // coaches: COACH_MODELS[variantKey].lodM ?? COACH_MODEL_LOD_M; else 0
     }
 
@@ -61,15 +62,37 @@ namespace BharatRailSim.Train
             return slack > 0 ? gap - slack : gap;
         }
 
-        /// <summary>Web coachVariantKey(type, livery, slr) (world/models/coaches.js).</summary>
-        public static string CoachVariantKey(string type, string livery, bool slr)
+        /// <summary>
+        /// Web vanAt: the luggage/brake/generator van at place i (0 = behind the loco) of a passenger rake: "eog", "slr" or
+        /// null. It takes the place of the end coach, so train length, mass and platforms do not change. ICF: an SLR at each
+        /// end. Red-grey LHB: generator car (EOG) behind the loco, LSLRD last. Other LHB trains: an EOG at each end.
+        /// </summary>
+        public static string VanAt(string type, string livery, int i, int count)
         {
+            if (type != "icf" && type != "lhb" || count < 4 || i != 0 && i != count - 1) return null;
+            if (type == "icf") return "slr";
+            return i > 0 && livery == "lhb" ? "slr" : "eog";
+        }
+
+        /// <summary>Web vanTurned. Van frame: guard's end forward. SLRs have the guard outermost, the EOG its luggage end.</summary>
+        public static bool VanTurned(string van, int i) => van == "eog" ? i == 0 : van == "slr" && i > 0;
+
+        /// <summary>The vehicle the Coach camera (and its listener) sits in: the first PASSENGER coach; the Door camera has the next.</summary>
+        public static int ViewCoachIndex(string type, string livery, int count) => VanAt(type, livery, 0, count) != null ? 2 : 1;
+
+        /// <summary>Web coachVariantKey(type, livery, van) (world/models/coaches.js).</summary>
+        public static string CoachVariantKey(string type, string livery, string van)
+        {
+            bool slr = van == "slr";
             if (type == "boxn" || livery == "boxn") return "boxn";
             if (type == "icf" || livery == "icfBlue" || livery == "icfBrick" || livery == "icfUtkrisht")
             {
                 string key = livery == "icfBrick" ? "icf-brick" : livery == "icfUtkrisht" ? "icf-utkrisht" : "icf-blue";
                 return slr ? key + "-slr" : key;
             }
+            if (type == "vb" || livery == "vandeBharat") return "vb-white";
+            if (slr) return "lhb-slr";
+            if (van == "eog") return livery == "humsafar" || livery == "tejas" || livery == "duronto" ? "lhb-eog-" + livery : "lhb-eog";
             if (livery == "humsafar" || livery == "tejas" || livery == "duronto") return "lhb-" + livery;
             return livery == "lhbBlue" || livery == "blue" ? "lhb-blue" : "lhb-red";
         }
@@ -84,13 +107,16 @@ namespace BharatRailSim.Train
             double length = LocoLength(locoId);
             double baseLen = b != null ? W(b.length) : 20.56;
             double baseSpacing = b != null ? W(b.bogieSpacing) : 12.0;
+            var lj = ConfigLoader.GetLocomotive(locoId ?? "");
+            // a loco may state its real bogie centres (VB: 14.9 m); otherwise scaled from the WAP-7's by length
+            double spacing = lj != null && lj.bogieSpacing > 0f ? W(lj.bogieSpacing) : baseSpacing * (length / baseLen);
             return new VehicleSpec
             {
                 kind = VehicleKind.Locomotive, type = "locomotive", locoId = locoId,
                 livery = "wap7", // the web list says 'wap7' for every loco; the class livery is LOCOMOTIVES[locoId].livery
-                isPlayer = owner == RakeOwner.Player, isAi = owner == RakeOwner.Ai, parked = owner == RakeOwner.Parked,
+                isPlayer = owner == RakeOwner.Player, isAi = owner == RakeOwner.Ai || owner == RakeOwner.Extra, parked = owner == RakeOwner.Parked,
                 length = (float)length,
-                bogieSpacing = (float)(baseSpacing * (length / baseLen)),
+                bogieSpacing = (float)spacing,
                 wheelRadius = b != null ? b.wheelRadius : 0.546f,
                 axleOffsets = b != null ? b.axleOffsets : new[] { -1.85f, 0f, 1.85f },
             };
@@ -102,7 +128,7 @@ namespace BharatRailSim.Train
             return new VehicleSpec
             {
                 kind = kind, type = type, livery = livery,
-                isPlayer = owner == RakeOwner.Player, isAi = owner == RakeOwner.Ai, parked = owner == RakeOwner.Parked,
+                isPlayer = owner == RakeOwner.Player, isAi = owner == RakeOwner.Ai || owner == RakeOwner.Extra, parked = owner == RakeOwner.Parked,
                 length = ct.length, bogieSpacing = ct.bogieSpacing, wheelRadius = ct.wheelRadius, axleOffsets = ct.axleOffsets,
             };
         }
@@ -111,11 +137,19 @@ namespace BharatRailSim.Train
         {
             if (v.spec.kind == VehicleKind.Coach)
             {
-                v.variantKey = CoachVariantKey(v.spec.type, v.spec.livery, v.spec.slr);
+                v.variantKey = CoachVariantKey(v.spec.type, v.spec.livery, v.spec.van);
                 var m = ConfigLoader.CoachModelFor(v.variantKey);
                 v.lodM = m != null && m.lodM > 0f ? m.lodM : ConfigLoader.CoachModelLodM;
             }
             list.Add(v);
+        }
+
+        /// <summary>Web endVan: coach i of a rake of `count` may be an end van, which faces outwards.</summary>
+        private static RakeVehicle EndVan(RakeVehicle v, int i, int count)
+        {
+            v.spec.van = VanAt(v.spec.type, v.spec.livery, i, count);
+            if (VanTurned(v.spec.van, i)) { v.reverseHeading = !v.reverseHeading; v.spec.turned = true; }
+            return v;
         }
 
         /// <summary>The last item added is the rear of its train (tail lamp, end-of-train indicators).</summary>
@@ -129,17 +163,19 @@ namespace BharatRailSim.Train
         // ── web buildVehicleList, in its three parts ──
 
         /// <summary>1. The player's train on the main line: loco + consist.count coaches (+ the goods brake van).</summary>
-        public static void AddPlayer(List<RakeVehicle> list, string consistId, string playerLoco)
+        /// count &lt;= 0 = the consist's own number of coaches; a trainset ends with its rear driving car.
+        public static void AddPlayer(List<RakeVehicle> list, string consistId, string playerLoco, int count = 0)
         {
             if (string.IsNullOrEmpty(playerLoco)) playerLoco = "wap7";
             var consist = ConfigLoader.ConsistFor(consistId);
             string playerType = consist.type;
             string playerLivery = consist.livery;
+            if (count <= 0) count = consist.count;
 
             double L = LocoLength(playerLoco);
             Add(list, new RakeVehicle
             {
-                spec = LocoSpec(playerLoco, RakeOwner.Player), owner = RakeOwner.Player, line = "main",
+                spec = LocoSpec(playerLoco, RakeOwner.Player), owner = RakeOwner.Player, line = "player",
                 offset = L / 2, dynamic = true,
             });
 
@@ -147,19 +183,34 @@ namespace BharatRailSim.Train
             double playerGap = W(playerSpec.gap);
             double playerLen = W(playerSpec.length);
             double playerBack = L;
-            for (int i = 0; i < consist.count; i++)
+            for (int i = 0; i < count; i++)
             {
                 playerBack += i == 0 ? FirstCoachGap(playerLoco, playerType) : playerGap; // couplers meet the loco's
                 // wagons with a licensed model (e.g. BCNA) are drawn from it
                 var spec = StockSpec(string.IsNullOrEmpty(playerSpec.model) ? VehicleKind.Coach : VehicleKind.Glb,
                     playerType, playerLivery, RakeOwner.Player, playerSpec);
-                spec.slr = consist.slr && i == consist.count - 1; // guard's van at the rear
+                Add(list, EndVan(new RakeVehicle
+                {
+                    spec = spec, owner = RakeOwner.Player, line = "player",
+                    offset = playerBack + playerLen / 2, dynamic = true,
+                }, i, count)); // luggage/generator vans at both ends
+                playerBack += playerLen;
+            }
+            // a trainset (Vande Bharat) ends with a second driving car, turned round
+            if (!string.IsNullOrEmpty(consist.rearCab))
+            {
+                double RL = LocoLength(consist.rearCab);
+                playerBack += FirstCoachGap(consist.rearCab, playerType);
+                var spec = LocoSpec(consist.rearCab, RakeOwner.Player);
+                var rl = ConfigLoader.GetLocomotive(consist.rearCab);
+                spec.livery = rl != null && !string.IsNullOrEmpty(rl.livery) ? rl.livery : "wap7";
+                spec.rearCab = true;
                 Add(list, new RakeVehicle
                 {
-                    spec = spec, owner = RakeOwner.Player, line = "main",
-                    offset = playerBack + playerLen / 2, dynamic = true,
+                    spec = spec, owner = RakeOwner.Player, line = "player", rearCab = true,
+                    offset = playerBack + RL / 2, dynamic = true, reverseHeading = true,
                 });
-                playerBack += playerLen;
+                playerBack += RL;
             }
             // goods trains end with the guard's brake van
             if (!string.IsNullOrEmpty(consist.brakeVan))
@@ -169,7 +220,7 @@ namespace BharatRailSim.Train
                 spec.isVan = true;
                 Add(list, new RakeVehicle
                 {
-                    spec = spec, owner = RakeOwner.Player, line = "main",
+                    spec = spec, owner = RakeOwner.Player, line = "player",
                     offset = playerBack + playerGap + W(van.length) / 2, dynamic = true,
                 });
             }
@@ -205,12 +256,12 @@ namespace BharatRailSim.Train
                     back += i == 0 ? FirstCoachGap(loco, ptType) : gap;
                     string livery = pt.livery;
                     if (livery == "contrast") livery = playerLivery == "lhb" ? "lhbBlue" : "lhb";
-                    Add(list, new RakeVehicle
+                    Add(list, EndVan(new RakeVehicle
                     {
                         spec = StockSpec(VehicleKind.Coach, ptType, livery, RakeOwner.Parked, ct),
                         owner = RakeOwner.Parked, line = pt.line, trainIndex = p,
                         centerS = frontS - back - len / 2,
-                    });
+                    }, i, pt.coaches));
                     back += len;
                 }
                 if (ptType == "boxn")
@@ -252,12 +303,12 @@ namespace BharatRailSim.Train
                 for (int i = 0; i < def.coaches; i++)
                 {
                     back += i == 0 ? FirstCoachGap(loco, def.type) : gap;
-                    Add(list, new RakeVehicle
+                    Add(list, EndVan(new RakeVehicle
                     {
                         spec = StockSpec(VehicleKind.Coach, def.type, def.livery, RakeOwner.Ai, ct),
                         owner = RakeOwner.Ai, line = "down", trainIndex = aiIdx,
                         dynamic = true, reverseHeading = true, offsetFromFront = back + len / 2,
-                    });
+                    }, i, def.coaches));
                     back += len;
                 }
                 if (def.type == "boxn")
@@ -275,7 +326,44 @@ namespace BharatRailSim.Train
             }
         }
 
-        /// <summary>Web buildVehicleList(coachSetting, playerLoco) on route r: player, parked, AI, in that order.</summary>
+        /// <summary>4. MT2: AI trains on the extra running lines, either direction ("xup-i" / "xdn-i"). Rich scenery only.</summary>
+        public static void AddExtra(List<RakeVehicle> list, RouteExtraTrainJson[] extra, RouteExtraLineJson[] lines, bool doubleLine)
+        {
+            if (!doubleLine || extra == null || lines == null) return;
+            for (int xi = 0; xi < extra.Length; xi++)
+            {
+                var def = extra[xi];
+                if (def.line < 0 || def.line >= lines.Length) continue;
+                string line = (lines[def.line].side == "up" ? "xup-" : "xdn-") + def.line;
+                var ct = ConfigLoader.CoachTypeFor(def.type);
+                double gap = W(ct.gap), len = W(ct.length);
+                string loco = string.IsNullOrEmpty(def.loco) ? "wap7" : def.loco;
+                double L = LocoLength(loco);
+                RakeVehicle At(VehicleSpec spec, double back) => new RakeVehicle
+                {
+                    spec = spec, owner = RakeOwner.Extra, line = line, trainIndex = xi, dynamic = true,
+                    reverseHeading = def.dir != 1, centerS = W(def.startFront), offsetFromFront = back,
+                };
+                Add(list, At(LocoSpec(loco, RakeOwner.Extra), L / 2));
+                double b = L;
+                for (int i = 0; i < def.coaches; i++)
+                {
+                    b += i == 0 ? FirstCoachGap(loco, def.type) : gap;
+                    Add(list, EndVan(At(StockSpec(VehicleKind.Coach, def.type, def.livery, RakeOwner.Extra, ct), b + len / 2), i, def.coaches));
+                    b += len;
+                }
+                if (def.type == "boxn")
+                {
+                    var van = ConfigLoader.CoachTypeFor("bvzi");
+                    var spec = StockSpec(VehicleKind.Glb, "bvzi", null, RakeOwner.Extra, van);
+                    spec.isVan = true;
+                    Add(list, At(spec, b + gap + W(van.length) / 2));
+                }
+                MarkLast(list);
+            }
+        }
+
+        /// <summary>Web buildVehicleList(coachSetting, playerLoco) on route r: player, parked, AI, extra, in that order.</summary>
         public static List<RakeVehicle> Build(string consistId, string playerLoco, RouteJson r, ICollection<string> lineIds = null)
         {
             var list = new List<RakeVehicle>();
@@ -284,6 +372,7 @@ namespace BharatRailSim.Train
             {
                 AddParked(list, r.parkedTrains, consistId, lineIds);
                 AddAi(list, r.aiTrains, r.@double);
+                AddExtra(list, r.extraTraffic, r.extraLines, r.@double);
             }
             return list;
         }

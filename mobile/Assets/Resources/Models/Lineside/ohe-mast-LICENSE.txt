@@ -1,0 +1,8 @@
+ohe-mast.glb — Indian Railways OHE cantilever mast (Bharat Rail Simulator)
+
+Original model made for this project in Blender 5.3 from a Python script (the .blend is kept in
+incoming-models/ohe-mast/, not shipped). No third-party geometry, textures or other assets.
+Same terms as the rest of the project. One material with a 128x16 colour-palette texture, 378 faces.
+Mast at z = 0, cantilever reaching +z 3.6 m to the track; arms at the game's wire heights
+(TrackRoute CONTACT_WIRE_HEIGHT / MESSENGER_HEIGHT). Back of the foundation at z = -0.3 (TrackRoute OHE_MAST_BACK).
+Details: docs/ASSET_CREDITS.md, section "Original assets".

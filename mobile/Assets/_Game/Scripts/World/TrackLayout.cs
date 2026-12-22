@@ -51,9 +51,15 @@ namespace BharatRailSim.World
         public float from, to;
         public bool branch;
         public bool isMain, isDown;
+        // MT1 extra running lines (web line.extra): dir != 0
+        public int extraIndex = -1, dir;
+        public double baseLat, extraLat, divFrom, divTo; // the main it leaves, its own offset, the fully diverged span
+        public bool Extra => extraIndex >= 0;
+        // MT4 crossovers (web line.crossover): the station it leads into, or null
+        public string crossoverOf;
 
         internal Route geo;
-        internal Func<double, double> offsetFn;
+        public Func<double, double> offsetFn;
         internal Func<float, float, float> groundY;   // branch lines only
         internal double branchBase;
 
@@ -288,26 +294,16 @@ namespace BharatRailSim.World
                 new TrackLine { id = "main", from = 0f, to = geo.length, geo = geo, offsetFn = _ => 0.0, isMain = true },
             };
             if (r.@double)
-                list.Add(new TrackLine { id = "down", from = 0f, to = end, geo = geo, offsetFn = _ => (double)DownLineOffset, isDown = true });
+                list.Add(new TrackLine { id = "down", from = 0f, to = end, geo = geo, offsetFn = _ => DownLineOffsetD, isDown = true });
             foreach (var sp0 in YardTrackSpans(r))
             {
                 var sp = sp0;
-                double o = sp.offset, bs = sp.baseLat;
-                double fanStart = sp.fanStart, fanEnd = sp.fanEnd;
-                double a1 = fanStart + YardTransition;  // fully diverged
-                double b0 = fanEnd - YardTransition;    // starts merging back
-                bool atStart = sp.atStart, atEnd = sp.atEnd;
-                Func<double, double> fn = s =>
-                {
-                    double outW = atStart ? 1 : Smoothstep(fanStart, a1, s);
-                    double back = atEnd ? 1 : 1 - Smoothstep(b0, fanEnd, s);
-                    return bs + (o - bs) * Math.Min(outW, back);
-                };
+                var fn = YardOffset(sp);
                 list.Add(new TrackLine
                 {
                     id = r.stations[sp.station].id + "-" + sp.trackId,
-                    from = atStart ? 0f : Math.Max(0f, sp.fanStart),
-                    to = atEnd ? end : Math.Min(end, sp.fanEnd),
+                    from = sp.atStart ? 0f : Math.Max(0f, sp.fanStart),
+                    to = sp.atEnd ? end : Math.Min(end, sp.fanEnd),
                     geo = geo, offsetFn = fn,
                 });
             }
@@ -325,6 +321,134 @@ namespace BharatRailSim.World
             return list;
         }
 
+        private static double W(float f) => RunGeometry.Widen(f);
+        public const double DownLineOffsetD = -5.3;
+        public const double ExtraUpLat = 9.0, ExtraDownLat = -14.3, ExtraFan = 260; // web EXTRA_LINE
+
+        /// <summary>web buildExtraLines(r): MT1 third/fourth running lines ("xup-i" / "xdn-i"). Rich scenery only.</summary>
+        public static List<TrackLine> BuildExtraLines(Route geo, RouteJson r)
+        {
+            var list = new List<TrackLine>();
+            if (!r.@double || r.extraLines == null) return list;
+            for (int i = 0; i < r.extraLines.Length; i++)
+            {
+                var x = r.extraLines[i];
+                bool up = x.side == "up";
+                double bs = up ? 0 : DownLineOffsetD, o = up ? ExtraUpLat : ExtraDownLat;
+                double from = W(x.from), to = W(x.to), a0 = from - ExtraFan, b1 = to + ExtraFan;
+                list.Add(new TrackLine
+                {
+                    id = (up ? "xup-" : "xdn-") + i, from = (float)a0, to = (float)b1, geo = geo,
+                    offsetFn = s => bs + (o - bs) * Math.Min(Smoothstep(a0, from, s), 1 - Smoothstep(to, b1, s)),
+                    extraIndex = i, dir = up ? 1 : -1, baseLat = bs, extraLat = o, divFrom = from, divTo = to,
+                });
+            }
+            return list;
+        }
+
+        /// <summary>web crossoverAvoid(route): level crossings ± 8 m, bridges, tunnels.</summary>
+        public static SRange[] CrossoverAvoid(RouteJson r)
+        {
+            var list = new List<SRange>();
+            if (r.levelCrossings != null) foreach (var lc in r.levelCrossings) list.Add(new SRange(W(lc.s) - 8, W(lc.s) + 8));
+            if (r.bridges != null) foreach (var b in r.bridges) list.Add(new SRange(W(b.from), W(b.to)));
+            if (r.tunnels != null) foreach (var t in r.tunnels) list.Add(new SRange(W(t.from), W(t.to)));
+            return list.ToArray();
+        }
+
+        /// <summary>web buildCrossovers(r): MT4 up main -> down main before stations with down-side loops ("xo-id").</summary>
+        public static List<TrackLine> BuildCrossovers(Route geo, RouteJson r)
+        {
+            var list = new List<TrackLine>();
+            if (!r.@double) return list;
+            var order = new List<int>();
+            var fan = new Dictionary<int, double>();
+            foreach (var sp in YardTrackSpans(r))
+            {
+                if (sp.offset >= 0 || sp.atStart) continue;
+                if (!fan.TryGetValue(sp.station, out double f)) { order.Add(sp.station); f = double.PositiveInfinity; }
+                fan[sp.station] = Math.Min(f, W(sp.fanStart));
+            }
+            var avoid = CrossoverAvoid(r);
+            foreach (int st in order)
+            {
+                var span = Reception.CrossoverSpan(fan[st], avoid);
+                if (span.from < 10) continue;
+                list.Add(new TrackLine
+                {
+                    id = "xo-" + r.stations[st].id, from = (float)(span.from - 2), to = (float)(span.to + 2), geo = geo,
+                    offsetFn = s => Reception.CrossoverOffset(span.from, span.to, DownLineOffsetD, s),
+                    crossoverOf = r.stations[st].id,
+                });
+            }
+            return list;
+        }
+
+        /// <summary>web playerLine: the player's own track. offsetAt = RunState.PlayerOffsetAt.</summary>
+        public static TrackLine PlayerLine(Route geo, Func<double, double> offsetAt) =>
+            new TrackLine { id = "player", from = 0f, to = geo.length, geo = geo, offsetFn = offsetAt };
+
+        /// <summary>Station ids and platform edges (web STATIONS[i].layout.platforms).</summary>
+        public static ReceptionStation[] PlatformsOf(RouteJson r)
+        {
+            var src = r.stations ?? Array.Empty<StationJson>();
+            var o = new ReceptionStation[src.Length];
+            for (int i = 0; i < o.Length; i++)
+            {
+                var pfs = src[i].layout?.platforms ?? Array.Empty<StationPlatformJson>();
+                o[i] = new ReceptionStation { id = src[i].id, platformStart = W(src[i].platformStart), platformEnd = W(src[i].platformEnd), platforms = new PlatformDef[pfs.Length] };
+                for (int k = 0; k < pfs.Length; k++)
+                {
+                    var lat = pfs[k].lat ?? Array.Empty<float>();
+                    var d = new double[lat.Length];
+                    for (int j = 0; j < d.Length; j++) d[j] = W(lat[j]);
+                    o[i].platforms[k] = new PlatformDef { id = pfs[k].id, lat = d };
+                }
+            }
+            return o;
+        }
+
+        /// <summary>What web planPlayerReception reads from the active route.</summary>
+        public static ReceptionInput ReceptionInputFor(RouteJson r, Func<double> rand)
+        {
+            var yards = new List<YardTrackDef>();
+            var lines = BuildYardOffsets(r);
+            int n = 0;
+            foreach (var sp in YardTrackSpans(r))
+                yards.Add(new YardTrackDef { stationId = r.stations[sp.station].id, trackId = sp.trackId, offset = W(sp.offset), fanStart = W(sp.fanStart), offsetAt = lines[n++] });
+            var parked = r.parkedTrains ?? Array.Empty<RouteParkedTrainJson>();
+            var ids = new string[parked.Length];
+            for (int i = 0; i < ids.Length; i++) ids[i] = parked[i].line;
+            return new ReceptionInput
+            {
+                doubleLine = r.@double, downOffset = DownLineOffsetD, stations = PlatformsOf(r), yard = yards.ToArray(),
+                parkedLines = ids, avoid = CrossoverAvoid(r), rand = rand ?? (() => 1.0),
+            };
+        }
+
+        private static List<Func<double, double>> BuildYardOffsets(RouteJson r)
+        {
+            var list = new List<Func<double, double>>();
+            foreach (var sp in YardTrackSpans(r)) list.Add(YardOffset(sp));
+            return list;
+        }
+
+        /// <summary>web createLine offsetFn of a yard track: fans out of its running line and merges back.</summary>
+        private static Func<double, double> YardOffset(YardSpan sp)
+        {
+            double o = W(sp.offset), bs = W(sp.baseLat);
+            double fanStart = W(sp.fanStart), fanEnd = W(sp.fanEnd);
+            double a1 = fanStart + YardTransition;  // fully diverged
+            double b0 = fanEnd - YardTransition;    // starts merging back
+            bool atStart = sp.atStart, atEnd = sp.atEnd;
+            return s =>
+            {
+                double outW = atStart ? 1 : Smoothstep(fanStart, a1, s);
+                double back = atEnd ? 1 : 1 - Smoothstep(b0, fanEnd, s);
+                return bs + (o - bs) * Math.Min(outW, back);
+            };
+        }
+
         /// <summary>web TrackRoute.jsx sleepers: for (s = line.from + 0.4; s &lt; line.to; s += 0.7).</summary>
         public static int SleeperCount(TrackLine line)
         {
@@ -332,6 +456,10 @@ namespace BharatRailSim.World
             for (double s = line.from + 0.4; s < line.to; s += 0.7) n++;
             return n;
         }
+
+        /// <summary>MT4 crossover: where it still lies over a main line, that line's sleepers carry it.</summary>
+        public static bool SleeperOnMain(TrackLine line, double offset) =>
+            line.crossoverOf != null && (Math.Abs(offset) < 2 || Math.Abs(offset - DownLineOffsetD) < 2);
 
         // ───────────────────────────────────────────────────────────── tunnels / bridges lookup
 
@@ -389,8 +517,11 @@ namespace BharatRailSim.World
         /// <summary>
         /// web TrackRoute.jsx `ohe`: cantilever masts on the open line (both sides on double track), portal
         /// frames over station yards, nothing in tunnels; then the junction branch masts.
+        /// extra (MT1, Rich): over a turnout one long cantilever carries both wires; along the extra line it has its
+        /// own mast. masts != null (Rich): every cantilever is put there as one model instance (yaw: arm towards the
+        /// track, sx = sy = sz = 1) instead of three boxes.
         /// </summary>
-        public static List<BoxItem> OheItems(Route geo, RouteJson r, List<TrackLine> lines)
+        public static List<BoxItem> OheItems(Route geo, RouteJson r, List<TrackLine> lines, List<TrackLine> extra = null, List<BoxItem> masts = null)
         {
             var items = new List<BoxItem>();
             var zones = StationZones(r, lines);
@@ -423,9 +554,28 @@ namespace BharatRailSim.World
                     {
                         float mast = k == 0 ? MastUp : MastDown;
                         float track = k == 0 ? 0f : -5.3f;
-                        items.Add(OnMain(geo, s, mast, 4.15f, 0.32f, 8.3f, 0.32f));
-                        items.Add(OnMain(geo, s, (mast + track) / 2f, mh + 0.3f, 0.12f, 0.12f, Math.Abs(mast - track) + 0.6f));
-                        items.Add(OnMain(geo, s, track, (mh + cw) / 2f, 0.05f, mh - cw, 0.05f));
+                        TrackLine xl = null;
+                        if (extra != null)
+                            foreach (var l in extra)
+                                if (l.baseLat == (k == 0 ? 0 : DownLineOffsetD) && s > l.from && s < l.to) { xl = l; break; }
+                        if (xl != null)
+                        {
+                            float e = xl.OffsetAt(s);
+                            float o = Math.Sign(mast - track);      // +1: masts stand on the +lat side of this track
+                            float sep = Math.Abs(e - track);
+                            if (sep >= 1.5f && sep < 6f)
+                            {
+                                // over the turnout: the mast moves out beyond the extra line, one long arm carries both wires
+                                float far = e + o * 3.6f;
+                                items.Add(OnMain(geo, s, far, 4.15f, 0.32f, 8.3f, 0.32f));
+                                items.Add(OnMain(geo, s, (far + track) / 2f, mh + 0.3f, 0.12f, 0.12f, Math.Abs(far - track) + 0.6f));
+                                items.Add(OnMain(geo, s, track, (mh + cw) / 2f, 0.05f, mh - cw, 0.05f));
+                                items.Add(OnMain(geo, s, e, (mh + cw) / 2f, 0.05f, mh - cw, 0.05f));
+                                continue;
+                            }
+                            if (sep >= 6f) Cantilever(geo, s, e + o * 3.6f, e, items, masts);
+                        }
+                        Cantilever(geo, s, mast, track, items, masts);
                     }
                 }
             }
@@ -440,12 +590,34 @@ namespace BharatRailSim.World
                         if (s >= z.from && s <= z.to) { under = l.OffsetAt(s) > z.farLat - 4.5f; break; }
                     if (under) continue;
                     LineSample p = l.Sample(s);
+                    if (masts != null)
+                    {
+                        var m = OnLine(p, s, -3.6f, 0f, 1f, 1f, 1f);
+                        m.yaw += (float)Math.PI; // the branch track is on this mast's left
+                        masts.Add(m);
+                        continue;
+                    }
                     items.Add(OnLine(p, s, -3.6f, 4.15f, 0.32f, 8.3f, 0.32f));
                     items.Add(OnLine(p, s, -1.8f, mh + 0.3f, 0.12f, 0.12f, 4.2f));
                     items.Add(OnLine(p, s, 0f, (mh + cw) / 2f, 0.05f, mh - cw, 0.05f));
                 }
             }
             return items;
+        }
+
+        private static void Cantilever(Route geo, float s, float mast, float track, List<BoxItem> items, List<BoxItem> masts)
+        {
+            const float mh = MessengerHeight, cw = ContactWireHeight;
+            if (masts != null)
+            {
+                var m = OnMain(geo, s, mast, 0f, 1f, 1f, 1f);
+                if (track > mast) m.yaw += (float)Math.PI; // the track is on the mast's left: turn the model round
+                masts.Add(m);
+                return;
+            }
+            items.Add(OnMain(geo, s, mast, 4.15f, 0.32f, 8.3f, 0.32f));
+            items.Add(OnMain(geo, s, (mast + track) / 2f, mh + 0.3f, 0.12f, 0.12f, Math.Abs(mast - track) + 0.6f));
+            items.Add(OnMain(geo, s, track, (mh + cw) / 2f, 0.05f, mh - cw, 0.05f));
         }
 
         private static BoxItem OnLine(in LineSample p, float s, float lat, float y, float sx, float sy, float sz) =>

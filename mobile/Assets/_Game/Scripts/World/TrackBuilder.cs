@@ -72,7 +72,14 @@ namespace BharatRailSim.World
             return null;
         }
 
+        /// <summary>MT1 extra running lines (web extraLines); empty on Classic scenery and on legs without them.</summary>
+        public IReadOnlyList<TrackLine> ExtraLines => extraLines;
+        /// <summary>MT4 crossovers up main -> down main before stations with loops (web crossoverLines).</summary>
+        public IReadOnlyList<TrackLine> Crossovers => crossovers;
+
         // Runtime
+        private List<TrackLine> extraLines = new(), crossovers = new(), drawn = new();
+        private bool rich;
         private Route route;
         private List<TrackLine> lines = new();
         private readonly List<TrackChunk> chunks = new();
@@ -95,6 +102,28 @@ namespace BharatRailSim.World
             0.015f, y + 0.015f, -0.015f, y + 0.015f, -0.015f, y - 0.015f, 0.015f, y - 0.015f, 0.015f, y + 0.015f,
         };
 
+        // Rich scenery (web T1): extra points across the top, so vertex colours can darken the strip between and under
+        // the rails while the shoulders stay clean grey.
+        private static float[] RichBallastProfile(float top) => new[]
+        {
+            3.0f, 0f, 1.85f, top, 1.0f, top, 0f, top, -1.0f, top, -1.85f, top, -3.0f, 0f,
+        };
+
+        /// <summary>Web ballastTint x its slow light/dark drift along the line, as a display colour (the web multiplies
+        /// in linear light). The drift is a smooth function of s here (a random walk per row on the web).</summary>
+        private static Color32 BallastTint(float lat, float s)
+        {
+            float a = Mathf.Abs(lat);
+            Vector3 t = a >= 2.9f ? new Vector3(0.9f, 0.8f, 0.66f)      // toe: earth splashed up from the cess
+                : a >= 1.8f ? Vector3.one                               // shoulder: clean stone
+                : a >= 0.9f ? new Vector3(0.6f, 0.52f, 0.45f)           // outside the rails
+                : new Vector3(0.36f, 0.27f, 0.2f);                      // between the rails: rust-brown grime
+            t *= 0.98f + 0.05f * Mathf.Sin(s * 0.041f) + 0.04f * Mathf.Sin(s * 0.113f + 1.7f);
+            return new Color32(Gamma(t.x), Gamma(t.y), Gamma(t.z), 255);
+        }
+
+        private static byte Gamma(float linear) => (byte)Mathf.RoundToInt(255f * Mathf.LinearToGammaSpace(Mathf.Clamp01(linear)));
+
         /// <summary>Single line with no stations (the built-in test track).</summary>
         public void Build(Route route)
         {
@@ -105,8 +134,10 @@ namespace BharatRailSim.World
         /// Build the whole railway of a web route. groundY = web terrain.groundY(s, lat) (the rendered ground);
         /// only junction branch lines read it (they leave the formation); null keeps them level.
         /// </summary>
-        public void Build(Route route, RouteJson r, Func<float, float, float> groundY = null)
+        /// richWorld (web Rich scenery): also the extra running lines and the crossovers.
+        public void Build(Route route, RouteJson r, Func<float, float, float> groundY = null, bool richWorld = false)
         {
+            rich = richWorld;
             this.route = route;
             Clear();
             if (route == null) return;
@@ -114,9 +145,10 @@ namespace BharatRailSim.World
                 r = new RouteJson { @double = false, length = route.length, journey = new JourneyJson { bufferStop = route.length - 40f } };
 
             TrackMaterials.Template = railMaterial != null ? railMaterial : ballastMaterial;
-            Texture2D ballastTex = TrackTextures.MakeBallast();
+            Texture2D ballastTex = rich ? TrackTextures.MakeRichBallast() : TrackTextures.MakeBallast();
             owned.Add(ballastTex);
-            ballastMat = TrackMaterials.NewLit("TrackBallast", ballastTex, Color.white);
+            ballastMat = rich ? LinesideModel.NewTrackMaterial("TrackBallast", ballastTex) : null;
+            if (ballastMat == null) ballastMat = TrackMaterials.NewLit("TrackBallast", ballastTex, Color.white);
             sleeperMat = TrackMaterials.NewLit("TrackSleeper", null, TrackMaterials.Hex("#a29d93"));
             sleeperMat.enableInstancing = true;
             owned.Add(ballastMat);
@@ -126,22 +158,132 @@ namespace BharatRailSim.World
             owned.Add(sleeperBox);
 
             lines = TrackLayout.BuildLines(route, r, groundY);
-            List<BoxItem> ohe = TrackLayout.OheItems(route, r, lines);
+            extraLines = richWorld ? TrackLayout.BuildExtraLines(route, r) : new List<TrackLine>();
+            crossovers = richWorld ? TrackLayout.BuildCrossovers(route, r) : new List<TrackLine>();
+            drawn = new List<TrackLine>(lines);
+            drawn.AddRange(extraLines);
+            drawn.AddRange(crossovers);
+            // Rich scenery, Medium and High: the web's Blender cantilever mast near the camera, boxes beyond
+            LinesideModel mastModel = rich && QualityTier.Current != Tier.Low ? LinesideModel.Load("ohe-mast") : null;
+            List<BoxItem> masts = mastModel != null ? new List<BoxItem>() : null;
+            List<BoxItem> ohe = TrackLayout.OheItems(route, r, lines, extraLines, masts);
+            List<BoxItem> oheAll = mastModel != null ? TrackLayout.OheItems(route, r, lines, extraLines) : ohe;
             List<BoxItem> buffers = TrackLayout.BufferItems(r, lines);
 
             float len = Mathf.Max(50f, chunkLength);
             int chunkCount = Mathf.Max(1, Mathf.CeilToInt(route.length / len));
             var oheBy = new List<BoxItem>[chunkCount];
             var bufBy = new List<BoxItem>[chunkCount];
+            var cantBy = new List<BoxItem>[chunkCount];
             foreach (var it in ohe) Bucket(oheBy, it, len);
+            if (mastModel != null)
+            {
+                var portals = new HashSet<BoxItem>(ohe);
+                foreach (var it in oheAll) if (!portals.Contains(it)) Bucket(cantBy, it, len);
+                float back = -0.3f + mastModel.mesh.bounds.extents.z; // the back of its foundation is at the web model's z = -0.3
+                var items = new List<(float, Matrix4x4)>();
+                foreach (var m in masts) items.Add((m.s, LinesideModel.Matrix(m.x, m.y, m.z, m.yaw, back)));
+                mastInstancer = NewInstancer("OheMasts", mastModel.mesh, mastModel.material, items);
+            }
+            if (rich && QualityTier.Current != Tier.Low && groundY != null) BuildSpill(r, groundY);
             foreach (var it in buffers) Bucket(bufBy, it, len);
 
             for (int i = 0; i < chunkCount; i++)
             {
                 float startS = i * len;
                 float endS = i == chunkCount - 1 ? route.length + 1f : (i + 1) * len;
-                chunks.Add(BuildChunk(i, startS, endS, oheBy[i], bufBy[i]));
+                chunks.Add(BuildChunk(i, startS, endS, oheBy[i], bufBy[i], cantBy[i]));
             }
+        }
+
+        private RangeInstancer mastInstancer, spillInstancer;
+        private float mastDistance, spillDistance;
+
+        private RangeInstancer NewInstancer(string name, Mesh mesh, Material mat, List<(float, Matrix4x4)> items)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(transform, false);
+            var ri = go.AddComponent<RangeInstancer>();
+            ri.Set(mesh, mat, items);
+            return ri;
+        }
+
+        /// <summary>
+        /// Loose ballast spilled at the foot of the bank on the open line (web T1 spill), 10 m patches on both outer sides:
+        /// none at stations, on bridges, in tunnels, at level crossings, under an extra line or off the level formation.
+        /// One instanced draw. The web has 140 chips a patch to 300 m; here 45 to 120 m (Medium) or 100 to 200 m (High).
+        /// </summary>
+        private void BuildSpill(RouteJson r, Func<float, float, float> groundY)
+        {
+            bool high = QualityTier.Current == Tier.High;
+            spillDistance = high ? 200f : 120f;
+            Mesh patch = SpillPatch(high ? 100 : 45);
+            owned.Add(patch);
+            Material mat = LinesideModel.NewTrackMaterial("TrackSpill", Texture2D.whiteTexture);
+            if (mat == null) return;
+            owned.Add(mat);
+            var zones = TrackLayout.StationZones(r, lines);
+            var rand = new TrackTextures.SeededRandom(41);
+            var items = new List<(float, Matrix4x4)>();
+            for (float s = 15f; s < route.length - 15f; s += 10f)
+            {
+                if (TrackLayout.TunnelAt(r, s, 10f) || TrackLayout.BridgeAt(r, s, 10f)) continue;
+                bool skip = false;
+                foreach (var z in zones) skip |= s > z.from - 40f && s < z.to + 40f;
+                if (r.levelCrossings != null) foreach (var lc in r.levelCrossings) skip |= Mathf.Abs(lc.s - s) < 14f;
+                if (skip) continue;
+                for (int side = 0; side < 2; side++)
+                {
+                    float lat = side == 0 ? 3f : (r.@double ? TrackLayout.DownLineOffset : 0f) - 3f;
+                    if (rand.Next() < 0.15) continue;
+                    float ss = s + (float)((rand.Next() - 0.5) * 2);
+                    bool under = false;
+                    foreach (var l in extraLines) under |= ss > l.from && ss < l.to && Mathf.Abs(l.OffsetAt(ss) - lat) < 4.2f;
+                    if (under) continue;
+                    var p = lines[0].Sample(ss);
+                    if (Mathf.Abs(groundY(ss, lat + (side == 0 ? 0.5f : -0.5f)) - p.y) > 0.08f) continue;
+                    items.Add((ss, LinesideModel.Matrix(p.x + p.lx * lat, p.y, p.z + p.lz * lat, -p.heading + (side == 0 ? Mathf.PI : 0f))));
+                }
+            }
+            if (items.Count > 0) spillInstancer = NewInstancer("BallastSpill", patch, mat, items);
+        }
+
+        /// <summary>Web makeSpillPatch: +x along the track, +z outward, z = 0 at the ballast toe (mesh x is negated, as LinesideModel).</summary>
+        private static Mesh SpillPatch(int count)
+        {
+            var rand = new TrackTextures.SeededRandom(31);
+            var v = new Vector3[count * 24];
+            var c = new Color32[count * 24];
+            var t = new int[count * 24];
+            float[][] tones = { new[] { 0.24f, 0.23f, 0.21f }, new[] { 0.19f, 0.18f, 0.17f }, new[] { 0.29f, 0.27f, 0.24f }, new[] { 0.22f, 0.2f, 0.18f }, new[] { 0.15f, 0.15f, 0.14f } };
+            Vector3[] corner = { Vector3.right, Vector3.forward, Vector3.left, Vector3.back };
+            float R() => (float)rand.Next();
+            int o = 0;
+            for (int i = 0; i < count; i++)
+            {
+                float z = -0.6f + (R() + R()) / 2f * 1.05f, r = 0.02f + R() * 0.025f;
+                float y = (z < 0 ? -z * BallastTop / 1.15f : 0f) + r * 0.25f;
+                var q = Quaternion.Euler(R() * 180f, R() * 180f, R() * 180f);
+                var at = new Vector3(5f - R() * 10f, y, z);
+                var size = new Vector3(r * (0.8f + R() * 0.6f), r * (0.4f + R() * 0.25f), r * (0.8f + R() * 0.6f));
+                float[] tone = tones[(int)(R() * 5f) % 5];
+                var col = new Color32(Gamma(tone[0]), Gamma(tone[1]), Gamma(tone[2]), 255);
+                for (int f = 0; f < 8; f++)
+                {
+                    Vector3 a = corner[f % 4], b = corner[(f + 1) % 4], top = f < 4 ? Vector3.up : Vector3.down;
+                    if (Vector3.Dot(Vector3.Cross(b - a, top - a), a + b + top) < 0) (a, b) = (b, a);
+                    foreach (var p in new[] { a, b, top })
+                    {
+                        v[o] = at + q * Vector3.Scale(p, size);
+                        c[o] = col;
+                        t[o] = o++;
+                    }
+                }
+            }
+            var mesh = new Mesh { name = "BallastSpill", vertices = v, colors32 = c, uv = new Vector2[v.Length], triangles = t };
+            mesh.RecalculateNormals();
+            mesh.RecalculateBounds();
+            return mesh;
         }
 
         private static void Bucket(List<BoxItem>[] by, BoxItem it, float len)
@@ -155,6 +297,9 @@ namespace BharatRailSim.World
             foreach (var chunk in chunks)
                 if (chunk.go != null) Destroy(chunk.go);
             chunks.Clear();
+            if (mastInstancer != null) Destroy(mastInstancer.gameObject);
+            if (spillInstancer != null) Destroy(spillInstancer.gameObject);
+            mastInstancer = spillInstancer = null;
             foreach (var o in owned)
                 if (o != null) Destroy(o);
             owned.Clear();
@@ -172,20 +317,30 @@ namespace BharatRailSim.World
         public void CullChunks(float cameraS)
         {
             const float behind = 100f;
+            float mastFrom = float.MaxValue, mastTo = float.MinValue;
+            mastDistance = QualityTier.Current == Tier.High ? 420f : 220f;
+            if (spillInstancer != null) spillInstancer.SetRange(cameraS - spillDistance * 0.5f, cameraS + spillDistance);
             for (int i = 0; i < chunks.Count; i++)
             {
                 var c = chunks[i];
                 bool visible = c.endS > cameraS - behind && c.startS < cameraS + maxDrawDistance;
                 if (c.go.activeSelf != visible) c.go.SetActive(visible);
+                if (c.farMasts != null)
+                {
+                    bool model = visible && c.startS < cameraS + mastDistance;
+                    if (c.farMasts.activeSelf == model) c.farMasts.SetActive(!model);
+                    if (model) { mastFrom = Mathf.Min(mastFrom, c.startS); mastTo = Mathf.Max(mastTo, c.endS); }
+                }
                 if (visible && c.sleepers != null)
                 {
                     bool near = c.endS > cameraS - sleeperDrawDistance && c.startS < cameraS + sleeperDrawDistance;
                     if (c.sleepers.activeSelf != near) c.sleepers.SetActive(near);
                 }
             }
+            if (mastInstancer != null) mastInstancer.SetRange(mastFrom, mastTo);
         }
 
-        private TrackChunk BuildChunk(int index, float startS, float endS, List<BoxItem> ohe, List<BoxItem> buffers)
+        private TrackChunk BuildChunk(int index, float startS, float endS, List<BoxItem> ohe, List<BoxItem> buffers, List<BoxItem> cant)
         {
             var go = new GameObject($"TrackChunk_{index}");
             go.transform.SetParent(transform, false);
@@ -196,12 +351,13 @@ namespace BharatRailSim.World
             Vector2 railUv = TrackMaterials.Uv(TrackColor.Rail);
             Vector2 headUv = TrackMaterials.Uv(TrackColor.RailHead);
             Vector2 wireUv = TrackMaterials.Uv(TrackColor.Wire);
-            foreach (var line in lines)
+            foreach (var line in drawn)
             {
                 float a = Mathf.Max(startS, line.from);
                 float b = Mathf.Min(endS, line.to);
                 if (b - a < 0.01f) continue;
-                mb.SweepTextured(0, line, a, b, 5f, BallastProfile(line.isMain ? BallastTop : BallastTop - 0.03f), 3f);
+                float top = line.isMain ? BallastTop : BallastTop - 0.03f;
+                mb.SweepTextured(0, line, a, b, 5f, rich ? RichBallastProfile(top) : BallastProfile(top), 3f, rich ? BallastTint : null);
                 mb.Sweep(1, line, a, b, 3f, RailProfile(half), railUv);
                 mb.Sweep(1, line, a, b, 3f, RailProfile(-half), railUv);
                 mb.Sweep(1, line, a, b, 3f, RailHeadProfile(half), headUv);
@@ -221,7 +377,7 @@ namespace BharatRailSim.World
             }
             if (mb.VertexCount > 0)
             {
-                var mesh = mb.ToMesh($"Track_{index}");
+                var mesh = mb.ToMesh($"Track_{index}", rich);
                 owned.Add(mesh);
                 var trackGo = new GameObject("Track");
                 trackGo.transform.SetParent(go.transform, false);
@@ -234,6 +390,24 @@ namespace BharatRailSim.World
             // OHE masts and portals cast the sun's shadow through a shadow-only copy of just their boxes, so the
             // ballast, rails and wires above stay out of the shadow pass. 0 extra draw calls in the colour pass;
             // in the shadow pass 1 per chunk inside the shadow distance (none on Low).
+            GameObject farMasts = null;
+            if (cant != null)
+            {
+                // the open-line masts as boxes: beyond the model's distance, and always as the shadow
+                var fb = new TrackMeshBuilder(1);
+                Vector2 steel = TrackMaterials.Uv(TrackColor.OheSteel);
+                foreach (var it in cant) fb.Box(0, it, steel);
+                var farMesh = fb.ToMesh($"OheFar_{index}");
+                owned.Add(farMesh);
+                farMasts = new GameObject("OheFar");
+                farMasts.transform.SetParent(go.transform, false);
+                farMasts.AddComponent<MeshFilter>().sharedMesh = farMesh;
+                var fmr = farMasts.AddComponent<MeshRenderer>();
+                fmr.sharedMaterial = TrackMaterials.Palette;
+                fmr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                ohe = ohe == null ? cant : new List<BoxItem>(ohe);
+                if (!ReferenceEquals(ohe, cant)) ohe.AddRange(cant);
+            }
             if (ohe != null && ohe.Count > 0)
             {
                 var sb = new TrackMeshBuilder(1);
@@ -252,7 +426,7 @@ namespace BharatRailSim.World
 
             // ── sleepers of every line (web: s = line.from + 0.4 + k * 0.7 while s < line.to) ──
             var matrices = new List<Matrix4x4>();
-            foreach (var line in lines)
+            foreach (var line in drawn)
             {
                 double first = line.from + 0.4;
                 int k0 = Mathf.Max(0, Mathf.CeilToInt((float)((startS - first) / SleeperSpacingM)));
@@ -262,6 +436,7 @@ namespace BharatRailSim.World
                     if (s >= line.to || s >= endS) break;
                     if (s < startS) continue;
                     LineSample p = line.Sample(s);
+                    if (TrackLayout.SleeperOnMain(line, p.offset)) continue;
                     matrices.Add(Matrix4x4.TRS(new Vector3(p.x, SleeperTop - 0.1f + p.y, -p.z), RouteSpace.Rotation(p.heading), Vector3.one));
                 }
             }
@@ -276,13 +451,14 @@ namespace BharatRailSim.World
                 instancer.matrices = matrices.ToArray();
             }
 
-            return new TrackChunk { go = go, sleepers = sleepersGo, startS = startS, endS = endS };
+            return new TrackChunk { go = go, sleepers = sleepersGo, farMasts = farMasts, startS = startS, endS = endS };
         }
 
         private struct TrackChunk
         {
             public GameObject go;
             public GameObject sleepers;
+            public GameObject farMasts;   // box masts, hidden while the models are drawn
             public float startS;
             public float endS;
         }
@@ -453,6 +629,7 @@ namespace BharatRailSim.World
         private readonly List<Vector3> verts = new();
         private readonly List<Vector2> uvs = new();
         private readonly List<int>[] subs;
+        private readonly Dictionary<int, Color32> tints = new();   // vertex -> colour; every other vertex is white
 
         public TrackMeshBuilder(int submeshCount)
         {
@@ -559,13 +736,14 @@ namespace BharatRailSim.World
         }
 
         /// <summary>As Sweep, with the web's ribbon UVs: u = s / uvScale, v = 0 / 1 across each profile edge.</summary>
-        public void SweepTextured(int sub, TrackLine line, float from, float to, float step, float[] profile, float uvScale)
+        public void SweepTextured(int sub, TrackLine line, float from, float to, float step, float[] profile, float uvScale,
+            Func<float, float, Color32> tint = null)
         {
-            SweepCore(sub, line, from, to, step, profile, Vector2.zero, uvScale, false, false);
+            SweepCore(sub, line, from, to, step, profile, Vector2.zero, uvScale, false, false, tint);
         }
 
         private void SweepCore(int sub, TrackLine line, float from, float to, float step, float[] profile, Vector2 uv,
-            float uvScale, bool twoSided, bool inward)
+            float uvScale, bool twoSided, bool inward, Func<float, float, Color32> tint = null)
         {
             int edges = profile.Length / 2 - 1;
             if (edges < 1 || to <= from) return;
@@ -586,6 +764,7 @@ namespace BharatRailSim.World
                         {
                             float lat = profile[(e + k) * 2], h = profile[(e + k) * 2 + 1];
                             V(centre + left * lat + Vector3.up * h, uvScale > 0f ? new Vector2(s / uvScale, k) : uv);
+                            if (tint != null) tints[verts.Count - 1] = tint(lat, s);
                         }
                 if (prevBase >= 0)
                 {
@@ -614,12 +793,19 @@ namespace BharatRailSim.World
             }
         }
 
-        public Mesh ToMesh(string name)
+        /// <summary>colours: write vertex colours (white where no tint was given).</summary>
+        public Mesh ToMesh(string name, bool colours = false)
         {
             var mesh = new Mesh { name = name };
             if (verts.Count > 65000) mesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
             mesh.SetVertices(verts);
             mesh.SetUVs(0, uvs);
+            if (colours)
+            {
+                var cols = new Color32[verts.Count];
+                for (int i = 0; i < cols.Length; i++) cols[i] = tints.TryGetValue(i, out var c) ? c : new Color32(255, 255, 255, 255);
+                mesh.SetColors(cols);
+            }
             mesh.subMeshCount = subs.Length;
             for (int i = 0; i < subs.Length; i++)
                 mesh.SetTriangles(subs[i], i, false);
@@ -649,6 +835,86 @@ namespace BharatRailSim.World
                     return (t ^ (t >> 14)) / 4294967296.0;
                 }
             }
+        }
+
+        /// <summary>
+        /// web makeRichBallastTexture(): 512x512, angular crushed granite with dark gaps, lit from the upper left (same
+        /// seed and order of random numbers). Hard polygon edges (mipmaps soften them); the web's bump map is not made.
+        /// </summary>
+        public static Texture2D MakeRichBallast()
+        {
+            const int size = 512;
+            var px = new Color32[size * size];
+            Color32 gap = TrackMaterials.Hex("#3a3632");
+            for (int i = 0; i < px.Length; i++) px[i] = gap;
+            var rnd = new SeededRandom(17);
+            double R() => rnd.Next();
+            int[][] tones =
+            {
+                new[] { 128, 124, 118 }, new[] { 112, 108, 103 }, new[] { 142, 138, 131 }, new[] { 98, 95, 92 }, new[] { 120, 118, 116 },
+                new[] { 104, 106, 110 }, new[] { 135, 126, 114 }, new[] { 88, 85, 82 }, new[] { 150, 146, 139 },
+            };
+            var xs = new double[8];
+            var ys = new double[8];
+            var hit = new double[8];
+            void Fill(int n, double cx, double cy, double k, double off, Color32 c)
+            {
+                double lo = double.MaxValue, hi = double.MinValue;
+                for (int i = 0; i < n; i++) { double y = cy + (ys[i] - cy) * k + off; lo = Math.Min(lo, y); hi = Math.Max(hi, y); }
+                for (int py = Math.Max(0, (int)Math.Ceiling(lo - 0.5)); py <= Math.Min(size - 1, (int)Math.Floor(hi - 0.5)); py++)
+                {
+                    double yy = py + 0.5;
+                    int m = 0;
+                    for (int i = 0; i < n; i++)
+                    {
+                        int j = (i + 1) % n;
+                        double y0 = cy + (ys[i] - cy) * k + off, y1 = cy + (ys[j] - cy) * k + off;
+                        if (y0 <= yy == y1 <= yy) continue;
+                        double x0 = cx + (xs[i] - cx) * k + off, x1 = cx + (xs[j] - cx) * k + off;
+                        hit[m++] = x0 + (x1 - x0) * (yy - y0) / (y1 - y0);
+                    }
+                    Array.Sort(hit, 0, m);
+                    for (int h = 0; h + 1 < m; h += 2)
+                        for (int qx = Math.Max(0, (int)Math.Ceiling(hit[h] - 0.5)); qx <= Math.Min(size - 1, (int)Math.Floor(hit[h + 1] - 0.5)); qx++)
+                            px[(size - 1 - py) * size + qx] = c;
+                }
+            }
+            void Stone(double cx, double cy, double r)
+            {
+                int n = 5 + (int)Math.Floor(R() * 3);
+                double rot = R() * Math.PI * 2;
+                for (int i = 0; i < n; i++)
+                {
+                    double a = rot + (double)i / n * Math.PI * 2 + (R() - 0.5) * 0.6;
+                    double rr = r * (0.7 + R() * 0.45);
+                    xs[i] = cx + Math.Cos(a) * rr;
+                    ys[i] = cy + Math.Sin(a) * rr * (0.75 + R() * 0.3);
+                }
+                int[] t = tones[(int)Math.Floor(R() * tones.Length)];
+                double v = 0.85 + R() * 0.3;
+                Color32 C(double m) => new Color32((byte)Math.Min(255, t[0] * v * m), (byte)Math.Min(255, t[1] * v * m), (byte)Math.Min(255, t[2] * v * m), 255);
+                Fill(n, cx, cy, 1, 0, C(0.78));
+                Fill(n, cx, cy, 0.78, -r * 0.12, C(1.0));
+                Fill(n, cx, cy, 0.4, -r * 0.25, C(1.18));
+            }
+            void Wrapped(double cx, double cy, double r)
+            {
+                for (int dx = -size; dx <= size; dx += size)
+                    for (int dy = -size; dy <= size; dy += size)
+                    {
+                        if (cx + dx + r * 1.3 < 0 || cx + dx - r * 1.3 > size || cy + dy + r * 1.3 < 0 || cy + dy - r * 1.3 > size) continue;
+                        Stone(cx + dx, cy + dy, r);
+                    }
+            }
+            for (int i = 0; i < 1700; i++) { double x = R() * size, y = R() * size; Wrapped(x, y, 6 + R() * 6); }
+            for (int i = 0; i < 1400; i++) { double x = R() * size, y = R() * size; Wrapped(x, y, 3 + R() * 3); }
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, true)
+            {
+                name = "RichBallast", wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Trilinear, anisoLevel = 4,
+            };
+            tex.SetPixels32(px);
+            tex.Apply(true, true);
+            return tex;
         }
 
         /// <summary>

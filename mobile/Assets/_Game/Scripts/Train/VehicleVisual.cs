@@ -53,6 +53,8 @@ namespace BharatRailSim.Train
         private float wheelAngle, appliedWheelAngle = float.NaN;
 
         private Vector3 headAnchor = DefaultHead, markerRight = DefaultMarkerRight, markerLeft = DefaultMarkerLeft;
+        private Vector3 tailRight = DefaultMarkerRight, tailLeft = DefaultMarkerLeft; // the red lamps (parked, or a rear cab)
+        private bool hasMarkers = true, hasTails = true; // the WDM-3D's model has neither
         private GameObject headGlow, markerGlowR, markerGlowL, tailGlow;
         private Light headlight;
         private LampState lamps;
@@ -82,14 +84,14 @@ namespace BharatRailSim.Train
 
             if (spec.kind == VehicleKind.Coach && VehicleModels.GlbCoaches)
             {
-                var cm = ConfigLoader.CoachModelFor(CoachBodies.VariantKey(spec.type, spec.livery, spec.slr));
+                var cm = ConfigLoader.CoachModelFor(RakeLayout.CoachVariantKey(spec.type, spec.livery, spec.van));
                 if (cm != null) lodDistance = cm.lodM > 0f ? cm.lodM : ConfigLoader.CoachModelLodM;
             }
 
             // the player's loco is always the detailed one; everything else starts as its cheap body
             // and loads its model on the first SetDetail(true)
             Show(spec.kind == VehicleKind.Locomotive && spec.isPlayer);
-            if (spec.lastVehicle) BuildRearEnd();
+            if (spec.lastVehicle && !spec.rearCab) BuildRearEnd(); // a trainset's rear driving car has its own lamps
         }
 
         /// <summary>Dimensions the rake left out, from the config (web locoSpec / COACH_TYPES).</summary>
@@ -167,17 +169,44 @@ namespace BharatRailSim.Train
                 if (spec.kind != VehicleKind.Coach) lodDistance = 0f;
                 return;
             }
-            // lamps sit on the model's real nose, so the glows never float in front of the cab
-            if (spec.kind == VehicleKind.Locomotive && model != null && model.hasAnchors)
+            if (spec.kind != VehicleKind.Locomotive || model == null || !model.hasAnchors) return;
+            // the glows sit on the model's own lamp housings (web LOCOMOTIVES[id].lamps); without them, a guess on its nose
+            var l = ConfigLoader.LocoFor(spec.locoId)?.lamps;
+            if (l != null && l.head != null && l.head.Length == 3)
+            {
+                headAnchor = At(l.head);
+                hasMarkers = Pair(l.markers, ref markerRight, ref markerLeft);
+                hasTails = Pair(l.tails, ref tailRight, ref tailLeft);
+            }
+            else
             {
                 headAnchor = model.headAnchor;
-                markerRight = model.markerRight;
-                markerLeft = model.markerLeft;
-                if (headGlow != null) headGlow.transform.localPosition = headAnchor;
-                if (markerGlowR != null) markerGlowR.transform.localPosition = markerRight;
-                if (markerGlowL != null) markerGlowL.transform.localPosition = markerLeft;
-                if (headlight != null) AimHeadlight();
+                tailRight = markerRight = model.markerRight;
+                tailLeft = markerLeft = model.markerLeft;
             }
+            if (headlight != null) AimHeadlight();
+            if (!lampsSet) return;
+            lampsSet = false; // the lamps moved: apply the last state again
+            SetLamps(lamps);
+        }
+
+        /// <summary>Web [x forward, y up, z right] to the Unity vehicle frame.</summary>
+        private static Vector3 At(float[] p) => new Vector3(p[2], p[1], p[0]);
+
+        private static bool Pair(LampAtJson[] at, ref Vector3 a, ref Vector3 b)
+        {
+            if (at == null || at.Length < 2) return false;
+            a = At(at[0].at);
+            b = At(at[1].at);
+            return true;
+        }
+
+        /// <summary>Where the marker lamps glow (vehicle frame); false = this loco has none. red = the tail lamps.</summary>
+        public bool MarkerLamps(bool red, out Vector3 right, out Vector3 left)
+        {
+            right = red ? tailRight : markerRight;
+            left = red ? tailLeft : markerLeft;
+            return red ? hasTails : hasMarkers;
         }
 
         // ------------------------------------------------------------------ running gear
@@ -250,7 +279,8 @@ namespace BharatRailSim.Train
             string type = RunningGear.RearEndType(in spec);
             var root = new GameObject("RearEnd");
             root.transform.SetParent(exterior, false);
-            root.transform.localPosition = new Vector3(0f, 0f, -spec.length * 0.5f);
+            root.transform.localPosition = new Vector3(0f, 0f, (spec.turned ? 0.5f : -0.5f) * spec.length);
+            if (spec.turned) root.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // a van that runs backwards
             Material mat = VehicleModels.ProceduralMaterial;
             VehicleModels.NewPart("Markings", root.transform, RunningGear.RearEnd(type), mat, spec.parked ? ShadowCastingMode.Off : ShadowCastingMode.On);
             Vector3 lamp = RunningGear.TailLampPosition(type);
@@ -288,6 +318,7 @@ namespace BharatRailSim.Train
             if (go == null) go = NewGlow(name, exterior, at);
             var mr = go.GetComponent<MeshRenderer>();
             if (mr.sharedMaterial != m) mr.sharedMaterial = m;
+            go.transform.localPosition = at;
             if (!go.activeSelf) go.SetActive(true);
         }
 
@@ -310,8 +341,9 @@ namespace BharatRailSim.Train
                 else Glow(ref headGlow, "HeadGlow", state.head, headAnchor, 0xfff4dc, 2.4f, 0.15f, 1.2f);
                 uint mc = state.markersRed ? 0xff3b2au : 0xfff2d0u;
                 float ms = player ? 0.8f : 0.7f, md = player && !state.markersRed ? 0.25f : 0.15f, mn = player && !state.markersRed ? 1.65f : 1.2f;
-                Glow(ref markerGlowR, "MarkerGlowR", state.markers, markerRight, mc, ms, md, mn);
-                Glow(ref markerGlowL, "MarkerGlowL", state.markers, markerLeft, mc, ms, md, mn);
+                bool marks = MarkerLamps(state.markersRed, out Vector3 right, out Vector3 left) && state.markers;
+                Glow(ref markerGlowR, "MarkerGlowR", marks, right, mc, ms, md, mn);
+                Glow(ref markerGlowL, "MarkerGlowL", marks, left, mc, ms, md, mn);
                 // the stand-in body's own lamp lenses (web locoMats.lamp emissiveIntensity 4)
                 if (farLocoRenderer != null)
                     farLocoRenderer.sharedMaterial = state.head ? VehicleModels.ProceduralLampOnMaterial : VehicleModels.ProceduralMaterial;

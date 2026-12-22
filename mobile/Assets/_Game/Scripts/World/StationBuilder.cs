@@ -78,7 +78,7 @@ namespace BharatRailSim.World
             public StationModel model;
             public GameObject go;
             public Bounds bounds;          // world space
-            public Material signMat;
+            public Material signMat, ledMat;
             public Texture2D atlas;
         }
 
@@ -131,6 +131,7 @@ namespace BharatRailSim.World
             }
 
             StationPlan.DiscSegments = Mathf.Clamp(discSegments, 8, 32);
+            StationPlan.Clutter = QualityTier.Current != Tier.Low;
             try
             {
                 foreach (var sj in r.stations)
@@ -145,7 +146,7 @@ namespace BharatRailSim.World
                     Place(model);
                 }
             }
-            finally { StationPlan.DiscSegments = 32; }
+            finally { StationPlan.DiscSegments = 32; StationPlan.Clutter = true; }
             ApplyPalette();
             int tris = 0;
             foreach (var m in models) tris += m.b.TriangleCount;
@@ -200,6 +201,7 @@ namespace BharatRailSim.World
                 if (st.go != null) Destroy(st.go);
                 if (st.atlas != null) Destroy(st.atlas);
                 if (st.signMat != null) Destroy(st.signMat);
+                if (st.ledMat != null) Destroy(st.ledMat);
             }
             built.Clear();
             models.Clear();
@@ -271,12 +273,14 @@ namespace BharatRailSim.World
                         drew = true;
                         st.atlas = StationSigns.BuildAtlas(st.model.input, st.model.atlas);
                         st.signMat.mainTexture = st.atlas;
+                        if (st.ledMat != null) st.ledMat.mainTexture = st.atlas;
                         ApplySignGlow(st);
                     }
                 }
                 else if (!visible && d2 > rel2 && st.atlas != null)
                 {
                     st.signMat.mainTexture = null;
+                    if (st.ledMat != null) st.ledMat.mainTexture = Texture2D.blackTexture;
                     Destroy(st.atlas);
                     st.atlas = null;
                 }
@@ -384,7 +388,7 @@ namespace BharatRailSim.World
             var uvs = new List<Vector2>();
             var subs = new List<List<int>>();
             var mats = new List<Material>();
-            Material signMat = null;
+            Material signMat = null, ledMat = null;
 
             // body + roof share the palette material
             var bodyTris = new List<int>();
@@ -406,6 +410,16 @@ namespace BharatRailSim.World
                 AppendRaw(signs, verts, normals, uvs, t);
                 signMat = NewMat("StationSigns_" + st.code, null, Color.white, false);
                 subs.Add(t); mats.Add(signMat);
+            }
+            // ST3 coach guidance LED faces: the same atlas, unlit, so they read in daylight under the canopy (+1 draw call)
+            var led = model.b.FindGroup("led");
+            if (led != null && led.triangles.Count > 0)
+            {
+                var t = new List<int>();
+                AppendRaw(led, verts, normals, uvs, t);
+                ledMat = LinesideModel.NewTrackMaterial("StationLed_" + st.code, Texture2D.blackTexture);
+                if (ledMat != null) ledMat.SetFloat("_Emit", 1f);
+                subs.Add(t); mats.Add(ledMat);
             }
             var stop = model.b.FindGroup("stop");
             if (stop != null && stop.triangles.Count > 0)
@@ -454,7 +468,7 @@ namespace BharatRailSim.World
             mr.receiveShadows = true;
 
             models.Add(model);
-            built.Add(new Built { model = model, go = go, bounds = mr.bounds, signMat = signMat });
+            built.Add(new Built { model = model, go = go, bounds = mr.bounds, signMat = signMat, ledMat = ledMat });
         }
 
         // web-local (x, y, z) -> Unity-local (z, y, x); the swap is a mirror, so triangles are reversed

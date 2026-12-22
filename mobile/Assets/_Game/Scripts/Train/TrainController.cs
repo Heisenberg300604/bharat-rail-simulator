@@ -41,6 +41,9 @@ namespace BharatRailSim.Train
         [Tooltip("wagonModelLod (m): GLB wagons and the brake van only this close; -1 = at any distance")]
         public float wagonModelLod = -1f;
 
+        /// <summary>Detailed coach bodies this many times farther than usual (web BIRD_LOD_FACTOR in the bird's-eye view).</summary>
+        [HideInInspector] public float coachLodScale = 1f;
+
         /// <summary>Index of a coach that must keep its procedural body whatever the distance, or -1. The web does
         /// this for coach 1 while the camera is in its classic saloon interior (Train.jsx `saloon`).</summary>
         [HideInInspector] public int forceProceduralIndex = -1;
@@ -64,6 +67,10 @@ namespace BharatRailSim.Train
         public float DrawnLength => drawnLength;
 
         public int VehicleCount => vehicles.Count;
+
+        /// <summary>The coaches of the Coach and Door cameras: the first and second PASSENGER coach (nobody rides in the end vans).</summary>
+        public int ViewCoach { get; private set; } = 1;
+        public int DoorCoach => ViewCoach + 1;
 
         private bool ValidIndex(int i) => i >= 0 && i < vehicles.Count;
 
@@ -95,7 +102,9 @@ namespace BharatRailSim.Train
         /// (unknown ids fall back as on the web), running on `r`. Destroys the previous train. Needs
         /// ConfigLoader to be loaded. All vehicles are built now (the camera starts on them).
         /// </summary>
-        public void Build(Route r, string loco, string consist)
+        /// count &lt;= 0 = the consist's own length. playerLine (TrackLayout.PlayerLine) = the player's own track (main line,
+        /// or a crossover and loop on a reception); null = the route itself.
+        public void Build(Route r, string loco, string consist, int count = 0, World.TrackLine playerLine = null)
         {
             route = r;
             locoId = string.IsNullOrEmpty(loco) ? "wap7" : loco;
@@ -105,17 +114,19 @@ namespace BharatRailSim.Train
             vehicles.Clear();
 
             var list = new List<RakeVehicle>();
-            RakeLayout.AddPlayer(list, consistId, locoId);
+            RakeLayout.AddPlayer(list, consistId, locoId, count);
             for (int i = 0; i < list.Count; i++)
             {
-                var v = new PlacedVehicle { def = list[i] };
+                var v = new PlacedVehicle { def = list[i], line = playerLine };
                 RakePlacer.Create(v, transform);
                 vehicles.Add(v);
             }
             locoLength = (float)RakeLayout.LocoLength(locoId);
-            totalLength = (float)ConfigLoader.FormationLength(locoId, consistId);
+            totalLength = (float)ConfigLoader.FormationLength(locoId, consistId, count);
             drawnLength = VehicleRearOffset(vehicles.Count - 1);
             forceProceduralIndex = -1;
+            var c = ConfigLoader.ConsistFor(consistId);
+            ViewCoach = RakeLayout.ViewCoachIndex(c.type, c.livery, count > 0 ? count : c.count);
         }
 
         /// <summary>
@@ -146,9 +157,15 @@ namespace BharatRailSim.Train
                 var v = vehicles[i];
                 RakePlacer.Pose(v, route, renderDistance - v.def.offset, renderDistance); // web: centerS = d - offset, dist = d
                 RakePlacer.Apply(v);
-                RakePlacer.Detail(v, Vector3.Distance(cameraPos, v.pos), coachModelLod, -1f, wagonModelLod, i == forceProceduralIndex);
+                RakePlacer.Detail(v, Vector3.Distance(cameraPos, v.pos), coachModelLod, -1f, wagonModelLod, i == forceProceduralIndex, coachLodScale);
                 bool loco = i == 0;
                 bool last = v.def.spec.lastVehicle;
+                if (v.def.rearCab)
+                {
+                    // web addLocoGlows for isRearCab: red marker lamps after dark, nothing by day
+                    RakePlacer.Lamps(v, false, night > 0.02f, true, false, false, night);
+                    continue;
+                }
                 if (loco || last)
                     RakePlacer.Lamps(v, loco && headlight, loco && headlight, false, last, last && flash, night);
             }

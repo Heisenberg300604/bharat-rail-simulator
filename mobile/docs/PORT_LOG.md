@@ -56,3 +56,37 @@ Track the porting status of each web simulation module to C#.
 | Leg generator | `Network/LegGenerator.cs` | DONE | Builds route from corridor data + seed |
 | Trip manager | `Network/NetworkTripManager.cs` | DONE | Leg transitions, clock, save/resume |
 | Save data | `Network/NetworkSaveData.cs` | DONE | PlayerPrefs persistence |
+
+---
+
+## Web catch-up, 2026-12-22 (web `8e42636..1cbb39f`)
+
+| Feature | C# | Golden data | Differences from the web |
+| :-- | :-- | :-- | :-- |
+| Vande Bharat, WDM-3D, train length, CC0 horn, bird's-eye | `ConfigLoader`, `Train/*`, `UI/RakeStepper`, `CameraRig` | `rake`, `horn-cases` | bird view keeps detailed coaches further out only on High |
+| Extra lines + trains, train ahead, `mainSpan` | `TrackLayout`, `TrackBuilder`, `AiTraffic`, `Signalling` | `multi-track`, `traffic-stats` | trackside camera stands beyond an extra line |
+| Loop reception, crossover, 30 km/h | `Reception`, `RunLoop`, `DrivingScene` | `multi-track`, `recorded-runs` | -- |
+| Ballast, verge, boards, masts, signals, neutral section, machines, gangs, litter, cabins, hoardings, drains, power yards | `BharatRailTrack.shader`, `LinesideModels`, `LinesideBoards`, `NeutralSection`, `SceneryWorld.Lineside` | `scenery`, `multi-track` | no ballast bump map; verge 0 / 20 / 50 % and litter, spill and last tree pass by tier; no plate on a mast moved by a turnout |
+| Road users | `RoadTraffic`, `RoadBuilder` | `traffic-stats` | no exported leg has a road, so never seen in the app; crossing gates not moved out beyond extra lines |
+| Trees TR1/TR3/TR5 | `SceneryPlants`, `BharatRailScenery.shader` | `scenery` | Low keeps the old trees; palm trunk pieces joined |
+| Stations ST1-ST3 | `StationGeometry`, `StationSigns`, `StationBuilder` | `stations` | clutter reduced by tier |
+| Crowds + ST2 people | `CrowdPlan`, `CrowdRenderer`, `PersonMesh`, `BharatRailCrowd.shader` | `crowd` | density 0.25 / 0.45 / 0.75, drawn count and distance capped, own light far person, web's 2.6k-triangle near person not used, shadows only on High, lamp light on people 0.16 instead of 0.34 |
+| Doors and boarding (B1-B3) | `Boarding`, `BoardingView` | `boarding` | -- |
+
+Fixed on the way: `SceneryBuilder.ToMesh` kept the web's triangle order, so houses, cabins and walls showed only their
+inner faces (since P3). Not ported: seated passengers.
+
+## Vans and loco lamps, 2026-12-22 (web `9517697`)
+
+| Feature | C# | Golden data | Differences from the web |
+| :-- | :-- | :-- | :-- |
+| Which end coach is a van, and its heading | `RakeLayout` | `rake` | -- |
+| Far bodies, painted X, lettering | `VanModels`, `CoachBodies`, `CoachTextures` | `vans` (quads, text positions, triangle/area/colour sums) | textures at half size (as the coaches); the lit-window mask is one tint, so the X's night shine is a neutral grey at 0.13, not the web's dim yellow |
+| Close-up vans | GLBs + lettering decals; Utkrisht SLR from `van-body-icf.bytes` | `vans` | brick SLR has no close-up model (as on the web) |
+| LV disc, tail lamp | `RunningGear` | `vans` | -- |
+| Doors: SLRs two passenger doors, generator car none; grey LSLRD leaf | `BoardingView` | `boarding` | -- |
+| Headlight, markers, red tails per loco | `VehicleVisual` | `vans` | WAP-5 has none on the web: lamps measured from the model, as before |
+| Coach view, door view and their sound skip the vans | `TrainController`, `CameraRig`, `DrivingScene`, `RailAcoustics` | `audio` | -- |
+
+Generated from a clean `git archive` of `9517697`: `web/src` had unfinished edits. Fixed on the way: one-node GLBs lost
+their root scale in `VehicleModels.Merge` (the vans came out 1/12 size).

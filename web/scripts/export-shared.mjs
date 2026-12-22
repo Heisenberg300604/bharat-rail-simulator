@@ -33,7 +33,7 @@ console.log('Exporting shared data from web game...\n');
 // mobile app always gets the game's real figures. Never hand-copy numbers here.
 console.log('1. Game config (train physics, locomotives, consists, coach types)');
 
-const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, FORMATION, DIFFICULTY, LIVERIES, locoLength, trainConfigFor } =
+const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, FORMATION, DIFFICULTY, LIVERIES, RAKE_LIMITS, COACH_DOORS, locoLength, trainConfigFor } =
   await import('../src/game/config/gameConfig.js');
 const { createTrainState, stepTrain } = await import('../src/game/simulation/trainSimulation.js');
 const { HORN_CODE_MEANING } = await import('../src/game/simulation/hornCodes.js');
@@ -53,12 +53,18 @@ const configOut = {
     livery: l.livery ?? '',
     couplerReach: l.couplerReach ?? 0,
     ownRunningGear: Boolean(l.ownRunningGear),
+    // lamp housings on the model, [x forward, y up, z right] (absent = the app measures the model's nose)
+    lamps: l.lamps ? { head: l.lamps.head, markers: l.lamps.markers.map((at) => ({ at })), tails: l.lamps.tails.map((at) => ({ at })) } : undefined,
+    // trainset = the only consist it runs with (Vande Bharat); bogieSpacing 0 = scaled from the WAP-7's by length
+    trainset: l.trainset ?? '', isNew: Boolean(l.isNew), bogieSpacing: l.bogieSpacing ?? 0, treadDrop: l.treadDrop ?? 0,
     // TRAIN with this loco's figures applied (web trainConfigFor); the consist's coach mass is set at runtime.
     config: trainConfigFor(id),
   })),
   consists: Object.entries(CONSISTS).map(([id, c]) => ({
     id, label: c.label ?? id, type: c.type, livery: c.livery ?? '', count: c.count, massT: c.massT, passenger: Boolean(c.passenger),
-    brakeVan: c.brakeVan ?? '', slr: Boolean(c.slr),
+    brakeVan: c.brakeVan ?? '',
+    // trainsets: the loco it belongs to, the second driving car at the rear, no door camera
+    loco: c.loco ?? '', rearCab: c.rearCab ?? '', noDoorView: Boolean(c.noDoorView), isNew: Boolean(c.isNew),
     // the livery's body + band colours (LIVERIES), for the rake picker's swatch ('' for wagons)
     paint: LIVERIES[c.livery]?.paint ?? '', paint2: LIVERIES[c.livery]?.paint2 ?? '',
   })),
@@ -73,8 +79,14 @@ const configOut = {
   // COACH_MODELS: GLB coach bodies per variant key; recolour = hex list, swap = [{from, to}]
   coachModelLodM: COACH_MODEL_LOD_M,
   coachModels: Object.entries(COACH_MODELS).map(([id, m]) => ({
-    id, file: m.file, treadDrop: m.treadDrop ?? 0, lodM: m.lodM ?? COACH_MODEL_LOD_M, livery: m.livery ?? '',
+    id, file: m.file, treadDrop: m.treadDrop ?? 0, lodM: m.lodM ?? COACH_MODEL_LOD_M, livery: m.livery ?? '', interiorFile: m.interiorFile ?? '',
+    vanOuter: m.vanOuter ?? 0, vanBody: Boolean(m.vanBody), // luggage/generator vans: the closed end, a whole model of its own
     recolour: m.recolour ?? [], swap: (m.swap ?? []).map(([from, to]) => ({ from, to })),
+  })),
+  // how many coaches/wagons the player may choose (RAKE_LIMITS), and the boarding doors per coach type (COACH_DOORS)
+  rakeLimits: Object.entries(RAKE_LIMITS).map(([id, l]) => ({ id, min: l.min, max: l.max })),
+  coachDoors: Object.entries(COACH_DOORS).map(([id, d]) => ({
+    id, xs: d.xs, w: d.w, y0: d.y0, y1: d.y1, z: d.z, style: d.style, plug: d.plug ?? 0, along: d.along ?? 0, maxDeg: d.maxDeg ?? 0, paint: d.paint ?? '',
   })),
   // DIFFICULTY flags (web gameConfig.js); stopZoneHalf null (use the stop's own zone) is exported as 0.
   difficulty: Object.entries(DIFFICULTY).map(([id, d]) => ({

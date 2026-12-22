@@ -234,8 +234,9 @@ function richRecord(all, density) {
       .map(([key, kit]) => {
         const [cx, cz] = key.split(',').map(Number);
         const g = kit.build();
-        let sx = 0, sy = 0, sz = 0;
+        let sx = 0, sy = 0, sz = 0, sc = 0;
         if (g) {
+          for (const c of g.attributes.color.array) sc += c; // linear light
           const p = g.attributes.position.array;
           for (let i = 0; i < p.length; i += 3) {
             sx += p[i];
@@ -243,7 +244,7 @@ function richRecord(all, density) {
             sz += p[i + 2];
           }
         }
-        return { cx, cz, verts: kit.vertexCount, sumX: sig(sx), sumY: sig(sy), sumZ: sig(sz) };
+        return { cx, cz, verts: kit.vertexCount, sumX: sig(sx), sumY: sig(sy), sumZ: sig(sz), sumC: sig(sc) };
       })
       .sort((a, b) => a.cx - b.cx || a.cz - b.cz);
   const places = [];

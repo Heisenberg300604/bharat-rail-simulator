@@ -68,6 +68,8 @@ namespace BharatRailSim.World
             TrackMaterials.Hex(TrackLayout.LampColors[0]), TrackMaterials.Hex(TrackLayout.LampColors[1]), TrackMaterials.Hex(TrackLayout.LampColors[2]),
         };
 
+        private LinesideModel model;
+
         private struct Cell
         {
             public GameObject go;
@@ -75,8 +77,10 @@ namespace BharatRailSim.World
         }
 
         /// <summary>Every signal of the web route (both directions). Call UpdateLamps(state) each frame.</summary>
-        public void Build(Route route, RouteJson r)
+        public void Build(Route route, RouteJson r, bool rich = false)
         {
+            // Rich scenery, Medium and High: the web's Blender post (signal-cls.glb), merged per cell like the plain one
+            model = rich && QualityTier.Current != Tier.Low ? LinesideModel.Load("signal-cls") : null;
             BuildPosts(r == null || route == null ? System.Array.Empty<SignalPost>() : TrackLayout.SignalPosts(route, r));
         }
 
@@ -129,12 +133,21 @@ namespace BharatRailSim.World
             var builders = new SortedDictionary<int, TrackMeshBuilder>();
             var plates = new TrackMeshBuilder(1);
             bool anyPlate = false;
+            var modelAt = new SortedDictionary<int, List<CombineInstance>>();
             foreach (var p in posts)
             {
                 if (p.id < 0) continue;
                 int ci = Mathf.FloorToInt(p.s / Mathf.Max(50f, cellSize));
-                if (!builders.TryGetValue(ci, out var mb)) builders[ci] = mb = new TrackMeshBuilder(1);
-                AddPost(mb, TrackFrame.FromWeb(p.x, p.y, p.z, p.yaw));
+                if (model != null)
+                {
+                    if (!modelAt.TryGetValue(ci, out var copies)) modelAt[ci] = copies = new List<CombineInstance>();
+                    copies.Add(new CombineInstance { mesh = model.mesh, transform = LinesideModel.Matrix(p.x, p.y, p.z, p.yaw) });
+                }
+                else
+                {
+                    if (!builders.TryGetValue(ci, out var mb)) builders[ci] = mb = new TrackMeshBuilder(1);
+                    AddPost(mb, TrackFrame.FromWeb(p.x, p.y, p.z, p.yaw));
+                }
                 if (!string.IsNullOrEmpty(p.plate))
                 {
                     AddPlate(plates, TrackFrame.FromWeb(p.px, p.py, p.pz, p.yaw), p.plate == "A" ? 0 : 1);
@@ -148,6 +161,14 @@ namespace BharatRailSim.World
                 var go = NewRenderer($"SignalCell_{kv.Key}", mesh, TrackMaterials.Palette);
                 float size = Mathf.Max(50f, cellSize);
                 cells.Add(new Cell { go = go, from = kv.Key * size, to = (kv.Key + 1) * size });
+            }
+            foreach (var kv in modelAt)
+            {
+                var mesh = new Mesh { name = $"SignalPosts_{kv.Key}", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                mesh.CombineMeshes(kv.Value.ToArray(), true, true);
+                owned.Add(mesh);
+                float size = Mathf.Max(50f, cellSize);
+                cells.Add(new Cell { go = NewRenderer($"SignalCell_{kv.Key}", mesh, model.material), from = kv.Key * size, to = (kv.Key + 1) * size });
             }
             if (anyPlate)
             {

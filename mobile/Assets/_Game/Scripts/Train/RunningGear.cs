@@ -282,6 +282,8 @@ namespace BharatRailSim.Train
             {
                 case "wap5": paint = 0xecebe6; paint2 = 0xe0552d; break; // off-white, red-orange bands
                 case "wap4": paint = 0x7a1f22; paint2 = 0xe9d27a; break; // deep red, yellow-cream band
+                case "wdm3d": paint = 0x34445e; paint2 = 0xe6dfcf; break; // navy lower body, cream upper
+                case "vandeBharat": paint = 0x0a2e7a; paint2 = 0xeaecef; break; // royal blue bands on off-white
                 default: paint = 0xf2f2ee; paint2 = 0xd8232a; break;     // wap7: white body, red waist band
             }
         }
@@ -291,7 +293,7 @@ namespace BharatRailSim.Train
         /// <summary>Web buildLocomotive(): the stand-in body (one mesh, 1 draw call) in a class livery.</summary>
         public static Mesh Locomotive(string livery)
         {
-            string id = livery == "wap5" || livery == "wap4" ? livery : "wap7";
+            string id = livery == "wap5" || livery == "wap4" || livery == "wdm3d" || livery == "vandeBharat" ? livery : "wap7";
             return Cached("ProcLoco_" + id, () => LocomotiveData(id));
         }
 
@@ -323,7 +325,7 @@ namespace BharatRailSim.Train
         /// Origin = centre of the rear end wall at rail level, the body towards +Z.</summary>
         public static Mesh RearEnd(string type)
         {
-            string t = type == "icf" || type == "boxn" || type == "van" ? type : "lhb";
+            string t = type == "icf" || type == "boxn" || type == "van" || VanTail(type, out _) ? type : "lhb";
             return Cached("RearEnd_" + t, () => RearEndData(t));
         }
 
@@ -348,6 +350,7 @@ namespace BharatRailSim.Train
         public static Vector3 TailLampPosition(string type)
         {
             if (type == "boxn" || type == "van") return new Vector3(-1.1f, 1.98f, 0.13f);
+            if (VanTail(type, out var v)) return new Vector3(0f, v.lampY, v.lampOn - 0.085f);
             float vw = type == "icf" ? 0.55f : 0.66f;
             return new Vector3(-(vw + 0.4f), 1.98f, -0.09f);
         }
@@ -359,6 +362,7 @@ namespace BharatRailSim.Train
         {
             if (spec.isVan || spec.type == "bvzi") return "van";
             if (spec.kind == VehicleKind.Glb || spec.type == "boxn") return "boxn";
+            if (!string.IsNullOrEmpty(spec.van)) return spec.type + "-" + spec.van; // X painted on the van, LV disc, lamp on the X
             return spec.type == "icf" ? "icf" : "lhb";
         }
 
@@ -607,10 +611,42 @@ namespace BharatRailSim.Train
             return b.Build();
         }
 
+        /// <summary>Web VAN_TAIL: where a luggage/generator van carries its LV disc and tail lamp. wall/lampOn = x of what they
+        /// hang on, from the coach type's end (inwards +); the X is painted on the van itself (VanModels.cs).</summary>
+        internal struct VanTailSpec { public float wall, lampOn, lampY, lvY, lvZ; }
+        internal static bool VanTail(string type, out VanTailSpec t)
+        {
+            t = default;
+            switch (type)
+            {
+                case "lhb-eog": t = new VanTailSpec { lampOn = -0.07f, lampY = 2.61f, lvY = 2.41f, lvZ = 1.32f }; return true;
+                case "lhb-slr": t = new VanTailSpec { lampOn = -0.07f, lampY = 2.61f, lvY = 2.2f, lvZ = 1.3f }; return true;
+                case "icf-slr": t = new VanTailSpec { wall = 0.1245f, lampOn = 0.1245f, lampY = 1.87f, lvY = 1.62f, lvZ = 1.28f }; return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>Web buildVanRearEnd: the red LV disc on its hook and the round tail lamp on the X.</summary>
+        private static MeshData VanRearEndData(VanTailSpec t)
+        {
+            var b = new WebMeshBuilder();
+            float wall = t.wall, ly = t.lvY, lz = t.lvZ;
+            b.Box(wall - 0.03f, wall, ly + 0.1f, ly + 0.34f, lz - 0.02f, lz + 0.02f, 0xc9ccce);
+            b.Cyl(0.165f, 0.012f, 0, 28, wall - 0.036f, ly, lz, 0xb3221f, PartKey.Reflect);
+            b.Box(wall - 0.046f, wall - 0.041f, ly - 0.075f, ly + 0.075f, lz - 0.1f, lz - 0.072f, 0xf6f3ec, PartKey.Reflect);
+            b.Box(wall - 0.046f, wall - 0.041f, ly - 0.075f, ly - 0.047f, lz - 0.1f, lz - 0.015f, 0xf6f3ec, PartKey.Reflect);
+            for (int d = -1; d <= 1; d += 2)
+                b.RBox(0.005f, 0.155f, 0.028f, 0xf6f3ec, wall - 0.0435f, ly, lz + 0.055f + d * 0.025f, d * 0.32f, 0, 0, PartKey.Reflect);
+            b.Cyl(0.145f, 0.05f, 0, 24, t.lampOn - 0.025f, t.lampY, 0, 0x2a2b2d);
+            b.Cyl(0.118f, 0.05f, 0, 24, t.lampOn - 0.035f, t.lampY, 0, 0x8f1518);
+            return b.Build();
+        }
+
         internal static MeshData RearEndData(string type)
         {
             if (type == "boxn") return WagonRearEndData(true);
             if (type == "van") return WagonRearEndData(false); // brake van: LV board + tail lamp, no X
+            if (VanTail(type, out var tail)) return VanRearEndData(tail);
             var b = new WebMeshBuilder();
             bool icf = type == "icf";
             float reach = (icf ? 0.7f : 0.5f) / 2 + 0.02f; // how far the gangway bellows stick out

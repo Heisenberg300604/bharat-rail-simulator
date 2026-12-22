@@ -25,18 +25,22 @@ mkdirSync(sharedOut, { recursive: true });
 
 const active = await import('../../src/game/routes/activeRoute.js');
 const layout = await import('../../src/game/world/trackLayout.js');
-const { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, LOCOMOTIVES, CONSISTS, consistFor, locoLength, firstCoachGap } = await import('../../src/game/config/gameConfig.js');
+const { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, LOCOMOTIVES, CONSISTS, consistFor, locoLength, firstCoachGap, rakeCount, rakeLimits, rakeSettingKey, rakeKind, playerConsist, pairTrain, vanAt, vanTurned, trainConfigFor } = await import('../../src/game/config/gameConfig.js');
 
 const ROUTES = ['net-ndls-agc', 'net-csmt-pune', 'net-adra-gmo', 'net-bza-vskp'];
 const ROUTE_CONSISTS = ['red', 'shatabdi', 'freight']; // the 'contrast' livery of a parked rake depends on the player's
 
 // ---- world/models/coaches.js coachVariantKey (lines 248-256)
-function coachVariantKey(type, livery, slr = false) {
+function coachVariantKey(type, livery, van = false) {
+  const slr = van === true || van === 'slr';
   if (type === 'boxn' || livery === 'boxn') return 'boxn';
   if (type === 'icf' || livery === 'icfBlue' || livery === 'icfBrick' || livery === 'icfUtkrisht') {
     const key = livery === 'icfBrick' ? 'icf-brick' : livery === 'icfUtkrisht' ? 'icf-utkrisht' : 'icf-blue';
     return slr ? `${key}-slr` : key;
   }
+  if (type === 'vb' || livery === 'vandeBharat') return 'vb-white';
+  if (slr) return 'lhb-slr';
+  if (van === 'eog') return livery === 'humsafar' || livery === 'tejas' || livery === 'duronto' ? `lhb-eog-${livery}` : 'lhb-eog';
   if (livery === 'humsafar' || livery === 'tejas' || livery === 'duronto') return `lhb-${livery}`;
   return livery === 'lhbBlue' || livery === 'blue' ? 'lhb-blue' : 'lhb-red';
 }
@@ -44,16 +48,22 @@ function coachVariantKey(type, livery, slr = false) {
 // ---- Train.jsx locoSpec (lines 188-196)
 function locoSpec(model) {
   const base = FORMATION.locomotive;
-  return { ...base, bogieSpacing: base.bogieSpacing * (locoLength(model) / base.length) };
+  return { ...base, bogieSpacing: LOCOMOTIVES[model]?.bogieSpacing ?? base.bogieSpacing * (locoLength(model) / base.length) };
+}
+
+// ---- Train.jsx endVan
+function endVan(type, livery, i, count, reverse) {
+  const van = vanAt(type, livery, i, count);
+  return { van, reverseHeading: vanTurned(van, i) ? !reverse : reverse };
 }
 
 // ---- Train.jsx buildVehicleList (lines 203-316). PARKED_TRAINS, AI_TRAINS, lines, mainLine and downLine are
 // module-level live bindings there; here they are read from the same modules at call time.
-function buildVehicleList(coachSetting, playerLoco = 'wap7') {
-  const { PARKED_TRAINS, AI_TRAINS } = active;
-  const { lines, mainLine, downLine } = layout;
+function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(coachSetting).count) {
+  const { PARKED_TRAINS, AI_TRAINS, EXTRA_TRAFFIC } = active;
+  const { lines, playerLine, downLine, extraLines } = layout;
   const list = [];
-  const consist = consistFor(coachSetting);
+  const consist = { ...consistFor(coachSetting), count };
   const playerType = consist.type;
   const playerLivery = consist.livery;
 
@@ -62,7 +72,7 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
   list.push({
     kind: 'locomotive',
     type: 'locomotive',
-    line: mainLine,
+    line: playerLine,
     offset: L / 2,
     dynamic: true,
     isPlayer: true,
@@ -79,20 +89,26 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
     list.push({
       kind: playerSpec.model ? 'glb' : 'coach', // wagons with a licensed model (e.g. BCNA) are drawn from it
       type: playerType,
-      line: mainLine,
+      line: playerLine,
       offset: playerBack + playerSpec.length / 2,
       dynamic: true,
       isPlayer: true,
       livery: playerLivery,
-      slr: !!consist.slr && i === consist.count - 1, // guard's van at the rear
-      reverseHeading: false,
+      ...endVan(playerType, playerLivery, i, consist.count, false),
     });
     playerBack += playerSpec.length;
+  }
+  // a trainset (Vande Bharat) ends with a second driving car, turned round
+  if (consist.rearCab) {
+    const RL = locoLength(consist.rearCab);
+    playerBack += firstCoachGap(consist.rearCab, playerType);
+    list.push({ kind: 'locomotive', type: 'locomotive', line: playerLine, offset: playerBack + RL / 2, dynamic: true, isRearCab: true, livery: LOCOMOTIVES[consist.rearCab].livery ?? 'wap7', model: consist.rearCab, reverseHeading: true });
+    playerBack += RL;
   }
   // goods trains end with the guard's brake van
   if (consist.brakeVan) {
     const van = COACH_TYPES[consist.brakeVan];
-    list.push({ kind: 'glb', isVan: true, type: consist.brakeVan, line: mainLine, offset: playerBack + playerGap + van.length / 2, dynamic: true, isPlayer: true, reverseHeading: false });
+    list.push({ kind: 'glb', isVan: true, type: consist.brakeVan, line: playerLine, offset: playerBack + playerGap + van.length / 2, dynamic: true, isPlayer: true, reverseHeading: false });
   }
 
   // 2. Parked trains at station yards
@@ -116,7 +132,7 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
         line,
         centerS: pt.frontS - back - ct.length / 2,
         livery,
-        reverseHeading: false,
+        ...endVan(ptType, livery, i, pt.coaches, false),
         parkedIndex: PARKED_TRAINS.indexOf(pt),
       });
       back += ct.length;
@@ -157,11 +173,31 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
         aiIndex: aiIdx,
         offsetFromFront: back + ct.length / 2,
         livery: def.livery,
-        reverseHeading: true,
+        ...endVan(def.type, def.livery, i, def.coaches, true),
       });
       back += ct.length;
     }
     if (def.type === 'boxn') list.push({ kind: 'glb', isVan: true, type: 'bvzi', line: downLine, dynamic: true, isAi: true, aiIndex: aiIdx, offsetFromFront: back + gap + COACH_TYPES.bvzi.length / 2, reverseHeading: true });
+  });
+
+  // 4. MT2: AI trains on the extra running lines, either direction
+  EXTRA_TRAFFIC.forEach((def, xi) => {
+    const line = extraLines[def.line];
+    if (!line) return;
+    const ct = COACH_TYPES[def.type] || COACH_TYPES.lhb;
+    const gap = ct.gap ?? 0.5;
+    const loco = def.loco ?? 'wap7';
+    const L = locoLength(loco);
+    const rev = def.dir !== 1;
+    const common = { line, dynamic: true, isExtra: true, aiIndex: xi, centerS: def.startFront, reverseHeading: rev };
+    list.push({ ...common, kind: 'locomotive', type: 'locomotive', offsetFromFront: L / 2, livery: 'wap7', model: loco });
+    let back = L;
+    for (let i = 0; i < def.coaches; i++) {
+      back += i === 0 ? firstCoachGap(loco, def.type) : gap;
+      list.push({ ...common, kind: 'coach', type: def.type, offsetFromFront: back + ct.length / 2, livery: def.livery, ...endVan(def.type, def.livery, i, def.coaches, rev) });
+      back += ct.length;
+    }
+    if (def.type === 'boxn') list.push({ ...common, kind: 'glb', isVan: true, type: 'bvzi', offsetFromFront: back + gap + COACH_TYPES.bvzi.length / 2 });
   });
 
   return list;
@@ -171,19 +207,20 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
 function row(v) {
   const isLoco = v.kind === 'locomotive';
   const spec = isLoco ? locoSpec(v.model) : COACH_TYPES[v.type] || COACH_TYPES.lhb; // Train.jsx buildTargets line 973
-  const variantKey = v.kind === 'coach' ? coachVariantKey(v.type, v.livery, v.slr) : ''; // Train.jsx line 843
+  const variantKey = v.kind === 'coach' ? coachVariantKey(v.type, v.livery, v.van) : ''; // Train.jsx line 843
   return {
     kind: v.kind,
     type: v.type,
     loco: v.model ?? '',
     livery: v.livery ?? '',
-    slr: !!v.slr,
+    van: v.van ?? '',
     isVan: !!v.isVan,
-    owner: v.isPlayer ? 'player' : v.isAi ? 'ai' : 'parked',
+    owner: v.isPlayer || v.isRearCab ? 'player' : v.isAi ? 'ai' : v.isExtra ? 'extra' : 'parked',
+    rearCab: !!v.isRearCab,
     line: v.line.id,
     dynamic: !!v.dynamic,
     reverseHeading: !!v.reverseHeading,
-    trainIndex: v.isAi ? v.aiIndex : v.isPlayer ? 0 : v.parkedIndex,
+    trainIndex: v.isAi || v.isExtra ? v.aiIndex : v.isPlayer || v.isRearCab ? 0 : v.parkedIndex,
     offset: v.offset ?? 0,
     centerS: v.centerS ?? 0,
     offsetFromFront: v.offsetFromFront ?? 0,
@@ -202,7 +239,7 @@ const out = { _generated: 'web/scripts/golden/rake.mjs', player: [], routes: [] 
 if (!active.setActiveRoute(ROUTES[0]) && active.routeId !== ROUTES[0]) throw new Error('route not active: ' + ROUTES[0]);
 for (const consist of [...Object.keys(CONSISTS), 'blue']) {
   for (const loco of Object.keys(LOCOMOTIVES)) {
-    const list = buildVehicleList(consist, loco).filter((v) => v.isPlayer);
+    const list = buildVehicleList(consist, loco).filter((v) => v.isPlayer || v.isRearCab);
     out.player.push({ consist, loco, firstCoachGap: firstCoachGap(loco, consistFor(consist).type), vehicles: list.map(row) });
   }
 }
@@ -211,10 +248,56 @@ for (const consist of [...Object.keys(CONSISTS), 'blue']) {
 for (const id of ROUTES) {
   if (!active.setActiveRoute(id) && active.routeId !== id) throw new Error('route not active: ' + id);
   for (const consist of ROUTE_CONSISTS) {
-    const list = buildVehicleList(consist, 'wap7').filter((v) => !v.isPlayer);
+    const list = buildVehicleList(consist, 'wap7').filter((v) => !v.isPlayer && !v.isRearCab);
     out.routes.push({ id, consist, lineIds: layout.lines.map((l) => l.id), vehicles: list.map(row) });
   }
 }
+
+// the chosen train length (RakeLengthStepper / rakeLength.test.js rules) and the trainset pairing
+const { computeFormation } = await import('../../src/game/simulation/routeMath.js');
+const { trainMass } = await import('../../src/game/simulation/trainSimulation.js');
+// gameStore.js formationFor (it cannot be imported in Node: React, localStorage), line for line
+function formationFor(consistId, locoId, settings) {
+  const c = playerConsist({ ...settings, coachLivery: consistId });
+  const ct = COACH_TYPES[c.type] ?? COACH_TYPES.lhb;
+  const f = computeFormation({ locomotive: { ...FORMATION.locomotive, length: locoLength(locoId) }, coach: ct, coachCount: c.count, couplingGap: ct.gap ?? FORMATION.couplingGap });
+  if (c.brakeVan) f.totalLength += (ct.gap ?? FORMATION.couplingGap) + COACH_TYPES[c.brakeVan].length;
+  if (c.rearCab) f.totalLength += firstCoachGap(c.rearCab, c.type) + locoLength(c.rearCab);
+  return f;
+}
+out.lengths = [];
+for (const consist of Object.keys(CONSISTS)) {
+  for (const want of [null, 1, 4, 7, 10, 16, 18, 25, 40, 99]) {
+    const settings = want == null ? {} : { coachCount: want, wagonCount: want };
+    const lim = rakeLimits(consist);
+    const loco = CONSISTS[consist].loco ?? 'wap7';
+    const count = rakeCount(consist, settings);
+    const list = buildVehicleList(consist, loco, count).filter((v) => v.isPlayer || v.isRearCab);
+    out.lengths.push({
+      consist, loco, want: want ?? 0, count, min: lim?.min ?? 0, max: lim?.max ?? 0, kind: rakeKind(consist) ?? '', settingKey: rakeSettingKey(consist) ?? '',
+      totalLength: formationFor(consist, loco, settings).totalLength,
+      massT: trainMass(trainConfigFor(loco, consist), count).staticT, vehicles: list.length, lastOffset: list.at(-1).offset,
+    });
+  }
+}
+out.pairs = [];
+for (const loco of Object.keys(LOCOMOTIVES))
+  for (const consist of Object.keys(CONSISTS))
+    for (const changed of ['loco', 'consist']) {
+      const p = pairTrain(loco, consist, changed);
+      out.pairs.push({ loco, consist, changed, outLoco: p.locomotive, outConsist: p.coachLivery });
+    }
+
+// vanAt / vanTurned on their own, short rakes included
+out.vans = [];
+for (const [type, liveries] of [['icf', ['icfBlue', 'icfBrick', 'icfUtkrisht']], ['lhb', ['lhb', 'lhbBlue', 'humsafar', 'tejas', 'duronto']], ['vb', ['vandeBharat']], ['boxn', ['boxn']], ['bcna', ['']]])
+  for (const livery of liveries)
+    for (const count of [1, 3, 4, 8, 22])
+      for (const i of new Set([0, 1, count - 2, count - 1])) {
+        if (i < 0 || i >= count) continue;
+        const van = vanAt(type, livery, i, count);
+        out.vans.push({ type, livery, count, i, van: van ?? '', turned: vanTurned(van, i), key: coachVariantKey(type, livery, van) });
+      }
 
 const file = join(sharedOut, 'rake.json');
 writeFileSync(file, JSON.stringify(out));

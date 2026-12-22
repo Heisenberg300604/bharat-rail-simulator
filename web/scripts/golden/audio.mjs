@@ -188,6 +188,7 @@ class Scheduler {
     this.lastFront = null;
     this.axleState = this.axles.map(() => ({ next: null }));
     this.firstCoachCenter = this.axles.find((a) => a.vehicle === 1)?.vehicleCenter ?? 33;
+    this.secondCoachCenter = this.axles.find((a) => a.vehicle === 2)?.vehicleCenter ?? 33; // coachIndex 2: the coach view behind an end van
   }
   schedule(front, v, dir, cfg, specials, out, frame) {
     const jumped = this.lastFront === null || Math.abs(front - this.lastFront) > 30 || dir !== this.lastDir;
@@ -238,7 +239,7 @@ for (const sc of SCENARIOS) {
     frames.push({ front, v, dir });
     S.schedule(front, v, dir, cfg, sp, impacts, f);
   }
-  schedules.push({ id: sc.id, config: sc.config, coachType: sc.coachType, count: sc.count, firstCoachCenter: S.firstCoachCenter, lookahead: LOOKAHEAD, frames, impacts });
+  schedules.push({ id: sc.id, config: sc.config, coachType: sc.coachType, count: sc.count, firstCoachCenter: S.firstCoachCenter, secondCoachCenter: S.secondCoachCenter, lookahead: LOOKAHEAD, frames, impacts });
 }
 
 // impact gain (audioEngine.js scheduleJoints, lines 1137-1140)

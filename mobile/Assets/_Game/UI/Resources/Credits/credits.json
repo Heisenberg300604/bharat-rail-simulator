@@ -326,6 +326,10 @@
         "files": 1
       },
       {
+        "name": "sama66",
+        "files": 1
+      },
+      {
         "name": "scruss",
         "files": 1
       },
@@ -368,8 +372,19 @@
     ]
   },
   "own": [
+    "OHE cantilever mast 3D model: designed for this game by its developer.",
+    "Colour-light signal 3D model: designed for this game by its developer.",
+    "Track tamping machine 3D model: designed for this game by its developer.",
+    "OHE tower car 3D model: designed for this game by its developer.",
+    "Vande Bharat driving car 3D model: designed for this game by its developer.",
+    "WDM-3D diesel locomotive 3D model: made by a friend of the developer, used with the author's permission.",
     "Blue ICF coach 3D model: designed for this game by its developer.",
+    "Blue ICF luggage and guard van (SLR) 3D model: designed for this game by its developer.",
+    "LHB luggage, brake and generator car 3D model: designed for this game by its developer.",
     "LHB coach 3D model (red-grey, blue-grey, Humsafar, Tejas, Duronto): designed for this game by its developer.",
+    "LHB luggage, guard and second-class van (LSLRD) 3D model: designed for this game by its developer.",
+    "Vande Bharat chair car interior 3D model: designed for this game by its developer.",
+    "Vande Bharat chair car 3D model: designed for this game by its developer.",
     "Everything else is original to this game: track, signals, overhead wires, stations, terrain, scenery, road vehicles, the cab interior and its displays, the coach liveries and the procedural fallback trains, and the synthesised loco and fallback sounds."
   ],
   "software": [
@@ -382,7 +397,7 @@
     }
   ],
   "counts": {
-    "models": 9,
-    "soundFiles": 65
+    "models": 20,
+    "soundFiles": 66
   }
 }

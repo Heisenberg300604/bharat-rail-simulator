@@ -1,5 +1,5 @@
 // CoachTextures — the painted coach side textures (web world/textures.js makeLhbSideTexture,
-// makeIcfSideTexture incl. kind 'slr', and their emissive "lights on" masks), drawn on the CPU.
+// makeIcfSideTexture, and their emissive "lights on" masks), drawn on the CPU.
 // Owned by the coach-bodies agent.
 //
 // Unity has no 2D canvas, so CoachCanvas below is a small one: rectangles, rounded rectangles, convex
@@ -250,10 +250,25 @@ namespace BharatRailSim.Train
 
         // ------------------------------------------------------------------ compositing
 
+        /// <summary>True: painted over a clear canvas (alpha builds up); false: the canvas is opaque.</summary>
+        public bool transparent;
+
+        private int clipFrom, clipTo = int.MaxValue; // pixel indices
+
+        /// <summary>Paint only between these two heights (web pixels) until <see cref="ClipOff"/>.</summary>
+        public void ClipRows(float y0, float y1) { clipFrom = Mathf.RoundToInt(y0 * k) * w; clipTo = Mathf.RoundToInt(y1 * k) * w; }
+        public void ClipOff() { clipFrom = 0; clipTo = int.MaxValue; }
+
         private void Blend(int i, float r, float g, float b, float a)
         {
-            if (a <= 0f) return;
+            if (a <= 0f || i < clipFrom || i >= clipTo) return;
             Color32 d = px[i];
+            if (transparent && d.a < 255)
+            {
+                float da = d.a / 255f * (1f - a), sum = a + da;
+                px[i] = new Color32((byte)((r * a + d.r * da) / sum + 0.5f), (byte)((g * a + d.g * da) / sum + 0.5f), (byte)((b * a + d.b * da) / sum + 0.5f), (byte)(sum * 255f + 0.5f));
+                return;
+            }
             if (a >= 0.999f) { px[i] = new Color32((byte)(r + 0.5f), (byte)(g + 0.5f), (byte)(b + 0.5f), 255); return; }
             px[i] = new Color32((byte)(d.r + (r - d.r) * a + 0.5f), (byte)(d.g + (g - d.g) * a + 0.5f), (byte)(d.b + (b - d.b) * a + 0.5f), 255);
         }
@@ -556,7 +571,7 @@ namespace BharatRailSim.Train
 
         /// <summary>Web makeLhbSideTexture. Returns the side canvas; its pixels' alpha is the glow mask.</summary>
         public static CoachCanvas PaintLhb(int primary, int secondary, string label, string[] route, string routeHi,
-            string hindi = "वातानुकूलित 3-टियर", float scale = Scale)
+            string hindi = "वातानुकूलित 3-टियर", float scale = Scale, int stripe = -1)
         {
             var g = new CoachCanvas(WebW, WebH, scale);
             var glow = new CoachCanvas(WebW, WebH, scale);
@@ -570,6 +585,11 @@ namespace BharatRailSim.Train
             // livery
             g.Clear(CoachCanvas.Hex(primary));
             Rect(0, 1.05f, L, 1.79f, CoachCanvas.Hex(secondary));
+            if (stripe >= 0) // Vande Bharat stand-in: two blue bands (web stripes)
+            {
+                Rect(0, 1.8f, L, 1.93f, CoachCanvas.Hex(stripe));
+                Rect(0, 3.4f, L, 3.52f, CoachCanvas.Hex(stripe));
+            }
             // soft shading: lighter near the top (sun), grime towards the bottom
             g.OverlayVertical(LhbShade);
             // panel seams along the body
@@ -649,8 +669,8 @@ namespace BharatRailSim.Train
             new GradStop(0f, 0xffffff, 0.10f), new GradStop(0.5f, 0xffffff, 0f), new GradStop(0.85f, 0x281e14, 0.10f), new GradStop(1f, 0x281e14, 0.35f),
         };
 
-        /// <summary>Web makeIcfSideTexture; slr = kind 'slr' (luggage-cum-guard's van).</summary>
-        public static CoachCanvas PaintIcf(int primary, int band, string codes, bool slr, float scale = Scale)
+        /// <summary>Web makeIcfSideTexture: a sleeper coach (the SLR vans: VanModels.cs).</summary>
+        public static CoachCanvas PaintIcf(int primary, int band, string codes, float scale = Scale)
         {
             var g = new CoachCanvas(WebW, WebH, scale);
             var glow = new CoachCanvas(WebW, WebH, scale);
@@ -711,34 +731,10 @@ namespace BharatRailSim.Train
             const float pitch = 0.9f;
             const int count = 19;
             float first = L / 2 - pitch * (count - 1) / 2f;
-            if (slr)
+            for (int i = 0; i < count; i++)
             {
-                // guard's compartment at one end, a small passenger section at the other
-                for (int i = 0; i < 4; i++) Louvre(1.7f + i * 0.9f - 0.31f, 1.7f + i * 0.9f + 0.31f, 2.13f, 2.67f, rand.Next() < 0.4);
-                Louvre(L - 3.0f - 0.26f, L - 3.0f + 0.26f, 2.2f, 2.62f, false);
-                Louvre(L - 2.1f - 0.26f, L - 2.1f + 0.26f, 2.2f, 2.62f, false);
-                // two wide sliding luggage doors with a small barred window each
-                foreach (float dx in new[] { 8.2f, 12.6f })
-                {
-                    Rect(dx - 1.0f, 1.15f, dx + 1.0f, 3.2f, CoachCanvas.Hex(0, 0.22f));
-                    Rect(dx - 0.97f, 1.18f, dx + 0.97f, 3.17f, CoachCanvas.Hex(primary));
-                    Rect(dx - 0.005f, 1.18f, dx + 0.005f, 3.17f, CoachCanvas.Hex(0, 0.45f));
-                    foreach (float q in new[] { -0.5f, 0.5f })
-                    {
-                        Rect(dx + q - 0.22f, 2.45f, dx + q + 0.22f, 2.75f, CoachCanvas.Hex(0x26292c));
-                        for (int b = 0; b < 4; b++) Rect(dx + q - 0.2f + b * 0.13f, 2.47f, dx + q - 0.18f + b * 0.13f, 2.73f, CoachCanvas.Hex(0x9ea4a8));
-                    }
-                    Rect(dx - 1.05f, 3.2f, dx + 1.05f, 3.24f, CoachCanvas.Hex(0x7e8386)); // door rails
-                    Rect(dx - 1.05f, 1.13f, dx + 1.05f, 1.17f, CoachCanvas.Hex(0x7e8386));
-                }
-            }
-            else
-            {
-                for (int i = 0; i < count; i++)
-                {
-                    float cx = first + pitch * i;
-                    Louvre(cx - 0.31f, cx + 0.31f, 2.13f, 2.67f, rand.Next() < 0.3);
-                }
+                float cx = first + pitch * i;
+                Louvre(cx - 0.31f, cx + 0.31f, 2.13f, 2.67f, rand.Next() < 0.3);
             }
             // doors with yellow grab rails, toilet windows, yellow end stripes
             for (int end = 0; end < 2; end++)
@@ -753,23 +749,14 @@ namespace BharatRailSim.Train
             }
             // lettering: class name in Hindi and English, emergency window, number boards
             var ink = CoachCanvas.Rgba(225, 240, 245, 0.92f);
-            if (slr)
-            {
-                g.Text("GUARD", CoachFont.Sans, MathF.Round(0.22f * sy), X(1.55f), Y(3.03f), -1, ink);
-                g.Text("SLR", CoachFont.Sans, MathF.Round(0.22f * sy), X(L - 1.5f), Y(3.2f), 1, ink);
-            }
-            else
-            {
-                if (Engine.Indic) g.Text("शयनयान", CoachFont.Devanagari, MathF.Round(0.2f * sy), X(1.55f), Y(3.38f), -1, ink);
-                g.Text("SLEEPER", CoachFont.Sans, MathF.Round(0.22f * sy), X(1.55f), Y(3.03f), -1, ink);
-                g.Text("SL", CoachFont.Sans, MathF.Round(0.22f * sy), X(L - 1.5f), Y(3.2f), 1, ink);
-                g.Text("EMERGENCY WINDOW", CoachFont.Sans, MathF.Round(0.07f * sy), X(first + pitch * 5), Y(1.95f), 0, CoachCanvas.Hex(0xd21e1e));
-            }
+            if (Engine.Indic) g.Text("शयनयान", CoachFont.Devanagari, MathF.Round(0.2f * sy), X(1.55f), Y(3.38f), -1, ink);
+            g.Text("SLEEPER", CoachFont.Sans, MathF.Round(0.22f * sy), X(1.55f), Y(3.03f), -1, ink);
+            g.Text("SL", CoachFont.Sans, MathF.Round(0.22f * sy), X(L - 1.5f), Y(3.2f), 1, ink);
+            g.Text("EMERGENCY WINDOW", CoachFont.Sans, MathF.Round(0.07f * sy), X(first + pitch * 5), Y(1.95f), 0, CoachCanvas.Hex(0xd21e1e));
             foreach (float cx in new[] { L / 2 - 2.6f, L / 2 + 2.6f })
             {
                 Rect(cx - 0.62f, 3.2f, cx + 0.62f, 3.42f, CoachCanvas.Hex(0x2a2a2a));
                 Rect(cx - 0.59f, 3.22f, cx + 0.59f, 3.4f, CoachCanvas.Hex(0xf3c623));
-                // the web leaves textAlign as set above (centre on a sleeper, right on an SLR): centred here on both
                 g.Text(codes, CoachFont.Sans, MathF.Round(0.11f * sy), X(cx), Y(3.31f), 0, CoachCanvas.Hex(0x111111), X(1.18f) - 10f);
             }
 

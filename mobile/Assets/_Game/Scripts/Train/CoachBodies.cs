@@ -32,6 +32,7 @@ namespace BharatRailSim.Train
         {
             { "lhb", new[] { 0xd8262b, 0xb9bdc1 } },         // standard red-grey LHB scheme
             { "lhbBlue", new[] { 0x3a8ee2, 0xbcc1c6 } },     // sky blue over grey (Shatabdi/Gatimaan chair cars)
+            { "vandeBharat", new[] { 0x0a2e7a, 0xeaecef } },  // royal blue bands on off-white (stand-in)
             { "tejas", new[] { 0xf6a326, 0xec7a1b } },       // golden orange (stand-in beyond the LOD distance)
             { "duronto", new[] { 0x9cbd3a, 0xb9bcbe } },     // meadow green-yellow over a grey foot (stand-in)
             { "humsafar", new[] { 0x27b2d3, 0xec9a35 } },    // turquoise body, orange/yellow foot (stand-in)
@@ -39,6 +40,9 @@ namespace BharatRailSim.Train
             { "icfBrick", new[] { 0x8a3726, 0x7d3022 } },    // historic ICF brick red
             { "icfUtkrisht", new[] { 0xe6d4a6, 0xe6d4a6 } }, // cream (the maroon stripe is on the GLB coach only)
         };
+
+        /// <summary>Web LIVERIES[livery].paint, or grey.</summary>
+        public static int Paint(string livery) => livery != null && Liveries.TryGetValue(livery, out var c) ? c[0] : 0x6b6f75;
 
         private struct SideVariant { public string type, livery, label; }
 
@@ -50,12 +54,20 @@ namespace BharatRailSim.Train
             { "lhb-humsafar", new SideVariant { type = "lhb", livery = "humsafar", label = "AC 3 TIER" } },
             { "lhb-tejas", new SideVariant { type = "lhb", livery = "tejas", label = "AC CHAIR CAR" } },
             { "lhb-duronto", new SideVariant { type = "lhb", livery = "duronto", label = "AC 3 TIER" } },
+            // Vande Bharat chair car stand-in (far away): the LHB body in white with blue bands
+            { "vb-white", new SideVariant { type = "lhb", livery = "vandeBharat", label = "AC CHAIR CAR" } },
             { "icf-blue", new SideVariant { type = "icf", livery = "icfBlue" } },
             { "icf-blue-slr", new SideVariant { type = "icf", livery = "icfBlue" } },
             { "icf-brick", new SideVariant { type = "icf", livery = "icfBrick" } },
             { "icf-brick-slr", new SideVariant { type = "icf", livery = "icfBrick" } },
             { "icf-utkrisht", new SideVariant { type = "icf", livery = "icfUtkrisht" } },
             { "icf-utkrisht-slr", new SideVariant { type = "icf", livery = "icfUtkrisht" } },
+            // LHB vans (VanModels.cs): the grey generator car and LSLRD, and generator cars painted like their train
+            { "lhb-eog", new SideVariant { type = "lhb", livery = "lhb" } },
+            { "lhb-slr", new SideVariant { type = "lhb", livery = "lhb" } },
+            { "lhb-eog-humsafar", new SideVariant { type = "lhb", livery = "humsafar" } },
+            { "lhb-eog-tejas", new SideVariant { type = "lhb", livery = "tejas" } },
+            { "lhb-eog-duronto", new SideVariant { type = "lhb", livery = "duronto" } },
         };
 
         /// <summary>Web trainModels.js COACH_DIM and COACH_BODY_LIFT (LHB body side bottom above the rail top).</summary>
@@ -65,18 +77,15 @@ namespace BharatRailSim.Train
 
         // ------------------------------------------------------------------ public API
 
-        /// <summary>Web coachVariantKey(type, livery, slr): "lhb-red", "lhb-blue", "icf-blue-slr", "boxn", ...</summary>
-        public static string VariantKey(string type, string livery, bool slr)
+        /// <summary>Web vanSpec(key, LIVERIES[...]).</summary>
+        internal static VanModels.Spec VanSpecOf(string key)
         {
-            if (type == "boxn" || livery == "boxn") return "boxn";
-            if (type == "icf" || livery == "icfBlue" || livery == "icfBrick" || livery == "icfUtkrisht")
-            {
-                string key = livery == "icfBrick" ? "icf-brick" : livery == "icfUtkrisht" ? "icf-utkrisht" : "icf-blue";
-                return slr ? key + "-slr" : key;
-            }
-            if (livery == "humsafar" || livery == "tejas" || livery == "duronto") return "lhb-" + livery;
-            return livery == "lhbBlue" || livery == "blue" ? "lhb-blue" : "lhb-red";
+            int[] l = Liveries[SideVariants[key].livery];
+            return VanModels.SpecOf(key, l[0], l[1]);
         }
+
+        /// <summary>The far body's material of a variant (a van's close-up body shares it).</summary>
+        internal static Material MaterialOf(string key) => Get(key).material;
 
         /// <summary>The destination boards of a route (web routeBoards(r)).</summary>
         public struct Boards
@@ -100,10 +109,10 @@ namespace BharatRailSim.Train
         /// <summary>The procedural body of a coach/wagon variant as a child of <paramref name="parent"/>:
         /// one MeshRenderer, shared mesh and material. Types with their own GLB (bvzi, bcna, btpn) get the
         /// web's distant stand-in body (buildWagonProxy).</summary>
-        public static GameObject CreateProcedural(string type, string livery, bool slr, Transform parent)
+        public static GameObject CreateProcedural(string type, string livery, string van, Transform parent)
         {
             bool proxy = type == "bvzi" || type == "bcna" || type == "btpn";
-            string key = proxy ? "proxy-" + type : VariantKey(type, livery, slr);
+            string key = proxy ? "proxy-" + type : RakeLayout.CoachVariantKey(type, livery, van);
             return Make("Body_" + key, Get(key), parent);
         }
 
@@ -138,7 +147,7 @@ namespace BharatRailSim.Train
             hasBoards = true;
             foreach (var kv in built)
             {
-                if (kv.Value.texture == null) continue;
+                if (kv.Value.texture == null || VanModels.IsVanKey(kv.Key)) continue; // no destination boards on the vans
                 var old = kv.Value.texture;
                 kv.Value.texture = SideTexture(kv.Key);
                 kv.Value.material.mainTexture = kv.Value.texture;
@@ -163,6 +172,7 @@ namespace BharatRailSim.Train
         /// <summary>Destroy every cached mesh, material and texture (e.g. when leaving the driving scene).</summary>
         public static void ReleaseAll()
         {
+            VanModels.ReleaseAll();
             foreach (var v in built.Values)
             {
                 if (v.mesh != null) UnityEngine.Object.Destroy(v.mesh);
@@ -243,12 +253,16 @@ namespace BharatRailSim.Train
             SideVariant sv = SideVariants[key];
             int[] l = Liveries[sv.livery];
             CoachCanvas c;
-            if (sv.type == "lhb")
+            if (VanModels.IsVanKey(key)) c = VanModels.PaintVan(VanSpecOf(key));
+            else if (key == "vb-white")
+                c = CoachTextures.PaintLhb(l[1], l[1], sv.label, hasBoards ? boards.route : new[] { "NEW DELHI", "GHAZIABAD" },
+                    hasBoards ? boards.routeHi : "नई दिल्ली ⇄ गाज़ियाबाद", stripe: l[0]);
+            else if (sv.type == "lhb")
                 c = hasBoards
                     ? CoachTextures.PaintLhb(l[0], l[1], sv.label, boards.route, boards.routeHi)
                     : CoachTextures.PaintLhb(l[0], l[1], sv.label, new[] { "NEW DELHI", "GHAZIABAD" }, "नई दिल्ली ⇄ गाज़ियाबाद");
             else
-                c = CoachTextures.PaintIcf(l[0], l[1], hasBoards ? boards.codes : "GZB ⇄ NDLS", key.EndsWith("-slr"));
+                c = CoachTextures.PaintIcf(l[0], l[1], hasBoards ? boards.codes : "GZB ⇄ NDLS");
             return CoachTextures.ToTexture(c, "CoachSide_" + key);
         }
 
@@ -262,6 +276,7 @@ namespace BharatRailSim.Train
             if (key == "boxn") Boxn(b);
             else if (key.StartsWith("proxy-")) WagonProxy(b, key.Substring(6));
             else if (key.StartsWith("rear-")) RearEnd(b, key.Substring(5));
+            else if (VanModels.IsVanKey(key)) VanModels.FarBody(b, VanSpecOf(key), key);
             else
             {
                 if (!SideVariants.TryGetValue(key, out var sv)) sv = SideVariants["lhb-red"];
@@ -302,16 +317,20 @@ namespace BharatRailSim.Train
         }
 
         /// <summary>Web buildShell: textured side panels + painted end walls + roof (roof details by the caller).</summary>
-        private static void Shell(MeshData b, float length, float bottom, float top, float bandTop, float rise, int roofColor, int paint, int paint2)
+        /// endColor >= 0 (vans): plain end walls, and the sides take their row of the two-row texture.
+        internal static void Shell(MeshData b, float length, float bottom, float top, float bandTop, float rise, int roofColor, int paint, int paint2, int endColor = -1)
         {
             float HL = length / 2;
             // the two side panels (PlaneGeometry): u runs left to right as seen from outside
-            b.Side(-HL, HL, bottom, top, HW);
-            b.Side(HL, -HL, bottom, top, -HW);
+            float r0 = 0, r1 = 1, l0 = 0, l1 = 1;
+            if (endColor >= 0) { VanModels.RowV(true, out r0, out r1); VanModels.RowV(false, out l0, out l1); }
+            b.Side(-HL, HL, bottom, top, HW, r0, r1);
+            b.Side(HL, -HL, bottom, top, -HW, l0, l1);
             for (int end = 1; end >= -1; end -= 2)
             {
                 float ex = end * HL;
                 float x0 = end > 0 ? ex - 0.04f : ex, x1 = end > 0 ? ex : ex + 0.04f;
+                if (endColor >= 0) { b.Box(x0, x1, bottom, top, -HW + 0.005f, HW - 0.005f, endColor); continue; }
                 b.Box(x0, x1, bandTop, top, -HW + 0.005f, HW - 0.005f, paint);    // end walls, upper part (body colour)
                 b.Box(x0, x1, bottom, bandTop, -HW + 0.005f, HW - 0.005f, paint2); // end walls, lower part (second colour)
             }
@@ -331,7 +350,12 @@ namespace BharatRailSim.Train
         {
             const float L = CoachTextures.LhbLength, top = CoachTextures.LhbTop, rise = 0.39f;
             Shell(b, L, CoachTextures.LhbBottom, top, 1.79f, rise, 0xbcc1c5, paint, paint2);
-            float HL = L / 2, crown = top + rise;
+            LhbRoof(b, L / 2, top + rise);
+        }
+
+        /// <summary>Web lhbRoof: two AC packages and the hatches between them (coaches and vans alike).</summary>
+        internal static void LhbRoof(MeshData b, float HL, float crown)
+        {
             foreach (float x in new[] { -HL + 3.0f, HL - 3.0f })
             {
                 b.Box(x - 1.3f, x + 1.3f, crown - 0.08f, crown + 0.26f, -0.95f, 0.95f, 0xd0d3d6); // AC package (RMPU)
@@ -349,8 +373,9 @@ namespace BharatRailSim.Train
             for (double x = -HL + 1.6; x < HL - 1.2; x += 2.15) b.Cylinder(0.2f, 0.16f, 0.14f, 'y', 10, (float)x, crown + 0.04f, 0, 0x8f8c84); // ventilators
         }
 
-        /// <summary>Web buildCoachExtras(gap, length, type): everything under and between the coach bodies.</summary>
-        private static void CoachExtras(MeshData b, float gap, float length, bool icf)
+        /// <summary>Web buildCoachExtras(gap, length, type): everything under and between the coach bodies.
+        /// closedEnd (+1/-1, a van's outer end): no gangway there.</summary>
+        internal static void CoachExtras(MeshData b, float gap, float length, bool icf, int closedEnd = 0)
         {
             float HL = length / 2;
             const float L = CoachBodyLift;
@@ -391,6 +416,7 @@ namespace BharatRailSim.Train
                     Span(-0.1f, reach, L + 0.03f, L + 0.23f, -0.16f, 0.16f, 0x1f2022);        // CBC coupler
                     Span(reach - 0.06f, reach, L - 0.02f, L + 0.28f, -0.24f, 0.24f, 0x1f2022); // coupler head
                 }
+                if (end == closedEnd) continue;
                 // gangway: rubber bellows with fold ridges, meeting the neighbouring coach
                 float vw = icf ? 0.55f : 0.66f; // vestibule half-width
                 Span(-0.05f, reach, L + 0.3f, L + 2.45f, -vw, vw, 0x151515);
@@ -578,15 +604,25 @@ namespace BharatRailSim.Train
             }
 
             /// <summary>One textured side panel at z, from x = xLeft (u = 0) to xRight (u = 1).</summary>
-            public void Side(float xLeft, float xRight, float bottom, float top, float z)
+            public void Side(float xLeft, float xRight, float bottom, float top, float z, float v0 = 0, float v1 = 1)
             {
                 var col = new Color32(255, 255, 255, 255);
                 Vector3 n = new Vector3(0, 0, z > 0 ? 1 : -1);
-                int i = Vert(new Vector3(xLeft, bottom, z), n, col, new Vector2(0, 0));
-                Vert(new Vector3(xRight, bottom, z), n, col, new Vector2(1, 0));
-                Vert(new Vector3(xRight, top, z), n, col, new Vector2(1, 1));
-                Vert(new Vector3(xLeft, top, z), n, col, new Vector2(0, 1));
+                int i = Vert(new Vector3(xLeft, bottom, z), n, col, new Vector2(0, v0));
+                Vert(new Vector3(xRight, bottom, z), n, col, new Vector2(1, v0));
+                Vert(new Vector3(xRight, top, z), n, col, new Vector2(1, v1));
+                Vert(new Vector3(xLeft, top, z), n, col, new Vector2(0, v1));
                 Tri(i, i + 1, i + 2); Tri(i, i + 2, i + 3);
+            }
+
+            /// <summary>A textured quad seen from outside: top left, top right, bottom left, bottom right (web frame).</summary>
+            public void TexQuad(Vector3 tl, Vector3 tr, Vector3 bl, Vector3 br, Vector2 uTl, Vector2 uTr, Vector2 uBl, Vector2 uBr)
+            {
+                var col = new Color32(255, 255, 255, 255);
+                Vector3 n = Vector3.Cross(bl - tl, tr - tl).normalized;
+                int i = Vert(tl, n, col, uTl);
+                Vert(tr, n, col, uTr); Vert(bl, n, col, uBl); Vert(br, n, col, uBr);
+                Tri(i, i + 2, i + 1); Tri(i + 2, i + 3, i + 1);
             }
 
             private void BoxCorners(Vector3[] p, Color32 col)

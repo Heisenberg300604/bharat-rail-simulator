@@ -42,6 +42,37 @@ namespace BharatRailSim.Core
         public RouteThemeJson theme;
         public RouteRailJointsJson railJoints;
         public RouteTimetableRowJson[] timetable;
+        public RouteExtraLineJson[] extraLines;      // MT1: third/fourth running lines (Rich scenery only)
+        public RouteExtraTrainJson[] extraTraffic;   // MT2/MT3: the trains on them
+    }
+
+    /// <summary>MT1: an extra running line; from/to = the fully diverged stretch (a 260 m fan lies outside each end).</summary>
+    [Serializable]
+    public class RouteExtraLineJson
+    {
+        public string side; // "up" (left of the up main, lat 9) | "down" (right of the down main, lat -14.3)
+        public float from;
+        public float to;
+    }
+
+    /// <summary>MT2/MT3: a train on extraLines[line]. dir +1 runs up, -1 down; lat = the line's offset.</summary>
+    [Serializable]
+    public class RouteExtraTrainJson
+    {
+        public int line;
+        public string id;
+        public string type;
+        public string livery;
+        public string loco;
+        public int coaches;
+        public float maxKmh;
+        public float departAt;
+        public float startFront;
+        public float stopFront;
+        public bool vanish;
+        public string appear;
+        public int dir;
+        public float lat;
     }
 
     [Serializable]

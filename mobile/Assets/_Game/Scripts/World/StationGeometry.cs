@@ -64,6 +64,8 @@ namespace BharatRailSim.World
         public string[] sheds;
         public double otherPfLength;    // 0 = none
         public double ghatEnd;          // 0 = none
+        public string size;             // "major" | "halt"
+        public double crowd = double.NaN; // station.crowd; NaN = none
 
         public bool HasFood => !string.IsNullOrEmpty(foodEn) || !string.IsNullOrEmpty(foodHi);
 
@@ -92,6 +94,7 @@ namespace BharatRailSim.World
                 sheds = s.sheds,
                 otherPfLength = R3(s.otherPfLength),
                 ghatEnd = s.ghatEnd,
+                size = s.size, crowd = R3(s.crowd),
             };
             st.platforms = new StationPlatformInput[pfs.Length];
             for (int i = 0; i < pfs.Length; i++)
@@ -160,6 +163,8 @@ namespace BharatRailSim.World
         public readonly List<Rect> rects = new List<Rect>();
         public bool threeLines;      // regional line on the board
         public bool mslStrip;
+        /// <summary>ST3 coach guidance per platform; empty without indicators.</summary>
+        public List<CoachGuidance> guidance = new List<CoachGuidance>();
 
         private int px, py, rowH;
 
@@ -194,10 +199,55 @@ namespace BharatRailSim.World
             a.Pack("book", 512, 128);
             if (st.HasFood) a.Pack("food", 1024, 256);
             if (st.signature == "igatpuri") a.Pack("brake", 512, 256);
+            // ST3: one cell per platform's train number and per coach code (web: Object.entries order)
+            a.guidance = CoachGuidance.For(st);
+            foreach (var cg in a.guidance)
+            {
+                a.Pack("cgTrain:" + cg.platform, 192, 96);
+                foreach (var code in cg.codes) if (!a.TryGet("cg:" + code, out _)) a.Pack("cg:" + code, 192, 96);
+            }
             int H = 0;
             foreach (var r in a.rects) H = Math.Max(H, r.y + r.h);
             a.height = (int)Math.Ceiling(H / 64.0) * 64;
             return a;
+        }
+    }
+
+    /// <summary>ST3 coach guidance display boards (web stationSigns.js coachGuidance): the train due at a platform and
+    /// the coach that stops under each board. Trains, numbers and rake orders are the game's own.</summary>
+    public sealed class CoachGuidance
+    {
+        public string platform, train;
+        public string[] codes;
+
+        static readonly string[][] RAKES =
+        {
+            new[] { "EOG", "GEN", "GEN", "S1", "S2", "S3", "S4", "S5", "S6", "PC", "B1", "B2", "B3", "B4", "B5", "A1", "A2", "H1", "GEN", "GEN", "SLR" },
+            new[] { "EOG", "H1", "A1", "A2", "A3", "A4", "PC", "B1", "B2", "B3", "B4", "B5", "B6", "B7", "B8", "B9", "B10", "EOG" },
+            new[] { "EOG", "E1", "C1", "C2", "C3", "C4", "C5", "C6", "C7", "C8", "C9", "C10", "EOG" },
+        };
+        static readonly string[] PREFIX = { "12", "12", "22", "20", "11" };
+
+        public static List<CoachGuidance> For(StationInput st)
+        {
+            var list = new List<CoachGuidance>();
+            if (!StationAmenities.For(st.category).indicators) return list;
+            foreach (var pf in st.platforms)
+            {
+                var r = StationPlan.SeededRandom(StationPlan.HashSeed("st3:" + st.id + ":" + pf.id));
+                string[] rake = RAKES[(int)Math.Floor(r() * RAKES.Length)];
+                string train = PREFIX[(int)Math.Floor(r() * PREFIX.Length)];
+                train += (100 + (int)Math.Floor(r() * 900)).ToString(CultureInfo.InvariantCulture);
+                var codes = (string[])rake.Clone();
+                if (r() >= 0.5) Array.Reverse(codes);
+                list.Add(new CoachGuidance { platform = pf.id, train = train, codes = codes });
+            }
+            // a JS object lists its whole-number keys first, in ascending order, then the others as added
+            var sorted = new List<CoachGuidance>();
+            foreach (var c in list) if (int.TryParse(c.platform, NumberStyles.None, CultureInfo.InvariantCulture, out _)) sorted.Add(c);
+            sorted.Sort((a, b) => int.Parse(a.platform, CultureInfo.InvariantCulture).CompareTo(int.Parse(b.platform, CultureInfo.InvariantCulture)));
+            foreach (var c in list) if (!sorted.Contains(c)) sorted.Add(c);
+            return sorted;
         }
     }
 
@@ -333,7 +383,7 @@ namespace BharatRailSim.World
             => list.Add(new StationLight { x = (float)x, y = (float)y, z = (float)z, small = small });
 
         /// <summary>Web addSign.</summary>
-        private static void Sign(StationModel m, string key, double w, double h, double x, double y, double z, double rotY, bool dbl, bool disc = false, double gap = 0.02)
+        private static void Sign(StationModel m, string key, double w, double h, double x, double y, double z, double rotY, bool dbl, bool disc = false, double gap = 0.02, string mat = "signs")
         {
             if (m.atlas == null || !m.atlas.TryGet(key, out var r)) return;
             double W = StationSignLayout.Width, H = m.atlas.height;
@@ -343,8 +393,8 @@ namespace BharatRailSim.World
                 double a = rotY + flip * PI;
                 double off = flip == 1 ? -gap : gap;
                 double sx = x + Math.Sin(rotY) * off, sz = z + Math.Cos(rotY) * off;
-                m.b.SignFace(disc, w, h, sx, y, sz, a, u0, u1, vBot, vTop, DiscSegments);
-                m.signs.Add(new StationSign { key = key, disc = disc, w = (float)w, h = (float)(disc ? w : h), x = (float)sx, y = (float)y, z = (float)sz, rotY = (float)a });
+                m.b.SignFace(disc, w, h, sx, y, sz, a, u0, u1, vBot, vTop, DiscSegments, mat);
+                if (mat == "signs") m.signs.Add(new StationSign { key = key, disc = disc, w = (float)w, h = (float)(disc ? w : h), x = (float)sx, y = (float)y, z = (float)sz, rotY = (float)a });
             }
         }
 
@@ -384,14 +434,29 @@ namespace BharatRailSim.World
             b.Box(x - 0.95, x + 0.95, PT + 0.65, PT + 0.82, zm - 0.05, zm + 0.05, 0xab6b34);
         }
 
-        private static void GuidanceBoard(StationModel m, double x, double zm)
+        private static void GuidanceBoard(StationModel m, double x, double zm, CoachGuidance cg = null, int k = 0)
         {
             var b = m.b;
             b.Box(x - 0.03, x + 0.03, CanopyH - 1.1, CanopyH, zm - 0.4, zm - 0.35, 0x222222);
             b.Box(x - 0.03, x + 0.03, CanopyH - 1.1, CanopyH, zm + 0.35, zm + 0.4, 0x222222);
             b.Box(x - 0.45, x + 0.45, CanopyH - 1.42, CanopyH - 1.1, zm - 0.7, zm + 0.7, 0x141414);
-            b.Box(x - 0.43, x + 0.43, CanopyH - 1.4, CanopyH - 1.12, zm - 0.72, zm - 0.69, 0xff9500, "lamp");
-            b.Box(x - 0.43, x + 0.43, CanopyH - 1.4, CanopyH - 1.12, zm + 0.69, zm + 0.72, 0xff9500, "lamp");
+            if (cg != null)
+            {
+                // ST3: dark LED face with the train number (left) and the coach that stops here (right); blank beyond the rake
+                b.Box(x - 0.43, x + 0.43, CanopyH - 1.4, CanopyH - 1.12, zm - 0.72, zm + 0.72, 0x0b0b0b);
+                if (k < cg.codes.Length)
+                    foreach (int s in new[] { -1, 1 })
+                    {
+                        double rotY = s > 0 ? 0 : PI, dir = Math.Cos(rotY), zf = zm + s * 0.725;
+                        Sign(m, "cgTrain:" + cg.platform, 0.4, 0.2, x - dir * 0.21, CanopyH - 1.26, zf, rotY, false, false, 0.004, "led");
+                        Sign(m, "cg:" + cg.codes[k], 0.4, 0.2, x + dir * 0.21, CanopyH - 1.26, zf, rotY, false, false, 0.004, "led");
+                    }
+            }
+            else
+            {
+                b.Box(x - 0.43, x + 0.43, CanopyH - 1.4, CanopyH - 1.12, zm - 0.72, zm - 0.69, 0xff9500, "lamp");
+                b.Box(x - 0.43, x + 0.43, CanopyH - 1.4, CanopyH - 1.12, zm + 0.69, zm + 0.72, 0xff9500, "lamp");
+            }
             Light(m.lights.boards, x, CanopyH - 1.26, zm - 0.78);
             Light(m.lights.boards, x, CanopyH - 1.26, zm + 0.78);
         }
@@ -467,13 +532,13 @@ namespace BharatRailSim.World
                 }
                 for (double x = -canopyLen / 2 + 15; x < canopyLen / 2; x += 28)
                 {
-                    m.floor.seats.Add(new Vector2((float)x, (float)zm));
+                    m.floor.seats.Add(new StationFloor.Spot(x, zm));
                     Bench(b, x, zm);
                 }
                 for (double x = -canopyLen / 2 + 18; x < canopyLen / 2; x += 24) GuidanceBoard(m, x, zm);
                 PlatformClock(b, zm);
                 const double stallX = -28;
-                m.floor.stalls.Add(new Vector2((float)stallX, (float)zm));
+                m.floor.stalls.Add(new StationFloor.Spot(stallX, zm));
                 ChaiStall(b, stallX, zm);
                 WaterBooth(b, 35, zm);
                 for (double x = -L / 2 + 12; x < L / 2; x += 24)
@@ -536,12 +601,12 @@ namespace BharatRailSim.World
                 b.Box(fobX - 0.3, fobX + 0.3, PT, FobDeck, zm - 0.3, zm + 0.3, canopyCol);
                 double len = Math.Sqrt(run * run + (FobDeck - PT) * (FobDeck - PT));
                 double ang = Math.Atan2(FobDeck - PT, run);
-                m.floor.blocks.Add(new Vector4((float)(fobX - 2 - run), (float)(fobX - 1.7), (float)(zm + 0.5), (float)(zm + 2.7)));
+                m.floor.blocks.Add(new StationFloor.Block((fobX - 2 - run), (fobX - 1.7), (zm + 0.5), (zm + 2.7)));
                 b.RotBox(len, 0.3, 2.2, fobX - 2 - run / 2, (PT + FobDeck) / 2, zm + 1.6, 0, 0, ang, 0xbfb7a8);
                 if (escalators && Math.Abs(pf.lb - pf.la) >= 7.5)
                 {
                     Escalator(b, fobX - 2, zm - 1.7, FobDeck);
-                    m.floor.blocks.Add(new Vector4((float)(fobX - 3 - (FobDeck - PT) * 1.73), (float)(fobX - 1), (float)(zm - 2.5), (float)(zm - 0.9)));
+                    m.floor.blocks.Add(new StationFloor.Block((fobX - 3 - (FobDeck - PT) * 1.73), (fobX - 1), (zm - 2.5), (zm - 0.9)));
                 }
             }
         }
@@ -610,6 +675,213 @@ namespace BharatRailSim.World
             public StationModel m; public StationMeshBuilder b; public StationInput station;
             public double L, zBack, zRight, fobX, fobX2;
             public double[] platformZs;
+        }
+
+        /// <summary>ST1 clutter and ST2 platform life (fans, bins, trolleys, luggage, dogs, handcarts). Off on the Low tier.</summary>
+        public static bool Clutter = true;
+
+        // ST1 platform clutter (web stationBuild.js); numbers and places are game assumptions
+        private static void PlatformClutter(StationModel m, int i, double x0, double x1, double C, double zm, double width, Func<double, double, bool> free)
+        {
+            var b = m.b;
+            var r1 = SeededRandom(HashSeed("st1:" + m.input.id + ":" + i.ToString(CultureInfo.InvariantCulture)));
+            // ceiling fans in every other canopy bay, one or two across the platform
+            double[] fanZ = width > 7 ? new[] { zm - width / 4, zm + width / 4 } : new[] { zm + 1.2 };
+            for (double x = -C / 2 + 5; x < C / 2; x += 20)
+                foreach (double fz in fanZ)
+                {
+                    b.Box(x - 0.02, x + 0.02, CanopyH - 0.75, CanopyH, fz - 0.02, fz + 0.02, 0x3b3b3b); // down-rod
+                    b.Cyl(0.11, 0.14, x, CanopyH - 0.8, fz, 0xe9e6dc, 10);
+                    for (int k = 0; k < 3; k++)
+                    {
+                        double a = k * 2 * PI / 3 + x * 0.37;
+                        b.RotBox(0.62, 0.015, 0.11, x + Math.Cos(a) * 0.42, CanopyH - 0.84, fz + Math.Sin(a) * 0.42, 0, -a, 0, 0xece9df);
+                    }
+                }
+            // twin dustbins (green wet, blue dry) beside every other canopy post
+            for (double x = -C / 2 + 10; x < C / 2 - 1; x += 20)
+            {
+                double bx = x + 0.55;
+                if (!free(bx, 0.6)) continue;
+                for (int e = 0; e < 2; e++)
+                {
+                    double dz = e == 0 ? 0.45 : 0.98;
+                    b.Box(bx - 0.22, bx + 0.22, PT, PT + 0.72, zm + dz - 0.22, zm + dz + 0.22, e == 0 ? 0x2e7d32 : 0x1f5aa8);
+                    b.Box(bx - 0.24, bx + 0.24, PT + 0.72, PT + 0.78, zm + dz - 0.24, zm + dz + 0.24, 0x2a2a2a); // lid
+                }
+                b.Box(bx - 0.03, bx + 0.03, PT, PT + 0.78, zm + 0.69, zm + 0.74, 0x555555); // the stand
+            }
+            // iron parcel trolleys beyond the canopy, some loaded with gunny bags and cartons
+            void Trolley(double x, double z, bool load)
+            {
+                b.Box(x - 1.25, x + 1.25, PT + 0.38, PT + 0.45, z - 0.6, z + 0.6, 0x4a4d50); // deck
+                foreach (int s in new[] { -1, 1 })
+                {
+                    b.Box(x - 1.25, x + 1.25, PT + 0.45, PT + 0.62, z + s * 0.6 - 0.03, z + s * 0.6 + 0.03, 0x4a4d50); // side rail
+                    foreach (double wx in new[] { -0.85, 0.85 }) b.Cyl(0.17, 0.08, x + wx, PT + 0.19, z + s * 0.5, 0x1e1e1e, 10, 'z');
+                }
+                b.Box(x + 1.25, x + 1.32, PT + 0.45, PT + 1.05, z - 0.55, z + 0.55, 0x4a4d50); // handle frame
+                m.floor.blocks.Add(new StationFloor.Block((x - 1.3), (x + 1.35), (z - 0.65), (z + 0.65)));
+                if (!load) return;
+                int n = 3 + (int)Math.Floor(r1() * 4);
+                for (int k = 0; k < n; k++)
+                {
+                    double lx = x - 0.85 + (k % 3) * 0.85;
+                    double lz = z + (k < 3 ? -0.27 : 0.27);
+                    double h = 0.35 + r1() * 0.25;
+                    bool bag = r1() < 0.6;
+                    b.Box(lx - 0.36, lx + 0.36, PT + 0.45, PT + 0.45 + h, lz - 0.26, lz + 0.26, bag ? (r1() < 0.5 ? 0xc7b48a : 0xb8a57c) : 0xa8743f);
+                }
+                if (r1() < 0.5) b.Box(x - 0.5, x + 0.4, PT + 0.95, PT + 1.3, z - 0.3, z + 0.3, 0xd6d1c4); // a white bale on top
+            }
+            for (int e = 0; e < 2; e++)
+            {
+                double a = e == 0 ? x0 + 12 : C / 2 + 6, c = e == 0 ? -C / 2 - 6 : x1 - 12;
+                if (c - a < 6) continue;
+                int count = 1 + (int)Math.Floor(r1() * 2);
+                for (int k = 0; k < count; k++)
+                {
+                    double tx = a + r1() * (c - a);
+                    double tz = zm + (r1() - 0.5) * Math.Max(0, width - 4);
+                    Trolley(tx, tz, r1() < 0.7);
+                    if (r1() < 0.6)
+                        for (int j = 0; j < 4; j++)
+                        {
+                            double px = tx - 0.8 + j * 0.55;
+                            b.Box(px - 0.25, px + 0.25, PT, PT + 0.35 + (j % 2) * 0.3, tz + 0.9, tz + 1.4, j % 2 != 0 ? 0xb8a57c : 0x9c6a3a);
+                        }
+                }
+            }
+        }
+
+        private static readonly int[] Shawls = { 0x7a2e2e, 0x3b4f7a, 0x5b6b3a, 0x8a6a3a, 0x4a3a5a, 0x9a8a70 };
+        private static readonly int[] DogCols = { 0xb78a55, 0xc9a06a, 0x2a2522, 0x8a6a48, 0xd8c3a0 };
+        private static readonly int[] Goods = { 0xe8a33a, 0xd64a2a, 0x7cae3a, 0xc9a06a, 0xe8d27a };
+
+        // ST2 platform life (web stationBuild.js): luggage heaps, sleepers in shawls, stray dogs, a vendor's handcart
+        private static void PlatformLife(StationModel m, int i, double x0, double x1, double z0, double z1, double C, double zm, double width,
+            List<double> trackZ, Func<double, double, bool> free, List<double[]> reserved)
+        {
+            var b = m.b;
+            var floor = m.floor;
+            var r2 = SeededRandom(HashSeed("st2:" + m.input.id + ":" + i.ToString(CultureInfo.InvariantCulture)));
+            bool Clear(double x, double z, double hx, double hz)
+            {
+                foreach (var q in floor.blocks)
+                    if (x + hx > q.x - 0.4 && x - hx < q.y + 0.4 && z + hz > q.z - 0.4 && z - hz < q.w + 0.4) return false;
+                return true;
+            }
+            bool OnTrack(double e)
+            {
+                foreach (double tz in trackZ) if (Math.Abs(tz - e) < 2.5) return true;
+                return false;
+            }
+            void Block(double a, double c, double d, double e) => floor.blocks.Add(new StationFloor.Block(a, c, d, e));
+            // well behind the yellow line where a track runs along the edge, close to a wall otherwise
+            double zLo = z0 + (OnTrack(z0) ? 2.3 : 1.1), zHi = z1 - (OnTrack(z1) ? 2.3 : 1.1);
+            double PickZ() => zLo + r2() * Math.Max(0, zHi - zLo);
+            int Shawl() => Shawls[(int)Math.Floor(r2() * Shawls.Length)];
+            // families camped on the floor with their luggage (bedroll, steel trunk, cloth bundles)
+            double camps = JsRound((C / 60) * (0.6 + r2() * 0.8));
+            for (int k = 0; k < camps; k++)
+            {
+                double x = -C / 2 + 6 + r2() * (C - 12);
+                double z = PickZ();
+                if (!Clear(x, z, 1.2, 0.9) || !free(x, 1.2)) continue;
+                b.Box(x - 0.45, x + 0.45, PT, PT + 0.42, z - 0.28, z + 0.28, r2() < 0.5 ? 0x2f4a6a : 0x3a3a3a); // steel trunk
+                b.Box(x - 0.47, x + 0.47, PT + 0.3, PT + 0.33, z - 0.3, z + 0.3, 0x9aa0a6); // its band
+                b.Cyl(0.17, 0.8, x + 0.05, PT + 0.59, z, Shawl(), 8, 'x'); // bedroll on top
+                for (int j = 0; j < 2; j++)
+                {
+                    double bx = x + 0.7 + j * 0.42;
+                    int col = Shawl();
+                    b.Sphere(0.2, 8, 6, 0, PI, bx, PT + 0.16, z + (r2() - 0.5) * 0.3, col, 0.75); // cloth bundles
+                }
+                Block(x - 0.5, x + 1.2, z - 0.35, z + 0.35);
+                // who sits here: one on the trunk, one or two on the floor beside it
+                int o = r2() < 0.5 ? 1 : -1;
+                floor.squats.Add(new StationFloor.Squat { x = (x - 0.1), z = z, side = o, onLuggage = true });
+                int n = 1 + (int)Math.Floor(r2() * 2);
+                for (int j = 0; j < n; j++) floor.squats.Add(new StationFloor.Squat { x = (x - 0.4 + j * 0.8), z = (z + o * 0.85), side = -o });
+            }
+            // sleepers, wrapped head to foot in a shawl
+            int sleepers = (int)Math.Floor(r2() * 3);
+            for (int k = 0; k < sleepers; k++)
+            {
+                double x = -C / 2 + 6 + r2() * (C - 12);
+                var walls = new List<double>();
+                if (!OnTrack(z0)) walls.Add(z0 + 1.15);
+                if (!OnTrack(z1)) walls.Add(z1 - 1.15);
+                double z = walls.Count > 0 ? walls[(int)Math.Floor(r2() * walls.Count)] : zm + (r2() < 0.5 ? -0.75 : 0.75);
+                if (z < zLo - 0.2 || z > zHi + 0.2 || !Clear(x, z, 1.1, 0.4)) continue;
+                int col = Shawl();
+                b.CylLying(0.15, 0.17, 0.85, 8, x - 0.45, PT + 0.15, z + 0.06, 0.85, col); // legs
+                b.Sphere(0.24, 8, 6, 0, PI, x + 0.02, PT + 0.2, z, col, 0.95, 1.1, 0.85); // hip
+                b.Sphere(0.22, 8, 6, 0, PI, x + 0.5, PT + 0.21, z, col, 0.95, 1.2, 1); // shoulders
+                b.Sphere(0.14, 8, 6, 0, PI, x + 0.86, PT + 0.25, z, col); // covered head
+                b.Box(x + 0.72, x + 1.1, PT, PT + 0.14, z - 0.2, z + 0.2, 0x6b5a44); // bag for a pillow
+                b.Box(x - 0.95, x - 0.6, PT, PT + 0.08, z - 0.12, z + 0.12, 0x2a2a2a); // chappals by the feet
+                Block(x - 1.0, x + 1.05, z - 0.3, z + 0.3);
+            }
+            // stray dogs: curled up asleep, or standing about
+            int dogs = (int)Math.Floor(r2() * 3);
+            for (int k = 0; k < dogs; k++)
+            {
+                double x = x0 + 8 + r2() * (x1 - x0 - 16);
+                double z = PickZ();
+                if (!Clear(x, z, 0.6, 0.6)) continue;
+                int col = DogCols[(int)Math.Floor(r2() * 5)];
+                double yaw = r2() * PI * 2, cy = Math.Cos(yaw), sy = Math.Sin(yaw);
+                // parts sit in the dog's own frame (+x = nose), turned by yaw
+                double X(double lx, double lz) => x + cy * lx + sy * lz;
+                double Z(double lx, double lz) => z - sy * lx + cy * lz;
+                void Ell(double rx, double ry, double rz, double lx, double ly, double lz) =>
+                    b.Sphere(1, 8, 6, 0, PI, X(lx, lz), PT + ly, Z(lx, lz), col, ry, rx, rz, yaw);
+                if (r2() < 0.6)
+                {
+                    Ell(0.34, 0.15, 0.26, 0, 0.14, 0);
+                    Ell(0.13, 0.09, 0.1, 0.2, 0.2, 0.18);
+                    Ell(0.05, 0.05, 0.14, -0.2, 0.08, 0.2); // tail curled round
+                }
+                else
+                {
+                    for (int l = 0; l < 4; l++)
+                    {
+                        double lx = l < 2 ? -0.2 : 0.2, lz = l % 2 == 0 ? -0.07 : 0.07;
+                        b.RotBox(0.06, 0.32, 0.06, X(lx, lz), PT + 0.16, Z(lx, lz), 0, yaw, 0, col);
+                    }
+                    Ell(0.3, 0.12, 0.11, 0, 0.4, 0); // body
+                    Ell(0.07, 0.08, 0.07, 0.3, 0.48, 0); // neck
+                    Ell(0.11, 0.08, 0.08, 0.38, 0.55, 0); // head
+                    b.RotBox(0.1, 0.05, 0.06, X(0.49, 0), PT + 0.53, Z(0.49, 0), 0, yaw, 0, col); // muzzle
+                    foreach (double ez in new[] { -0.04, 0.04 }) b.Cone(0.03, 0.08, 4, X(0.35, ez), PT + 0.65, Z(0.35, ez), yaw, col); // ears
+                    b.CylArc(0.02, 0.025, 0.3, 5, 0, PI * 2, X(-0.4, 0), PT + 0.5, Z(-0.4, 0), 0, yaw, -0.9, col); // tail up
+                }
+                Block(x - 0.5, x + 0.5, z - 0.5, z + 0.5);
+            }
+            // a vendor's handcart on the bigger platforms, at the edge of the canopy
+            if (width >= 6 && r2() < 0.75)
+            {
+                int end = r2() < 0.5 ? -1 : 1;
+                double x = double.NaN;
+                for (int t = 0; t < 12 && double.IsNaN(x); t++)
+                {
+                    double cx = end * (C / 2 - 3 - t * 2.5) * (t % 2 != 0 ? -1 : 1);
+                    if (free(cx, 1.6) && Clear(cx, zm, 1.05, 0.7)) x = cx;
+                }
+                if (double.IsNaN(x)) return;
+                foreach (int s in new[] { -1, 1 }) b.Cyl(0.3, 0.05, x - 0.3, PT + 0.3, zm + s * 0.62, 0x222222, 12, 'z');
+                b.Box(x + 0.85, x + 0.95, PT, PT + 0.55, zm - 0.05, zm + 0.05, 0x4a3a2a); // stand leg
+                b.Box(x - 1.0, x + 1.0, PT + 0.55, PT + 0.66, zm - 0.55, zm + 0.55, 0x7a5232); // deck
+                for (double gx = -0.8; gx <= 0.81; gx += 0.4)
+                    foreach (double gz in new[] { -0.3, 0, 0.3 })
+                        b.Box(x + gx - 0.17, x + gx + 0.17, PT + 0.66, PT + 0.8 + r2() * 0.1, zm + gz - 0.13, zm + gz + 0.13, Goods[(int)Math.Floor(r2() * Goods.Length)]);
+                b.Box(x - 1.0, x - 0.95, PT + 0.66, PT + 2.0, zm - 0.03, zm + 0.03, 0x555555); // umbrella pole
+                b.Cyl(0, 0.35, x - 0.97, PT + 2.15, zm, r2() < 0.5 ? 0xc62828 : 0x1f5aa8, 10, 'y', 1.0, 0.05);
+                Block(x - 1.05, x + 1.05, zm - 0.7, zm + 0.7);
+                floor.stalls.Add(new StationFloor.Spot(x, zm));
+                reserved.Add(new[] { x - 1.3, x + 1.3 });
+            }
         }
 
         /// <summary>Web buildRealStation(station, atlas, { modelBuilding: false }).</summary>
@@ -720,7 +992,7 @@ namespace BharatRailSim.World
                 {
                     double sx = bay(-25);
                     ChaiStall(b, sx, zm);
-                    m.floor.stalls.Add(new Vector2((float)sx, (float)zm));
+                    m.floor.stalls.Add(new StationFloor.Spot(sx, zm));
                     if (st.HasFood)
                     {
                         b.Box(sx - 1.7, sx - 1.6, PT + 2.45, PT + 3.4, zm - 0.05, zm + 0.05, 0x333333);
@@ -735,6 +1007,13 @@ namespace BharatRailSim.World
                         if (!inCanopy(x, 4) || !free(x, 1.8)) continue;
                         WaterBooth(b, x, zm);
                         reserved.Add(new[] { x - 1.9, x + 1.9 });
+                        // ST1: a stainless-steel water cooler beside the booth
+                        if (free(x + 2.6, 0.5))
+                        {
+                            b.Box(x + 2.2, x + 2.95, PT, PT + 1.35, zm - 0.35, zm + 0.35, 0xc3c8cc);
+                            b.Box(x + 2.15, x + 2.2, PT + 0.85, PT + 0.95, zm - 0.25, zm + 0.25, 0x8d949b); // taps panel
+                            reserved.Add(new[] { x + 2.1, x + 3.05 });
+                        }
                     }
                 }
                 else
@@ -747,12 +1026,22 @@ namespace BharatRailSim.World
                 for (double x = -C / 2 + 5; x < C / 2; x += am.benchEvery)
                 {
                     if (!free(x, 1.2)) continue;
-                    m.floor.seats.Add(new Vector2((float)x, (float)zm));
+                    m.floor.seats.Add(new StationFloor.Spot(x, zm));
                     Bench(b, x, zm);
+                }
+                if (!country && Clutter)
+                {
+                    PlatformClutter(m, i, x0, x1, C, zm, width, free);
+                    PlatformLife(m, i, x0, x1, z0, z1, C, zm, width, trackZ, free, reserved);
                 }
                 // coach guidance display boards (NSG-1–3: electronic train indicators)
                 if (am.indicators)
-                    for (double x = -C / 2 + 18; x < C / 2; x += 24) GuidanceBoard(m, x, zm);
+                {
+                    CoachGuidance cg = null;
+                    foreach (var g in m.atlas.guidance) if (g.platform == pf.id) cg = g;
+                    int k = 0;
+                    for (double x = -C / 2 + 18; x < C / 2; x += 24, k++) GuidanceBoard(m, x, zm, cg, k);
+                }
                 // CCTV domes along the canopy fascia (NSG-1/2)
                 if (am.cctv)
                 {

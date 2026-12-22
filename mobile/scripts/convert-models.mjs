@@ -31,7 +31,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const mobile = path.resolve(here, '..');
-const web = path.resolve(mobile, '../web');
+const web = process.env.WEB_DIR ?? path.resolve(mobile, '../web'); // see sync-shared.sh
 const SRC = path.join(web, 'public/assets/models');
 const DST = path.join(mobile, 'Assets/Resources/Models');
 // folder -> where its converted models go (see "Mobile pass" above)
@@ -39,6 +39,7 @@ const DST_OF = {
   locomotive: path.join(DST, 'Locomotive'),
   stock: path.join(DST, 'Stock'),
   station: path.join(mobile, 'Assets/_Game/Models/Station'),
+  lineside: path.join(DST, 'Lineside'), // OHE mast, signal, track machines (World/LinesideBuilder.cs)
 };
 const EXTERNAL_MIN_PX = 512;
 const { MeshoptDecoder } = await import(pathToFileURL(path.join(web, 'node_modules/three/examples/jsm/libs/meshopt_decoder.module.js')).href);
@@ -331,7 +332,7 @@ function mobilePass(json, viewData, folder, outDir, stem) {
 
 const written = new Set(); // external images written this run (stale ones are removed at the end)
 let n = 0;
-for (const folder of ['locomotive', 'stock', 'station']) {
+for (const folder of ['locomotive', 'stock', 'station', 'lineside']) {
   const from = path.join(SRC, folder);
   const to = DST_OF[folder];
   fs.mkdirSync(to, { recursive: true });

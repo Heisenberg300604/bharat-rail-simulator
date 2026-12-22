@@ -1,5 +1,5 @@
 {
-  "_generated": "2026-12-11T04:42:56.465Z",
+  "_generated": "2026-12-22T15:28:06.599Z",
   "_description": "C# simulation must produce identical outputs within 1e-6 tolerance",
   "cases": [
     {

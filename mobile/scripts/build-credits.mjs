@@ -24,7 +24,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const MOBILE = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const WEB = path.resolve(MOBILE, '..', 'web');
+const WEB = process.env.WEB_DIR ?? path.resolve(MOBILE, '..', 'web');
 const MODELS = path.join(MOBILE, 'Assets/Resources/Models');
 const AUDIO = path.join(MOBILE, 'Assets/_Game/Audio/Resources/Audio');
 const OUT = path.join(MOBILE, 'Assets/_Game/UI/Resources/Credits/credits.json');
@@ -32,7 +32,22 @@ const OUT = path.join(MOBILE, 'Assets/_Game/UI/Resources/Credits/credits.json');
 // The owner's own Blender models (web/docs/ASSET_CREDITS.md: "the owner's own model ... No third-party licence").
 const OWN_MODELS = {
   'icf-blue': 'Blue ICF coach 3D model',
+  'ohe-mast': 'OHE cantilever mast 3D model',
+  'signal-cls': 'Colour-light signal 3D model',
+  'tamping-machine': 'Track tamping machine 3D model',
+  'tower-car': 'OHE tower car 3D model',
+  'vb-cab': 'Vande Bharat driving car 3D model',
+  'vb-mid': 'Vande Bharat chair car 3D model',
+  'vb-mid-interior': 'Vande Bharat chair car interior 3D model',
+  'icf-slr': 'Blue ICF luggage and guard van (SLR) 3D model',
+  'lhb-eog': 'LHB luggage, brake and generator car 3D model',
+  'lhb-slr': 'LHB luggage, guard and second-class van (LSLRD) 3D model',
   'lhb-red': 'LHB coach 3D model (red-grey, blue-grey, Humsafar, Tejas, Duronto)',
+};
+
+// Not Creative Commons: used with the author's permission as reported by the owner (web/docs/ASSET_CREDITS.md).
+const PERMISSION_MODELS = {
+  wdm3d: "WDM-3D diesel locomotive 3D model: made by a friend of the developer, used with the author's permission.",
 };
 
 // What each shipped model is in the game (the credit keeps the source's own title as well).
@@ -135,7 +150,11 @@ for (const folder of fs.readdirSync(MODELS).sort()) {
     if (!f.endsWith('.glb')) continue;
     const id = base(f);
     const lic = path.join(dir, `${id}-LICENSE.txt`);
-    if (fs.existsSync(lic)) {
+    if (OWN_MODELS[id]) {
+      ownAssets.push(`${OWN_MODELS[id]}: designed for this game by its developer.`);
+    } else if (PERMISSION_MODELS[id]) {
+      ownAssets.push(PERMISSION_MODELS[id]);
+    } else if (fs.existsSync(lic)) {
       const c = readLicenseTxt(lic);
       if (c.licence === 'CC0 1.0') fail(`${lic}: CC0 model, add a grouping for it`);
       modelCredits.push({
@@ -150,8 +169,6 @@ for (const folder of fs.readdirSync(MODELS).sort()) {
         changes: MODEL_CHANGES,
         files: [`${folder}/${f}`],
       });
-    } else if (OWN_MODELS[id]) {
-      ownAssets.push(`${OWN_MODELS[id]}: designed for this game by its developer.`);
     } else {
       fail(`${folder}/${f} ships without ${id}-LICENSE.txt and is not one of OWN_MODELS`);
     }
@@ -164,7 +181,7 @@ for (const folder of fs.readdirSync(MODELS).sort()) {
 function tableRows(md) {
   const rows = [];
   for (const line of md.split('\n')) {
-    const m = line.match(/^\|\s*`([^`]+)`\s*\|(.*)\|\s*$/);
+    const m = line.match(/^\|\s*`([^`]+)`(?:\s*\([^|)]*\))?\s*\|(.*)\|\s*$/);
     if (!m) continue;
     const cells = m[2].split('|').map((c) => c.trim());
     const src = cells[0] || '';

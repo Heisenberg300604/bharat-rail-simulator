@@ -38,7 +38,7 @@ namespace BharatRailSim.Tests
         public int[] peopleIndex;
     }
     [Serializable] public class ScPlace { public int i, near, verts; public double x, y, z, yaw; }
-    [Serializable] public class ScCell { public int cx, cz, verts; public double sumX, sumY, sumZ; }
+    [Serializable] public class ScCell { public int cx, cz, verts; public double sumX, sumY, sumZ, sumC; }
     [Serializable] public class ScPerson { public double x, y, z, yaw, phase, speed, range, scale; public int anim, sari, headLoad, bag; public string kind, top, bottom, skin; }
     [Serializable] public class ScTerrainSample { public double s, lat, y; public bool wet; }
     [Serializable]
@@ -257,6 +257,15 @@ namespace BharatRailSim.Tests
                 Near(e.sumX, p.kit.SumX, tol, at + " sum x");
                 Near(e.sumY, p.kit.SumY, tol, at + " sum y");
                 Near(e.sumZ, p.kit.SumZ, tol, at + " sum z");
+                // paint: the web keeps linear floats, the port sRGB bytes (rounding: under 0.005 a channel)
+                double paint = 0;
+                for (int i = 0, c = 0; i < p.kit.primCount; i++)
+                {
+                    int corners = p.kit.prims[i];
+                    for (int k = 0; k < 3; k++) paint += (corners == 4 ? 6 : 3) * (double)UnityEngine.Mathf.GammaToLinearSpace(p.kit.col[c * 4 + k] / 255f);
+                    c += corners;
+                }
+                Near(e.sumC, paint, 0.005 * 3 * Math.Max(1, e.verts), at + " sum of paint");
             }
         }
 

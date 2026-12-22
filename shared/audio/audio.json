@@ -1,5 +1,5 @@
 {
-  "_generated": "2026-12-12T09:46:46.527Z",
+  "_generated": "2026-12-22T15:28:06.608Z",
   "_source": "web/scripts/export-shared.mjs (src/game/audio/audioManifest.js, railSounds.js, audioEngine.js constants, horns.json)",
   "mix": {
     "master": 1,
@@ -1381,6 +1381,21 @@
       "folder": "horns",
       "name": "horn-rajasthan",
       "resource": "Audio/horns/horn-rajasthan"
+    },
+    {
+      "key": "india-cc0-single",
+      "slot": "",
+      "group": "",
+      "looped": false,
+      "seamlessFade": 0,
+      "lossless": true,
+      "loopStart": 1.8939,
+      "loopEnd": 2.59065,
+      "web": "horns/horn-india-cc0.flac",
+      "role": "hornPlayer",
+      "folder": "horns",
+      "name": "horn-india-cc0",
+      "resource": "Audio/horns/horn-india-cc0"
     },
     {
       "key": "kerala-passing",
