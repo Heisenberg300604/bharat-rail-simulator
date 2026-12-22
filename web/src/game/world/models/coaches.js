@@ -10,6 +10,8 @@ import { makeLhbSideTexture, LHB_SIDE, makeIcfSideTexture, ICF_SIDE } from '../t
 import { LIVERIES, COACH_TYPES } from '../../config/gameConfig.js';
 import { onRouteChange } from '../../routes/activeRoute.js';
 import { onEnvironmentChange } from '../environment.js';
+import { buildCoachExtras } from './trainModels.js';
+import { vanSpec, makeVanTexture, buildVanBody, buildVanDecals, underframeOf, SIDE_SHARE, VAN_END } from './vans.js';
 
 const HW = 1.62;
 
@@ -27,7 +29,7 @@ function roofArc(top, rise) {
 }
 
 /** Shared shell: textured side panels + painted body box + roof. */
-function buildShell({ length, side, bandTop, rise, roofColor, roofDetails }) {
+function buildShell({ length, side, bandTop, rise, roofColor, roofDetails, endColor = null }) {
   const HL = length / 2;
   const { bottom, top } = side;
   const sideH = top - bottom;
@@ -39,14 +41,18 @@ function buildShell({ length, side, bandTop, rise, roofColor, roofDetails }) {
 
   const paint = new ModelBuilder(); // end walls, upper part (body colour)
   const paint2 = new ModelBuilder(); // end walls, lower part (second colour)
+  const b = new ModelBuilder();
   for (const end of [1, -1]) {
     const ex = end * HL;
     const xr = end > 0 ? [ex - 0.04, ex] : [ex, ex + 0.04];
+    if (endColor) {
+      b.box(xr, [bottom, top], [-HW + 0.005, HW - 0.005], endColor); // vans: end walls in the vertex-coloured part
+      continue;
+    }
     paint.box(xr, [bandTop, top], [-HW + 0.005, HW - 0.005], '#ffffff');
     paint2.box(xr, [bottom, bandTop], [-HW + 0.005, HW - 0.005], '#ffffff');
   }
 
-  const b = new ModelBuilder();
   b.sweepX(roofArc(top, rise), -HL, HL, roofColor);
   for (const z of [1, -1]) b.box([-HL, HL], [top - 0.015, top + 0.02], z > 0 ? [HW - 0.02, HW + 0.025] : [-HW - 0.025, -HW + 0.02], '#8f959a');
   roofDetails(b, HL, top + rise);
@@ -55,7 +61,17 @@ function buildShell({ length, side, bandTop, rise, roofColor, roofDetails }) {
     for (const z of [-1.2, 1.2]) b.box(end > 0 ? [ex, ex + 0.04] : [ex - 0.04, ex], [1.3, 2.9], [z - 0.02, z + 0.02], '#d0d0d0');
     b.cylinder({ radius: 0.07, length: 0.05, axis: 'x', position: [end * (HL + 0.03), 1.45, 1.25], color: '#9e1b1b' });
   }
+  if (endColor) return { side: sides.build().body, body: b.build().body };
   return { side: sides.build().body, paint: paint.build().body, paint2: paint2.build().body, body: b.build().body };
+}
+
+/** The LHB roof seen from afar: two AC packages and the hatches between them (coaches and vans alike). */
+function lhbRoof(b, HL, crown) {
+  for (const x of [-HL + 3.0, HL - 3.0]) {
+    b.box([x - 1.3, x + 1.3], [crown - 0.08, crown + 0.26], [-0.95, 0.95], '#d0d3d6'); // AC package (RMPU)
+    for (let k = -3; k <= 3; k++) b.box([x + k * 0.32 - 0.1, x + k * 0.32 + 0.1], [crown + 0.26, crown + 0.28], [-0.7, 0.7], '#8b9095');
+  }
+  for (const x of [-4, -1.3, 1.3, 4]) b.box([x - 0.25, x + 0.25], [crown - 0.04, crown + 0.06], [-0.25, 0.25], '#a7acb1');
 }
 
 function lhbGeometry() {
@@ -65,13 +81,7 @@ function lhbGeometry() {
     bandTop: 1.79,
     rise: 0.39,
     roofColor: '#bcc1c5',
-    roofDetails(b, HL, crown) {
-      for (const x of [-HL + 3.0, HL - 3.0]) {
-        b.box([x - 1.3, x + 1.3], [crown - 0.08, crown + 0.26], [-0.95, 0.95], '#d0d3d6'); // AC package (RMPU)
-        for (let k = -3; k <= 3; k++) b.box([x + k * 0.32 - 0.1, x + k * 0.32 + 0.1], [crown + 0.26, crown + 0.28], [-0.7, 0.7], '#8b9095');
-      }
-      for (const x of [-4, -1.3, 1.3, 4]) b.box([x - 0.25, x + 0.25], [crown - 0.04, crown + 0.06], [-0.25, 0.25], '#a7acb1');
-    },
+    roofDetails: lhbRoof,
   });
 }
 
@@ -86,6 +96,33 @@ function icfGeometry() {
       for (let x = -HL + 1.6; x < HL - 1.2; x += 2.15) b.cylinder({ radius: 0.16, radiusTop: 0.2, length: 0.14, position: [x, crown + 0.04, 0], color: '#8f8c84', segments: 10 }); // ventilators
     },
   });
+}
+
+/** A van's far shell: same outline as the coaches, one vertex-coloured part, sides mapped to their texture rows. */
+function vanShell(type, paint, outer) {
+  const icf = type === 'icf';
+  const g = buildShell({
+    length: COACH_TYPES[type].length - 2 * VAN_END[type].wall, // the end wall where the lamp and LV disc hang
+    side: icf ? ICF_SIDE : LHB_SIDE,
+    bandTop: 2.05,
+    rise: icf ? 0.4 : 0.39,
+    roofColor: paint.roof,
+    endColor: paint.end,
+    roofDetails(b, HL, crown) {
+      // underframe, couplers and the inner gangway: the coaches' shared set would put bellows over the X
+      buildCoachExtras(COACH_TYPES[type].gap, COACH_TYPES[type].length, type, { into: b, closedEnd: outer });
+      // the X on the closed outer end
+      const X = VAN_END[type].x;
+      const [w, h] = [2 * X.m - X.bar, X.y[1] - X.y[0]];
+      for (const d of [1, -1]) b.add(new THREE.BoxGeometry(0.01, 0.13, Math.hypot(w, h)), { color: '#f3c02c', position: [outer * (HL + 0.006), (X.y[0] + X.y[1]) / 2, 0], rotation: [d * Math.atan2(h, w), 0, 0] });
+      if (!icf) lhbRoof(b, HL, crown);
+      else for (let x = -HL + 1.6; x < HL - 1.2; x += 2.15) b.cylinder({ radius: 0.16, radiusTop: 0.2, length: 0.14, position: [x, crown + 0.04, 0], color: '#8f8c84', segments: 10 });
+    },
+  });
+  // right side (+z, built first) = upper half of the texture, left side = lower half
+  const uv = g.side.attributes.uv;
+  for (let i = 0; i < uv.count; i++) uv.setY(i, 1 - SIDE_SHARE * (i < uv.count / 2 ? 0.5 : 1) + (uv.getY(i) * SIDE_SHARE) / 2);
+  return g;
 }
 
 /**
@@ -148,7 +185,7 @@ function routeBoards(r) {
   return { route: [a.name.toUpperCase(), b.name.toUpperCase()], routeHi: `${a.hindi} ⇄ ${b.hindi}`, codes: `${b.code} ⇄ ${a.code}` };
 }
 let boards = null;
-/** ICF variants: every livery, plus an SLR (guard's van) side for the rear of the rake. */
+/** ICF variants: every livery, plus its SLR (guard's and luggage van, vans.js). */
 const ICF_VARIANTS = { 'icf-blue': 'icfBlue', 'icf-brick': 'icfBrick', 'icf-utkrisht': 'icfUtkrisht' };
 /** Textured passenger variants: key → [coach type, LIVERIES key, LHB side label]. Same order as before. */
 const SIDE_VARIANTS = {
@@ -164,14 +201,15 @@ for (const [key, liv] of Object.entries(ICF_VARIANTS)) {
   SIDE_VARIANTS[key] = ['icf', liv];
   SIDE_VARIANTS[`${key}-slr`] = ['icf', liv];
 }
+/** LHB vans (vans.js): the grey generator car and LSLRD, and generator cars painted like their train. */
+for (const [key, liv] of [['lhb-eog', 'lhb'], ['lhb-slr', 'lhb'], ['lhb-eog-humsafar', 'humsafar'], ['lhb-eog-tejas', 'tejas'], ['lhb-eog-duronto', 'duronto']]) SIDE_VARIANTS[key] = ['lhb', liv];
+const isVanKey = (key) => key.includes('-eog') || key.endsWith('-slr');
 /** The side texture of one variant, painted with the current route's boards (each texture uses its own seeded random). */
 function sideTexture(key) {
   const [type, liv] = SIDE_VARIANTS[key];
   const l = LIVERIES[liv];
   if (key === 'vb-white') return makeLhbSideTexture({ primary: l.paint2, secondary: l.paint2, label: SIDE_VARIANTS[key][2], ...boards, stripes: [[1.8, 1.93, l.paint], [3.4, 3.52, l.paint]] });
   if (type === 'lhb') return makeLhbSideTexture({ primary: l.paint, secondary: l.paint2, label: SIDE_VARIANTS[key][2], ...boards });
-  // ICF sleeper sides pass no `kind` (the texture's default); the SLR passes 'slr'
-  if (key.endsWith('-slr')) return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes, kind: 'slr' });
   return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes });
 }
 /** Variants whose parts (and side texture) exist: a variant is built on first use (getCoachVariants). */
@@ -181,6 +219,7 @@ onRouteChange((r) => {
   if (!shared) return;
   // repaint the boards on the side materials built so far; the others read `boards` when first built
   for (const key of builtSides) {
+    if (isVanKey(key)) continue; // no destination boards on the vans
     const tex = sideTexture(key);
     const mat = shared[key][0].material;
     mat.map?.userData.glow?.dispose();
@@ -213,6 +252,15 @@ export function getCoachVariants() {
   if (shared) return shared;
   const geo = { lhb: lhbGeometry(), icf: icfGeometry() };
   const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.25 });
+  // a van seen from afar: the shared shell with its two-row side texture, everything else in one vertex-coloured part
+  const makeVan = (key, type, liveryKey) => {
+    const spec = vanSpec(key, LIVERIES[liveryKey]);
+    const g = vanShell(type, spec.paint, spec.layout === 'lhb-eog' ? -1 : 1);
+    return [
+      { geometry: g.side, material: sideMaterial(makeVanTexture(spec), type) },
+      { geometry: g.body, material: bodyMat },
+    ];
+  };
   const make = (type, liveryKey, texture) => {
     const liv = LIVERIES[liveryKey];
     const g = geo[type];
@@ -232,7 +280,7 @@ export function getCoachVariants() {
       configurable: true,
       enumerable: true,
       get() {
-        const parts = make(type, liv, sideTexture(key));
+        const parts = isVanKey(key) ? makeVan(key, type, liv) : make(type, liv, sideTexture(key));
         Object.defineProperty(shared, key, { value: parts, writable: true, configurable: true, enumerable: true });
         builtSides.add(key);
         return parts;
@@ -247,14 +295,43 @@ export function getCoachVariants() {
   return shared;
 }
 
-/** Which variant key a vehicle uses. */
-export function coachVariantKey(type, livery, slr = false) {
+/** The lettering of a van whose body is a model of its own (COACH_MODELS `vanBody`). */
+export const vanDecals = (key) => buildVanDecals(vanSpec(key, LIVERIES[SIDE_VARIANTS[key][1]]));
+
+/**
+ * Close-up parts of a van: its own body on the bogies, underframe and couplers of the loaded coach model
+ * (`modelParts`). The side skin shares the far variant's material, so both show the same texture.
+ */
+export function vanModelParts(key, modelParts, outer) {
+  const [type, liv] = SIDE_VARIANTS[key];
+  const [far, farBody] = getCoachVariants()[key];
+  const g = buildVanBody(vanSpec(key, LIVERIES[liv]));
+  const parts = [
+    { geometry: g.side, material: far.material },
+    { geometry: g.body, material: farBody.material },
+  ];
+  for (const p of modelParts) {
+    const geometry = underframeOf(p.geometry, type, outer);
+    if (geometry) parts.push({ geometry, material: p.material });
+  }
+  for (const p of parts) {
+    p.geometry.computeBoundingBox();
+    p.geometry.computeBoundingSphere();
+  }
+  return parts;
+}
+
+/** Which variant key a vehicle uses. van: 'eog' | 'slr' (or true = slr) for the vans at the rake's ends (vanAt). */
+export function coachVariantKey(type, livery, van = false) {
+  const slr = van === true || van === 'slr';
   if (type === 'boxn' || livery === 'boxn') return 'boxn';
   if (type === 'icf' || livery === 'icfBlue' || livery === 'icfBrick' || livery === 'icfUtkrisht') {
     const key = livery === 'icfBrick' ? 'icf-brick' : livery === 'icfUtkrisht' ? 'icf-utkrisht' : 'icf-blue';
     return slr ? `${key}-slr` : key;
   }
   if (type === 'vb' || livery === 'vandeBharat') return 'vb-white';
+  if (slr) return 'lhb-slr';
+  if (van === 'eog') return livery === 'humsafar' || livery === 'tejas' || livery === 'duronto' ? `lhb-eog-${livery}` : 'lhb-eog';
   if (livery === 'humsafar' || livery === 'tejas' || livery === 'duronto') return `lhb-${livery}`;
   return livery === 'lhbBlue' || livery === 'blue' ? 'lhb-blue' : 'lhb-red';
 }

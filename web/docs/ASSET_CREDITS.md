@@ -456,3 +456,39 @@ Superseded by the owner's own LHB model above. It is no longer in the game or th
 - MR / feed-pipe / parking-brake pressures, OHE and battery voltages.
 - Exact switch positions on each panel.
 - The same three-phase cab is used for every loco, including the WAP-4 and WCAM-1, whose real cabs differ: tap-changer handwheel, notch indicator.
+
+## Loco lamp positions (2026-12-22)
+
+Which housing on each loco is the headlight, checked by eye against these photos (reference only, nothing shipped).
+Positions are measured on the game's own models (`LOCOMOTIVES[id].lamps`).
+
+| Loco | Headlight | Photos (Wikimedia Commons) |
+| --- | --- | --- |
+| WAP-7 (WAG-9: same cab) | twin lamps at waist height, below the windscreens; marker pairs at the sides, red over white | `File:BZA WAP7.jpg`, `File:SDAH based WAP-7 39207 pulling 13147 Sealdah–Bamanhat Uttar Banga Express 05.jpg`, `File:Body of RPM WAP-7.jpg` |
+| WAP-4 | twin lamps on the cab roof | `File:WAP-4 Rail Engine at Dhubulia Railway Station.jpg` (lit, at night), `File:AJJ WAP4.jpg` |
+| WCAM-1 | large lamp on the cab roof | `File:Pune bound 11095 (ADI-PUNE) Ahimsa Express.jpg` |
+| Vande Bharat | twin lamps above the windscreen; side clusters | `docs/train-refs/vande-bharat/front/vb-front-night-headlights-white-blue-01.jpg` (see its INDEX.md) |
+| WDM-3D | top of the short hood, from the model itself; no photo checked | — |
+
+## Luggage and generator vans: LHB EOG, LHB LSLRD, ICF SLR (`world/models/vans.js`, 2026-12-22)
+
+Original bodies and artwork drawn in code for this project. The bogies, underframe and couplers (and the LHB roof) come from the owner's own
+LHB and ICF coach models credited above. The **blue ICF SLR** is a model of its own, `public/assets/models/stock/icf-slr.glb` (710 KB, 73,984
+triangles, 4 materials, no textures), assembled by `incoming-models/build-icf-slr.mjs` from the owner's `new-blue-icf.glb`: roof, ends, running
+gear, entrance doors with hood, steps and handrails, and window frames, bars, glass and shutters are the owner's parts, moved to the measured
+places. Made new: the side skin (same cross-section), luggage doors, closed guard's end, lamp brackets, partitions and benches.
+
+The **LHB vans** are models too, assembled by `incoming-models/build-lhb-vans.mjs`: `lhb-eog.glb` (498 KB, 47,227 triangles) and `lhb-slr.glb`
+(595 KB, 56,525 triangles), 3 materials each, no textures. From the owner's `LHB_LWACCN_sketchfab.glb`: roof, AC units, ends, couplers, running gear,
+underframe, entrance doors with steps and handrail pockets, large windows. From the owner's `new-blue-icf.glb`: the small barred windows and shutters of
+the LSLRD, recoloured after the reference photo. Made new: side skin (same cross-section), luggage doors, engine louvres, sealed gangway panel, sockets,
+side lamp, vents and plates. Drawn in code only for the Utkrisht and brick ICF SLRs, and for every van beyond 100 m. The pictures below were used **only to look at and measure**; nothing from them is in the game.
+
+| Van | Reference | Accuracy of the openings |
+| --- | --- | --- |
+| LHB EOG | side and end elevation of a Rajdhani generator car by paintcad.com; a player's photo | about ±0.1 m |
+| LHB LSLRD | a player's photo and an IRIMEE (`rskr.irimee.in`) photo of the same coach; YouTube thumbnails `80H0w6NwYE0` (almost square-on, scaled by its wheel spacing) and `2pzZ6WSOuEQ` | about ±0.15 m after correcting the perspective |
+| ICF SLR | square-on product picture of the HO-scale ICF SLR, https://precisionmodelworks.co.in (blue version measured) | about ±0.1 m, if the model is to scale |
+
+Game assumptions: which end of the red-grey LHB rake carries the EOG and which the LSLRD; the LHB coach roof on the vans (real ones have other
+fittings; owner's choice); generic lettering, with no real coach numbers or depot codes; one ICF SLR layout for all three liveries.

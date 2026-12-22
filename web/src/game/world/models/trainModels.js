@@ -144,9 +144,10 @@ export const COACH_BODY_LIFT = 1.05; // LHB body side bottom, measured from refe
  * include: sole bars, underslung equipment, headstocks, centre-buffer
  * couplers and the rubber gangway bellows that join coach to coach.
  * Shares the coach's transform (one instanced mesh for all coaches).
+ * `into`: add the parts to this builder instead (a van's far body); `closedEnd` (+1/-1): that end has no gangway.
  */
-export function buildCoachExtras(gap, length = COACH_DIM.halfLength * 2, type = 'lhb') {
-  const b = new ModelBuilder();
+export function buildCoachExtras(gap, length = COACH_DIM.halfLength * 2, type = 'lhb', { into = null, closedEnd = 0 } = {}) {
+  const b = into ?? new ModelBuilder();
   const HL = length / 2;
   const icf = type === 'icf';
   const L = COACH_BODY_LIFT;
@@ -179,13 +180,14 @@ export function buildCoachExtras(gap, length = COACH_DIM.halfLength * 2, type = 
       b.box(span(-0.1, reach), [L + 0.03, L + 0.23], [-0.16, 0.16], '#1f2022'); // CBC coupler
       b.box(span(reach - 0.06, reach), [L - 0.02, L + 0.28], [-0.24, 0.24], '#1f2022'); // coupler head
     }
+    if (end === closedEnd) continue;
     // gangway: rubber bellows with fold ridges, meeting the neighbouring coach
     const vw = icf ? 0.55 : 0.66; // vestibule half-width
     b.box(span(-0.05, reach), [L + 0.3, L + 2.45], [-vw, vw], '#151515');
     for (const k of [0.25, 0.5, 0.75]) b.box(span(reach * k - 0.02, reach * k + 0.02), [L + 0.27, L + 2.48], [-vw - 0.03, vw + 0.03], '#0e0e0e');
     b.box(span(-0.04, 0.02), [L + 0.25, L + 2.52], [-vw - 0.12, vw + 0.12], '#2a2a2a'); // gangway frame on the end wall
   }
-  return b.build().body;
+  return into ? null : b.build().body;
 }
 
 // ---------------------------------------------------------------- distant freight wagons
@@ -309,6 +311,7 @@ export function buildWheelset(radius) {
 export function buildRearEndIndicators(type = 'lhb') {
   if (type === 'boxn') return buildWagonRearEnd();
   if (type === 'van') return buildWagonRearEnd({ withX: false }); // brake van: LV board + tail lamp, no X
+  if (VAN_TAIL[type]) return buildVanRearEnd(VAN_TAIL[type]);
   const b = new ModelBuilder();
   const icf = type === 'icf';
   const reach = (icf ? 0.7 : 0.5) / 2 + 0.02; // how far the gangway bellows stick out
@@ -354,6 +357,30 @@ export function buildRearEndIndicators(type = 'lhb') {
 }
 
 /**
+ * A luggage/generator van as the last vehicle: its X is painted on the van itself (vans.js), so only the red
+ * LV disc on its hook and the tail lamp on the X are added. x = the wall they hang on, z = right seen from behind.
+ */
+const VAN_TAIL = {
+  'lhb-eog': { wall: 0, lampOn: -0.07, lampY: 2.61, lv: [2.41, 1.32] },
+  'lhb-slr': { wall: 0, lampOn: -0.07, lampY: 2.61, lv: [2.2, 1.3] },
+  'icf-slr': { wall: 0.1245, lampOn: 0.1245, lampY: 1.87, lv: [1.62, 1.28] },
+};
+function buildVanRearEnd({ wall, lampOn, lampY, lv: [ly, lz] }) {
+  const b = new ModelBuilder();
+  // hook and disc, close to the wall
+  b.box([wall - 0.03, wall], [ly + 0.1, ly + 0.34], [lz - 0.02, lz + 0.02], '#c9ccce');
+  b.cylinder({ radius: 0.165, length: 0.012, axis: 'x', position: [wall - 0.036, ly, lz], color: '#b3221f', mat: 'reflect', segments: 28 });
+  const lx = [wall - 0.046, wall - 0.041];
+  b.box(lx, [ly - 0.075, ly + 0.075], [lz - 0.1, lz - 0.072], '#f6f3ec', { mat: 'reflect' });
+  b.box(lx, [ly - 0.075, ly - 0.047], [lz - 0.1, lz - 0.015], '#f6f3ec', { mat: 'reflect' });
+  for (const d of [-1, 1]) b.add(new THREE.BoxGeometry(0.005, 0.155, 0.028), { color: '#f6f3ec', mat: 'reflect', position: [wall - 0.0435, ly, lz + 0.055 + d * 0.025], rotation: [d * 0.32, 0, 0] });
+  // tail lamp: a round red lens in a dark rim
+  b.cylinder({ radius: 0.145, length: 0.05, axis: 'x', position: [lampOn - 0.025, lampY, 0], color: '#2a2b2d', segments: 24 });
+  b.cylinder({ radius: 0.118, length: 0.05, axis: 'x', position: [lampOn - 0.035, lampY, 0], color: '#8f1518', segments: 24 });
+  return b.build();
+}
+
+/**
  * Last BOXN wagon of a goods train: the X painted straight onto the wagon's
  * end wall (there's no gangway), the LV board and the tail lamp bracket.
  * The wall is 0.3 m in from the coupler face (the rear-end origin).
@@ -386,6 +413,7 @@ function buildWagonRearEnd({ withX = true } = {}) {
 /** Where the tail lamp sits on the rear end (matches buildRearEndIndicators). */
 export function tailLampPosition(type = 'lhb') {
   if (type === 'boxn' || type === 'van') return [0.13, 1.98, -1.1];
+  if (VAN_TAIL[type]) return [VAN_TAIL[type].lampOn - 0.085, VAN_TAIL[type].lampY, 0];
   const vw = type === 'icf' ? 0.55 : 0.66;
   return [-0.09, 1.98, -(vw + 0.4)];
 }
