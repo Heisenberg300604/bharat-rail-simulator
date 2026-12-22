@@ -1,5 +1,11 @@
 {
   "note": "Last web commit each app matches. After porting, run: node scripts/web-sync.mjs --mark desktop (or mobile)",
-  "desktop": { "commit": "035679bd9769988f83c29d8e8b1002fae1057c14", "date": "2026-12-22" },
-  "mobile": { "commit": "8e42636", "date": "2026-12-16" }
+  "desktop": {
+    "commit": "9517697bc392efe0222206afb2605f589c3e9ce8",
+    "date": "2026-12-22"
+  },
+  "mobile": {
+    "commit": "9517697bc392efe0222206afb2605f589c3e9ce8",
+    "date": "2026-12-22"
+  }
 }

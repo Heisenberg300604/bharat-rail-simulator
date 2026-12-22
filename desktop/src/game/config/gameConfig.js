@@ -67,10 +67,21 @@ export const TRAIN = {
 // gearing: the WAP-7 is geared for 140 km/h passenger work, the WAG-9 for
 // heavy freight (much more pulling force, but only 100 km/h).
 // `physics` overrides values in TRAIN.
+// `lamps`: where the lamps are on the loco's GLB (vehicle frame [x forward, y above rail, z right], metres,
+// measured on the model, 5 cm in front of the lens). head = headlight; markers = white marker lamps;
+// tails = the red ones, lit on a parked loco or a rear driving car. Which housing is which follows photos
+// (docs/ASSET_CREDITS.md "Loco lamp positions"): WAP-7/WAG-9 carry the twin-beam headlight at waist height,
+// the box on their cab roof is NOT the headlight; WAP-4/WCAM-1 carry it on the roof. A GLB without `lamps`
+// gets a guess (measureLampAnchors).
 export const LOCOMOTIVES = {
   wap7: {
     label: 'WAP-7 · passenger',
     model: 'wap7.glb',
+    lamps: {
+      head: [9.93, 2.29, 0],
+      markers: [[9.92, 2.16, 1.01], [9.92, 2.16, -1.01]],
+      tails: [[9.92, 2.33, 1.01], [9.92, 2.33, -1.01]],
+    },
     horn: null, // default horn id from assets/audio/horns/horns.json
     couplerReach: 0.384, // model is 21.33 m against its 20.56 m slot: buffers/couplers reach this far past each end
     physics: {},
@@ -78,6 +89,11 @@ export const LOCOMOTIVES = {
   wag9: {
     label: 'WAG-9 · freight',
     model: 'wag9.glb',
+    lamps: {
+      head: [9.93, 2.29, 0],
+      markers: [[9.92, 2.16, 1.01], [9.92, 2.16, -1.01]],
+      tails: [[9.92, 2.33, 1.01], [9.92, 2.33, -1.01]],
+    },
     horn: null,
     couplerReach: 0.384,
     physics: { startingTE_kN: 460, power_kW: 4350, regenMax_kN: 260, locoMaxKmh: 100, teRamp_kNps: 70 },
@@ -100,6 +116,11 @@ export const LOCOMOTIVES = {
   wap4: {
     label: 'WAP-4 · classic DC, no regen',
     model: 'wap4.glb', // "WAP-4 | Indian Electric Engine Locomotive" by Prabhu Ram (virtualmakes), CC BY 4.0
+    lamps: {
+      head: [8.17, 3.72, 0],
+      markers: [[8.95, 2.08, 0.84], [8.93, 2.08, -0.89]],
+      tails: [[8.95, 2.21, 0.84], [8.93, 2.21, -0.89]],
+    },
     livery: 'wap4',
     length: 18.75, // model scaled to the real 18,794 mm over buffers
     ownRunningGear: true, // the model has its own bogies and wheels
@@ -112,6 +133,11 @@ export const LOCOMOTIVES = {
   wcam1: {
     label: 'WCAM-1 · heritage dual-current (AC mode)',
     model: 'wcam1.glb', // "WAM-4 | Indian Electric Engine Locomotive" (actually a WCAM-1) by Prabhu Ram (virtualmakes), CC BY 4.0
+    lamps: {
+      head: [8.59, 3.85, 0],
+      markers: [[8.71, 1.7, 0.88], [8.71, 1.7, -0.86]],
+      tails: [[8.73, 1.82, 0.88], [8.73, 1.82, -0.86]],
+    },
     length: 18.28, // the artist's model is short for its width: scaled to the real width (3.055 m), so ~18.3 m vs 20.95 m over couplers
     ownRunningGear: true,
     horn: null,
@@ -127,6 +153,7 @@ export const LOCOMOTIVES = {
   wdm3d: {
     label: 'WDM-3D · diesel (ALCO)',
     model: 'wdm3d.glb', // owner's friend's model, repainted (incoming-models/wdm3d/)
+    lamps: { head: [8.61, 3.84, 0], markers: [], tails: [] }, // the model has no marker lamp housings
     isNew: true, // "NEW" tag in the pickers; remove when it is no longer new
     livery: 'wdm3d',
     length: 18.65, // model scaled to the real 18,650 mm over buffers
@@ -142,6 +169,11 @@ export const LOCOMOTIVES = {
   vb: {
     label: 'Vande Bharat · 8-car trainset',
     model: 'vb-cab.glb', // original model made for this project (ASSET_CREDITS)
+    lamps: {
+      head: [9.85, 3.88, 0], // twin lamps above the windscreen (heights after treadDrop)
+      markers: [[11.14, 2.02, 1.05], [11.14, 2.02, -1.05]],
+      tails: [[10.97, 2.23, 1.11], [10.97, 2.23, -1.11]],
+    },
     isNew: true, // "NEW" tag in the pickers; remove when it is no longer new
     trainset: 'vandeBharat', // the only consist it runs with
     livery: 'vandeBharat', // procedural stand-in body (before the model loads / far away)
@@ -180,7 +212,7 @@ export const CONSISTS = {
   freightBcna: { label: 'Freight: BCNA covered wagons + BVZI brake van', type: 'bcna', livery: 'bcna', count: 20, massT: 81.28, passenger: false, brakeVan: 'bvzi' },
   // BTPN petrol tank wagons, loaded: gross 81.28 t each (IRIMEE: tare 27.0 t + payload 54.28 t)
   freightBtpn: { label: 'Freight: BTPN petrol tank wagons + BVZI brake van', type: 'btpn', livery: 'bcna', count: 20, massT: 81.28, passenger: false, brakeVan: 'bvzi' },
-  // new, additive: ICF rakes with a luggage-cum-guard's van (SLR) at the rear
+  // new, additive: ICF rakes. (`slr` is read only by scripts/export-shared.mjs; the vans come from vanAt below.)
   icfBrick: { label: 'Heritage brick-red ICF (1955–1990s) + SLR', type: 'icf', livery: 'icfBrick', count: 8, massT: 50, passenger: true, slr: true },
   icfUtkrisht: { label: 'Utkrisht ICF, beige & maroon (2018) + SLR', type: 'icf', livery: 'icfUtkrisht', count: 8, massT: 50, passenger: true, slr: true },
   // new, additive: the 8-car Vande Bharat set = `vb` (front driving car) + 6 chair cars + `rearCab` turned
@@ -244,6 +276,21 @@ export function consistFor(id) {
  * Missing setting (null) = the consist's own `count`, i.e. exactly as before.
  */
 export const RAKE_LIMITS = { lhb: { min: 4, max: 16 }, icf: { min: 4, max: 18 }, freight: { min: 10, max: 40 } };
+
+/**
+ * The luggage/brake/generator van at place `i` (0 = behind the loco) of a passenger rake, or null: 'eog' | 'slr'.
+ * It takes the place of the end coach, so train length, mass and platforms do not change.
+ *   ICF: an SLR at each end. Red-grey LHB: generator car (EOG) behind the loco, LSLRD at the rear (the mixed
+ *   pair of trains on head-on generation; which one leads is a game assumption). Other LHB trains: an EOG at each end.
+ */
+export function vanAt(type, livery, i, count) {
+  if ((type !== 'icf' && type !== 'lhb') || count < 4 || (i !== 0 && i !== count - 1)) return null;
+  if (type === 'icf') return 'slr';
+  return i > 0 && livery === 'lhb' ? 'slr' : 'eog';
+}
+
+/** Is that van turned round? Van frame: guard's end forward. SLRs have the guard outermost, the EOG its luggage end (photos). */
+export const vanTurned = (van, i) => (van === 'eog' ? i === 0 : van === 'slr' && i > 0);
 
 /** 'passenger' | 'freight' | null (a trainset: fixed length). */
 export function rakeKind(consistId) {
@@ -391,6 +438,7 @@ export const COACH_TYPES = {
 //   lhb-red.glb: red-grey LHB 3AC (LWACCN); lhb-blue, -humsafar, -tejas and -duronto repaint it
 const LHB_RED = '#c4222b'; // lhb-red.glb: red band and doors
 const LHB_GREY_BAND = '#b4b7bb'; // lhb-red.glb: grey lower and upper bands
+const EOG_PAINT = ['#b4b7bb', '#c8262b', '#4f9fdc', '#e9ad1b']; // lhb-eog.glb: body, red band, blue band, end strips
 export const COACH_MODELS = {
   'icf-blue': { file: 'icf-blue.glb', treadDrop: 0.028, lodM: 100 }, // 76.5k triangles
   'icf-utkrisht': {
@@ -422,6 +470,16 @@ export const COACH_MODELS = {
   // Tejas and Duronto: the whole side takes painted artwork (world/models/liveryArt.js)
   'lhb-tejas': { file: 'lhb-red.glb', treadDrop: 0.028, lodM: 100, livery: 'tejas', recolour: [LHB_RED, LHB_GREY_BAND] },
   'lhb-duronto': { file: 'lhb-red.glb', treadDrop: 0.028, lodM: 100, livery: 'duronto', recolour: [LHB_RED, LHB_GREY_BAND] },
+  // Luggage/generator vans. The LHB ones are whole models assembled from the owner's coaches (incoming-models/build-lhb-vans.mjs);
+  // the game adds the lettering. vanOuter: which end is the closed outer wall (+1 = the guard's end)
+  'lhb-eog': { file: 'lhb-eog.glb', treadDrop: 0.028, lodM: 100, vanOuter: -1, vanBody: true }, // grey with red and blue bands (also the Shatabdi's)
+  'lhb-eog-humsafar': { file: 'lhb-eog.glb', treadDrop: 0.028, lodM: 100, vanOuter: -1, vanBody: true, livery: 'humsafar', recolour: EOG_PAINT, swap: [['#a7a9ab', '#eef0ef'], ['#a3a7ab', '#d9dcdc']] },
+  'lhb-eog-tejas': { file: 'lhb-eog.glb', treadDrop: 0.028, lodM: 100, vanOuter: -1, vanBody: true, livery: 'tejas', recolour: EOG_PAINT },
+  'lhb-eog-duronto': { file: 'lhb-eog.glb', treadDrop: 0.028, lodM: 100, vanOuter: -1, vanBody: true, livery: 'duronto', recolour: EOG_PAINT },
+  'lhb-slr': { file: 'lhb-slr.glb', treadDrop: 0.028, lodM: 100, vanOuter: 1, vanBody: true },
+  // the blue ICF SLR is a whole model, assembled from the owner's coach (incoming-models/build-icf-slr.mjs); the game adds the lettering
+  'icf-blue-slr': { file: 'icf-slr.glb', treadDrop: 0.028, lodM: 100, vanOuter: 1, vanBody: true },
+  'icf-utkrisht-slr': { file: 'icf-blue.glb', treadDrop: 0.028, lodM: 100, vanOuter: 1 },
   // Vande Bharat chair car (original model, ASSET_CREDITS): 18.8k triangles, own colours
   // interiorFile: the saloon for the Coach/Door cameras (always on the model, whatever the `interior` setting), fetched
   // the first time one of those cameras is used with this rake (CDN budget); same frame as `file`
@@ -458,6 +516,9 @@ export const MODEL_LOAD_RADIUS_M = { title: 800, playing: Infinity };
  * Game approximations of the real door sizes; the leaf takes `paint`, else the vehicle's livery `paint` colour.
  */
 export const COACH_DOORS = {
+  // luggage vans: only the passenger section's doors (positions from VAN_LAYOUT, world/models/vans.js); an EOG has none
+  'lhb-slr': { xs: [-0.33, -3.63], w: 0.8, y0: 1.35, y1: 3.24, z: 1.62, style: 'inward', paint: '#93969b' },
+  'icf-slr': { xs: [1.184, -1.036], w: 0.78, y0: 1.35, y1: 3.27, z: 1.62, style: 'inward' },
   lhb: { xs: [9.565, -9.565], w: 0.8, y0: 1.35, y1: 3.24, z: 1.62, style: 'inward' }, // IR coach doors open into the vestibule (owner, 2026-12-17)
   icf: { xs: [8.962, -8.962], w: 0.74, y0: 1.35, y1: 3.27, z: 1.615, style: 'inward' },
   vb: { xs: [10.73, -10.73], w: 1.01, y0: 1.15, y1: 3.4, z: 1.633, style: 'slide', plug: 0.065, along: 1.03 },

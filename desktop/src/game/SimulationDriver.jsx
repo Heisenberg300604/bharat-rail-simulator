@@ -797,6 +797,7 @@ export default function SimulationDriver() {
     a.listenerHintS = game.cameraMode === 'drone' && game.drone.ready ? game.drone.s : null; // the drone can be km from the train
     a.coachType = consist.type;
     a.coachCount = rakeCount(game.settings.coachLivery, game.settings); // the player's chosen rake length (no allocation per frame)
+    a.coachIndex = sceneRefs.coachIndex ?? 1; // the vehicle the coach view sits in
     a.coachEyeX = sceneRefs.coachEye?.eye[0] ?? 0;
     a.curveRadius = k > 0 ? 1 / k : Infinity;
     const activeTurn = game.turnouts ? nearestTurnout(game.turnouts, front, 18) : null;

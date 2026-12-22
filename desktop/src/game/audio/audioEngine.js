@@ -1274,15 +1274,16 @@ class AudioEngine {
 
   // ----------------------------------------------------------- joints
   /** Rebuild the axle list when the coach type changes. */
-  setFormation(coachType, count) {
-    if (this.formationSet && coachType === this.coachType && count === this.coachCount) return;
+  setFormation(coachType, count, coachIndex = 1) {
+    if (this.formationSet && coachType === this.coachType && count === this.coachCount && coachIndex === this.coachIndex) return;
     this.formationSet = true;
     this.coachCount = count;
     this.coachType = coachType;
+    this.coachIndex = coachIndex; // the coach the listener sits in (coach view)
     this.axles = trainAxles(coachType, count);
     this.lastFront = null; // re-seed every axle's next joint
     this.axleState = this.axles.map(() => ({ next: null }));
-    this.firstCoachCenter = this.axles.find((a) => a.vehicle === 1)?.vehicleCenter ?? 33;
+    this.firstCoachCenter = this.axles.find((a) => a.vehicle === coachIndex)?.vehicleCenter ?? 33;
   }
 
   jointPanDest(pan) {
@@ -1377,7 +1378,7 @@ class AudioEngine {
     const dir = train.direction === -1 ? -1 : 1;
     const front = train.routeDistance;
     const coachType = env.coachType ?? 'lhb';
-    this.setFormation(coachType, env.coachCount);
+    this.setFormation(coachType, env.coachCount, env.coachIndex);
 
     // ---- perspective & listener position (route coordinates)
     const mode = env.cameraMode;

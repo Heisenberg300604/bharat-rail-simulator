@@ -1,7 +1,7 @@
 # CLAUDE.md — Bharat Rail Simulator (desktop)
 
 Read this first and you should not need to explore the repo to start work.
-Current as of **2026-12-22** (matches web commit `035679b`; Tauri overhaul Phases 0–4 implemented and unit-tested; runtime GT 710 measurement & NSIS installer verification pending). **If you change something this file describes, update this file in the same turn** — see §9.
+Current as of **2026-12-22** (matches web commit `9517697`; Tauri overhaul Phases 0–4 implemented and unit-tested; runtime GT 710 measurement & NSIS installer verification pending). **If you change something this file describes, update this file in the same turn** — see §9.
 
 ---
 
@@ -14,7 +14,7 @@ Stack: **JavaScript (no TypeScript), React 19, Vite 8, Three.js 0.187, React Thr
 ```bash
 # Run from desktop/
 npm run dev          # Vite dev server (http://localhost:5173; serves desktop/assets/ at /assets/)
-npm test             # node --test "src/**/*.test.js" — 285 tests across 33 files
+npm test             # node --test "src/**/*.test.js" — 295 tests across 35 files
 npm run build        # static dist/ (bundles/ + index.html; assets/ stay external beside the exe)
 npm run preview      # serve dist/ + desktop/assets/ for CPU profiling (Chrome DevTools 4x)
 npm run tauri:dev    # desktop app in dev mode
@@ -45,6 +45,7 @@ cargo test           # 12 Rust unit tests (assets, store, window_state)
 
 - **Route coordinates:** Track is straights + arcs + vertical profile; any world position is `s` (metres along the line). `route.sample(s)` yields world `(x, z, y, heading, lx, lz)`. Scenery uses `(s, lat)`; `terrain.groundY(s, lat)` interpolates the exact rendered `terrain.grid` triangles.
 - **Frame loop:** `game` (`state/gameStore.js`) is a **plain mutable object**. `SimulationDriver.jsx` runs first (`-3`) for fixed `1/60 s` physics steps (`MAX_FRAME_DELTA = 0.1`, interpolating `renderDistance` between steps), journey rules, signalling/Kavach/VCD/incidents, AI traffic, audio, and ~10 Hz HUD snapshots (`publish()`, only while `screen === 'playing'`).
+- **Guard coaches, generator cars and loco lamps (web `9517697`):** `vanAt` / `vanTurned` (gameConfig) put vans at the ends of ICF and LHB rakes in place of ordinary coaches (count and length unchanged); rules, models and `VAN_LAYOUT` as in `web/CLAUDE.md` §5. Lamps come from `LOCOMOTIVES[id].lamps`. Desktop only: the far-view van texture is half size when `coachCanvas` ≤ 2048, and its side material is named `VanSideWindows` so the clearcoat upgrade skips it (a copied material would not follow the lamps). Up to +7 draw calls on Medium.
 - **Off-thread world generation & cell streaming (1C / 1D):** `GameCanvas.jsx` `RouteWorld` owns one `createWorldGenCoordinator()` wrapping `worldGenClient.js` → `worldGen.worker.js`. Per-cell typed-array/Kit buffers transfer zero-copy to the main thread (`sync` fallback in Node tests or on worker error). `worldStreamer.js` streams `terrain`, `track`, `scenery` (SoA), and `rich` (merged 32-byte `Kit` buffers) within `backMargin`..`aheadMargin` of the active camera `s`, uploads at most `1–2` cells/frame (`uploadBudget`), evicts out-of-window cells beyond `lruCells` with GPU disposal, and hides > 150 m teleports behind `JumpVeil`.
 - **No per-frame React re-renders:** `App.jsx` reads only `screen` and `routeFade`; `InGameHud` consumes the 10 Hz snapshot while driving; `PerfOverlay` writes to a `<pre>` ref at 2 Hz.
 - **Instancing & merging:** Repeated objects (sleepers, trees, OHE, road traffic, crowds) use packed `InstancedMesh` pools (`ChunkedInstances.jsx`, `StreamedInstances`) or merged 32-byte-vertex `Kit` meshes (`ChunkedMeshes.jsx`); zero-scaled instances are never used to hide heavy meshes (`mesh.count` packs active slots).
@@ -135,7 +136,7 @@ Pure-JS simulation/generator/state modules stay free of Three.js/React/DOM impor
 
 - State which file(s) you intend to touch before a non-trivial change.
 - Small, verifiable steps; ask the owner before starting a new feature.
-- `npm test` (285 JS tests), `npm run build`, and `cargo check` / `cargo clippy --all-targets` / `cargo test` (12 Rust tests) in `src-tauri/` must pass after changes. Add unit tests for pure `simulation/`, `world/`, `state/`, `audio/` logic.
+- `npm test` (295 JS tests), `npm run build`, and `cargo check` / `cargo clippy --all-targets` / `cargo test` (12 Rust tests) in `src-tauri/` must pass after changes. Add unit tests for pure `simulation/`, `world/`, `state/`, `audio/` logic.
 - Prefer extending `gameConfig.js` over hard-coding numbers in components; prefer instancing and procedural geometry over new assets.
 - Never add an npm or Rust dependency without asking (D5).
 

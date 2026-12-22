@@ -299,7 +299,7 @@ test('the Humsafar rake is an LHB passenger consist with its own coach variant',
   assert.equal(coachVariantKey(c.type, c.livery), 'lhb-humsafar');
   assert.ok(LIVERIES.humsafar, 'procedural stand-in livery');
   // every GLB coach body replaces an existing procedural variant
-  for (const key of Object.keys(COACH_MODELS)) assert.ok(['icf-blue', 'icf-utkrisht', 'lhb-red', 'lhb-humsafar', 'lhb-blue', 'lhb-tejas', 'lhb-duronto', 'vb-white'].includes(key), key);
+  for (const key of Object.keys(COACH_MODELS)) assert.ok(['icf-blue', 'icf-utkrisht', 'lhb-red', 'lhb-humsafar', 'lhb-blue', 'lhb-tejas', 'lhb-duronto', 'vb-white', 'lhb-eog', 'lhb-eog-humsafar', 'lhb-eog-tejas', 'lhb-eog-duronto', 'lhb-slr', 'icf-blue-slr', 'icf-utkrisht-slr'].includes(key), key);
 });
 
 test('the Shatabdi rake uses the blue-grey LHB chair cars', () => {
