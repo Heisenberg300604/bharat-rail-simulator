@@ -421,6 +421,16 @@ export function makeSceneryAtlas(script = 'deva') {
 
 /** Night window glow for the rich scenery (set from the environment, 0 = day). */
 export const kitGlow = { value: 0 };
+/** N9 realistic night (env.nightFx): mixed, dimmer window lamps, curtains, brighter shop fronts. */
+export const kitNight = { value: 0 };
+/** GLSL: colour and brightness of one lit window (h = its random number, f = place in the window tile). Shared with Scenery.jsx. */
+export const WINDOW_NIGHT = `
+vec3 nightWindow(float h, vec2 f) {
+  vec3 bulb = h < 0.68 ? vec3(1.0, 0.62, 0.28) : h < 0.8 ? vec3(1.0, 0.8, 0.5) : h < 0.93 ? vec3(0.86, 0.95, 1.0) : vec3(0.55, 0.8, 0.95); // bulbs, LEDs, tubes, a television
+  float room = 0.16 + 0.5 * fract(h * 91.7) * fract(h * 37.3);                // most rooms are dim, a few bright
+  float curtain = step(0.6, fract(h * 23.9)) * step(0.5, fract((f.x - 0.29) / 0.42 * 0.999 + step(0.5, fract(h * 7.7)) * 0.5)); // one side drawn
+  return bulb * room * (1.0 - 0.6 * curtain) * (0.75 + 0.5 * smoothstep(0.34, 0.74, f.y));  // brighter near the lamp above
+}`;
 /** TR5 wind: seconds, advanced by Scenery.jsx; leaves (LEAVES tile) sway in the vertex shader. */
 export const kitWind = { value: 0 };
 
@@ -434,6 +444,7 @@ export function makeKitMaterial(atlas, cheap = false) {
   const mat = litMaterial({ map: atlas, vertexColors: true, roughness: 0.92, metalness: 0 }, cheap);
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uKitGlow = kitGlow;
+    shader.uniforms.uKitNight = kitNight;
     shader.uniforms.uKitWind = kitWind;
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -466,6 +477,8 @@ export function makeKitMaterial(atlas, cheap = false) {
         '#include <common>',
         `#include <common>
         uniform float uKitGlow;
+        uniform float uKitNight;
+        ${WINDOW_NIGHT}
         varying vec2 vKitUv;
         varying float vKitTile;`,
       )
@@ -490,9 +503,9 @@ export function makeKitMaterial(atlas, cheap = false) {
             float inWin = step(0.29, f.x) * step(f.x, 0.71) * step(0.34, f.y) * step(f.y, 0.74);
             float h = fract(sin(dot(cellId + fract(vKitTile) * 57.0, vec2(12.9898, 78.233))) * 43758.5453);
             vec3 warm = mix(vec3(1.0, 0.72, 0.38), vec3(0.8, 0.92, 1.0), step(0.82, h));
-            totalEmissiveRadiance += warm * inWin * step(0.55, h) * uKitGlow * (0.7 + 0.6 * fract(h * 13.7));
+            totalEmissiveRadiance += mix(warm * (0.7 + 0.6 * fract(h * 13.7)), nightWindow(h, f), uKitNight) * inWin * step(0.55, h) * uKitGlow;
           } else if (tileId >= ${TILE.SIGN}.0 && tileId < ${TILE.SIGN + SIGN_COUNT}.0) {
-            totalEmissiveRadiance += kitTexel.rgb * 0.35 * uKitGlow; // shop boards lit by a tube light
+            totalEmissiveRadiance += kitTexel.rgb * (0.35 + 0.2 * uKitNight) * uKitGlow; // shop boards lit by a tube light
           }
         }`,
       );

@@ -21,6 +21,20 @@ export const townAt = (s) => {
   return t;
 };
 
+/**
+ * How much a city lights the night sky at `s`, 0..1 (docs/NIGHT_PLAN.md N6): strongest over the biggest stations, reaching a few km
+ * past the town. Strengths and reach are game assumptions.
+ */
+export function cityGlowAt(s, stations = STATIONS) {
+  let g = 0;
+  for (const st of stations) {
+    const strength = st.size !== 'major' ? 0.2 : !st.category || /^NSG-?[12]$/i.test(st.category) ? 1 : 0.6;
+    const reach = st.size === 'major' ? 2600 : 900;
+    g = Math.max(g, strength * Math.exp(-(((s - st.centerS) / reach) ** 2)));
+  }
+  return g;
+}
+
 export const onBridgeOrPortal = (s, lat) =>
   BRIDGES.some((b) => s > b.from - 30 && s < b.to + 30 && Math.abs(lat - (b.lat ?? 0)) < 26) || TUNNELS.some((t) => (Math.abs(s - t.from) < 40 || Math.abs(s - t.to) < 40) && Math.abs(lat) < 30);
 

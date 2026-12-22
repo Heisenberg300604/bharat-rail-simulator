@@ -50,13 +50,14 @@ export class ModelBuilder {
     return this;
   }
 
-  /** Box by extents: x/y/z are [min, max]. `uvScale` (metres per texture tile) gives world-scaled UVs. */
+  /** Box by extents: x/y/z are [min, max]. `uvScale` (metres per texture tile) gives world-scaled UVs; `segX` cuts it along x (light per corner). */
   box(x, y, z, color, opts = {}) {
     const w = x[1] - x[0];
     const h = y[1] - y[0];
     const d = z[1] - z[0];
-    const geo = new THREE.BoxGeometry(w, h, d);
-    if (opts.uvScale) scaleBoxUVs(geo, w, h, d, opts.uvScale);
+    const segX = opts.segX ?? 1;
+    const geo = new THREE.BoxGeometry(w, h, d, segX);
+    if (opts.uvScale) scaleBoxUVs(geo, w, h, d, opts.uvScale, segX);
     return this.add(geo, { ...opts, color, position: [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2] });
   }
 
@@ -118,9 +119,9 @@ export class ModelBuilder {
 }
 
 /** Rescale a BoxGeometry's UVs so 1 texture tile = `tile` metres on every face. */
-function scaleBoxUVs(geo, w, h, d, tile) {
+function scaleBoxUVs(geo, w, h, d, tile, segX = 1) {
   const uv = geo.attributes.uv;
-  // BoxGeometry face order: +x, -x, +y, -y, +z, -z (4 vertices each)
+  // BoxGeometry face order: +x, -x (4 vertices each), +y, -y, +z, -z (two rows of segX + 1)
   const dims = [
     [d, h],
     [d, h],
@@ -129,9 +130,9 @@ function scaleBoxUVs(geo, w, h, d, tile) {
     [w, h],
     [w, h],
   ];
-  for (let f = 0; f < 6; f++) {
-    for (let v = 0; v < 4; v++) {
-      const i = f * 4 + v;
+  for (let f = 0, i = 0; f < 6; f++) {
+    const corners = f < 2 ? 4 : 2 * (segX + 1);
+    for (let v = 0; v < corners; v++, i++) {
       uv.setXY(i, (uv.getX(i) * dims[f][0]) / tile, (uv.getY(i) * dims[f][1]) / tile);
     }
   }

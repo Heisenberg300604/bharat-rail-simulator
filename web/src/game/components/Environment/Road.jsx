@@ -125,6 +125,12 @@ function vehicleLamps(mesh, gi, x, y, z, c, sn, reach, offX, offZ, head, tail) {
   return gi + 2;
 }
 
+/** N9: the patch of road a vehicle's headlamps light. */
+function vehiclePatch(mesh, i, x, y, z, c, sn, reach, head) {
+  const ahead = reach + 3.6;
+  setGlow(mesh, i, x + c * ahead, y + 0.04, z + sn * ahead, 8, head);
+}
+
 /** A polyline with cumulative length and fast sampling. */
 function makePath(points) {
   const n = points.length;
@@ -621,6 +627,7 @@ export default function Road() {
       pools: makeGlowMesh(poolItems, createPoolMaterial({ strength: 0.6 }), { ground: true }),
       veh: makeGlowMesh([], createGlowMaterial({ day: 0.0, night: 1.1 }), { maxCount: traffic.vehicles.length * 4 }),
       flash: makeGlowMesh(flashItems, flashMat),
+      road: makeGlowMesh([], createPoolMaterial({ strength: 0, fxStrength: 0.5 }), { ground: true, maxCount: traffic.vehicles.length }),
     };
   }, [net, traffic, furniture, crossings]);
   // vehicle lamp colours (the same values setGlow made from the strings) and upload tracking
@@ -830,6 +837,8 @@ export default function Road() {
     const drawR2 = drawR * drawR;
     const glowMax = night.veh.instanceMatrix.count - 4;
     let gi = 0;
+    let pi = 0;
+    const patches = envState.nightFx > 0.01 && !quality.cheapMaterials; // +1 draw call, not on Low
     for (let fi = 0; fi < fleet.length; fi++) {
       const f = fleet[fi];
       let n = 0;
@@ -855,6 +864,7 @@ export default function Road() {
           const sn = -Math.sin(o.yaw); // local +X in world = (cos yaw, 0, −sin yaw)
           const sideX = -sn; // local +Z in world = (sin yaw, 0, cos yaw)
           const sideZ = c;
+          if (patches) vehiclePatch(night.road, pi++, o.x, y, o.z, c, sn, reachL, vehLamps.head);
           const wide = veh.type === 'bike' || veh.type === 'auto' || veh.type === 'scooter' ? 0 : 0.7;
           if (wide) {
             gi = vehicleLamps(night.veh, gi, o.x, y, o.z, c, sn, reachL, -sideX * wide, -sideZ * wide, vehLamps.head, vehLamps.tail);
@@ -902,6 +912,12 @@ export default function Road() {
         f.lamp.visible = n > 0;
         flushDirty(f.lamp.instanceMatrix, f.dLamp);
       }
+    }
+    night.road.count = pi;
+    night.road.visible = pi > 0;
+    if (pi) {
+      night.road.instanceMatrix.needsUpdate = true;
+      night.road.instanceColor.needsUpdate = true;
     }
     night.veh.count = gi;
     night.veh.visible = gi > 0;

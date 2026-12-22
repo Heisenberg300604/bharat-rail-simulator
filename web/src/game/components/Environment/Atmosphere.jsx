@@ -14,12 +14,16 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { game, useGameValue, useQuality } from '../../state/gameStore.js';
+import { game, useGameValue, useQuality, richWorldOn } from '../../state/gameStore.js';
+import { cityGlowAt } from '../../world/placement.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { computeEnvironment, envState, blendEnvironment, snapEnvironment, notifyEnvironment, onEnvironmentChange } from '../../world/environment.js';
 import { damp } from '../Cameras/cameraConstants.js';
 
 export const HORIZON_COLOR = '#d9dccf';
+// Realistic night (docs/NIGHT_PLAN.md N6): the warm haze a lit city puts on the horizon and in the fog, at full strength
+const CITY_GLOW = new THREE.Color(0.046, 0.031, 0.02);
+const _city = new THREE.Color();
 
 function makeSkyMaterial() {
   return new THREE.ShaderMaterial({
@@ -37,6 +41,8 @@ function makeSkyMaterial() {
       time: { value: 0 },
       flash: { value: 0 },
       cloud: { value: 0 },
+      fx: { value: 0 }, // env.nightFx: 0 = the old sky
+      city: { value: new THREE.Color(0, 0, 0) },
     },
     // The sky is drawn LAST among opaque objects (Sky: renderOrder 10) and
     // pinned to the far plane, so it fills only pixels nothing else covered and
@@ -74,6 +80,8 @@ function makeSkyMaterial() {
       uniform float time;
       uniform float flash;
       uniform float cloud;
+      uniform float fx;
+      uniform vec3 city;
       varying vec3 vDir;
 
       float hash(vec3 p) {
@@ -96,6 +104,7 @@ function makeSkyMaterial() {
         vec3 d = normalize(vDir);
         float h = clamp(d.y, 0.0, 1.0);
         vec3 col = mix(horizon, zenith, pow(h, 0.5));
+        col += city * exp(-h * 4.5) * (1.0 - exp(-h * 40.0)); // town light spreading up from the horizon (the horizon colour has its own share)
         // L2 cloud layer (Changing weather): a drifting noise deck; more cover = lower threshold, darker base
         float cl = 0.0;
         if (cloud > 0.0 && d.y > 0.0) {
@@ -119,6 +128,14 @@ function makeSkyMaterial() {
         col += sunColor * band * lowSun * 0.45 * (1.0 - night) * sunVisible;
         // sun disc + glow (by day) or a crisp moon (by night)
         float disc = night > 0.5 ? smoothstep(0.99975, 0.99985, sun) * 1.4 : pow(sun, 700.0) * 4.0;
+        if (fx > 0.0) {
+          // the moon at a believable size (about twice the real half degree, a game choice), with its grey seas
+          vec3 side = normalize(vec3(-sunDir.z, 0.0, sunDir.x));
+          vec2 onMoon = vec2(dot(d, side), dot(d, cross(side, sunDir))) / 0.0085;
+          float seas = smoothstep(0.42, 0.68, vnoise(onMoon * 1.7 + 11.3) * 0.7 + vnoise(onMoon * 4.1 + 3.1) * 0.3);
+          float moon = smoothstep(0.999961, 0.999967, sun) * (1.5 - 0.5 * seas);
+          disc = mix(disc, moon + pow(sun, 900.0) * 0.12, fx);
+        }
         col += sunColor * (disc + pow(sun, 10.0) * 0.16 * (1.0 - night * 0.7)) * sunVisible * (1.0 - cl);
         // stars: hashed directions on a fine grid, gently twinkling
         if (stars > 0.0 && d.y > 0.0) {
@@ -130,11 +147,13 @@ function makeSkyMaterial() {
           float pt = 1.0 - smoothstep(0.06, 0.2, length(fract(g) - off));
           float star = step(0.993, r) * pt * smoothstep(0.0, 0.25, d.y);
           float tw = 0.65 + 0.35 * sin(time * (1.5 + r * 4.0) + r * 40.0);
+          star *= mix(1.0, smoothstep(0.35, 0.9, sunVisible) * smoothstep(0.03, 0.4, d.y) * (1.0 - 9.0 * city.r), fx); // hidden by fog, haze and town light
           col += vec3(0.85, 0.9, 1.0) * star * tw * stars * (0.6 + 1.6 * fract(r * 91.7)) * (1.0 - cl);
         }
         col += vec3(0.75, 0.8, 1.0) * flash; // lightning
         gl_FragColor = vec4(col, 1.0);
         #include <colorspace_fragment>
+        gl_FragColor.rgb += (hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5) * fx * 2.0 / 255.0; // fine noise: no visible bands in the dark
       }`,
   });
 }
@@ -170,7 +189,12 @@ export function EnvironmentController() {
   const quality = useQuality();
   const { gl, scene } = useThree();
   const fixedTarget = useMemo(() => computeEnvironment(timeKey, weatherKey, quality.fogFar), [timeKey, weatherKey, quality.fogFar]);
-  const st = useRef({ first: true, moving: true, flash: false, dyn: null, dynAt: -1 });
+  const st = useRef({ first: true, moving: true, flash: false, dyn: null, dynAt: -1, city: 0, cityAt: -1 });
+  // the realistic night belongs to Rich scenery; Classic and Ultra Low keep the old one
+  const scenery = useGameValue((s) => s.settings.scenery);
+  useEffect(() => {
+    st.current.moving = true;
+  }, [scenery, quality]);
   // L2 'changing': the target follows the run's weather timeline, recomputed 4×/s (the blend smooths it)
   const dynamic = weatherKey === 'changing';
   let target = fixedTarget;
@@ -204,6 +228,17 @@ export function EnvironmentController() {
       }
       target = s.dyn;
     } else target = fixedTarget;
+    if (!richWorldOn()) target.nightFx = 0;
+    else target.nightFx = Math.min(1, Math.max(0, target.night * 2 - 1));
+    // N6: the city glow follows the train (twice a second, in small steps)
+    if (target.nightFx > 0 && (s.first || state.clock.elapsedTime - s.cityAt > 0.5)) {
+      s.cityAt = state.clock.elapsedTime;
+      const city = cityGlowAt(game.renderDistance);
+      if (s.first || Math.abs(city - s.city) > 0.004) {
+        s.city = city;
+        s.moving = true;
+      }
+    }
     if (s.first) {
       snapEnvironment(target);
       s.first = false;
@@ -214,16 +249,20 @@ export function EnvironmentController() {
     s.flash = envState.lightning > 0; // one more update after a flash ends
 
     const e = envState;
+    // fog and horizon take the same share of town light, so far things still melt into the sky
+    _city.copy(CITY_GLOW).multiplyScalar(s.city * e.nightFx * (1 + 0.8 * (e.fog ?? 0))); // fog lights up more
     if (scene.fog) {
-      scene.fog.color.copy(e.fogColor);
+      scene.fog.color.copy(e.fogColor).add(_city);
       scene.fog.near = e.fogNear;
       scene.fog.far = e.fogFar;
     }
-    if (scene.background?.isColor) scene.background.copy(e.fogColor);
+    if (scene.background?.isColor) scene.background.copy(e.fogColor).add(_city);
     gl.toneMappingExposure = e.exposure;
     scene.environmentIntensity = e.envIntensity;
     const u = skyMaterial.uniforms;
-    u.horizon.value.copy(e.horizon);
+    u.horizon.value.copy(e.horizon).add(_city);
+    u.fx.value = e.nightFx;
+    u.city.value.copy(_city);
     u.zenith.value.copy(e.zenith);
     u.sunDir.value.copy(e.sunDir);
     u.sunColor.value.copy(e.sunGlow);

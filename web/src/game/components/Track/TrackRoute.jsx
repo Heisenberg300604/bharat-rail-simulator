@@ -14,6 +14,7 @@ import { terrain } from '../../world/terrain.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { game, useQuality, useGameValue } from '../../state/gameStore.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
+import { headBeam } from '../../world/glow.js';
 import { loadMergedModel } from '../../world/models/loadGlbModel.js';
 import { trackLoad } from '../../state/loadSettle.js';
 import { assetUrl } from '../../assetUrl.js';
@@ -132,6 +133,32 @@ const railProfile = (c) => [
   [c - 0.032, TRACK.railTop - 0.005],
   [c - 0.045, TRACK.sleeperTop],
 ];
+/**
+ * The polished rail head. A mirror-like strip throws the headlight away from the driver, so the shader adds what real photos show:
+ * two bright lines running ahead in the beam (N4; strength is a game assumption), brighter when wet. `headBeam.on` is 0 by day.
+ */
+function railHeadMaterial() {
+  const mat = new THREE.MeshStandardMaterial({ color: '#d6d4d0', metalness: 0.9, roughness: 0.25 });
+  mat.onBeforeCompile = (sh) => {
+    Object.assign(sh.uniforms, { uBeamPos: headBeam.pos, uBeamDir: headBeam.dir, uBeamOn: headBeam.on });
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRailPos;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRailPos = (modelMatrix * vec4(position, 1.0)).xyz;');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRailPos;\nuniform vec3 uBeamPos;\nuniform vec3 uBeamDir;\nuniform float uBeamOn;')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if (uBeamOn > 0.0) {
+  vec3 toRail = vRailPos - uBeamPos;
+  float d = length(toRail);
+  float off = 1.0 - dot(toRail / d, uBeamDir);
+  float low = 1.0 - abs(normalize(cameraPosition - vRailPos).y); // strongest when seen along the rail
+  totalEmissiveRadiance += vec3(1.0, 0.95, 0.83) * uBeamOn * 1.5 * exp(-off * 60.0) * exp(-d / 260.0) * low * low;
+}`);
+  };
+  mat.customProgramCacheKey = () => 'brs-rail-head';
+  return mat;
+}
+
 const railHeadProfile = (c) => [
   [c + 0.034, TRACK.railTop],
   [c - 0.034, TRACK.railTop],
@@ -272,7 +299,7 @@ export default function TrackRoute() {
   const materials = useMemo(
     () => ({
       rail: new THREE.MeshStandardMaterial({ color: '#5e5650', metalness: 0.5, roughness: 0.7 }),
-      head: new THREE.MeshStandardMaterial({ color: '#d6d4d0', metalness: 0.9, roughness: 0.25 }),
+      head: railHeadMaterial(),
       wire: new THREE.MeshStandardMaterial({ color: '#3a302a', metalness: 0.6, roughness: 0.5 }),
       steel: new THREE.MeshStandardMaterial({ color: '#79808a', metalness: 0.5, roughness: 0.55 }),
       buffer: new THREE.MeshStandardMaterial({ color: '#c4161c', roughness: 0.6 }),

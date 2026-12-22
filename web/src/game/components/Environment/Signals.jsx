@@ -91,7 +91,7 @@ export default function Signals() {
     const faces = new THREE.InstancedMesh(new THREE.SphereGeometry(0.085, 10, 8), faceMat, n * 2);
     faces.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 2 * 3), 3);
     faces.frustumCulled = false;
-    const glows = makeGlowMesh([], createGlowMaterial({ day: 0.45, night: 1.5 }), { maxCount: n * 2 });
+    const glows = makeGlowMesh([], createGlowMaterial({ day: 0.45, night: 1.5, minPx: 9, facing: true }), { maxCount: n * 2 });
     glows.frustumCulled = false;
     const plateTex = makePlateTexture('A', { bg: '#f2f2ee', fg: '#111', width: 128, height: 128, font: 'bold 96px Helvetica, Arial, sans-serif' });
     const plateMat = new THREE.MeshStandardMaterial({ map: plateTex });
@@ -154,7 +154,7 @@ export default function Signals() {
           _p.set(p.x + c * FACE_X, p.y + y, p.z + s * FACE_X);
           res.faces.setMatrixAt(k, _m.compose(_p, _q, _s.set(1, 1, 1)));
           res.faces.setColorAt(k, _c.set(col));
-          setGlow(res.glows, k, _p.x + c * 0.05, _p.y, _p.z + s * 0.05, 1.3, col);
+          setGlow(res.glows, k, _p.x + c * 0.05, _p.y, _p.z + s * 0.05, 1.3, col, p.yaw);
         } else {
           res.faces.setMatrixAt(k, _m.makeScale(0, 0, 0));
           setGlow(res.glows, k, p.x, -1000, p.z, 0.0001, '#000000');

@@ -431,6 +431,8 @@ export function buildCabMoving() {
         LSFI: c.vcd?.phase === 'penalty',
       };
       const k = c.kavach ?? {};
+      panelMat.color.setScalar(1 - 0.55 * c.env.nightFx); // N8: dials glow softly instead of shining white
+      panelMat.emissiveIntensity = 0.32 - 0.14 * c.env.nightFx;
       drawCab(ctx2d, {
         speedKmh: st.speed,
         bp: tr.bp,

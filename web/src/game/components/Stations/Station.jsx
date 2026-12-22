@@ -18,6 +18,7 @@ import { buildSignAtlas } from '../../world/stationSigns.js';
 import { makeNoiseTexture, makePlateTexture, makeStationBoardTexture, makeFacadeTexture, makeFacadeGlowTexture } from '../../world/textures.js';
 import { setFloorPlan } from '../../world/floorPlans.js';
 import { createGlowMaterial, createPoolMaterial, makeGlowMesh, disposeGlowMaterial } from '../../world/glow.js';
+import { addLampLight, litByLamps, litAtStations, setStationSpan } from '../../world/stationLight.js';
 import { onEnvironmentChange } from '../../world/environment.js';
 import { assetUrl } from '../../assetUrl.js';
 
@@ -28,6 +29,7 @@ export { PLATFORM_TOP, CANOPY_H };
 // 17.7 m along the track × 10.6 m deep × 7.7 m high, 1,911 triangles, 1 draw call.
 // While it loads (or if it is missing) the procedural office is drawn instead.
 const STATION_MODEL_URL = assetUrl('models/station/station-building.glb');
+const LIT = ['body', 'platform', 'facade', 'roof']; // the materials that take lamp light
 const STATION_MODEL_DEPTH = 10.56;
 const STATION_MODEL_FRONT = 1; // +1: the model's +z face is its platform front (−1: its −z face)
 
@@ -39,6 +41,7 @@ export default function Station({ station }) {
   useGameValue((s) => s.difficulty); // the stop zone size follows the difficulty
   // Realistic stations (default): RB signage, category amenities, signature buildings, sheds (world/stationBuild.js)
   const real = useGameValue((s) => s.settings.stations) !== 'classic';
+  const lit = real ? litByLamps : (m) => m; // Classic stations have no lamp light per corner
   const cheap = cheapFor(useQuality()); // Low/Ultra Low: Lambert body, platform, facade
   const stops = journeyCfg.stops.filter((st) => st.stationId === station.id);
   // wayside stations use the 3D station-building model once it has loaded; it is requested once
@@ -65,10 +68,11 @@ export default function Station({ station }) {
     const pose = route.sample(centerS, {});
     const atlas = real ? buildSignAtlas(station) : null;
     const { geos, lights, floor } = real ? buildRealStation(station, atlas, { modelBuilding: useModel }) : buildStation(length, layout, station.style, station.side, { modelBuilding: useModel });
+    if (real) for (const key of LIT) if (geos[key]) addLampLight(geos[key], lights); // N3: lamp light per corner
     setFloorPlan(station.id, real ? 'real' : 'classic', floor); // people keep clear of it (Crowds.jsx)
     // body, platform and facade are made below (`rough`), so a preset switch rebuilds only them
     const materials = {
-      roof: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 }),
+      roof: lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 })),
       lamp: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#fff4d6', emissiveIntensity: 0.6 }),
       // every sign of the station in one atlas → one draw call (lit softly at night)
       ...(atlas ? { signs: new THREE.MeshStandardMaterial({ map: atlas.texture, roughness: 0.65, emissive: '#ffffff', emissiveMap: atlas.texture, emissiveIntensity: 0 }) } : {}),
@@ -77,7 +81,7 @@ export default function Station({ station }) {
     };
     // Night: glow sprites at every lamp and soft pools of light on the platforms
     const glowMat = createGlowMaterial();
-    const poolMat = createPoolMaterial({ strength: 0.75 });
+    const poolMat = createPoolMaterial({ strength: 0.75, fxStrength: real ? 0.4 : 0.75 });
     const glowItems = [
       ...lights.tubes.map((l) => ({ ...l, size: 2.4, color: '#fff3dc' })),
       ...lights.posts.map((l) => ({ ...l, size: l.small ? 2.4 : 5.5, color: '#ffe7c2' })),
@@ -94,7 +98,7 @@ export default function Station({ station }) {
       makePlateTexture(pf.id.replace(' ', ' | '), { bg: '#123c7a', fg: '#ffffff', width: 256, height: 128, font: 'bold 80px Helvetica, Arial, sans-serif' }),
     );
     const stopTex = stops.length ? makePlateTexture('STOP', { bg: '#ffffff', fg: '#c4161c' }) : null;
-    return { pose, geos, materials, boardTex, pfTextures, stopTex, glows, pools, atlas };
+    return { pose, geos, lights, materials, boardTex, pfTextures, stopTex, glows, pools, atlas };
   }, [centerS, length, station, layout, PLATFORMS, stops.length, useModel, real]);
 
   // rough, non-metal surfaces: Lambert on presets with cheapMaterials (litMaterial.js)
@@ -102,11 +106,20 @@ export default function Station({ station }) {
     const platformTex = makeNoiseTexture({ base: '#ffffff', speckles: ['#e2ddd4', '#f0ece4', '#d3cdc2'], density: 1.5, seed: 3 });
     const facade = makeFacadeTexture();
     return {
-      body: litMaterial({ vertexColors: true, roughness: 0.85 }, cheap),
-      platform: litMaterial({ vertexColors: true, map: platformTex, roughness: 0.95 }, cheap),
-      facade: litMaterial({ vertexColors: true, map: facade, roughness: 0.9, emissive: '#ffffff', emissiveMap: makeFacadeGlowTexture(), emissiveIntensity: 0 }, cheap),
+      body: lit(litMaterial({ vertexColors: true, roughness: 0.85 }, cheap)),
+      platform: lit(litMaterial({ vertexColors: true, map: platformTex, roughness: 0.95 }, cheap)),
+      facade: lit(litMaterial({ vertexColors: true, map: facade, roughness: 0.9, emissive: '#ffffff', emissiveMap: makeFacadeGlowTexture(), emissiveIntensity: 0 }, cheap)),
     };
-  }, [cheap]);
+  }, [cheap, real]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the trains (and the wayside building model) learn where this station's lit roofs are
+  useEffect(() => {
+    const roofs = built.lights.roofs;
+    if (!real || !roofs?.length) return undefined;
+    const zs = PLATFORMS.flatMap((pf) => pf.lat.map(zOf));
+    const box = [Math.min(...roofs.map((r) => r.x0)), Math.max(...roofs.map((r) => r.x1)), Math.min(...zs), Math.max(...zs)];
+    setStationSpan(station.id, { s: centerS, x: built.pose.x, y: station.elevation + CANOPY_H, z: built.pose.z, heading: built.pose.heading, box });
+    return () => setStationSpan(station.id, null);
+  }, [built, real, station, centerS, PLATFORMS]);
   useEffect(
     () => () => {
       Object.values(rough).forEach((m) => {
@@ -122,7 +135,7 @@ export default function Station({ station }) {
     () =>
       onEnvironmentChange((env) => {
         built.materials.lamp.emissiveIntensity = 0.45 + 2.4 * env.lamps;
-        rough.facade.emissiveIntensity = 0.9 * env.lamps * env.night;
+        rough.facade.emissiveIntensity = 0.9 * env.lamps * env.night * (1 - 0.4 * env.nightFx);
         if (built.materials.signs) built.materials.signs.emissiveIntensity = 0.3 * env.lamps;
       }),
     [built, rough],
@@ -169,7 +182,7 @@ export default function Station({ station }) {
             <mesh
               key={k}
               geometry={p.geometry}
-              material={p.material}
+              material={real ? litAtStations(p.material) : p.material}
               position={[0, 0, zFront - (side * STATION_MODEL_DEPTH) / 2]}
               rotation={[0, side * STATION_MODEL_FRONT > 0 ? 0 : Math.PI, 0]}
               castShadow

@@ -9,6 +9,15 @@ import { ShaderChunk } from 'three';
 // (ChunkedInstances, sceneryDistance = fogFar), so with depth fog objects at the screen sides popped
 // out while still visible. Set before any material compiles.
 ShaderChunk.fog_vertex = '#ifdef USE_FOG\n\tvFogDepth = length( mvPosition.xyz );\n#endif';
+// Realistic night (docs/NIGHT_PLAN.md N4): a spot light with penumbra 1 gets a headlight's shape, a hot centre in a wide soft
+// spread. Any other penumbra keeps three's own falloff.
+ShaderChunk.lights_pars_begin = ShaderChunk.lights_pars_begin.replace(
+  'return smoothstep( coneCosine, penumbraCosine, angleCosine );',
+  `float edge = smoothstep( coneCosine, penumbraCosine, angleCosine );
+	if ( penumbraCosine < 0.99999 ) return edge;
+	float off = 1.0 - angleCosine;
+	return edge * ( 0.76 * exp( - off * 420.0 ) + 0.26 * exp( - off * 24.0 ) );`,
+);
 import { game, publish, useGameValue, useQuality, lowerQualityAuto, togglePause, exitPhotoMode } from './state/gameStore.js';
 import { sceneRefs } from './state/sceneRefs.js';
 import { reversedDepth } from './state/renderCaps.js';

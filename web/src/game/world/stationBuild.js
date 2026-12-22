@@ -271,7 +271,10 @@ function hangingSign(b, sign, key, x, zm, w, h) {
 export function buildRealStation(station, atlas, { modelBuilding = false } = {}) {
   const b = new ModelBuilder();
   const floor = recordFloor(b);
-  const lights = { tubes: [], posts: [], boards: [] };
+  // long boxes (platforms, roofs, walls) get a corner every ~10 m along the track, so lamp light can change along them (stationLight.js)
+  const box = b.box.bind(b);
+  b.box = (x, y, z, color, opts) => box(x, y, z, color, x[1] - x[0] > 24 ? { ...opts, segX: Math.ceil((x[1] - x[0]) / 10) } : opts);
+  const lights = { tubes: [], posts: [], boards: [], roofs: [] }; // roofs: lit areas under the platform roofs
   const layout = station.layout;
   const style = station.style;
   const PLATFORMS = layout.platforms;
@@ -338,6 +341,7 @@ export function buildRealStation(station, atlas, { modelBuilding = false } = {})
     }
     for (const [ra, rb] of outside(-C / 2 - 2, C / 2 + 2, cuts)) {
       b.box([ra, rb], [CANOPY_H, CANOPY_H + 0.18], [z0 + 0.3, z1 - 0.3], roofCol, { mat: 'roof' });
+      lights.roofs.push({ x0: ra, x1: rb, z0, z1, y: CANOPY_H });
       if (!country) {
         b.box([ra, rb], [CANOPY_H - 0.35, CANOPY_H], [z0 + 0.3, z0 + 0.45], style.trim);
         b.box([ra, rb], [CANOPY_H - 0.35, CANOPY_H], [z1 - 0.45, z1 - 0.3], style.trim);

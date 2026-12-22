@@ -19,7 +19,7 @@ import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 import { inStationYard, townAt, onBridgeOrPortal, footprint } from '../../world/placement.js';
 import ChunkedMeshes from '../../world/ChunkedMeshes.jsx';
 import { buildRichScenery, setRichPeople } from '../../world/richScenery.js';
-import { makeSceneryAtlas, makeKitMaterial, kitGlow, kitWind } from '../../world/sceneryAtlas.js';
+import { makeSceneryAtlas, makeKitMaterial, kitGlow, kitNight, kitWind, WINDOW_NIGHT } from '../../world/sceneryAtlas.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 
 const CELL = 600;
@@ -201,6 +201,7 @@ function makeBuildingMaterial(cheap = false) {
   const mat = litMaterial({ map, roughness: 0.95 }, cheap);
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindowGlow = windowGlow;
+    shader.uniforms.uKitNight = kitNight;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -230,6 +231,8 @@ function makeBuildingMaterial(cheap = false) {
         '#include <common>',
         `#include <common>
         uniform float uWindowGlow;
+        uniform float uKitNight;
+        ${WINDOW_NIGHT}
         varying vec2 vWinUv;
         varying float vRoof;
         varying float vSeed;`,
@@ -244,7 +247,7 @@ function makeBuildingMaterial(cheap = false) {
           float h = fract(sin(dot(cellId + vSeed * 57.0, vec2(12.9898, 78.233))) * 43758.5453);
           float lit = step(0.55, h);
           vec3 warm = mix(vec3(1.0, 0.72, 0.38), vec3(0.8, 0.92, 1.0), step(0.82, h));
-          totalEmissiveRadiance += warm * inWin * lit * uWindowGlow * (1.0 - vRoof) * (0.7 + 0.6 * fract(h * 13.7));
+          totalEmissiveRadiance += mix(warm * (0.7 + 0.6 * fract(h * 13.7)), nightWindow(h, f), uKitNight) * inWin * lit * uWindowGlow * (1.0 - vRoof);
         }`,
       );
   };
@@ -336,6 +339,7 @@ export default function Scenery() {
       onEnvironmentChange((env) => {
         windowGlow.value = 1.4 * env.lamps * env.night;
         kitGlow.value = 1.4 * env.lamps * env.night;
+        kitNight.value = env.nightFx;
       }),
     [],
   );

@@ -34,8 +34,10 @@ import { seededRandom } from '../../world/geometry.js';
 import { loadMergedModel, measureLampAnchors, ensureIndexed } from '../../world/models/loadGlbModel.js';
 import { trackLoad } from '../../state/loadSettle.js';
 import { makeLiveryMaterial } from '../../world/models/coachLiveries.js';
-import { createGlowMaterial, createBeamMesh, makeGlowMesh, setGlow, disposeGlowMaterial } from '../../world/glow.js';
+import { createGlowMaterial, createBeamMesh, makeGlowMesh, setGlow, setStrip, createPoolMaterial, disposeGlowMaterial, headBeam } from '../../world/glow.js';
 import { envState, onEnvironmentChange } from '../../world/environment.js';
+import { litAtStations, pickStation } from '../../world/stationLight.js';
+import { bridgeAt } from '../../routes/activeRoute.js';
 import { assetUrl } from '../../assetUrl.js';
 
 // Lamp positions in the locomotive's local frame (x forward, y up, z right)
@@ -80,6 +82,9 @@ const nextFrame = () =>
     });
   });
 
+const MAX_STRIPS = 96; // coaches that can light the ground at once (N5)
+const STRIP_RANGE = 320; // m from the camera
+
 /**
  * Before a newly loaded model is first drawn (it can arrive mid-run): upload its textures, one
  * per frame, compile its shaders (plain and instanced, against the live scene's lights and
@@ -88,6 +93,7 @@ const nextFrame = () =>
  * nothing: SimulationDriver compiles and uploads the scene on its first frame. Never throws.
  */
 async function warmModel(parts) {
+  for (const p of parts) litAtStations(p.material); // N3/N5: lit by a station's lamps at night
   const { gl, scene, camera } = sceneRefs;
   if (!gl || !scene || !camera) return;
   try {
@@ -549,7 +555,7 @@ export default function Train() {
   // Night lighting: glow sprites + headlight beam for our loco, a flashing tail
   // lamp, and one dynamic glow layer for every other train's lamps.
   const lamps = useMemo(() => {
-    const headMat = createGlowMaterial({ manual: true });
+    const headMat = createGlowMaterial({ manual: true, minPx: 9, facing: true });
     const head = makeGlowMesh(
       [
         { x: HEADLAMP[0], y: HEADLAMP[1], z: HEADLAMP[2], size: 2.2, color: '#fff6e0' },
@@ -558,19 +564,24 @@ export default function Train() {
       headMat,
     );
     head.frustumCulled = false;
-    const tailMat = createGlowMaterial({ manual: true });
-    const tail = makeGlowMesh([{ x: -0.1, y: 1.98, z: -0.8, size: 1.1, color: '#ff2a1a' }], tailMat);
+    const tailMat = createGlowMaterial({ manual: true, minPx: 9, facing: true });
+    const tail = makeGlowMesh([{ x: -0.1, y: 1.98, z: -0.8, size: 1.1, color: '#ff2a1a', yaw: Math.PI }], tailMat);
     tail.frustumCulled = false;
     const beam = createBeamMesh(75, 10);
     beam.position.set(HEADLAMP[0] + 0.1, HEADLAMP[1] - 0.05, 0);
     beam.rotation.z = -0.05; // aimed slightly down at the track
-    const othersMat = createGlowMaterial({ day: 0.15, night: 1.2 });
+    const othersMat = createGlowMaterial({ day: 0.15, night: 1.2, minPx: 9, facing: true });
     const others = makeGlowMesh([], othersMat, { maxCount: 64 });
-    return { head, tail, beam, others };
+    // N5: soft light from the coach windows on the ballast, one flat patch per lit coach (1 draw call, realistic night only)
+    const strips = makeGlowMesh([], createPoolMaterial({ strength: 0, fxStrength: 0.2, strip: true }), { ground: true, maxCount: MAX_STRIPS });
+    strips.instanceColor.array.fill(1);
+    for (let i = 0; i < MAX_STRIPS; i++) strips.instanceColor.setXYZ(i, 1, 0.74, 0.42);
+    strips.frustumCulled = false;
+    return { head, tail, beam, others, strips };
   }, []);
   useEffect(
     () => () => {
-      for (const m of [lamps.head, lamps.tail, lamps.others]) {
+      for (const m of [lamps.head, lamps.tail, lamps.others, lamps.strips]) {
         disposeGlowMaterial(m.material);
         m.dispose();
       }
@@ -1182,7 +1193,7 @@ export default function Train() {
     sceneRefs.coachEye = insideCoach ? modelCoachEye(modelType) : coachEye(playerCoachType);
     sceneRefs.doorEye = doorCoach ? modelDoorEye(modelType, doorCoach.inside.doorX) : doorEye(playerCoachType);
     const [tx, ty, tz] = tailLampPosition(lastVehicleType);
-    setGlow(lamps.tail, 0, tx - 0.05, ty, tz, 1.1, '#ff2a1a');
+    setGlow(lamps.tail, 0, tx - 0.05, ty, tz, 1.1, '#ff2a1a', Math.PI);
     lamps.tail.instanceMatrix.needsUpdate = true;
     if (tailLampRef.current) tailLampRef.current.position.set(tx + 0.03, ty, tz);
   }, [playerCoachType, modelType, lastVehicleType, lamps, insideCoach, doorCoach, vehicles, viewCoach]);
@@ -1299,6 +1310,7 @@ export default function Train() {
   // per-vehicle mesh lists for updateAll, rebuilt when an instanced mesh is added, replaced or removed
   const targets = useRef({ stale: true, meshes: [] });
 
+  const stationAt = useRef(-1); // when the nearest lit station was last looked up
   const lightTarget = useMemo(() => {
     const o = new THREE.Object3D();
     o.position.set(90, 0, 0);
@@ -1463,14 +1475,16 @@ export default function Train() {
   function addLocoGlows(v, idx) {
     if (idx > 60) return idx;
     const a = anchors[v.model] ?? DEFAULT_ANCHORS;
+    const fwd = Math.atan2(-_m.elements[2], _m.elements[0]); // the way the loco's own +x points
+    const yawOf = (at) => (at[0] < 0 ? fwd + Math.PI : fwd);
     if (v.isAi || v.isExtra) {
       _v.set(...a.head).applyMatrix4(_m);
-      setGlow(lamps.others, idx++, _v.x, _v.y, _v.z, 2.4, '#fff4dc');
+      setGlow(lamps.others, idx++, _v.x, _v.y, _v.z, 2.4, '#fff4dc', yawOf(a.head));
     }
     const white = v.isAi || v.isExtra;
     for (const mk of white ? a.markers : a.tails ?? a.markers) {
       _v.set(...mk).applyMatrix4(_m);
-      setGlow(lamps.others, idx++, _v.x, _v.y, _v.z, 0.7, white ? '#fff2d0' : '#ff3b2a');
+      setGlow(lamps.others, idx++, _v.x, _v.y, _v.z, 0.7, white ? '#fff2d0' : '#ff3b2a', yawOf(mk));
     }
     return idx;
   }
@@ -1502,6 +1516,9 @@ export default function Train() {
     const wagonLodM = q?.wagonModelLod;
     for (const mesh of tg.meshes) if (mesh.userData.packed) mesh.userData.n = 0;
     let glowIdx = 0;
+    let stripIdx = 0;
+    const strips = envState.nightFx > 0.01;
+    const stripAll = !q?.cheapMaterials; // Low: the player's own coaches only
     const lit = envState.lamps > 0.02;
     const playing = game.screen !== 'title' && game.screen !== 'loading' && game.screen !== 'photo';
     // on the owner's model, the coach you are in is drawn on its own (soloCoachGroup): the first in
@@ -1580,6 +1597,9 @@ export default function Train() {
           packGear(v, tok);
         }
       } else {
+        if (strips && stripIdx < MAX_STRIPS && camD < STRIP_RANGE && !v.van && v.spec?.length && (stripAll || v.isPlayer) && !bridgeAt(centerS, 5)) {
+          setStrip(lamps.strips, stripIdx++, v.mat, v.spec.length, 9.6, TRACK.ballastTop - TRACK.railTop + 0.06);
+        }
         // GLB body near the camera, procedural body further away (lodM / COACH_MODEL_LOD_M)
         let near = false;
         if (v.glbMeshes) {
@@ -1626,6 +1646,11 @@ export default function Train() {
       placeOnMain(rearEndGroup.current, d - (lastVehicle.offset + half), coachSpec);
     }
 
+    if (strips || lamps.strips.count) {
+      lamps.strips.count = stripIdx;
+      lamps.strips.visible = stripIdx > 0;
+      lamps.strips.instanceMatrix.needsUpdate = true;
+    }
     if (lit || lamps.others.count) {
       lamps.others.count = lit ? glowIdx : 0;
       lamps.others.instanceMatrix.needsUpdate = true;
@@ -1696,7 +1721,23 @@ export default function Train() {
       u2.uLamp.value = COACH_PEOPLE_FILL.lamp * envState.night; // the coach's own tube lights
     }
 
-    light.current.intensity = game.headlight ? 70 + 90 * envState.night : 0;
+    // N4 realistic night: a wide soft beam with a hot centre and a long reach (penumbra 1 picks the shaped
+    // falloff in GameCanvas); by day, in the evening and on Classic/Ultra Low the old cone. Uniforms only.
+    const fx = envState.nightFx > 0.5;
+    if (envState.nightFx > 0 && state.clock.elapsedTime - stationAt.current > 1) {
+      stationAt.current = state.clock.elapsedTime;
+      pickStation(game.renderDistance);
+    }
+    light.current.angle = fx ? 0.52 : 0.2;
+    light.current.penumbra = fx ? 1 : 0.6;
+    light.current.distance = fx ? 700 : 320;
+    light.current.decay = fx ? 0.85 : 1;
+    light.current.intensity = game.headlight ? (fx ? 130 : 70 + 90 * envState.night) : 0;
+    headBeam.on.value = game.headlight ? envState.nightFx * (1 + 0.6 * envState.rain) : 0; // wet rails shine more
+    if (headBeam.on.value > 0) {
+      headBeam.pos.value.setFromMatrixPosition(light.current.matrixWorld);
+      headBeam.dir.value.setFromMatrixPosition(lightTarget.matrixWorld).sub(headBeam.pos.value).normalize();
+    }
     // Preset `headlightLight: 'night'` (ultraLow): the real-time spot light exists only after dark with the
     // headlight on; other presets keep it always on, as before (it lights the track by day too). Toggling
     // a light's visibility changes three's light count and recompiles the lit shaders once (programs are
@@ -1709,6 +1750,8 @@ export default function Train() {
     if (cabGroup.current.position.x !== cabShift) cabGroup.current.position.x = cabShift;
     sceneRefs.cabShift = cabShift;
 
+    // N8: at night moonlight does not reach the cab walls; only dials, lamps and the K light show them
+    assets.locoMats.body.color.setScalar(isCab ? 1 - 0.72 * envState.nightFx : 1);
     if (isCab) {
       cabMoving.update(Math.min(delta, 0.1), {
         train: game.train,
@@ -1726,7 +1769,7 @@ export default function Train() {
       const lit = game.cabLight && envState.lamps > 0.3 ? 1 : 0;
       cabMoving.lamp.material.emissiveIntensity = lit * 2.5;
       assets.locoMats.body.emissive.copy(CAB_WARM);
-      assets.locoMats.body.emissiveIntensity = lit * 0.12;
+      assets.locoMats.body.emissiveIntensity = lit * (0.12 + 0.2 * envState.nightFx);
     }
 
     // Indian Railways tail lamp standard: 75 flashes per minute = 1.25 Hz
@@ -1745,6 +1788,7 @@ export default function Train() {
     // The beam is a scattering effect: strongest in fog/rain, subtle on clear nights
     const scatter = Math.min(1, envState.night * 0.45 + (1 - envState.sunVisible) * 0.8 * (0.35 + 0.65 * dark));
     lamps.beam.material.uniforms.uIntensity.value = hl * scatter * (isCab ? 0.35 : 0.6);
+    lamps.beam.material.uniforms.uFromLamp.value = isCab ? 0 : envState.nightFx;
     lamps.beam.visible = hl * scatter > 0.01;
   }, FRAME_PRIORITY_TRAIN);
 
@@ -1878,6 +1922,7 @@ export default function Train() {
       </group>
 
       <primitive object={lamps.others} />
+      <primitive object={lamps.strips} />
 
       {/* Instanced meshes for all other locomotives (AI + parked): the GLB body (packed: near the
           camera only with preset locoModelLod) and the procedural body (before the GLB loads, or beyond) */}
@@ -1902,7 +1947,7 @@ export default function Train() {
           <instancedMesh
             key={`${variant}${g}${k}`}
             ref={register(`cv_${variant}${g}_${k}`, true)}
-            args={[p.geometry, p.material, g || !k ? n : counts.hostCounts[variant]]}
+            args={[p.geometry, litAtStations(p.material), g || !k ? n : counts.hostCounts[variant]]}
             castShadow={!parked && (g === '' || p.shadowOnly)}
             receiveShadow={!p.shadowOnly}
             renderOrder={opaqueOrder(p.material, T)}

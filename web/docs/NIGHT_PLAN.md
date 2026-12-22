@@ -1,6 +1,18 @@
 # Night plan: making the night look like real Indian Railways photos
 
-Status: **plan; only N2 is built** (2026-12-22, needed once the owner's interiors became the default). Each step needs the owner's yes or no before it is built.
+Status: **N1–N9 built** (2026-12-22, owner: "Night improvements"). It replaces the old night with Rich scenery; Classic scenery and Ultra Low keep the old one.
+
+Built differently from the plan, or left out:
+- N4: the beam is shaped by a formula in the shader instead of a painted light picture, so it costs no texture and also runs on Low. No red/green signal streak
+  on the rails; WAP-7/WAG-9 still show one headlight star, not two lamps.
+- N5: no light patch on platforms (the lit floor covers it), and coach windows themselves keep their old brightness.
+- N7: lamps draw out into streaks on wet ground and wet rails shine more; no drifting noise in the fog beam.
+- N8: no reflection in the windscreen.
+- N9: crossing lamps came with the new level crossing; street lamps are all still orange.
+- Tunnel walls are still very dark (row 11).
+
+Measured on an M4, uncapped, Medium, night, old and new run in turn (other programs were busy, so read these as "no clear difference"): NDLS cab 147 → 137 FPS,
+NDLS platform 128 → 126, train side 184 → 188, GZB cab 175 → 210. +2 draw calls. Not measured on a weak laptop.
 
 ## 1. In plain words
 
