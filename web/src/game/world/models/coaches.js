@@ -74,13 +74,13 @@ function lhbRoof(b, HL, crown) {
   for (const x of [-4, -1.3, 1.3, 4]) b.box([x - 0.25, x + 0.25], [crown - 0.04, crown + 0.06], [-0.25, 0.25], '#a7acb1');
 }
 
-function lhbGeometry() {
+function lhbGeometry(roofColor = '#bcc1c5') {
   return buildShell({
     length: COACH_TYPES.lhb.length,
     side: LHB_SIDE,
     bandTop: 1.79,
     rise: 0.39,
-    roofColor: '#bcc1c5',
+    roofColor,
     roofDetails: lhbRoof,
   });
 }
@@ -196,6 +196,7 @@ const SIDE_VARIANTS = {
   'lhb-duronto': ['lhb', 'duronto', 'AC 3 TIER'],
   // Vande Bharat chair car stand-in (far away / Ultra Low / before vb-mid.glb loads): the LHB body in white with blue bands
   'vb-white': ['lhb', 'vandeBharat', 'AC CHAIR CAR'],
+  'vb-orange': ['lhb', 'vandeBharatOrange', 'AC CHAIR CAR'], // charcoal and brown-grey with orange bands and roof
 };
 for (const [key, liv] of Object.entries(ICF_VARIANTS)) {
   SIDE_VARIANTS[key] = ['icf', liv];
@@ -211,6 +212,7 @@ function sideTexture(key) {
   const [type, liv] = SIDE_VARIANTS[key];
   const l = LIVERIES[liv];
   if (key === 'vb-white') return makeLhbSideTexture({ primary: l.paint2, secondary: l.paint2, label: SIDE_VARIANTS[key][2], ...boards, stripes: [[1.8, 1.93, l.paint], [3.4, 3.52, l.paint]] });
+  if (key === 'vb-orange') return makeLhbSideTexture({ primary: l.paint2, secondary: '#6a6357', label: SIDE_VARIANTS[key][2], ...boards, stripes: [[1.7, 2.05, l.paint], [3.32, 3.65, l.paint]] });
   if (type === 'lhb') return makeLhbSideTexture({ primary: l.paint, secondary: l.paint2, label: SIDE_VARIANTS[key][2], ...boards });
   return makeIcfSideTexture({ primary: l.paint, band: l.paint2, codes: boards.codes, ac: SIDE_VARIANTS[key][2] });
 }
@@ -263,9 +265,8 @@ export function getCoachVariants() {
       { geometry: g.body, material: bodyMat },
     ];
   };
-  const make = (type, liveryKey, texture) => {
+  const make = (type, liveryKey, texture, g = geo[type]) => {
     const liv = LIVERIES[liveryKey];
-    const g = geo[type];
     return [
       { geometry: g.side, material: sideMaterial(texture, type) },
       { geometry: g.paint, material: new THREE.MeshStandardMaterial({ color: liv.paint, roughness: 0.5, metalness: 0.12 }) },
@@ -282,7 +283,7 @@ export function getCoachVariants() {
       configurable: true,
       enumerable: true,
       get() {
-        const parts = isVanKey(key) ? makeVan(key, type, liv) : make(type, liv, sideTexture(key));
+        const parts = isVanKey(key) ? makeVan(key, type, liv) : make(type, liv, sideTexture(key), key === 'vb-orange' ? lhbGeometry(LIVERIES[liv].paint) : undefined);
         Object.defineProperty(shared, key, { value: parts, writable: true, configurable: true, enumerable: true });
         builtSides.add(key);
         return parts;
@@ -332,6 +333,7 @@ export function coachVariantKey(type, livery, van = false) {
     if ((van === 'ac3' || van === 'ac2') && key === 'icf-blue') return `${key}-${van}`;
     return slr ? `${key}-slr` : key;
   }
+  if (livery === 'vandeBharatOrange') return 'vb-orange';
   if (type === 'vb' || livery === 'vandeBharat') return 'vb-white';
   if (slr) return 'lhb-slr';
   if (van === 'eog') return livery === 'humsafar' || livery === 'tejas' || livery === 'duronto' ? `lhb-eog-${livery}` : 'lhb-eog';

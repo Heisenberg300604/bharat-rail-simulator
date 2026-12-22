@@ -387,6 +387,18 @@ Found through the Freesound API (search plus geotag filter for India), shortlist
   - no fleet numbers.
 - Game assumptions in the model: the window band is 1.0 m tall (the real glass is 0.8 m), to match the owner's target renders. The roof AC units reach 4.34 m, about 7 cm over the 4.265 m limit. The roof antenna positions are guesses, because no roof photos were found. The door slide direction is also a guess.
 
+## Orange Vande Bharat (`locomotive/vb-cab-orange.glb`, `stock/vb-mid-orange.glb`, added 2026-12-23)
+
+- Source: **original models made for this project** (Claude, working for the owner). `incoming-models/vb-orange/vb-orange.py` (git-ignored) reads the white train's generators, changes them and paints the orange-grey livery as geometry; the white train's files are untouched. No textures and no third-party geometry.
+- Rebuild: `Blender -b --factory-startup -P vb-orange.py` → `node lit-glass.mjs export/vb-cab-raw.glb export/vb-mid-raw.glb` → `node process-vb.mjs <raw> <out> 0.0001` (0.01 % error: the default 0.04 % breaks the small lettering).
+- Photos studied by eye, never copied or shipped:
+  - team-bhp attachments 2527869 (side) and 2602873 (front);
+  - Wikimedia Commons: "Mini Vande Bharat Saffron-Grey livery.jpg", "KSR Bengaluru - Belagavi (Belgaum) Vande Bharat Express (Oct '25).jpg", "Ernakulam Vande Bharat Express.jpg", "SSS Hubballi - Pune - SCSMT Kolhapur Mini Vande Bharat Express.jpg", "Bhubaneswar–Visakhapatnam Vande Bharat Express.jpg".
+- Different from the white train, after the photos: paint layout, 0.86 m windows, boxy roof AC units and a service panel, a sunken roof deck with horns behind the cab, the crew door, the lamp order (white above red) and the grey gangway.
+- Results: `vb-cab-orange.glb` 0.39 MB (193 KB gzipped), **39.1k triangles**, 4 materials; `vb-mid-orange.glb` 0.25 MB (75 KB gzipped), **21.9k triangles**, 3 materials, doors as separate `Door_*` nodes. The saloon is the white train's `vb-mid-interior.glb`; thin trims in the orange car close the gap to its taller window openings.
+- Generic on purpose: the lion badge and the round emblem are our own drawings, not the real logos, and the number 260101 is fictional.
+- Game assumptions: exact paint shades (judged from photos), roof details that no photo shows clearly, and the warm window light after dark (emissive strength 1.1).
+
 ## Retired: "IR Hamsafar LHB 3AC" (was `stock/lhb.glb`, 2026-11-21, same day)
 
 Superseded by the owner's own LHB model above. It is no longer in the game or the About screen, and the file was removed from `public/`. The original stays in `incoming-models/`. Former entry, kept for the record:

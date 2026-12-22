@@ -12,6 +12,16 @@ test('choosing the Vande Bharat brings its own cars, and back again', () => {
   assert.deepEqual(pairTrain('vb', 'icfBlue', 'consist'), { locomotive: 'wap7', coachLivery: 'icfBlue' });
 });
 
+test('the orange Vande Bharat is its own trainset with the same figures', () => {
+  assert.deepEqual(pairTrain('vbOrange', 'red', 'loco'), { locomotive: 'vbOrange', coachLivery: 'vandeBharatOrange' });
+  assert.deepEqual(pairTrain('vb', 'vandeBharatOrange', 'consist'), { locomotive: 'vbOrange', coachLivery: 'vandeBharatOrange' });
+  assert.deepEqual(pairTrain('vb', 'vandeBharatOrange', 'loco'), { locomotive: 'vb', coachLivery: 'vandeBharat' });
+  assert.deepEqual(LOCOMOTIVES.vbOrange.physics, LOCOMOTIVES.vb.physics);
+  const { count, massT, type } = CONSISTS.vandeBharat;
+  const o = CONSISTS.vandeBharatOrange;
+  assert.deepEqual([o.count, o.massT, o.type, o.rearCab], [count, massT, type, 'vbOrange']);
+});
+
 test('ordinary loco and rake pairs are unchanged', () => {
   for (const loco of Object.keys(LOCOMOTIVES).filter((id) => !LOCOMOTIVES[id].trainset)) {
     for (const consist of Object.keys(CONSISTS).filter((id) => !CONSISTS[id].loco)) {

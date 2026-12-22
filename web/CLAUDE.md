@@ -9,7 +9,7 @@ file describes, update this file in the same turn** — see §9.
 ## 1. What this is
 
 A browser Indian-railways driving sim: drive a WAP-7, WAG-9, WAP-4, WCAM-1 or WDM-3D diesel
-(or the 8-car Vande Bharat trainset) with LHB/ICF coaches or BOXN/BCNA freight over six condensed, fictional routes inspired by famous lines (Delhi
+(or the 8-car Vande Bharat trainset, white-blue or orange-grey) with LHB/ICF coaches or BOXN/BCNA freight over six condensed, fictional routes inspired by famous lines (Delhi
 mainline, Bhor Ghat, Konkan, Pamban Bridge, Gatimaan corridor, Bengal
 suburban). Real physics numbers, gradients, multi-stop timetables, per-axle
 recorded rail audio, live signalling, Kavach, VCD, wheel slip, a driver school,
@@ -23,7 +23,7 @@ and serves the vercel.app address (308 redirect to the domain).
 
 ```bash
 npm run dev      # http://localhost:5173
-npm test         # node --test — 254 tests, all passing; run before claiming done
+npm test         # node --test — 255 tests, all passing; run before claiming done
 npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 ```
 
@@ -57,6 +57,8 @@ npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 10. **Work straight on `main`** — no feature branches (owner, 2026-12-04: sole
    developer). Pushing `main` deploys the live site, so tests and build must pass first.
    **Never commit or push without the owner's explicit permission** (owner, 2026-12-17).
+11. **Photos from every angle first** (owner, 2026-12-22). Before building any model, study real photos of the front, rear, both sides, top and
+    close-ups (window and door placement, lettering, logos); afterwards compare the model with them view by view and correct it.
 
 ## 3. Architecture in ten lines
 
@@ -148,7 +150,7 @@ can be unit-tested with `node --test`. Keep it that way.
 | `vercel.json`, `vite.config.js` | Redirect: host `bharat-rail-simulator.vercel.app` → 308 to `https://bharat-rail-simulator.app/:path*`. CDN caching: `/bundles/*` (Vite's hashed JS/CSS: `vendor-*` = all of `node_modules`, `index-*` = the game, `rolldown-runtime-*`) and versioned `/assets/*?v=` cached 1 year immutable; unversioned `/assets/*` 1 day. The build hashes every asset (`__ASSET_VERSIONS__`) and emits `<model>.glb.gz` beside each `.glb` that gzips ≥ 5 % smaller (`__ASSET_GZ__`; Vercel does not compress `.glb`) |
 | `index.html`, `public/` (root files) | SEO: title/description/canonical, Open Graph + Twitter card, VideoGame JSON-LD, `<noscript>` text; `robots.txt`, `sitemap.xml`, `ads.txt` (AdSense pub-4795589483579776; loader + `google-adsense-account` meta in `index.html`, Auto ads must stay off), `site.webmanifest`, `favicon.svg`, `icon-192/512.png`, `apple-touch-icon.png`, `og-image.jpg` (1200×630, the game's own cab view). Production URL: https://bharat-rail-simulator.app (the old `bharat-rail-simulator.vercel.app` 308-redirects there via `vercel.json`; update canonical/OG/sitemap if the domain changes) |
 | `public/about.html`, `how-to-play.html`, `privacy.html`, `contact.html`, `pages.css` | Static text pages (SEO + AdSense: privacy policy required), served at `/about` etc. (`cleanUrls` in vercel.json; Cloudflare does it by default). Linked from the title screen (`.title-links`) and in `sitemap.xml`. Plain HTML, no build step: keep the facts (controls, difficulty, stored data) in step with the game |
-| `public/assets/` | `models/station/station-building.glb` (wayside station building, `Station.jsx`; procedural office until it loads), `models/locomotive/*.glb` (WAP-7, WAG-9, WAP-4, WCAM-1, WDM-3D (the owner's friend's model, repainted: fictional number 11926, shed "भारत"; source in `incoming-models/wdm3d/`); + per-model LICENSE; `vb-cab.glb` the Vande Bharat driving car, original), `models/stock/` (`bvzi.glb` brake van, `bcna.glb` covered wagon, `btpn.glb` petrol tank wagon, `icf-blue.glb` the owner's blue ICF coach, `icf-bay.glb` the realistic ICF sleeper saloon (original, §5 `interior`), `icf-ac2.glb` / `icf-ac3.glb` the blue ICF AC coaches built on the owner's ICF, `icf-slr.glb` / `lhb-slr.glb` / `lhb-eog.glb` the guard coaches and generator car assembled from the owner's coaches (§5), `lhb-red.glb` the owner's LHB coach (red-grey, blue-grey and Humsafar), `vb-mid.glb` the Vande Bharat chair car (original; doors `Door_*` separate) + `vb-mid-interior.glb` its saloon (see `COACH_MODELS`) — any `COACH_TYPES` entry with `model` is drawn from its GLB), `models/lineside/signal-cls.glb` (original Blender colour-light signal; source .blend in `incoming-models/signal-cls/`), `models/lineside/ohe-mast.glb` (original Blender OHE cantilever mast; source in `incoming-models/ohe-mast/`), `models/lineside/tamping-machine.glb` + `tower-car.glb` (original Blender track machines), `audio/rail/`, `audio/ambience/` (each with `CREDITS.md`) |
+| `public/assets/` | `models/station/station-building.glb` (wayside station building, `Station.jsx`; procedural office until it loads), `models/locomotive/*.glb` (WAP-7, WAG-9, WAP-4, WCAM-1, WDM-3D (the owner's friend's model, repainted: fictional number 11926, shed "भारत"; source in `incoming-models/wdm3d/`); + per-model LICENSE; `vb-cab.glb` / `vb-cab-orange.glb` the Vande Bharat driving cars, original), `models/stock/` (`bvzi.glb` brake van, `bcna.glb` covered wagon, `btpn.glb` petrol tank wagon, `icf-blue.glb` the owner's blue ICF coach, `icf-bay.glb` the realistic ICF sleeper saloon (original, §5 `interior`), `icf-ac2.glb` / `icf-ac3.glb` the blue ICF AC coaches built on the owner's ICF, `icf-slr.glb` / `lhb-slr.glb` / `lhb-eog.glb` the guard coaches and generator car assembled from the owner's coaches (§5), `lhb-red.glb` the owner's LHB coach (red-grey, blue-grey and Humsafar), `vb-mid.glb` / `vb-mid-orange.glb` the Vande Bharat chair cars (original; doors `Door_*` separate) + `vb-mid-interior.glb` its saloon (see `COACH_MODELS`) — any `COACH_TYPES` entry with `model` is drawn from its GLB), `models/lineside/signal-cls.glb` (original Blender colour-light signal; source .blend in `incoming-models/signal-cls/`), `models/lineside/ohe-mast.glb` (original Blender OHE cantilever mast; source in `incoming-models/ohe-mast/`), `models/lineside/tamping-machine.glb` + `tower-car.glb` (original Blender track machines), `audio/rail/`, `audio/ambience/` (each with `CREDITS.md`) |
 
 ## 5. Invariants — breaking these breaks the game
 
@@ -192,7 +194,9 @@ can be unit-tested with `node --test`. Keep it that way.
   driving car, turned round, drawn as another train's loco (`isRearCab`, always its GLB, red tail lamps); the LV
   board group is hidden for it, and `formationFor` adds its length. Physics lumps the 4 motor cars as the loco mass
   (adhesion) and spreads the rest over the cars (sourced totals, see `LOCOMOTIVES.vb`). Locos may set `treadDrop`
-  and `bogieSpacing`. `isNew` on a loco/consist shows a "NEW" tag in the pickers (`CustomSelect`).
+  and `bogieSpacing`. The orange train (`vbOrange` + `vandeBharatOrange`, 2026-12-23) is a second trainset with the same figures and saloon, its own
+  GLBs, `COACH_DOORS.vbOrange*` and far body `SIDE_VARIANTS['vb-orange']`. GLB materials with emissive strength 1–2 are dark saloon glass: black by
+  day, lit from dusk (`saloonGlow`, Train.jsx); above 2 = lamps. `isNew` on a loco/consist shows a "NEW" tag in the pickers (`CustomSelect`).
 - **Train length (2026-12-21):** settings `coachCount` (passenger) and `wagonCount` (freight), null = the consist's own `count`
   (8 / 20, unchanged). Clamped to `RAKE_LIMITS` (LHB 4–16, ICF 4–18, freight 10–40; game limits so the longest passenger rake
   fits the 410–460 m platforms); trainsets keep their fixed length. Anything that needs the player's count must use
@@ -386,8 +390,8 @@ everywhere; High dips to 38.5 FPS (Howrah–Bandel orbit) and 49.7 (Bhor Ghat or
 - Adhesion coefficients are game assumptions (no official figures exist).
 - Single-line routes have no running opposing trains (they wait parked in
   crossing loops). Bankers on Bhor Ghat are physics + HUD only (not drawn).
-- One diesel: the WDM-3D (player loco only, 2026-12-21; not used by AI trains). It uses the shared electric loco sounds (no diesel engine audio yet) and no dynamic brake. No WAP-5 model yet. One EMU: the 8-car Vande Bharat (white-blue only; the orange livery and
-  16-car set are not built). Its cab view still uses the WAP-7 cab interior (its own cab is a later phase).
+- One diesel: the WDM-3D (player loco only, 2026-12-21; not used by AI trains). It uses the shared electric loco sounds (no diesel engine audio yet) and no dynamic brake. No WAP-5 model yet. One EMU: the 8-car Vande Bharat, white-blue or orange-grey (the 16-car set is not built; the
+  white one's windows stay dark at night, the orange one's are lit). Its cab view still uses the WAP-7 cab interior (its own cab is a later phase).
   Coach view: the chair-car saloon (only the first car; the cab car's saloon is Blender-only). Measured 2026-12-17
   (M4, 60 FPS everywhere): Low 142 draw calls / 1.37 M triangles at NDLS (WAP-7 + LHB 146 / 1.70 M), High 211 / 1.92 M
   (WAP-7 + LHB 216 / 2.28 M); coach view on High 229 calls.
@@ -451,6 +455,7 @@ Don't read these speculatively — each costs real context. Read on demand:
 | `docs/GENERATION_PERF_PLAN.md` | Performance and quality of world generation and drawing (plan only, 2026-12-11): measured baseline (65–166 draw calls, 0.6–1.2 M triangles at Mecheda), packed instances, HUD split, visible-span track, smaller kit vertices, near/far sleepers, Medium/High quality steps, how to measure |
 | `docs/NIGHT_PLAN.md` | Making the night look better: audit of what was wrong and steps N1–N9 (built 2026-12-22; what was left out is listed at the top of the file) |
 | `docs/STATIONS_ROUND3_PLAN.md` | Foot overbridge, level crossing (steps 0–3 built 2026-12-22), city platform roofs, more platforms, turnouts (steps 4–8, waiting for the owner) |
+| `docs/FLEET_AND_SOUNDS_PLAN.md` | Which locos, coaches and wagons to add next, in order (F1–F9; F1, the orange Vande Bharat, built 2026-12-23), and the checked sound recordings per loco type |
 | `docs/WORLD_AND_FLEET_PLAN.md` | Track/lineside realism (ballast stones, grass, lineside furniture, more track), the Blender MCP asset pipeline, the custom rake builder, the diesel model survey, realistic trees TR1–TR6 (§7: TR1/TR3/TR5 built) |
 | `docs/MULTI_TRACK_AND_TRAFFIC_PLAN.md` | Extra running lines (3rd/4th line), AI trains on them and in your direction, loop-line reception and crossovers for the player (MT1–MT2 built 2026-12-19 on Delhi; MT3–MT6 planned) |
 | `docs/DRIVING_RULES.md` | Signals, SPAD, Kavach, VCD, adhesion, speed boards: the sourced rules and how the game implements them |

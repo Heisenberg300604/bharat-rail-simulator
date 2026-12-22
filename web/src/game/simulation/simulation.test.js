@@ -289,6 +289,7 @@ test('coachVariantKey correctly maps coach types and liveries', () => {
   assert.equal(coachVariantKey('lhb', 'blue'), 'lhb-blue');
   assert.equal(coachVariantKey('lhb', 'humsafar'), 'lhb-humsafar');
   assert.equal(coachVariantKey('vb', 'vandeBharat'), 'vb-white'); // Vande Bharat chair cars
+  assert.equal(coachVariantKey('vb', 'vandeBharatOrange'), 'vb-orange');
 });
 
 test('the Humsafar rake is an LHB passenger consist with its own coach variant', () => {
@@ -299,7 +300,7 @@ test('the Humsafar rake is an LHB passenger consist with its own coach variant',
   assert.equal(coachVariantKey(c.type, c.livery), 'lhb-humsafar');
   assert.ok(LIVERIES.humsafar, 'procedural stand-in livery');
   // every GLB coach body replaces an existing procedural variant
-  for (const key of Object.keys(COACH_MODELS)) assert.ok(['icf-blue', 'icf-blue-ac3', 'icf-blue-ac2', 'icf-utkrisht', 'lhb-red', 'lhb-humsafar', 'lhb-blue', 'lhb-tejas', 'lhb-duronto', 'vb-white', 'lhb-eog', 'lhb-eog-humsafar', 'lhb-eog-tejas', 'lhb-eog-duronto', 'lhb-slr', 'icf-blue-slr', 'icf-utkrisht-slr'].includes(key), key);
+  for (const key of Object.keys(COACH_MODELS)) assert.ok(['icf-blue', 'icf-blue-ac3', 'icf-blue-ac2', 'icf-utkrisht', 'lhb-red', 'lhb-humsafar', 'lhb-blue', 'lhb-tejas', 'lhb-duronto', 'vb-white', 'vb-orange', 'lhb-eog', 'lhb-eog-humsafar', 'lhb-eog-tejas', 'lhb-eog-duronto', 'lhb-slr', 'icf-blue-slr', 'icf-utkrisht-slr'].includes(key), key);
 });
 
 test('the Shatabdi rake uses the blue-grey LHB chair cars', () => {

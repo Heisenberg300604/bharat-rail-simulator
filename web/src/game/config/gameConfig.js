@@ -191,6 +191,20 @@ export const LOCOMOTIVES = {
     physics: { loco: { massT: 108, rotFactor: 1.08, axles: 16 }, startingTE_kN: 175, power_kW: 3360, regenMax_kN: 160, locoMaxKmh: 160, teRamp_kNps: 80 },
   },
 };
+// The orange (saffron-grey) set: same train and figures, its own bodies (incoming-models/vb-orange/, layout measured on photos).
+// Its white lamps sit above the red ones, as on the photographed trains.
+LOCOMOTIVES.vbOrange = {
+  ...LOCOMOTIVES.vb,
+  label: 'Vande Bharat (orange) · 8-car trainset',
+  model: 'vb-cab-orange.glb',
+  lamps: {
+    head: [9.85, 3.88, 0],
+    markers: [[10.97, 2.23, 1.11], [10.97, 2.23, -1.11]],
+    tails: [[11.14, 2.02, 1.05], [11.14, 2.02, -1.05]],
+  },
+  trainset: 'vandeBharatOrange',
+  livery: 'vandeBharatOrange',
+};
 
 /**
  * What the player's locomotive hauls (the "Coaches" picker). `massT` is per
@@ -218,6 +232,7 @@ export const CONSISTS = {
   // new, additive: the 8-car Vande Bharat set = `vb` (front driving car) + 6 chair cars + `rearCab` turned
   // round. massT 14.67: the 88 t of non-motor cars spread over the 6 middle cars (see LOCOMOTIVES.vb).
   vandeBharat: { label: 'Vande Bharat chair cars (white & blue)', type: 'vb', livery: 'vandeBharat', count: 6, massT: 14.67, passenger: true, loco: 'vb', rearCab: 'vb', isNew: true, noDoorView: true },
+  vandeBharatOrange: { label: 'Vande Bharat chair cars (orange & grey)', type: 'vb', livery: 'vandeBharatOrange', count: 6, massT: 14.67, passenger: true, loco: 'vbOrange', rearCab: 'vbOrange', isNew: true, noDoorView: true },
 };
 
 /**
@@ -522,6 +537,7 @@ export const COACH_MODELS = {
   // interiorFile: the saloon for the Coach/Door cameras (always on the model, whatever the `interior` setting), fetched
   // the first time one of those cameras is used with this rake (CDN budget); same frame as `file`
   'vb-white': { file: 'vb-mid.glb', treadDrop: 0.028, interiorFile: 'vb-mid-interior.glb' },
+  'vb-orange': { file: 'vb-mid-orange.glb', treadDrop: 0.028, interiorFile: 'vb-mid-interior.glb' }, // same frame and window pillars, so it shares the saloon
 };
 // The GLB body (tens of thousands of triangles) is drawn only for coaches this close to the
 // camera; further away the procedural body (a few hundred) stands in. Every ICF in the world
@@ -564,6 +580,9 @@ export const COACH_DOORS = {
   vb: { xs: [10.73, -10.73], w: 1.01, y0: 1.15, y1: 3.4, z: 1.633, style: 'slide', plug: 0.065, along: 1.03 },
   // the Vande Bharat driving car: one passenger door per side, behind the cab (its rear end)
   vbCab: { xs: [-10.73], w: 1.01, y0: 1.15, y1: 3.4, z: 1.633, style: 'slide', plug: 0.065, along: 1.03, paint: '#0a2e7a' },
+  // the orange set's doors end 8 cm lower (measured on photos)
+  vbOrange: { xs: [10.73, -10.73], w: 1.01, y0: 1.15, y1: 3.32, z: 1.633, style: 'slide', plug: 0.065, along: 1.03 },
+  vbOrangeCab: { xs: [-10.73], w: 1.01, y0: 1.15, y1: 3.32, z: 1.633, style: 'slide', plug: 0.065, along: 1.03 },
 };
 
 export const LIVERIES = {
@@ -574,6 +593,7 @@ export const LIVERIES = {
   lhb: { paint: '#d8262b', paint2: '#b9bdc1' }, // standard red-grey LHB scheme
   lhbBlue: { paint: '#3a8ee2', paint2: '#bcc1c6' }, // sky blue over grey (Shatabdi/Gatimaan LHB chair cars; owner's photo 2026-11-21)
   vandeBharat: { paint: '#0a2e7a', paint2: '#eaecef' }, // Vande Bharat: royal blue bands on off-white (procedural stand-in)
+  vandeBharatOrange: { paint: '#ec6a1e', paint2: '#26282e' }, // orange set: orange on charcoal (stand-in)
   tejas: { paint: '#f6a326', paint2: '#ec7a1b' }, // golden orange (procedural stand-in beyond the LOD distance)
   duronto: { paint: '#9cbd3a', paint2: '#b9bcbe' }, // meadow green-yellow over a grey foot (stand-in)
   humsafar: { paint: '#27b2d3', paint2: '#ec9a35' }, // turquoise body, orange/yellow foot (procedural stand-in beyond the LOD distance)

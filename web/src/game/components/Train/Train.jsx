@@ -50,6 +50,9 @@ const MARKERS = [
 const DEFAULT_ANCHORS = { head: HEADLAMP, markers: MARKERS };
 const _v = new THREE.Vector3();
 
+/** Dark tinted saloon glass (GLB emissive strength 1–2) stays black by day: the morning's few lamps (0.15) do not show in it. */
+const saloonGlow = (lamps) => Math.max(0, (lamps - 0.2) / 0.8);
+
 /** Retro-reflective paint (the X and the LV board): a little glow in its own colour. */
 function makeReflectiveMaterial() {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, emissive: '#ffffff', emissiveIntensity: 0 });
@@ -191,8 +194,10 @@ const _dc = new THREE.Color();
 /** COACH_DOORS entry of a vehicle of the player's train, or null (vans, wagons, ordinary locos). */
 function boardingDoorsOf(v) {
   if (!v.isPlayer && !v.isRearCab) return null;
+  const orange = v.livery === 'vandeBharatOrange';
+  if (v.kind === 'coach' && orange) return COACH_DOORS.vbOrange;
   if (v.kind === 'coach') return v.van === 'eog' ? null : (COACH_DOORS[v.van || v.ac ? `${v.type}-${v.van || v.ac}` : v.type] ?? null);
-  if (v.kind === 'locomotive' && LOCOMOTIVES[v.model]?.trainset) return COACH_DOORS.vbCab;
+  if (v.kind === 'locomotive' && LOCOMOTIVES[v.model]?.trainset) return orange ? COACH_DOORS.vbOrangeCab : COACH_DOORS.vbCab;
   return null;
 }
 
@@ -643,10 +648,11 @@ export default function Train() {
   );
   const locoLoads = useRef(null);
   useEffect(() => {
-    const st = { alive: true, requested: new Set() };
+    const st = { alive: true, requested: new Set(), unsubs: [] };
     locoLoads.current = st;
     return () => {
       st.alive = false;
+      st.unsubs.forEach((u) => u());
     };
   }, []);
   useEffect(() => {
@@ -666,6 +672,13 @@ export default function Train() {
               p.geometry.computeBoundingBox();
               p.geometry.computeBoundingSphere();
               p.geometry.userData.onTread = true;
+            }
+            // a driving car's saloon windows (emissive strength 1–2, above that are lamps) are lit from dusk, as on the coaches
+            for (const { material } of m.parts) {
+              const lit = material.userData.lampIntensity ?? material.emissiveIntensity;
+              if (!(lit > 1 && lit < 2)) continue;
+              material.userData.lampIntensity = lit;
+              st.unsubs.push(onEnvironmentChange((env) => (material.emissiveIntensity = lit * saloonGlow(env.lamps))));
             }
             setLocoModelAvailable(id, true);
             if (!LOCOMOTIVES[id].lamps) measureLampAnchors(m.parts); // measured (and cached) now, not in the render that shows it
@@ -781,7 +794,10 @@ export default function Train() {
             // saloon lights (emissive strength > 1) come on with the lamps at dusk, like the procedural windows
             if (mat.emissiveIntensity > 1) {
               mat.userData.lampIntensity ??= mat.emissiveIntensity;
-              unsubs.push(onEnvironmentChange((env) => (mat.emissiveIntensity = mat.userData.lampIntensity * env.lamps)));
+              unsubs.push(onEnvironmentChange((env) => {
+                const k = mat.userData.lampIntensity;
+                mat.emissiveIntensity = k * (k < 2 ? saloonGlow(env.lamps) : env.lamps);
+              }));
             } else if (mat.transparent || /Window/.test(mat.name)) {
               // window glass glows warm with the saloon lights after dark (seen from outside);
               // solid tinted panes (LHB) glow softer than see-through glass (ICF)
@@ -1091,7 +1107,7 @@ export default function Train() {
   // Vande Bharat plug doors drawn with the model's own leaves (vb-mid.glb Door_FL/FR/RL/RR, navy with the window):
   // one InstancedMesh per door node and material; the driving car's passenger door is the same leaf as the chair
   // car's rear door (same position and size), so it reuses Door_RL / Door_RR. Drawn only while open.
-  const vbModel = coachModels['vb-white'];
+  const vbModel = coachModels[consist.livery === 'vandeBharatOrange' ? 'vb-orange' : 'vb-white'];
   const vbLeaves = useMemo(() => {
     const nodes = vbModel?.nodes;
     if (!nodes?.Door_FL) return null;
