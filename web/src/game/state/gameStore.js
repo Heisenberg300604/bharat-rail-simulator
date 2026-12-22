@@ -21,7 +21,7 @@ import { computeFormation } from '../simulation/routeMath.js';
 import { setActiveRoute, routeId as activeRouteId } from '../routes/activeRoute.js';
 import { isRouteId, DEFAULT_ROUTE_ID } from '../routes/index.js';
 import { createAiTrains } from '../simulation/aiTraffic.js';
-import { planReception, receptionOffset, receptionLimit, crossoverAvoid } from '../simulation/reception.js';
+import { planReception, receptionOffset, receptionLimit, crossoverAvoid, crossoverJoints } from '../simulation/reception.js';
 import { playerPath, lines as trackLines } from '../world/trackLayout.js';
 import { yardTrackSpans } from '../routes/buildRoute.js';
 import { DOWN_LINE_OFFSET } from '../routes/stationLayouts.js';
@@ -607,6 +607,7 @@ function planPlayerReception() {
   const yard = lineOf(rec.lineId);
   playerPath.diversions = [{ from: rec.xFrom, to: Infinity, offsetAt: receptionOffset(rec, DOWN_LINE_OFFSET, yard.offsetAt) }];
   game.runLimits = [...game.runLimits, receptionLimit(rec)];
+  rec.joints = crossoverJoints({ from: rec.xFrom, to: rec.xTo }, DOWN_LINE_OFFSET);
   game.reception = rec;
 }
 

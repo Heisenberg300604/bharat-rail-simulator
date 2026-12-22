@@ -30,10 +30,13 @@ import { onRouteChange } from '../routes/activeRoute.js';
 
 let SPECIALS = [];
 let TURNOUT_JOINTS = []; // the heels and frogs of SPECIALS (sorted), for the flange squeal
-onRouteChange(() => {
-  SPECIALS = specialJoints(RAIL_JOINTS);
+let pathJoints = null; // this run's crossover joints (game.reception.joints), null on the main line
+function setSpecials(extra) {
+  pathJoints = extra;
+  SPECIALS = specialJoints(RAIL_JOINTS, extra);
   TURNOUT_JOINTS = SPECIALS.filter((j) => j.kind === 'frog' || j.kind === 'heel');
-});
+}
+onRouteChange(() => setSpecials(null));
 const MIX_SEA = 0.5;
 const NO_ENV = { night: 0, rain: 0 };
 // A looping voice whose target gain has been silent (below SILENT) for
@@ -1135,7 +1138,7 @@ class AudioEngine {
         // listener distance at the moment of impact
         const along = j.s - L.s;
         const d = Math.hypot(along, L.lat - (L.ext ? L.pLat ?? 0 : 0), L.h);
-        const kindGain = j.kind === 'frog' ? MIX.frog : j.kind === 'heel' ? MIX.heel : j.kind === 'lc' ? MIX.lc : 1;
+        const kindGain = j.kind === 'frog' ? MIX.frog : j.kind === 'xing' ? MIX.xing : j.kind === 'heel' ? MIX.heel : j.kind === 'lc' ? MIX.lc : 1;
         const heavy = ax.kind === 'loco' ? 1.12 : 1;
         const g = (MIX.joint * kindGain * hard * heavy) / (1 + Math.pow(d / 4.5, 1.6));
         if (g < 0.012 || this.voices >= MAX_VOICES) continue;
@@ -1255,6 +1258,11 @@ class AudioEngine {
     }
 
     // ---- 2. joint impacts
+    const extra = env.pathJoints ?? null;
+    if (extra !== pathJoints) {
+      setSpecials(extra); // a new run: with or without the crossover into a loop
+      this.lastFront = null; // re-seed every axle's next joint
+    }
     this.scheduleJoints(front, v, dir, L, pKey, env.route, env.camera);
 
     // ---- 3. squeals

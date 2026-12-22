@@ -651,6 +651,7 @@ export default function SimulationDriver() {
     a.extraAi = richWorldOn() ? game.extraAi : null; // MT2: trains on the extra running lines
     a.cameraMode = game.cameraMode;
     a.playerLat = playerOffsetAt(game.renderDistance); // MT4: the train's own track, off the main in a loop
+    a.pathJoints = game.reception?.joints ?? null; // MT4: the crossover's turnouts, only on runs that use it
     a.listenerHintS = game.cameraMode === 'drone' && game.drone.ready ? game.drone.s : null; // the drone can be km from the train
     a.coachType = consist.type;
     a.coachCount = rakeCount(game.settings.coachLivery, game.settings); // the player's chosen rake length (no allocation per frame)

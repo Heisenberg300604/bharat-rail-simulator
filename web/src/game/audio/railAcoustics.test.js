@@ -153,6 +153,15 @@ test('listener search: the incremental search finds what the full search finds',
   }
 });
 
+test("a run's own crossover joints join the route's turnouts in order, and only when given", () => {
+  const extra = [{ s: 110, kind: 'heel' }, { s: 148, kind: 'frog' }];
+  const all = specialJoints(plain, extra);
+  assert.deepEqual(all.filter((j) => j.kind !== 'xing').map((j) => j.s), [110, 148, 200, 222]);
+  assert.deepEqual(all.filter((j) => j.kind === 'xing').map((j) => +j.s.toFixed(1)), [144.8, 151.2, 218.8, 225.2]); // a joint on both sides of each nose
+  assert.deepEqual(nextJoint(147, 1, plain, all), { s: 148, kind: 'frog' });
+  assert.deepEqual(specialJoints(plain, null), sp);
+});
+
 test('route joint config: all turnouts are frog-after-heel', () => {
   for (const [heel, frog] of RAIL_JOINTS.turnouts) assert.ok(frog > heel);
 });

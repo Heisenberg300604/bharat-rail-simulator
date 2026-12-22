@@ -90,8 +90,10 @@ export const MIX = {
   master: 1.0,
   rolling: 0.9, // rolling bed at full speed
   joint: 0.85, // a single wheel-over-joint impact right under the listener
-  frog: 1.6, // turnout crossing nose (relative to joint)
-  heel: 1.15,
+  // turnouts, relative to joint: at 1.6 the crossing nose measured no louder than plain track in the cab (2026-12-22)
+  frog: 4.2, // crossing nose
+  xing: 2.2, // the joints before and after the crossing
+  heel: 2,
   lc: 1.25,
   squeal: 0.22,
   brakeSqueal: 0.32,

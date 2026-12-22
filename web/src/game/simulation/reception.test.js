@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planReception, platformSideAt, crossoverSpan, receptionOffset, receptionLimit, RECEPTION } from './reception.js';
+import { planReception, platformSideAt, crossoverSpan, receptionOffset, receptionLimit, crossoverJoints, crossoverOffset, RECEPTION } from './reception.js';
 import { ROUTE_DEFS } from '../routes/index.js';
 import { buildRoute, yardTrackSpans } from '../routes/buildRoute.js';
 
@@ -66,4 +66,15 @@ test('reception: every crossover on every route is clear of level crossings, bri
       for (const a of avoid) assert.ok(a.to < xo.from - 19 || a.from > xo.to + 19, `${r.id} ${st.id}: crossover ${xo.from}-${xo.to} hits ${a.from}-${a.to}`);
     }
   }
+});
+
+test('the crossover has two turnouts for the wheel sound: switch, nose, nose, switch, with the noses where the rails cross', () => {
+  const span = { from: 6602, to: 6732 };
+  const j = crossoverJoints(span, -5.3);
+  assert.deepEqual(j.map((x) => x.kind), ['heel', 'frog', 'frog', 'heel']);
+  for (let i = 1; i < 4; i++) assert.ok(j[i].s > j[i - 1].s);
+  assert.ok(j[0].s >= span.from && j[3].s <= span.to);
+  const off = crossoverOffset(span, -5.3);
+  assert.ok(Math.abs(off(j[1].s) + 1.676) < 0.01, 'one gauge off the up main');
+  assert.ok(Math.abs(off(j[2].s) + 5.3 - 1.676) < 0.01, 'one gauge from the down main');
 });

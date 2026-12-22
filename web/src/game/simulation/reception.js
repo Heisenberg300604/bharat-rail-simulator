@@ -48,6 +48,31 @@ export function crossoverOffset(span, downOffset) {
   return (s) => downOffset * smooth(span.from, span.to, s);
 }
 
+const GAUGE = 1.676; // m, broad gauge
+
+/**
+ * The crossover's turnout joints for the wheel sound (audio/railAcoustics.js), in running order:
+ * switch and crossing nose of the first turnout, then nose and switch of the second. The noses lie
+ * where the drawn rails cross: where the path has moved one gauge away from the line it joins or leaves.
+ */
+export function crossoverJoints(span, downOffset) {
+  const off = crossoverOffset(span, Math.abs(downOffset));
+  let a = span.from;
+  let b = (span.from + span.to) / 2;
+  for (let i = 0; i < 30; i++) {
+    const mid = (a + b) / 2;
+    if (off(mid) < GAUGE) a = mid;
+    else b = mid;
+  }
+  const nose = b - span.from;
+  return [
+    { s: span.from + 10, kind: 'heel' },
+    { s: span.from + nose, kind: 'frog' },
+    { s: span.to - nose, kind: 'frog' },
+    { s: span.to - 10, kind: 'heel' },
+  ];
+}
+
 /**
  * Which platform edge is next to a track at `lat` (+1 left, −1 right, 0 none within `reach`).
  * Both edges of every platform count, so an island serves the tracks on either side.
