@@ -34,22 +34,30 @@ import { weatherAt, weatherNews, viewHidden } from './simulation/weatherTimeline
 import { KID_SPOTS } from './components/People/Crowds.jsx';
 import { stepAiTrains, mainSpan } from './simulation/aiTraffic.js';
 import { audioEngine } from './audio/audioEngine.js';
-import { arrivalAnnouncement, speakAnnouncement } from './audio/announcements.js';
+import { WELCOME_CODES } from './audio/announcementClips.js';
 import { origin as originStation, destination as destinationStation } from './state/gameStore.js';
 
 const HUD_INTERVAL = 0.1;
 
-/** D1: the station announces our train as it runs in to platform 1 (setting: spoken announcements). */
-function announceArrival(station) {
-  const st = game.settings;
-  if (!st.spokenAnnouncements || st.muted) return;
-  // heard from the platform: quieter inside the cab or a coach
-  const onTrain = game.cameraMode === 'cab' || game.cameraMode === 'interior';
-  speakAnnouncement(arrivalAnnouncement({ origin: originStation, destination: destinationStation, station }), {
-    volume: st.volume * (onTrain ? 0.55 : 0.95),
-    onStart: () => audioEngine.duckAnnouncement(true),
-    onEnd: () => audioEngine.duckAnnouncement(false),
-  });
+const ANNOUNCE_CTX = {}; // reused every frame
+const WELCOMES = new Set(WELCOME_CODES);
+/** What the station near the train can announce (audio/stationAnnouncer.js), or null when announcements are off. */
+function announceContext(front, stn, freight) {
+  if (game.settings.announcements === 'off' || !stn) return null;
+  const c = ANNOUNCE_CTX;
+  const stop = stopsOf(JOURNEY)[game.journey.stopIndex];
+  const speed = Math.abs(game.train.speedMps);
+  c.code = stn.code;
+  c.welcome = WELCOMES.has(stn.code);
+  c.origin = originStation.code;
+  c.destination = destinationStation.code;
+  c.freight = freight;
+  c.loop = game.reception?.stationId === stn.id;
+  c.late = stop?.scheduled ? game.journey.elapsed - stop.scheduled : 0;
+  c.state = null;
+  if (stn.id === originStation.id) c.state = speed < 0.5 && front <= stn.platformEnd ? 'standing' : null;
+  else if (stop?.stationId === stn.id && front < stn.platformEnd) c.state = speed < 0.5 ? 'standing' : 'approach';
+  return c;
 }
 
 /**
@@ -337,7 +345,7 @@ function handleSignalEvent(ev) {
 let runState = null;
 function runFor(version) {
   if (!runState || runState.resetVersion !== version) {
-    runState = { resetVersion: version, horn: createHornReader(), depart: null, playing: 0, whistled: false, kids: new Set(), announced: new Set() };
+    runState = { resetVersion: version, horn: createHornReader(), depart: null, playing: 0, whistled: false, kids: new Set() };
   }
   return runState;
 }
@@ -591,14 +599,6 @@ export default function SimulationDriver() {
         game.stats.guardSignals++;
         sceneRefs.guardSignal = { s: front - formation.totalLength, until: performance.now() + 14000 };
       }
-      // D1: arrival announcement as the train runs in to each halt (and the destination)
-      const stops = stopsOf(JOURNEY);
-      const nextStop = stops[game.journey.stopIndex];
-      const stn = nextStop && STATIONS.find((x) => x.id === nextStop.stationId);
-      if (stn && !r.announced.has(stn.id) && train.speedMps > 1 && front > stn.platformStart - 300 && front < stn.platformEnd) {
-        r.announced.add(stn.id);
-        announceArrival(stn);
-      }
       // village children shouting as the train goes by
       for (const ks of KID_SPOTS) {
         if (!r.kids.has(ks) && Math.abs(front - ks) < 1500) audioEngine.loadOnDemand('kids'); // fetch the shouts well before the first group (once)
@@ -671,6 +671,7 @@ export default function SimulationDriver() {
     a.env = envState;
     a.ambienceMode = game.settings.ambience;
     a.hornChoice = hornChoice(game.settings);
+    a.announce = announceContext(front, nearSt, consist.passenger === false);
     audioEngine.update(train, game.input, MAX_SPEED_MPS, a);
 
     // FPS counter (cheap)

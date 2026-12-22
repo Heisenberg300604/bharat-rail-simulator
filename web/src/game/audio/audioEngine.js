@@ -23,6 +23,7 @@
 // Only what this run can hear is downloaded: rail files are chosen from the
 // index before fetching (railSounds.js), only the horn in use is loaded, and
 // condition-only sounds (ON_DEMAND) wait for their trigger (requestOnDemand).
+import { createAnnouncer, hasChime } from './stationAnnouncer.js';
 import { AUDIO_FILES, LOOPED, MIX, HORN, RAIL_INDEX_URL, HORN_INDEX_URL, ON_DEMAND, audioUrl } from './audioManifest.js';
 import { createDieselVoice } from './dieselVoice.js';
 import { trainAxles, nextJoint, specialJoints, timeToJoint, inverterTone, bandWeights, RAIL_JOINTS, dopplerFactor, nearestOnSpan, nearestLineS } from './railAcoustics.js';
@@ -193,7 +194,8 @@ class AudioEngine {
   hornIndex = null; // every horns.json entry, with `order`, as soon as the index has loaded (pause-menu picker)
   lastBrake = 0;
   lastReleaseSound = -10;
-  lastAnnouncementTime = -100;
+  announcer = createAnnouncer(); // which station announcement plays next, and when
+  announcementSource = null;
   lastPassbyTime = -100;
   lastAiHornTime = -100;
   nextHonk = 4;
@@ -1029,21 +1031,72 @@ class AudioEngine {
     this.playOneShot(buf, MIX.passby * level, this.ambBus.in);
   }
 
-  playAnnouncement() {
-    if (!this.ready || !this.buffers.announcement) return;
-    const now = this.ctx.currentTime;
-    if (now - this.lastAnnouncementTime < 45) return;
-    this.lastAnnouncementTime = now;
+  /**
+   * Hindi station announcements (stationAnnouncer.js decides which and when). Each recording is fetched when
+   * it is wanted and dropped afterwards; the chime comes before the lines about trains. env.announce: the
+   * station's situation (SimulationDriver), null when announcements are off.
+   */
+  updateAnnouncements(ctx, station, now) {
+    // the audio clock, not the capped frame time: the pauses keep their length at any frame rate (it stops while paused)
+    const dt = now - (this.lastAnnounceTime ?? now);
+    this.lastAnnounceTime = now;
+    const busy = this.announcePending || !!this.announcementSource;
+    if (ctx) ctx.near = station;
+    const id = this.announcer.update(dt, busy, ctx);
+    if (id) this.playAnnouncement(id);
+    setT(this.announcementGain.gain, ctx && station > 0.04 ? MIX.announcement * Math.pow(station, 1.8) : 0, now, 0.25);
+    if ((!ctx || station <= 0.02) && this.announcementSource) this.stopAnnouncement();
+  }
+
+  async playAnnouncement(id) {
+    const run = (this.announceRun = (this.announceRun ?? 0) + 1);
+    this.announcePending = true;
     try {
-      this.announcementSource?.stop();
-    } catch {
-      /* already ended */
+      const chime = hasChime(id) ? (this.buffers.chime ??= await this.fetchBuffer(audioUrl('announcements/chime.mp3'))) : null;
+      const buf = await this.fetchBuffer(audioUrl(`announcements/${id}.mp3`));
+      if (run !== this.announceRun) return; // a new run started meanwhile
+      const at = this.ctx.currentTime + 0.02;
+      if (chime) {
+        this.announcementChime = this.ctx.createBufferSource();
+        this.announcementChime.buffer = chime;
+        this.announcementChime.connect(this.announcementGain);
+        this.announcementChime.start(at);
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.announcementGain);
+      src.onended = () => {
+        if (this.announcementSource === src) this.announcementSource = null;
+      };
+      src.start(at + (chime?.duration ?? 0));
+      this.announcementSource = src;
+      this.lastAnnouncement = id;
+    } catch (err) {
+      console.warn(`Announcement "${id}" unavailable:`, err.message);
+    } finally {
+      if (run === this.announceRun) this.announcePending = false;
     }
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.buffers.announcement;
-    src.connect(this.announcementGain);
-    src.start();
-    this.announcementSource = src;
+  }
+
+  stopAnnouncement() {
+    for (const src of [this.announcementChime, this.announcementSource]) {
+      try {
+        src?.stop();
+      } catch {
+        /* already ended */
+      }
+    }
+    this.announcementChime = null;
+    this.announcementSource = null;
+  }
+
+  /** A new run: silence what is playing and start again with the quiet first seconds. */
+  resetAnnouncements() {
+    this.announceRun = (this.announceRun ?? 0) + 1;
+    this.announcePending = false;
+    this.stopAnnouncement();
+    this.lastAnnounceTime = null;
+    this.announcer.reset();
   }
 
   /** Thunder `delay` seconds from now (light travels faster than sound). */
@@ -1082,11 +1135,6 @@ class AudioEngine {
     if (!this.ready || !this.amb?.buzzer) return;
     // (while off, updateAmbience keeps fading it so that it can sleep)
     this.fadeVoice(this.amb.buzzer, this.buzzers.size ? MIX.buzzer : 0, this.ctx.currentTime, 0.02);
-  }
-
-  /** Lower the background announcement recording while a spoken one plays (D1). */
-  duckAnnouncement(on) {
-    this.announcementDuck = on ? 0.12 : 1;
   }
 
   playHonk(level = 1, pan = 0) {
@@ -1481,16 +1529,7 @@ class AudioEngine {
     const station = env.stationProximityAt ? env.stationProximityAt(L.s) : (env.stationProximity ?? 0);
     const road = env.roadProximityAt ? env.roadProximityAt(L.s) : (env.roadProximity ?? 0);
     if (env.passingAiTrain) this.playPassby(L.ext ? 1 : 0.8);
-    if (station > 0.65 && v < 12) this.playAnnouncement();
-    setT(this.announcementGain.gain, station > 0.04 ? MIX.announcement * Math.pow(station, 1.8) * (this.announcementDuck ?? 1) : 0, now, 0.25);
-    if (station <= 0.02 && this.announcementSource) {
-      try {
-        this.announcementSource.stop();
-      } catch {
-        /* already ended */
-      }
-      this.announcementSource = null;
-    }
+    this.updateAnnouncements(env.announce ?? null, station, now);
     if (!a) return;
     const rural = 1 - station;
     // every bed is a loop voice: fadeVoice stops it while silent and restarts it when it comes back

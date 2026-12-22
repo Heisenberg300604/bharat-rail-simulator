@@ -23,7 +23,7 @@ and serves the vercel.app address (308 redirect to the domain).
 
 ```bash
 npm run dev      # http://localhost:5173
-npm test         # node --test — 262 tests, all passing; run before claiming done
+npm test         # node --test — 268 tests, all passing; run before claiming done
 npm run build    # static dist/  (vite base: './' so it works in a sub-folder)
 ```
 
@@ -116,7 +116,8 @@ can be unit-tested with `node --test`. Keep it that way.
 | `simulation/driverSchool.js` | Lessons (steps with checks) for the driver school |
 | `simulation/incidents.js` | B5 incidents: plan per run (caution order + boards, failed automatic signal, alarm chain; mode `derailment` = derailment site on a loop + caution order), `runSpeedLimits`, GR 9.02 cautious run, run-card summary |
 | `simulation/hornCodes.js` | Reads horn presses as IRFCA codes (`o`, `--`, `-----`, e.g. `o o --`) |
-| `audio/announcements.js` | D1 spoken platform announcement (Web Speech API, Hindi + English); pure text builder is tested |
+| `audio/stationAnnouncer.js` | Recorded **Hindi** station announcements (owner, 2026-12-23: Hindi only, always different): pure picker + timing `ANNOUNCE` (5.5 s of quiet at the start of a run, 10 s after each one ends, none repeated until 10 others have played; own train first, then trains and safety messages in turn) (+test). `audioEngine.updateAnnouncements` plays them (fetched one at a time, chime before train lines), `announceContext` in SimulationDriver describes the station. Files `public/assets/audio/announcements/<id>.mp3`; lines and ids in `scripts/announcements/lines.mjs`, recorded by `record.py` (Kokoro-82M, run by hand); `announcementClips.js` = codes with a welcome |
+| `audio/announcements.js` | Only the old arrival text builder, kept for the mobile golden data (+test) |
 | `state/records.js` | Personal records + driving log (localStorage `brs-records`) |
 | `simulation/roadTraffic.js` | Intelligent Driver Model for road vehicles; allocation-free `stepTraffic` (scratch lists per lane) checked bit-identical to the old version in `roadTraffic.test.js`; vehicles with `kerb: true` (A3 bicycles, rickshaws, bullock carts) follow only each other, so faster traffic passes them (still stop at gates; +test) |
 | `simulation/simulation.test.js` | Physics / route / journey tests |
@@ -314,7 +315,7 @@ can be unit-tested with `node --test`. Keep it that way.
 - The player's speed limits are `game.runLimits` (route limits + this run's
   caution order) plus `incidentLimitAt` — use `currentSpeedLimit()`, never
   `SPEED_LIMITS` directly, for the player's train. Settings `incidents`
-  (off|occasional|always, default off) and `spokenAnnouncements` (default false).
+  (off|occasional|always, default off) and `announcements` (on|off, default on: recorded Hindi station announcements).
 - **Station and road ambience are measured where the listener is** (the audio
   engine calls `stationProximityAt(L.s)` / `roadProximityAt(L.s)`), never from
   the train's rear; station sound is gone about 400 m from the platform.
@@ -376,8 +377,8 @@ everywhere; High dips to 38.5 FPS (Howrah–Bandel orbit) and 49.7 (Bhor Ghat or
   Kavach is Full Supervision only (no Override mode).
 - Incidents: caution order, failed automatic signal and ACP only — cattle and
   gates closed against the train (B5) are not done. Rules + assumptions:
-  `docs/DRIVING_RULES.md` §9–10. Spoken announcements depend on the browser's
-  voices (Hindi only if the system has one).
+  `docs/DRIVING_RULES.md` §9–10. Announcements are
+  AI-spoken Hindi with reconstructed wording (no official script found); small network halts have no welcome of their own.
 - D4 Doppler is applied to the AI train's rolling bed and horn; the recorded
   passby one-shot keeps the Doppler baked into the recording.
 - **Boarding is partial** (player's train only; AI and parked trains never open their doors) (living-world L4). B1 (the timing,

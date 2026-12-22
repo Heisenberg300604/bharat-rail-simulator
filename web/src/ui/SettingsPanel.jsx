@@ -237,8 +237,8 @@ export default function SettingsPanel({ settings, inRun = false }) {
         <span>People on platforms</span>
       </label>
       <label className="setting setting--check" htmlFor="set-spoken">
-        <input id="set-spoken" type="checkbox" checked={!!settings.spokenAnnouncements} onChange={(e) => updateSettings({ spokenAnnouncements: e.target.checked })} />
-        <span>Spoken station announcements (&ldquo;Yatrigan kripya dhyan dein…&rdquo;, Hindi + English)</span>
+        <input id="set-spoken" type="checkbox" checked={settings.announcements !== 'off'} onChange={(e) => updateSettings({ announcements: e.target.checked ? 'on' : 'off' })} />
+        <span>Station announcements in Hindi (&ldquo;Yatrigan kripya dhyan dein…&rdquo;)</span>
       </label>
       <label className="setting setting--check" htmlFor="set-fps">
         <input id="set-fps" type="checkbox" checked={settings.showFps} onChange={(e) => updateSettings({ showFps: e.target.checked })} />

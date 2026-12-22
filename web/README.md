@@ -82,7 +82,7 @@ The physics, with real WAP-7 and LHB numbers, is explained in
   procedure.
 - **The guard and announcements:** the guard waves the right-away with a green
   flag (green lamp at night); answer with a long blast on the horn. Optional
-  spoken platform announcements in Hindi and English.
+  varied platform announcements in Hindi.
 - **Driver school:** four guided lessons (brakes, power, stopping, signals).
 - **Run card and records:** punctuality, stop accuracy in cm, comfort, energy;
   personal bests and a driving log, kept in the browser (no account, no server).

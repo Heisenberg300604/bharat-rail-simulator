@@ -25,7 +25,6 @@ export const AUDIO_FILES = {
   horn: audioUrl('horn-india.mp3'),
   brakeRelease: audioUrl('brake-release.mp3'),
   station: audioUrl('station-new-delhi.mp3'),
-  announcement: audioUrl('announcement-india.mp3'),
   passby: audioUrl('train-passby-india.mp3'),
   // ambience (see ambience/CREDITS.md)
   birds: audioUrl('ambience/day-birds.mp3'),

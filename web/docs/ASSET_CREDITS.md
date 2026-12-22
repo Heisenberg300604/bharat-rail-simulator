@@ -237,6 +237,7 @@ measurements in the matching `sounds.json`):
 | `brake-release.mp3` | "Train Air Brake 01.wav", https://freesound.org/people/totalcult/sounds/388568/ | totalcult | CC0 |
 | `station-new-delhi.mp3` | "delhi station", https://freesound.org/people/thma/sounds/797578/ | thma | CC0 |
 | `announcement-india.mp3` | "Indian Railway Train Arriving Announcement", https://freesound.org/people/chhavi/sounds/566505/ | chhavi | CC0 |
+| `announcements/*.mp3` | Original recordings (2026-12-23): our own Hindi lines (`scripts/announcements/lines.mjs`), spoken by the AI voice model Kokoro-82M, https://huggingface.co/hexgrad/Kokoro-82M (voices hf_alpha, hf_beta, hm_omega, hm_psi), with a loudspeaker effect; the chime is synthesised by `record.py` and copies no real station's | this project (model by hexgrad) | Model Apache-2.0 |
 | `train-passby-india.mp3` | "Sound of passing train", https://freesound.org/people/arundasstp/sounds/413629/ | arundasstp | CC0 |
 
 Removed on 2026-11-08 (no longer used): `rolling-coach-india.mp3` and

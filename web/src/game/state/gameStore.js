@@ -46,7 +46,6 @@ import {
   JOURNEY_STATE,
 } from '../simulation/journeyManager.js';
 import { audioEngine } from '../audio/audioEngine.js';
-import { pauseAnnouncements, stopAnnouncements } from '../audio/announcements.js';
 import { interiorFor } from './interiorDefault.js';
 import { detectQuality } from './detectQuality.js';
 import { TIME_OF_DAY, WEATHER } from '../world/environment.js';
@@ -166,7 +165,7 @@ function loadSettings() {
     route: DEFAULT_ROUTE_ID,
     showStandIns: false, // offer locos whose licensed 3D model isn't downloaded yet (procedural stand-in body)
     incidents: 'off', // B5: 'off' | 'occasional' | 'always' (caution orders, failed signals, alarm chain)
-    spokenAnnouncements: false, // D1: speak a route-specific station announcement (browser speech) at halts
+    announcements: 'on', // recorded Hindi station announcements (audio/stationAnnouncer.js): 'on' | 'off'
     scenery: 'rich', // 'rich' (dense Indian towns, villages, trees, animals) | 'classic' (the original sparse lineside)
     people: 'real', // 'real' (LIVING_WORLD_PLAN L1: detailed near people, lamp light, walkers that avoid things) | 'classic' (the original people)
     stations: 'real', // 'real' (STATION_REALISM_PLAN: RB signage, category amenities, signature buildings, sheds, food stalls) | 'classic' (the original stations)
@@ -189,7 +188,8 @@ function loadSettings() {
     if (!DIFFICULTY[merged.difficulty]) merged.difficulty = defaults.difficulty;
     if (!['auto', 'on', 'off'].includes(merged.kavach)) merged.kavach = 'auto'; // was an unused boolean
     if (!INCIDENT_MODES.includes(merged.incidents)) merged.incidents = defaults.incidents;
-    merged.spokenAnnouncements = merged.spokenAnnouncements === true;
+    delete merged.spokenAnnouncements; // the browser-speech setting, replaced by the recordings
+    if (!['on', 'off'].includes(merged.announcements)) merged.announcements = defaults.announcements;
     if (!['rich', 'classic'].includes(merged.scenery)) merged.scenery = defaults.scenery;
     if (!['real', 'classic'].includes(merged.stations)) merged.stations = defaults.stations;
     if (!['real', 'classic'].includes(merged.people)) merged.people = defaults.people;
@@ -490,7 +490,6 @@ function setScreen(screen) {
   if (screen !== 'loading' && !routeFadeTimer) game.routeFade = false;
   releaseAllInputs();
   audioEngine.setPaused(screen !== 'playing');
-  pauseAnnouncements(screen !== 'playing');
   publish();
 }
 
@@ -659,7 +658,7 @@ export function resetJourney() {
   game.extraAi = initExtraAi();
   game.renderDistance = game.train.routeDistance;
   game.toast = null;
-  stopAnnouncements();
+  audioEngine.resetAnnouncements();
   audioEngine.setBuzzer(false, 'acp');
   game.resetVersion++;
 }
