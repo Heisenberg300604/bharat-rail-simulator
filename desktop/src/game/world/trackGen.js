@@ -21,7 +21,7 @@ const LC_HALF_SPAN = 6.5; // check rails run this far either side of a level cro
  * sleeperSpacing); quality: the QUALITY_PRESETS entry (trackStepM: rail step, ballast step is
  * trackStepM too; defaults 3 and 5); ballastUvScale: metres per ballast texture repeat.
  */
-export function trackParams({ lines, mainLine = null, levelCrossings = [], track, quality = {}, ballastUvScale = 4, settings = undefined }) {
+export function trackParams({ lines, mainLine = null, levelCrossings = [], track, quality = {}, ballastUvScale = 4, settings = undefined, rich = false, downOffset = -5.3 }) {
   if (!track) throw new TypeError('trackParams: track constants are required');
   let L = 0;
   for (const l of lines) if (l.to > L) L = l.to;
@@ -33,13 +33,16 @@ export function trackParams({ lines, mainLine = null, levelCrossings = [], track
     track,
     quality,
     settings,
+    rich,
+    downOffset,
     ballastUvScale,
     L,
     pieceCount: Math.max(1, Math.ceil(L / PIECE_M)),
     contactWireHeight,
     messengerHeight: contactWireHeight + MESSENGER_DROP,
     railStep: quality.trackStepM ?? 3,
-    ballastStep: quality.trackStepM ?? 5,
+    // the rich ballast has 8 strips instead of 3: at least 5 m a row (a 5 m chord is under 1 cm off a 400 m curve)
+    ballastStep: rich ? Math.max(quality.trackStepM ?? 5, 5) : quality.trackStepM ?? 5,
   };
 }
 
@@ -49,6 +52,53 @@ const ballastProfile = (top) => [
   [-1.85, top],
   [-3.0, 0],
 ];
+// Rich scenery (T1): extra points across the top, so vertex colours can darken the strip between and
+// under the rails (brake dust, rust) while the shoulders stay clean grey.
+const SLEEPER_HALF = 1.375; // the painted far sleepers end where the real ones do (2.75 m long)
+const richBallastProfile = (top) => [
+  [3.0, 0],
+  [1.85, top],
+  [SLEEPER_HALF, top],
+  [1.0, top],
+  [0, top],
+  [-1.0, top],
+  [-SLEEPER_HALF, top],
+  [-1.85, top],
+  [-3.0, 0],
+];
+/** Colour multiplier for the rich ballast at lateral offset lat (from the track centre). */
+function ballastTint(lat) {
+  const a = Math.abs(lat);
+  if (a >= 2.9) return [0.9, 0.8, 0.66]; // toe: earth splashed up from the cess
+  if (a >= 1.8) return [1.0, 1.0, 1.0]; // shoulder: clean stone
+  if (a > 1.2) return [0.78, 0.73, 0.69]; // sleeper ends
+  if (a >= 0.9) return [0.6, 0.52, 0.45]; // outside the rails, under their edge
+  return [0.36, 0.27, 0.2]; // between the rails: rust-brown grime
+}
+/** Slow light/dark drift along the line: a function of route metres only, so pieces meet without a step. */
+const ballastDrift = (s, phase) => 0.99 + 0.05 * Math.sin(s / 23 + phase) + 0.04 * Math.sin(s / 7.3 + phase * 2.1);
+/** Per-vertex colours for a ribbon built from `profile` between `from` and `to`. */
+function tintBallast(mesh, profile, from, to, step, phase) {
+  const edges = profile.length - 1;
+  const n = mesh.position.length / 3;
+  const color = new Float32Array(n * 3);
+  for (let i = 0; i < n / (edges * 2); i++) {
+    const drift = ballastDrift(Math.min(from + i * step, to), phase);
+    for (let e = 0; e < edges; e++) {
+      for (let k = 0; k < 2; k++) {
+        const v = ((i * edges + e) * 2 + k) * 3;
+        const t = ballastTint(profile[e + k][0]);
+        color[v] = t[0] * drift;
+        color[v + 1] = t[1] * drift;
+        color[v + 2] = t[2] * drift;
+        // the lower half of the texture has the sleepers painted in, the upper half is plain stone (shoulders)
+        mesh.uv[(v / 3) * 2 + 1] = (e < 2 || e > edges - 3 ? 0.5 : 0) + 0.02 + k * 0.46;
+      }
+    }
+  }
+  mesh.color = color;
+  return mesh;
+}
 const railProfile = (T, c) => [
   [c + 0.045, T.sleeperTop],
   [c + 0.032, T.railTop - 0.005],
@@ -157,6 +207,7 @@ function joinMeshes(parts) {
   const position = new Float32Array(nv * 3);
   const normal = new Float32Array(nv * 3);
   const uv = new Float32Array(nv * 2);
+  const color = parts.length && parts.every((p) => p.color) ? new Float32Array(nv * 3) : null;
   const index = new Uint32Array(ni);
   let vo = 0;
   let io = 0;
@@ -164,10 +215,11 @@ function joinMeshes(parts) {
     position.set(p.position, vo * 3);
     normal.set(p.normal, vo * 3);
     uv.set(p.uv, vo * 2);
+    if (color) color.set(p.color, vo * 3);
     for (let t = 0; t < p.index.length; t++) index[io++] = p.index[t] + vo;
     vo += p.position.length / 3;
   }
-  return { position, normal, uv, index };
+  return color ? { position, normal, uv, index, color } : { position, normal, uv, index };
 }
 
 /** Sleepers of every line inside [a, b) of route metres: stride-4 Float32Array (x, y, z, yaw). */
@@ -181,6 +233,8 @@ function sleeperPiece(P, a, b) {
     const hi = Math.min(b, line.to);
     for (let k = Math.ceil(lo / sp); k * sp < hi; k++) {
       line.sample(k * sp, p);
+      // a station crossover (MT4): where it still lies over a main line, that line's sleepers carry it
+      if (line.crossover && (Math.abs(p.offset) < 2 || Math.abs(p.offset - P.downOffset) < 2)) continue;
       out.push(p.x, T.sleeperTop - 0.1 + p.y, p.z, -p.heading);
     }
   }
@@ -208,7 +262,10 @@ export function generateTrackPiece(P, pieceIndex) {
     const to = Math.min(b, line.to);
     if (to <= from) continue;
     const top = line === P.mainLine ? T.ballastTop : T.ballastTop - 0.03;
-    ballast.push(ribbon(line, ballastProfile(top), from, to, P.ballastStep, P.ballastUvScale));
+    if (P.rich) {
+      const prof = richBallastProfile(top);
+      ballast.push(tintBallast(ribbon(line, prof, from, to, P.ballastStep, P.ballastUvScale), prof, from, to, P.ballastStep, P.lines.indexOf(line) * 1.7));
+    } else ballast.push(ribbon(line, ballastProfile(top), from, to, P.ballastStep, P.ballastUvScale));
     rails.push(ribbon(line, railProfile(T, half), from, to, P.railStep, 4));
     rails.push(ribbon(line, railProfile(T, -half), from, to, P.railStep, 4));
     heads.push(ribbon(line, railHeadProfile(T, half), from, to, P.railStep, 4));
@@ -216,8 +273,9 @@ export function generateTrackPiece(P, pieceIndex) {
     wires.push(ribbon(line, wireProfile(P.contactWireHeight), from, to, 10, 4));
     wires.push(ribbon(line, wireProfile(P.messengerHeight), from, to, 10, 4));
     // level crossings: check rails inside each running rail (51 mm flangeway) under the road
-    if (line.id === 'main' || line.id === 'down') {
+    if (line.id === 'main' || line.id === 'down' || line.extra) {
       for (const lc of P.levelCrossings) {
+        if (line.extra && (lc.s < line.from + 8 || lc.s > line.to - 8)) continue;
         const lo = Math.max(from, lc.s - LC_HALF_SPAN);
         const hi = Math.min(to, lc.s + LC_HALF_SPAN);
         if (hi <= lo) continue;

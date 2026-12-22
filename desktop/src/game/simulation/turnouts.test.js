@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildRoute } from '../routes/buildRoute.js';
 import ndlsGzb from '../routes/ndls-gzb.js';
 import pamban from '../routes/pamban.js';
-import { buildTurnouts, setDiversionState, stepTurnouts, activeOffsetAt, stepDispatch } from './turnouts.js';
+import { buildTurnouts, setDiversionState, stepTurnouts, activeOffsetAt, stepDispatch, syncLoopLimits } from './turnouts.js';
 import { accessiblePlatformsForStation, createSignalling, freePlatformsForSignal } from './signalling.js';
 
 test('buildTurnouts creates inter-station crossovers on double-line routes and yard turnouts on single-line routes', () => {
@@ -83,4 +83,22 @@ test('stepDispatch holds regular player at loop starter for overtaking express a
   const resClear = stepDispatch(tSys, sigSys, [express], starter.s - 100, starter.s - 300, [], 80);
   assert.equal(resClear.expressCleared, true);
   assert.equal(starter.held, false);
+});
+
+test('syncLoopLimits: 30 km/h over a yard loop turnout, only with fair notice and only while it is set', () => {
+  const sys = buildTurnouts(buildRoute(pamban));
+  const loop = sys.diversions.find((d) => d.kind === 'yard' && d.sStart > 2000);
+  assert.ok(loop);
+  const base = [{ from: 0, to: 9000, kmh: 60 }];
+  assert.equal(syncLoopLimits(sys, base, [loop], 0), null, 'points normal: no limit');
+
+  sys.turnouts.find((t) => t.id === loop.inId).state = 'reverse';
+  assert.equal(syncLoopLimits(sys, base, [loop], loop.sStart - 300), null, 'too close to brake for: no limit');
+  const set = syncLoopLimits(sys, base, [loop], loop.sStart - 1500);
+  assert.equal(set.length, 2);
+  assert.deepEqual([set[1].from, set[1].to, set[1].kmh], [loop.sStart, loop.sFlatStart, 30]);
+  assert.equal(syncLoopLimits(sys, set, [loop], loop.sStart - 1500), null, 'not added twice');
+
+  sys.turnouts.find((t) => t.id === loop.inId).state = 'normal';
+  assert.deepEqual(syncLoopLimits(sys, set, [loop], 0), base, 'removed when the points go back');
 });

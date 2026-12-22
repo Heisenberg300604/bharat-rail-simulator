@@ -11,8 +11,8 @@ function rawKitHandle(raw) {
  * Build the rich scenery for a whole route.
  * Returns { far: Map<cell, { build }>, near: Map<cell, { build }>, removed: Set<classic item>, people: [] }.
  */
-export function buildRichScenery({ routeDef, route, terrain, branchLines = [], classic = null, density = 1 }) {
-  const ctx = prepareRichScenery({ routeDef, route, terrain, branchLines, classic, density });
+export function buildRichScenery({ routeDef, route, terrain, branchLines = [], classic = null, density = 1, lines = [], extraLines = [] }) {
+  const ctx = prepareRichScenery({ routeDef, route, terrain, branchLines, classic, density, lines, extraLines });
   const far = new Map();
   const near = new Map();
   const removed = new Set();

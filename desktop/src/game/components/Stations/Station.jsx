@@ -78,6 +78,8 @@ export default function Station({ station }) {
       lamp: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#fff4d6', emissiveIntensity: 0.6 }),
       // every sign of the station in one atlas → one draw call (lit softly at night)
       ...(atlas ? { signs: new THREE.MeshStandardMaterial({ map: atlas.texture, roughness: 0.65, emissive: '#ffffff', emissiveMap: atlas.texture, emissiveIntensity: 0 }) } : {}),
+      // ST3 coach guidance LED faces: the same atlas, unlit, so they read in daylight under the canopy (+1 draw call)
+      ...(atlas && geos.led ? { led: new THREE.MeshBasicMaterial({ map: atlas.texture }) } : {}),
     };
     for (const m of Object.values(materials)) sceneRefs.setupCsmMaterial?.(m);
     // Night: glow sprites at every lamp and soft pools of light on the platforms

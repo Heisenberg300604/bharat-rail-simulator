@@ -136,3 +136,17 @@ test('the reduced (5 Hz) rate stays stable: no overlaps, no negative speed', () 
     }
   }
 });
+
+test('kerbside vehicles: traffic passes a slow bullock cart, which still stops at a closed gate', () => {
+  const t = createTraffic([{ id: 'x', length: 2000 }], [
+    { type: 'cart', lane: 'x', d: 100, length: 5.5, v0: 8 / 3.6, kerb: true },
+    { type: 'car', lane: 'x', d: 60, length: 3.9, v0: 60 / 3.6 },
+  ]);
+  for (let i = 0; i < 60 * 30; i++) stepTraffic(t, 1 / 60);
+  const [cart, car] = t.vehicles;
+  assert.ok(car.d > cart.d + 100, `the car went past (car ${car.d.toFixed(0)}, cart ${cart.d.toFixed(0)})`);
+  assert.ok(car.v > 50 / 3.6, 'and kept its speed');
+  const g = createTraffic([{ id: 'x', length: 2000 }], [{ type: 'cart', lane: 'x', d: 100, length: 5.5, v0: 8 / 3.6, kerb: true }]);
+  for (let i = 0; i < 60 * 120; i++) stepTraffic(g, 1 / 60, { x: [150] });
+  assert.ok(g.vehicles[0].d + 5.5 / 2 < 150.5 && g.vehicles[0].v < 0.1, 'stopped at the gate');
+});

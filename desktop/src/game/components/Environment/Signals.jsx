@@ -6,18 +6,26 @@
 //
 // Draw calls for every signal on the route: posts 1 (chunked), lamp faces 1,
 // glows 1, "A" plates 1 — instead of two meshes per signal.
-import { useEffect, useMemo, useRef } from 'react';
+// Rich scenery draws the post from the Blender model signal-cls.glb (one
+// palette material, so still one draw call per cell); the procedural post is
+// the fallback until it loads, and Classic / Ultra Low keep it.
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { ROUTE } from '../../config/gameConfig.js';
-import { game, useQuality } from '../../state/gameStore.js';
+import { game, useQuality, useGameValue } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
+import { loadMergedModel } from '../../world/models/loadGlbModel.js';
+import { trackLoad } from '../../state/loadSettle.js';
+import { assetUrl } from '../../assetUrl.js';
 import { mainLine } from '../../world/trackLayout.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
 import { makePlateTexture } from '../../world/textures.js';
 import { createGlowMaterial, makeGlowMesh, setGlow, disposeGlowMaterial } from '../../world/glow.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
 
+const SIGNAL_MODEL_URL = assetUrl('models/lineside/signal-cls.glb');
+// the model's lamp hoods are built at these heights, facing local +x — move both together
 const LAMP_Y = { topYellow: 4.7, green: 4.3, yellow: 3.9, red: 3.5 };
 const COLOR = { red: '#ff2414', yellow: '#ffb000', green: '#19e676' };
 const FACE_X = 0.27; // in front of the hoods (local +x faces the approaching train)
@@ -54,6 +62,20 @@ const _up = new THREE.Vector3(0, 1, 0);
 
 export default function Signals() {
   const quality = useQuality();
+  const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
+  const [model, setModel] = useState(null);
+  useEffect(() => {
+    if (!rich || ROUTE.signals.length === 0) return undefined;
+    let alive = true;
+    trackLoad(
+      loadMergedModel(SIGNAL_MODEL_URL, { forwardAxis: 'x' })
+        .then((m) => alive && setModel(m))
+        .catch(() => {}), // keep the procedural post
+    );
+    return () => {
+      alive = false;
+    };
+  }, [rich]);
   // where each signal stands (route data); aspects come from game.signalling by id
   const posts = useMemo(() => {
     const p = {};
@@ -164,7 +186,11 @@ export default function Signals() {
   const far = quality.sceneryDistance;
   return (
     <group>
-      <ChunkedInstances items={posts} geometry={res.post} material={res.postMat} cellSize={600} maxDistance={far} />
+      {rich && model ? (
+        model.parts.map((part) => <ChunkedInstances key={part.name} items={posts} geometry={part.geometry} material={part.material} cellSize={600} maxDistance={far} />)
+      ) : (
+        <ChunkedInstances items={posts} geometry={res.post} material={res.postMat} cellSize={600} maxDistance={far} />
+      )}
       {plates.A.length > 0 && <ChunkedInstances items={plates.A} geometry={res.plateGeo} material={res.plateMat} cellSize={600} maxDistance={far} />}
       {plates.P.length > 0 && <ChunkedInstances items={plates.P} geometry={res.plateGeo} material={res.pMat} cellSize={600} maxDistance={far} />}
       <primitive object={res.faces} />

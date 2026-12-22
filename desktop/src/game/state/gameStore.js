@@ -5,7 +5,7 @@
 // immutable *snapshot* that we publish only when needed — ~10×/s for the HUD,
 // immediately for menu/screen changes.
 import { useSyncExternalStore } from 'react';
-import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, trainConfigFor, difficultyFor, locoLength } from '../config/gameConfig.js';
+import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, EXTRA_TRAFFIC, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, playerConsist, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
 import { createRunStats, summarizeRunStats } from '../simulation/runStats.js';
 import { createRecords } from './records.js';
 import { storage, flushStorage } from './storage.js';
@@ -53,12 +53,14 @@ import { createWeatherTimeline, weatherAt, climateFor } from '../simulation/weat
 // The route geometry (live binding: changes with the selected route)
 export { route } from '../routes/activeRoute.js';
 /** Length/offsets of the player's train for a consist (passenger rake or freight). */
-function formationFor(consistId, locoId = 'wap7') {
-  const c = consistFor(consistId);
+function formationFor(consistId, locoId = 'wap7', settings = {}) {
+  const c = playerConsist({ ...settings, coachLivery: consistId });
   const ct = COACH_TYPES[c.type] ?? COACH_TYPES.lhb;
   const f = computeFormation({ locomotive: { ...FORMATION.locomotive, length: locoLength(locoId) }, coach: ct, coachCount: c.count, couplingGap: ct.gap ?? FORMATION.couplingGap });
   // goods trains end with a brake van (the guard's van)
   if (c.brakeVan) f.totalLength += (ct.gap ?? FORMATION.couplingGap) + COACH_TYPES[c.brakeVan].length;
+  // trainsets (Vande Bharat) end with a second driving car
+  if (c.rearCab) f.totalLength += firstCoachGap(c.rearCab, c.type) + locoLength(c.rearCab);
   return f;
 }
 export let formation = formationFor('red');
@@ -106,26 +108,34 @@ export function initAiTrains(consistId = null) {
   }
   return createAiTrains(defs, lengthOfAiTrain);
 }
+/** MT2: AI trains on the extra running lines (stepped and drawn only with Rich scenery: richWorldOn). */
+export function initExtraAi() {
+  return createAiTrains(EXTRA_TRAFFIC ?? [], lengthOfAiTrain);
+}
+/** Rich scenery is drawn (the extra lines and their trains exist): setting + preset, read per frame. */
+export function richWorldOn() {
+  return game.settings.scenery !== 'classic' && !QUALITY_PRESETS[game.settings.quality]?.forceClassic;
+}
 
 /**
  * Banking locomotives (e.g. two WAG-9s on the Bhor Ghat) are attached at the
  * rear of heavy trains on routes that use them: extra mass + extra push.
  */
-export function bankerFor(cfg, consistId) {
+export function bankerFor(cfg, consistId, settings = game.settings) {
   const b = ROUTE.banker;
   if (!b) return null;
-  const massT = cfg.loco.massT + consistFor(consistId).count * consistFor(consistId).massT;
+  const c = playerConsist({ ...settings, coachLivery: consistId });
+  const massT = cfg.loco.massT + c.count * c.massT;
   if (massT < (b.minTrainMassT ?? 0)) return null;
   const loco = { ...TRAIN_DEFAULTS(), ...(LOCOMOTIVES[b.loco]?.physics ?? {}) };
-  const limit = currentSpeedLimit(t);
   return { ...b, label: `${b.count} × ${LOCOMOTIVES[b.loco]?.label.split(' ')[0] ?? b.loco} banker${b.count > 1 ? 's' : ''}`, massT: b.count * cfg.loco.massT, loco };
 }
 function TRAIN_DEFAULTS() {
   return trainConfigFor('wap7');
 }
-function trainCfgWithBanker(locoId, consistId) {
+function trainCfgWithBanker(locoId, consistId, settings = game.settings) {
   const cfg = trainConfigFor(locoId, consistId);
-  const b = bankerFor(cfg, consistId);
+  const b = bankerFor(cfg, consistId, settings);
   return b ? { ...cfg, bankerMassT: b.massT } : cfg;
 }
 
@@ -137,13 +147,15 @@ function activeSpawn() {
   return spawns.find((s) => s.id === currentSpawnId) ?? spawns.find((s) => s.isDefault) ?? spawns[0];
 }
 
-function newTrain(cfg = game.trainCfg, consistId = game.settings.coachLivery) {
+function newTrain(cfg = game.trainCfg, consistId = game.settings.coachLivery, settings = game.settings) {
   const sp = activeSpawn();
+  const minDistance = formation.totalLength + 5; // rear of the train can't pass the route start
   const train = createTrainState({
-    startDistance: sp.routeDistance ?? JOURNEY.startDistance,
-    minDistance: formation.totalLength + 5, // rear of the train can't pass the route start
+    // a long rake (chosen coach count) may not fit behind the usual start: it starts just far enough ahead
+    startDistance: Math.max(sp.routeDistance ?? JOURNEY.startDistance, minDistance),
+    minDistance,
     maxDistance: JOURNEY.bufferStop,
-    coachCount: consistFor(consistId).count,
+    coachCount: playerConsist({ ...settings, coachLivery: consistId }).count,
     cfg,
   });
   train.direction = sp.direction ?? 1;
@@ -177,6 +189,8 @@ function loadSettings() {
     autoQuality: 'on', // 'on' | 'off': step the graphics preset down by itself when the game can't hold its frame rate (lowerQualityAuto)
     postFx: 'off', // 'on' | 'off': post-processing (bloom, SMAA, grading) on High; Ultra always has it
     drivingMode: 'target', // 'target' (set target speed on speedometer) | 'manual' (classic TE/BE lever)
+    coachCount: null, // passenger rake length chosen by the player (RAKE_LIMITS); null = the consist's own (8)
+    wagonCount: null, // freight wagons chosen by the player; null = the consist's own (20)
   };
   try {
     const saved = JSON.parse(storage.getItem('brs-settings') || '{}');
@@ -188,6 +202,7 @@ function loadSettings() {
       merged.locomotive = defaults.locomotive;
     }
     if (!CONSISTS[merged.coachLivery]) merged.coachLivery = defaults.coachLivery; // e.g. the retired blue LHB option
+    Object.assign(merged, pairTrain(merged.locomotive, merged.coachLivery, 'loco')); // a trainset only with its own cars
     if (!isRouteId(merged.route)) merged.route = defaults.route;
     if (!DIFFICULTY[merged.difficulty]) merged.difficulty = defaults.difficulty;
     if (!['auto', 'on', 'off'].includes(merged.kavach)) merged.kavach = 'auto'; // was an unused boolean
@@ -199,15 +214,18 @@ function loadSettings() {
     if (!['model', 'classic'].includes(merged.interior)) merged.interior = defaults.interior;
     if (!['on', 'off'].includes(merged.autoQuality)) merged.autoQuality = defaults.autoQuality;
     if (!['on', 'off'].includes(merged.postFx)) merged.postFx = defaults.postFx;
+    for (const k of ['coachCount', 'wagonCount']) if (!Number.isInteger(merged[k])) merged[k] = null; // clamped to RAKE_LIMITS where used
     return merged;
   } catch {
     return defaults;
   }
 }
+// The player's own Graphics choice while the frame-rate watchdog has lowered it for this session only
+let chosenQuality = null;
 let settingsSaveTimer = 0;
 function writeSettings() {
   try {
-    storage.setItem('brs-settings', JSON.stringify(game.settings));
+    storage.setItem('brs-settings', JSON.stringify(chosenQuality ? { ...game.settings, quality: chosenQuality } : game.settings));
   } catch {
     /* storage unavailable (private mode) — settings just won't persist */
   }
@@ -239,17 +257,18 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 const initialSettings = loadSettings();
 if (setActiveRoute(initialSettings.route)) refreshEnds();
 refreshJourneyCfg(initialSettings.difficulty);
-const initialTrainCfg = trainCfgWithBanker(initialSettings.locomotive, initialSettings.coachLivery);
-formation = formationFor(initialSettings.coachLivery, initialSettings.locomotive);
+const initialTrainCfg = trainCfgWithBanker(initialSettings.locomotive, initialSettings.coachLivery, initialSettings);
+formation = formationFor(initialSettings.coachLivery, initialSettings.locomotive, initialSettings);
 
 export const game = {
   // 'loading' | 'title' | 'playing' | 'paused' | 'confirmRestart' | 'completed'
   screen: 'loading',
   trainCfg: initialTrainCfg, // TRAIN + the chosen locomotive's figures
-  banker: bankerFor(initialTrainCfg, initialSettings.coachLivery),
-  train: newTrain(initialTrainCfg, initialSettings.coachLivery),
+  banker: bankerFor(initialTrainCfg, initialSettings.coachLivery, initialSettings),
+  train: newTrain(initialTrainCfg, initialSettings.coachLivery, initialSettings),
   journey: createJourney(),
   aiTrains: initAiTrains(),
+  extraAi: initExtraAi(),
   renderDistance: JOURNEY.startDistance, // smoothed distance used for drawing
   input: { leverUp: false, leverDown: false, brakeApply: false, brakeRelease: false, horn: false, sand: false },
   kavach: createKavach(), // ATP state (simulation/kavach.js)
@@ -306,8 +325,7 @@ function loadBests() {
   try {
     return JSON.parse(storage.getItem('brs-best') || '{}');
   } catch {
-    const limit = currentSpeedLimit(t);
-  return {};
+    return {};
   }
 }
 function saveBest(id, score) {
@@ -716,7 +734,7 @@ export function resetJourney() {
   setTurnoutSource(() => game.turnouts);
   game.signalling = createSignalling(ROUTE, { seed: (Math.random() * 1e9) | 0, holdChance: 0.35 });
   // B5 incidents (off by default): a caution order, a failed automatic signal, the alarm chain
-  const consist = consistFor(game.settings.coachLivery);
+  const consist = playerConsist(game.settings);
   game.incidents = planIncidents(ROUTE, {
     seed: (Math.random() * 1e9) | 0,
     mode: game.settings.incidents,
@@ -747,6 +765,7 @@ export function resetJourney() {
   game.journey = createJourney();
   game.journey.stopIndex = activeSpawn().firstStopIndex ?? 0;
   game.aiTrains = initAiTrains();
+  game.extraAi = initExtraAi();
   game.renderDistance = game.train.routeDistance;
   game.toast = null;
   stopAnnouncements();
@@ -955,10 +974,12 @@ export function exitPhotoMode() {
 
 const CAMERA_ORDER = ['cab', 'interior', 'door', 'rear', 'orbit', 'trackside']; // C cycles these
 /** Cameras chosen by their own key or the camera picker, outside the C cycle. */
-export const EXTRA_CAMERAS = ['drone', 'chase'];
+export const EXTRA_CAMERAS = ['drone', 'chase', 'bird'];
 /** Cameras available with the current consist (no coach interior/doorway on a freight train). */
 function cameraAvailable(mode) {
-  return consistFor(game.settings.coachLivery).passenger || (mode !== 'interior' && mode !== 'door');
+  const c = consistFor(game.settings.coachLivery);
+  if (mode === 'door' && c.noDoorView) return false; // Vande Bharat: no door camera (owner, 2026-12-17)
+  return c.passenger || (mode !== 'interior' && mode !== 'door');
 }
 export function toggleCamera() {
   let i = CAMERA_ORDER.indexOf(game.cameraMode);
@@ -1079,6 +1100,12 @@ export function toggleCabSwitch(name) {
 
 export function updateSettings(patch) {
   const prev = game.settings;
+  if ('quality' in patch) chosenQuality = null; // a Graphics choice by the player is saved as usual
+  // a trainset (Vande Bharat) and its own cars always go together (pairTrain); ordinary pairs are untouched
+  if ('locomotive' in patch || 'coachLivery' in patch) {
+    const changed = 'locomotive' in patch && patch.locomotive !== prev.locomotive ? 'loco' : 'consist';
+    patch = { ...patch, ...pairTrain(patch.locomotive ?? prev.locomotive, patch.coachLivery ?? prev.coachLivery, changed) };
+  }
   const next = { ...game.settings, ...patch };
   if (patch.showStandIns === false && !patch.locomotive && LOCOMOTIVES[next.locomotive]?.standIn && !game.locoModels[next.locomotive]) {
     next.locomotive = 'wap7';
@@ -1087,13 +1114,15 @@ export function updateSettings(patch) {
   // driving physics follow the chosen loco and what it hauls
   game.trainCfg = trainCfgWithBanker(game.settings.locomotive, game.settings.coachLivery);
   game.banker = bankerFor(game.trainCfg, game.settings.coachLivery);
-  if (prev.coachLivery !== game.settings.coachLivery || prev.locomotive !== game.settings.locomotive) {
-    formation = formationFor(game.settings.coachLivery, game.settings.locomotive);
-    const c = consistFor(game.settings.coachLivery);
+  const rakeChanged = prev.coachCount !== game.settings.coachCount || prev.wagonCount !== game.settings.wagonCount;
+  if (rakeChanged || prev.coachLivery !== game.settings.coachLivery || prev.locomotive !== game.settings.locomotive) {
+    formation = formationFor(game.settings.coachLivery, game.settings.locomotive, game.settings);
+    const c = playerConsist(game.settings);
     game.train.mass = trainMass(game.trainCfg, c.count);
     game.train.minDistance = formation.totalLength + 5;
     // a freight train has no coach to sit in or doorway to stand in
     if (!c.passenger && (game.cameraMode === 'interior' || game.cameraMode === 'door')) game.cameraMode = 'cab';
+    if (c.noDoorView && game.cameraMode === 'door') game.cameraMode = 'interior';
   }
   if (prev.difficulty !== game.settings.difficulty) refreshJourneyCfg(game.settings.difficulty);
   if (prev.spokenAnnouncements && !next.spokenAnnouncements) pauseAnnouncements(true);
@@ -1109,16 +1138,21 @@ const QUALITY_ORDER = ['ultraLow', 'low', 'medium', 'high', 'ultra'];
 /**
  * Setting `autoQuality` ('on' by default): called by the frame-rate watchdog when
  * the game stays slow. Steps the graphics preset one notch down, through the same
- * path as the player's Graphics select (saved, everything reacts), and says so.
- * Returns the new preset key, or null if it is off or already at the lowest.
+ * path as the player's Graphics select (everything reacts), and says so. It never goes
+ * below Low on its own (Ultra Low swaps the whole world for Classic scenery mid-run) and
+ * is not saved: the next visit starts on the player's own choice again.
+ * Returns the new preset key, or null if it is off or already at the floor.
  */
 export function lowerQualityAuto() {
   if (game.settings.autoQuality === 'off') return null;
   const i = QUALITY_ORDER.indexOf(game.settings.quality);
-  if (i <= 0) return null; // already the lightest (or an unknown preset)
+  if (i <= 1) return null; // already Low or lighter (or an unknown preset)
   const next = QUALITY_ORDER[i - 1];
   if (!QUALITY_PRESETS[next]) return null;
+  const chosen = chosenQuality ?? game.settings.quality;
   updateSettings({ quality: next });
+  chosenQuality = chosen;
+  saveSettings();
   const label = QUALITY_PRESETS[next].label.split(' (')[0]; // 'Low (integrated GPUs)' → 'Low'
   showToast(`Graphics lowered to ${label} to keep the game smooth`, 4000);
   return next;

@@ -12,6 +12,7 @@
 //
 // Pure JS (no Three.js / React) so it is unit-tested (network.test.js).
 import { hubLayoutFor, haltLookFor, HALT_CATEGORY } from '../routes/stationRules.js';
+import { planExtraLines } from '../routes/extraLines.js';
 
 /** Real km → game km. A real leg of 150–350 km becomes 15–28 km (validateRoute allows 3–30). */
 export const CONDENSE = 10;
@@ -452,6 +453,9 @@ export function generateLeg(leg, hubs, corridor = {}, { links = null } = {}) {
     st.ghatEnd = ghatAhead ? 1 : -1;
   }
 
+  // MT1–MT3: 3rd/4th running lines on open stretches of double-line legs, and their trains (own random stream)
+  const extra = double ? planExtraLines({ L, V, stations, bridges, tunnels, zones, rand: rngFor(`${id}:mt`) }) : { extraLines: [], extraTraffic: [] };
+
   const features = [...(double ? [] : ['Single line']), ...ghats.map((g) => g.name ?? 'Ghat'), ...bridges.filter((b) => b.name).map((b) => b.name), ...(tunnels.length ? [`${tunnels.length} tunnel${tunnels.length > 1 ? 's' : ''}`] : [])];
   return {
     id,
@@ -481,6 +485,8 @@ export function generateLeg(leg, hubs, corridor = {}, { links = null } = {}) {
     landmarks: [],
     aiTrains,
     parkedTrains,
+    extraLines: extra.extraLines,
+    extraTraffic: extra.extraTraffic,
     railJoints: { lwr },
   };
 }

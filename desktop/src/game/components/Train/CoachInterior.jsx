@@ -340,13 +340,21 @@ export function doorEye(type = 'lhb') {
 //   - ICF: the model is scaled ×0.9883 lengthways (process-icf.mjs): bays 1.878 m
 //     apart, centres at 7.526 − 1.878·k, floor 1.31 m.
 // Doors (Door_FL = front-left, the doorway camera's door): hinged on the edge
-// towards the middle of the coach. LHB doors swing OUTWARD and fold back against
-// the body (RCF "LHB Coach Salient Features"; Wikipedia "LHB coach"). ICF doors
-// swing INTO the vestibule: game assumption, as widely reported when LHB doors
-// were redesigned to open inward (Free Press Journal, 26 Jan 2026).
+// towards the middle of the coach. Both swing INTO the vestibule (owner, 2026-12-17). The original LHB doors swung
+// OUTWARD and folded back against the body (RCF "LHB Coach Salient Features"; Wikipedia "LHB coach"); LHB doors were
+// reported redesigned to open inward (Free Press Journal, 26 Jan 2026), which the game follows. ICF inward: game
+// assumption.
 export const MODEL_LAYOUTS = {
-  lhb: { floor: 1.32, bays: 9, first: 7.595, pitch: 1.899, berth: 0.63, eyeHeight: 1.2, swingDeg: 170, hinge: 'outer' },
+  lhb: { floor: 1.32, bays: 9, first: 7.595, pitch: 1.899, berth: 0.63, eyeHeight: 1.2, swingDeg: -90, hinge: 'inner' },
   icf: { floor: 1.31, bays: 9, first: 7.526, pitch: 1.878, berth: 0.62, eyeHeight: 1.12, swingDeg: -90, hinge: 'inner' },
+  // Vande Bharat chair car (vb-mid.glb + vb-mid-interior.glb, incoming-models/vb-interior): 3+2 chairs all facing
+  // forward, 16 rows at 0.93 m (the last one 3 seats: 78, as on ICF's GA [IRIMEE-T18]); the plug door is pushed
+  // out 65 mm, then slides 1.03 m towards the middle of the car (Blender animation; direction a game assumption).
+  // Seat x/z read from the Blender scene (game frame: x forward, z right).
+  vb: {
+    floor: 1.32, eyeHeight: 1.28, seatRows: { first: -6.936, pitch: 0.93, n: 16 }, seatZ: [-1.18, -0.72, 0.28, 0.74, 1.2],
+    lastRowZ: [0.28, 0.74, 1.2], eyeRow: 7, slide: { plug: -0.065, along: -1.03 },
+  },
 };
 const MAIN_SEATS = [1.17, 0.7, 0.22]; // seated places across a main berth, window → aisle
 const SIDE_SEAT = -1.15;
@@ -361,6 +369,8 @@ export function modelBayX(type, k) {
 /** Window seat on the rear lower berth of the middle bay, facing forward, looking out to the right. */
 export function modelCoachEye(type) {
   const c = MODEL_LAYOUTS[type] ?? MODEL_LAYOUTS.lhb;
+  // chair car: the right-hand window seat in the middle of the saloon, looking forward and out of the window
+  if (c.seatRows) return { eye: [c.seatRows.first + c.seatRows.pitch * c.eyeRow - 0.17, c.floor + c.eyeHeight, 1.1], yawDeg: -30 };
   return { eye: [modelBayX(type, EYE_BAY) - c.berth + 0.04, c.floor + c.eyeHeight, 1.02], yawDeg: -38 };
 }
 
@@ -377,6 +387,18 @@ export function modelDoorEye(type, doorX) {
 export function modelSeats(type, rand) {
   const c = MODEL_LAYOUTS[type] ?? MODEL_LAYOUTS.lhb;
   const out = [];
+  if (c.seatRows) {
+    // chair car: about two in three seats taken, ours free, the row in front of us full (it is what you see)
+    const { first, pitch, n } = c.seatRows;
+    for (let r = 0; r < n; r++) {
+      for (const z of r === 0 ? c.lastRowZ : c.seatZ) {
+        const mine = r === c.eyeRow && z === 1.2;
+        if (mine) continue;
+        if (r === c.eyeRow + 1 || (r === c.eyeRow && z > 0) || rand() < 0.62) out.push({ x: first + pitch * r - 0.04, z, yaw: 0 });
+      }
+    }
+    return out;
+  }
   for (let k = 0; k < c.bays; k++) {
     const x = modelBayX(type, k);
     const mine = k === EYE_BAY;

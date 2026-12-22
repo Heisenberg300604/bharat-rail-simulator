@@ -26,6 +26,7 @@ import * as P from './models/props.js';
 import { PLANTS } from './models/plants.js';
 import * as A from './models/animals.js';
 import { randomPerson, ANIM } from './models/peopleRandom.js';
+import { prepareLineside, reserveLineside, scatterLineside } from './lineside.js';
 
 export const RICH_CELL = 600;
 const BORDER_MARGIN = 1; // clearance inside [cs, ce) so adjacent cells leave a >= 2 m border gap
@@ -128,7 +129,7 @@ function wireSegment(kb, a, b, sag, t0 = 0, t1 = 1, color = '#262626') {
  * classic is optional: when omitted (e.g. inside a worker), each cell generates
  * its own classic items on demand via sceneryGen.js.
  */
-export function prepareRichScenery({ routeDef, route, terrain, branchLines = [], classic = null, density, quality = null }) {
+export function prepareRichScenery({ routeDef, route, terrain, branchLines = [], classic = null, density, quality = null, lines = [], extraLines = [] }) {
   const routeId = routeDef.id ?? 'route';
   const dens = density ?? quality?.sceneryDensity ?? 1;
   const placement = createPlacement({ routeDef, route, terrain, branchLines });
@@ -181,6 +182,10 @@ export function prepareRichScenery({ routeDef, route, terrain, branchLines = [],
     ruralLines.push({ side, lat, s0, s1 });
   }
 
+  // Trees nearer than this are desktop's own detailed 3D trees (Scenery.jsx); the rest become species below.
+  const treeDetailLat = quality?.volumetricTrees ? quality.treeDetailLat ?? 120 : 0;
+  const lineside = prepareLineside({ routeId, routeDef, route, terrain, placement, lines, extraLines, density: dens, denseGrass: (quality?.grassClumps ?? 0) > 0, biomeKey });
+
   return {
     routeId,
     routeDef,
@@ -198,6 +203,9 @@ export function prepareRichScenery({ routeDef, route, terrain, branchLines = [],
     maxCell,
     villages,
     ruralLines,
+    extraLines,
+    treeDetailLat,
+    lineside,
     classicByCell: classic ? bucketClassicByCell(classic) : null,
     sceneryPalette: classic ? null : paletteFor(routeDef),
     sceneryParams: classic ? null : { routeDef, route, terrain, quality: { sceneryDensity: dens }, settings: {}, branchLines },
@@ -436,6 +444,10 @@ export function generateRichSceneryCell(ctx, cellIndex) {
     house(kind, b.s, b.lat, w, d, floors, { color: b.color, fp, shop: kind === 'flat' && town >= 1 && rand() < 0.3 });
   }
 
+  // ---- 1b. signal cabins, power yards, track gangs and the extra lines claim their ground first
+  const linesideCell = { cellIndex, cs, ce, occ, kit: nearKit, people, placeExt, heading, personYaw };
+  reserveLineside(linesideCell, ctx.lineside);
+
   // ---- 2. railway boundary walls with painted ads near the big stations
   for (const st of STATIONS) {
     if (st.size !== 'major') continue;
@@ -447,7 +459,6 @@ export function generateRichSceneryCell(ctx, cellIndex) {
       const b = Math.min(L + 200, to, ce);
       if (b <= a) continue;
       for (const side of [1, -1]) {
-        const lat = side * 19;
         let k = Math.max(0, Math.floor((a - from) / 3));
         for (let s = Math.max(a, cs + 0.5); s < b; ) {
           const ad = k % 9 === 4 ? Math.floor(rand() * 4) : -1;
@@ -456,6 +467,9 @@ export function generateRichSceneryCell(ctx, cellIndex) {
           k++;
           s += len;
           if (!within(sc, len / 2, 0.5)) continue;
+          // the wall stands beyond an extra running line (and its masts) on this side
+          let lat = side * 19;
+          for (const l of ctx.extraLines) if (sc > l.from && sc < l.to && Math.sign(l.extra.offset) === side) lat = side * Math.max(Math.abs(lat), Math.abs(l.offsetAt(sc)) + 6.2);
           if (overTunnelOrBridge(sc) || onBridgeOrPortal(sc, lat) || onRoad(sc, lat, len / 2, 1) || T.underwater(sc, lat)) continue;
           if (Math.abs(T.groundY(sc, lat) - T.groundY(sc, side * 8)) > 2.5) continue; // cutting / embankment
           const pos = placeExt(sc, lat);
@@ -894,6 +908,9 @@ export function generateRichSceneryCell(ctx, cellIndex) {
     else PLANTS.grass(nearKit, rand, 0.8 + rand() * 0.6, grassCol);
   }
 
+  // ---- 10b. verge grass, spare materials, litter, hoardings, drains (lineside.js)
+  scatterLineside(linesideCell, ctx.lineside);
+
   // ---- 11. herds in the fields (with egrets and a herder), farmers at work, cows on the verge
   const herdMix = HERD[biomeKey] ?? HERD.plains;
   for (const f of cellClassic.fields) {
@@ -931,6 +948,16 @@ export function generateRichSceneryCell(ctx, cellIndex) {
       const t = list[i];
       if (!removedTreeSets[type].has(i) && occ.at(t.s, t.lat) >= 2) markRemovedTree(type, i);
     }
+  }
+
+  // ---- 13. TR1: every plain tree still standing becomes a regional species: round trees by the
+  // region's mix, tall ones as eucalyptus. Trees by the line stay: desktop draws those in full 3D.
+  const roundMix = Object.fromEntries(Object.entries(tm.round).filter(([k]) => k !== 'bamboo'));
+  for (const type of ['roundTrees', 'tallTrees']) {
+    cellClassic[type].forEach((t, i) => {
+      if (removedTreeSets[type].has(i) || Math.abs(t.lat) < ctx.treeDetailLat) return;
+      convert(type, i, t, type === 'tallTrees' ? 'eucalyptus' : pickWeighted(rand, roundMix));
+    });
   }
 
   return {

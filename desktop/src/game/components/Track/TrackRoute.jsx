@@ -3,30 +3,48 @@
 // 1 km track pieces are streamed off-thread via worldGenClient around the active
 // camera route distance, with stride-4 Float32Array sleeper buffers fed directly
 // into StreamedInstances (no 80k JS object array).
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TRACK, JOURNEY, STATIONS, LEVEL_CROSSINGS, DOUBLE_LINE, ROUTE } from '../../config/gameConfig.js';
-import { tunnelAt } from '../../routes/activeRoute.js';
-import { makeBallastTexture, makeSleeperPbrMaps } from '../../world/textures.js';
-import { lines, mainLine, branchLines } from '../../world/trackLayout.js';
+import { tunnelAt, bridgeAt } from '../../routes/activeRoute.js';
+import { seededRandom } from '../../world/geometry.js';
+import { terrain } from '../../world/terrain.js';
+import { makeBallastTexture, makeRichBallastTexture, makeSleeperPbrMaps } from '../../world/textures.js';
+import { lines, mainLine, branchLines, extraLines } from '../../world/trackLayout.js';
 import ChunkedInstances, { createInstanceCells, StreamedInstances } from '../../world/ChunkedInstances.jsx';
-import { useQuality, game } from '../../state/gameStore.js';
+import { useQuality, useGameValue, game } from '../../state/gameStore.js';
 import { BLADE_LEN, buildTurnouts } from '../../simulation/turnouts.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { PIECE_M } from '../../world/trackGen.js';
 import { createWorldStreamer } from '../../world/worldStreamer.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { loadMergedModel } from '../../world/models/loadGlbModel.js';
+import { trackLoad } from '../../state/loadSettle.js';
+import { assetUrl } from '../../assetUrl.js';
 
-const OHE_SPACING = 60;
-const MAST_UP = 3.6; // masts outside the double track: left of the up line…
-const MAST_DOWN = -5.3 - 3.6; // …and right of the down line
+// A1 (docs/WORLD_AND_FLEET_PLAN.md §6): the Blender cantilever mast for Rich scenery.
+// Built with the mast at z = 0, the cantilever reaching +z to the track 3.6 m away and its
+// arms at CONTACT_WIRE_HEIGHT / MESSENGER_HEIGHT; the back of its foundation is at z = −0.3.
+const OHE_MAST_URL = assetUrl('models/lineside/ohe-mast.glb');
+const OHE_MAST_BACK = -0.3;
+// The model is 888 triangles; beyond this distance (m, per 150 m cell) the plain three-box mast is drawn
+const OHE_MAST_LOD_M = 350;
+const OHE_MAST_CELL = 150;
+
+export const OHE_SPACING = 60;
+export const MAST_UP = 3.6; // masts outside the double track: left of the up line…
+export const MAST_DOWN = -5.3 - 3.6; // …and right of the down line
 export const CONTACT_WIRE_HEIGHT = TRACK.railTop + 5.5;
 const MESSENGER_HEIGHT = CONTACT_WIRE_HEIGHT + 1.2;
 const DRAW_HZ = 6;
+const SPILL_M = 90; // spilled stones (1120 triangles a patch) are a few cm across: nothing to see beyond this
+const MAST_NEAR = { near: 0, far: OHE_MAST_LOD_M };
+const MAST_FAR = { near: OHE_MAST_LOD_M, far: Infinity };
 
 /** Station zones (platforms + yard) where OHE portal frames span every track. */
-function stationZones() {
+export function stationZones() {
   return STATIONS.map((st) => {
     const yard = lines.filter((l) => l.id.startsWith(`${st.id}-`));
     const lats = st.layout.platforms.flatMap((pf) => pf.lat);
@@ -39,12 +57,59 @@ function stationZones() {
   });
 }
 
+/**
+ * One 10 m patch of loose ballast spilled at the foot of the bank (rich
+ * scenery, T1). Local frame as the sleepers: +X along the track, +Z outward
+ * (the right-hand side; the left side is the same patch turned round),
+ * z = 0 at the ballast toe, y = 0 at formation level. ~140 small chips, most
+ * of them on the lower slope and the first half metre of the cess.
+ */
+function makeSpillPatch(top) {
+  const rand = seededRandom(31);
+  const chip = new THREE.OctahedronGeometry(1, 0).toNonIndexed();
+  const cp = chip.attributes.position;
+  const COUNT = 140;
+  const pos = new Float32Array(COUNT * cp.count * 3);
+  const col = new Float32Array(COUNT * cp.count * 3);
+  const m = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const e = new THREE.Euler();
+  const v = new THREE.Vector3();
+  const tones = [[0.24, 0.23, 0.21], [0.19, 0.18, 0.17], [0.29, 0.27, 0.24], [0.22, 0.2, 0.18], [0.15, 0.15, 0.14]];
+  const slope = top / 1.15;
+  let o = 0;
+  for (let i = 0; i < COUNT; i++) {
+    const z = -0.6 + ((rand() + rand()) / 2) * 1.05; // most near the toe
+    const r = 0.02 + rand() * 0.025;
+    const y = (z < 0 ? -z * slope : 0) + r * 0.25; // half-buried
+    e.set(rand() * Math.PI, rand() * Math.PI, rand() * Math.PI);
+    m.compose(v.set(-5 + rand() * 10, y, z), q.setFromEuler(e), new THREE.Vector3(r * (0.8 + rand() * 0.6), r * (0.4 + rand() * 0.25), r * (0.8 + rand() * 0.6)));
+    const [tr, tg, tb] = tones[Math.floor(rand() * tones.length)];
+    for (let k = 0; k < cp.count; k++, o += 3) {
+      v.fromBufferAttribute(cp, k).applyMatrix4(m);
+      pos[o] = v.x;
+      pos[o + 1] = v.y;
+      pos[o + 2] = v.z;
+      col[o] = tr;
+      col[o + 1] = tg;
+      col[o + 2] = tb;
+    }
+  }
+  chip.dispose();
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  out.computeVertexNormals(); // non-indexed: flat facets
+  return out;
+}
+
 function wrapPartGeometry(part) {
   if (!part || !part.index || part.index.length === 0) return null;
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(part.position, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(part.normal, 3));
   geo.setAttribute('uv', new THREE.BufferAttribute(part.uv, 2));
+  if (part.color) geo.setAttribute('color', new THREE.BufferAttribute(part.color, 3));
   geo.setIndex(new THREE.BufferAttribute(part.index, 1));
   geo.computeBoundingSphere();
   return geo;
@@ -62,6 +127,8 @@ function streamingConfig(quality) {
 
 export default function TrackRoute() {
   const quality = useQuality();
+  // Rich scenery (default) gets the stone ballast and extra lines; Classic and Ultra Low keep the original
+  const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
   const sleeperBoxDistance = quality.sleeperBoxDistance ?? quality.detailDistance;
   const pbr = !!quality.pbr;
   const wet = !!quality.wetSheen;
@@ -70,18 +137,23 @@ export default function TrackRoute() {
 
   // Rough non-metal surfaces (ballast, concrete sleepers): PBR maps + wet sheen when enabled.
   const rough = useMemo(() => {
+    const richTex = rich ? makeRichBallastTexture({ sleepers: true }) : null;
     const sleeperPbr = pbr && !cheap ? makeSleeperPbrMaps() : null;
     return {
-      // the sleeper pattern is painted into the ballast (plan 1B); pbr adds a stone bump map
       ballast: litMaterial(
-        {
-          map: makeBallastTexture({ sleepers: true }),
-          ...(pbr ? { bumpMap: makeBallastTexture({ bump: true }), bumpScale: 2 } : {}),
-          roughness: 1,
-        },
+        rich
+          ? // T1 stone ballast, tinted by the vertex colours trackGen writes; sleepers painted in as below
+            { map: richTex.map, bumpMap: richTex.bump, bumpScale: 1.5, vertexColors: true, roughness: 1 }
+          : {
+              // the sleeper pattern is painted into the ballast (plan 1B); pbr adds a stone bump map
+              map: makeBallastTexture({ sleepers: true }),
+              ...(pbr ? { bumpMap: makeBallastTexture({ bump: true }), bumpScale: 2 } : {}),
+              roughness: 1,
+            },
         cheap,
         { pbr, wet },
       ),
+      spill: litMaterial({ vertexColors: true, flatShading: true, roughness: 1 }, cheap, { pbr, wet }),
       sleeper: litMaterial(
         {
           color: '#a29d93',
@@ -92,7 +164,7 @@ export default function TrackRoute() {
         { pbr, wet },
       ),
     };
-  }, [cheap, pbr, wet]);
+  }, [cheap, pbr, wet, rich]);
   useEffect(
     () => () => {
       // Keep cached makeSleeperPbrMaps() textures alive across preset switches.
@@ -100,6 +172,7 @@ export default function TrackRoute() {
       rough.ballast.bumpMap?.dispose();
       rough.ballast.dispose();
       rough.sleeper.dispose();
+      rough.spill.dispose();
     },
     [rough],
   );
@@ -157,6 +230,7 @@ export default function TrackRoute() {
     if (quality.shadowMode === 'csm') {
       sceneRefs.setupCsmMaterial?.(rough.ballast);
       sceneRefs.setupCsmMaterial?.(rough.sleeper);
+      sceneRefs.setupCsmMaterial?.(rough.spill);
       sceneRefs.setupCsmMaterial?.(railMats.rail);
       sceneRefs.setupCsmMaterial?.(railMats.head);
       sceneRefs.setupCsmMaterial?.(materials.wire);
@@ -281,10 +355,45 @@ export default function TrackRoute() {
     };
   }, [sleeperPool]);
 
+  // Rich scenery (T1): loose ballast spilled at the foot of the bank on the open line, both outer sides,
+  // 10 m patches; none at stations/yards, on bridges, in tunnels or at level crossings
+  const spill = useMemo(() => {
+    if (!rich) return null;
+    const items = [];
+    const zones = stationZones();
+    const rand = seededRandom(41);
+    const p = {};
+    const sides = [
+      { lat: 3.0, out: 1, yawAdd: Math.PI }, // left of the up line (local +Z turned to the left)
+      { lat: (DOUBLE_LINE ? -5.3 : 0) - 3.0, out: -1, yawAdd: 0 }, // right of the down (or only) line
+    ];
+    for (let s = 15; s < mainLine.length - 15; s += 10) {
+      if (tunnelAt(s, 10) || bridgeAt(s, 10)) continue;
+      if (zones.some((z) => s > z.from - 40 && s < z.to + 40)) continue;
+      if (LEVEL_CROSSINGS.some((lc) => Math.abs(lc.s - s) < 14)) continue;
+      for (const side of sides) {
+        if (rand() < 0.15) continue; // gaps, so it never looks like a pattern
+        const ss = s + (rand() - 0.5) * 2;
+        // MT1: no loose chips under an extra line (the random draws above stay, so nothing else moves)
+        if (extraLines.some((l) => ss > l.from && ss < l.to && Math.abs(l.offsetAt(ss) - side.lat) < 4.2)) continue;
+        mainLine.sample(ss, p);
+        // stay on the level formation: skip where the ground just beyond the toe drops or rises (bank, cutting)
+        const g = terrain.groundY(ss, side.lat + side.out * 0.5);
+        if (Math.abs(g - p.y) > 0.08) continue;
+        items.push({ x: p.x + p.lx * side.lat, y: p.y, z: p.z + p.lz * side.lat, yaw: -p.heading + side.yawAdd });
+      }
+    }
+    return items;
+  }, [rich]);
+  const spillGeo = useMemo(() => (rich ? makeSpillPatch(TRACK.ballastTop) : null), [rich]);
+  useEffect(() => () => spillGeo?.dispose(), [spillGeo]);
+
   // OHE steel: single cantilever masts on open line, portal frames over station
   // yards, nothing inside tunnels (the wire hangs from the roof there)
   const ohe = useMemo(() => {
-    const items = [];
+    const items = []; // portal frames (always boxes)
+    const cant = []; // open-line cantilevers as three boxes each (Classic, and until the model loads)
+    const masts = []; // the same masts as one model instance each (yaw: cantilever towards the track)
     const zones = stationZones();
     const p = {};
     const at = (s, lat, y, sx, sy, sz) => {
@@ -293,9 +402,9 @@ export default function TrackRoute() {
     };
     const sides = DOUBLE_LINE
       ? [
-        [MAST_UP, 0],
-        [MAST_DOWN, -5.3],
-      ]
+          [MAST_UP, 0],
+          [MAST_DOWN, -5.3],
+        ]
       : [[MAST_UP, 0]];
     for (let s = 20; s < mainLine.length; s += OHE_SPACING) {
       if (tunnelAt(s, 6)) continue;
@@ -313,10 +422,41 @@ export default function TrackRoute() {
         items.push(at(s, farLat, 4.6, 0.45, 9.2, 0.45));
         items.push(at(s, (zone.nearLat + farLat) / 2, MESSENGER_HEIGHT + 0.9, 0.35, 0.6, span));
       } else {
-        for (const [mast, track] of sides) {
-          items.push(at(s, mast, 4.15, 0.32, 8.3, 0.32));
-          items.push(at(s, (mast + track) / 2, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, Math.abs(mast - track) + 0.6));
-          items.push(at(s, track, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+        for (const [mast0, track] of sides) {
+          const mast = mast0;
+          // MT1: an extra line on this side of the double line
+          const xl = rich ? extraLines.find((l) => l.extra.base === track && s > l.from && s < l.to) : null;
+          if (xl) {
+            const e = xl.offsetAt(s);
+            const out = Math.sign(mast0 - track); // +1: masts stand on the +lat side of this track
+            const sep = Math.abs(e - track);
+            if (sep >= 1.5 && sep < 6) {
+              // over the turnout: the mast moves out beyond the extra line and one long box cantilever
+              // carries both contact wires (the three-box style, so its length can follow the gap)
+              const far = e + out * 3.6;
+              items.push(at(s, far, 4.15, 0.32, 8.3, 0.32));
+              items.push(at(s, (far + track) / 2, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, Math.abs(far - track) + 0.6));
+              items.push(at(s, track, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+              items.push(at(s, e, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+              continue;
+            }
+            if (sep >= 6) {
+              // its own cantilever mast on the outer side of the extra line
+              const xm = e + out * 3.6;
+              cant.push(at(s, xm, 4.15, 0.32, 8.3, 0.32));
+              cant.push(at(s, (xm + e) / 2, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, 4.2));
+              cant.push(at(s, e, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+              const xmm = at(s, xm, 0, 1, 1, 1);
+              if (e > xm) xmm.yaw += Math.PI;
+              masts.push(xmm);
+            }
+          }
+          cant.push(at(s, mast, 4.15, 0.32, 8.3, 0.32));
+          cant.push(at(s, (mast + track) / 2, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, Math.abs(mast - track) + 0.6));
+          cant.push(at(s, track, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+          const m = at(s, mast, 0, 1, 1, 1);
+          if (track > mast) m.yaw += Math.PI; // the track is on the mast's left (lat grows to the left): turn the model round
+          masts.push(m);
         }
       }
     }
@@ -327,13 +467,61 @@ export default function TrackRoute() {
         if (z && l.offsetAt(s) > z.farLat - 4.5) continue; // still under the yard's portal frames
         l.sample(s, p);
         const put = (lat, y, sx, sy, sz) => ({ x: p.x + p.lx * lat, y: y + p.y, z: p.z + p.lz * lat, yaw: -p.heading, sx, sy, sz });
-        items.push(put(-3.6, 4.15, 0.32, 8.3, 0.32));
-        items.push(put(-1.8, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, 4.2));
-        items.push(put(0, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+        cant.push(put(-3.6, 4.15, 0.32, 8.3, 0.32));
+        cant.push(put(-1.8, MESSENGER_HEIGHT + 0.3, 0.12, 0.12, 4.2));
+        cant.push(put(0, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05));
+        const m = put(-3.6, 0, 1, 1, 1);
+        m.yaw += Math.PI; // the branch track is on this mast's left
+        masts.push(m);
       }
     }
-    return items;
+    return { portals: items, all: [...items, ...cant], masts };
+  }, [rich]);
+
+  // Rich scenery: the Blender cantilever mast replaces the three boxes once it has loaded
+  const [mastModel, setMastModel] = useState(null);
+  useEffect(() => {
+    if (!rich) return undefined;
+    let alive = true;
+    trackLoad(
+      loadMergedModel(OHE_MAST_URL, { forwardAxis: 'x' })
+        .then((m) => {
+          // the loader centred the model on its bounding box: put the mast back at z = 0
+          const parts = m.parts.map((p) => {
+            const g = p.geometry.clone();
+            g.computeBoundingBox();
+            return { geometry: g, material: p.material, name: p.name };
+          });
+          let minZ = Infinity;
+          parts.forEach((p) => (minZ = Math.min(minZ, p.geometry.boundingBox.min.z)));
+          parts.forEach((p) => {
+            p.geometry.translate(0, 0, OHE_MAST_BACK - minZ);
+            p.geometry.computeBoundingSphere();
+          });
+          if (alive) setMastModel(parts);
+          else parts.forEach((p) => p.geometry.dispose());
+        })
+        .catch(() => {}), // keep the boxes
+    );
+    return () => {
+      alive = false;
+    };
+  }, [rich]);
+  useEffect(() => () => mastModel?.forEach((p) => p.geometry.dispose()), [mastModel]);
+  const useMastModel = rich && mastModel;
+  // the same three boxes as `cant`, as one geometry in the model's frame (mast at z = 0, arm to +z)
+  const farMast = useMemo(() => {
+    const box = (sx, sy, sz, y, z) => new THREE.BoxGeometry(sx, sy, sz).translate(0, y, z);
+    const parts = [
+      box(0.32, 8.3, 0.32, 4.15, 0),
+      box(0.12, 0.12, 4.2, MESSENGER_HEIGHT + 0.3, 1.8),
+      box(0.05, MESSENGER_HEIGHT - CONTACT_WIRE_HEIGHT, 0.05, (MESSENGER_HEIGHT + CONTACT_WIRE_HEIGHT) / 2, 3.6),
+    ];
+    const g = mergeGeometries(parts);
+    parts.forEach((q) => q.dispose());
+    return g;
   }, []);
+  useEffect(() => () => farMast.dispose(), [farMast]);
 
   // Buffer stops at the end of every line that ends
   const buffers = useMemo(() => {
@@ -412,8 +600,24 @@ export default function TrackRoute() {
     <group>
       <group ref={piecesGroupRef} />
       <StreamedInstances pool={sleeperPool} geometry={materials.sleeperBox} material={rough.sleeper} maxDistance={sleeperBoxDistance} receiveShadow />
+      {spill && <ChunkedInstances items={spill} geometry={spillGeo} material={rough.spill} cellSize={60} maxDistance={Math.min(quality.detailDistance, SPILL_M)} receiveShadow />}
+      {useMastModel &&
+        mastModel.map((part) => (
+          <ChunkedInstances
+            key={part.name}
+            items={ohe.masts}
+            geometry={part.geometry}
+            material={part.material}
+            cellSize={OHE_MAST_CELL}
+            maxDistance={quality.sceneryDistance}
+            lod={MAST_NEAR}
+            castShadow={oheCastShadow}
+            shadowLayer={oheCastShadow ? 1 : null}
+          />
+        ))}
+      {useMastModel && <ChunkedInstances items={ohe.masts} geometry={farMast} material={materials.steel} cellSize={OHE_MAST_CELL} maxDistance={quality.sceneryDistance} lod={MAST_FAR} />}
       <ChunkedInstances
-        items={ohe}
+        items={useMastModel ? ohe.portals : ohe.all}
         geometry={materials.unitBox}
         material={materials.steel}
         maxDistance={quality.sceneryDistance}

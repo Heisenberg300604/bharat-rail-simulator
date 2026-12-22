@@ -10,8 +10,9 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { STATIONS } from '../../config/gameConfig.js';
-import { route } from '../../state/gameStore.js';
+import { route, game } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
+import { activeOffsetAt } from '../../simulation/turnouts.js';
 import { envState } from '../../world/environment.js';
 import { terrain } from '../../world/terrain.js';
 import { PLATFORM_TOP } from '../Stations/Station.jsx';
@@ -59,9 +60,27 @@ export default function Guard() {
     const s = sig.s - 14; // on the platform a few paces beyond the rear end, facing up the train
     route.sample(s, p);
     route.sample(s + 5, q);
-    const onPlatform = STATIONS.some((st) => s > st.platformStart && s < st.platformEnd);
-    const y = onPlatform ? p.y + PLATFORM_TOP : terrain.groundY(s, LAT);
-    g.position.set(p.x + p.lx * LAT, y, p.z + p.lz * LAT);
+    const at = STATIONS.find((st) => s > st.platformStart && s < st.platformEnd);
+    const onPlatform = !!at;
+    // received on a loop (turnouts set): beside that track, on the side where its platform is
+    const off = game.turnouts?.activeCount ? activeOffsetAt(game.turnouts, s) : 0;
+    let side = 1;
+    if (Math.abs(off) > 0.5) {
+      side = Math.sign(off);
+      let best = Infinity;
+      for (const pf of at?.layout?.platforms ?? []) {
+        for (const e of pf.lat ?? []) {
+          const d = Math.abs(e - off);
+          if (d < best) {
+            best = d;
+            side = Math.sign(e - off) || side;
+          }
+        }
+      }
+    }
+    const lat = off + side * LAT;
+    const y = onPlatform ? p.y + PLATFORM_TOP : terrain.groundY(s, lat);
+    g.position.set(p.x + p.lx * lat, y, p.z + p.lz * lat);
     // face the front of the train, so the driver (looking back) sees the signal
     g.rotation.y = Math.atan2(q.x - p.x, q.z - p.z) - Math.PI / 2;
     const night = (envState.night ?? 0) > 0.5;

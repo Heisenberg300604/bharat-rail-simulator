@@ -11,7 +11,7 @@ export const CONTROLS = [
   ['L', 'Headlight on/off'],
   ['K', 'Cab light on/off (night)'],
   ['C / 1–6', 'Camera: cab, coach interior, door, last coach, orbit, trackside'],
-  ['7 / 9', 'Camera: drone, chase'],
+  ['7 / 8 / 9', "Camera: drone, bird's eye, chase"],
   ['Tab', 'Camera picker (or click "Camera" in the HUD)'],
   ['Drone: W A S D', 'Fly the drone (Fly mode) · Q / Z or Page Up / Down: up / down · Shift: fast · wheel: height'],
   ['Drone: G / T', 'Drone mode Fly → Hover (park and watch) → Follow · T: keep the train in frame / free look'],

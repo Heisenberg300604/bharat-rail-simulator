@@ -21,17 +21,18 @@ import { markLessonDone } from './state/gameStore.js';
 import { stepTrain, createFixedStepper, maxTractiveEffort, adhesionMu, applyEmergency } from './simulation/trainSimulation.js';
 import { updateKavach } from './simulation/kavach.js';
 import { updateVcd } from './simulation/vcd.js';
-import { kavachActive } from './state/gameStore.js';
+import { kavachActive, richWorldOn } from './state/gameStore.js';
 import { updateJourney, JOURNEY_STATE, stopsOf } from './simulation/journeyManager.js';
-import { TRAIN, JOURNEY, FIXED_TIMESTEP, MAX_FRAME_DELTA, STATIONS, SPEED_LIMITS, ROAD, ROUTE, LOCOMOTIVES, consistFor } from './config/gameConfig.js';
+import { boardingState } from './simulation/boarding.js';
+import { TRAIN, JOURNEY, FIXED_TIMESTEP, MAX_FRAME_DELTA, STATIONS, SPEED_LIMITS, ROAD, ROUTE, LOCOMOTIVES, consistFor, rakeCount } from './config/gameConfig.js';
 import { tunnelAt, bridgeAt } from './routes/activeRoute.js';
 import { terrain } from './world/terrain.js';
 import { sceneRefs } from './state/sceneRefs.js';
 import { envState } from './world/environment.js';
 import { weatherAt, weatherNews, viewHidden } from './simulation/weatherTimeline.js';
 import { KID_SPOTS } from './components/People/Crowds.jsx';
-import { stepAiTrains } from './simulation/aiTraffic.js';
-import { stepTurnouts, stepDispatch, nearestTurnout } from './simulation/turnouts.js';
+import { stepAiTrains, mainSpan } from './simulation/aiTraffic.js';
+import { stepTurnouts, stepDispatch, nearestTurnout, activeOffsetAt, syncLoopLimits } from './simulation/turnouts.js';
 import { audioEngine } from './audio/audioEngine.js';
 import { arrivalAnnouncement, speakAnnouncement } from './audio/announcements.js';
 import { origin as originStation, destination as destinationStation } from './state/gameStore.js';
@@ -67,6 +68,21 @@ function stationProximity(s) {
   return best;
 }
 const MAX_SPEED_MPS = TRAIN.sectionalSpeedKmh / 3.6;
+
+/** Platform list of a station on the active route (L4 boarding: which side the doors open). */
+function platformsOf(stationId) {
+  const list = STATIONS.find((st) => st.id === stationId)?.layout?.platforms ?? null;
+  const lat = game.turnouts?.activeCount ? activeOffsetAt(game.turnouts, game.train.routeDistance) : 0;
+  if (!list || Math.abs(lat) < 0.5) return list;
+  // standing on a loop: the platform edges as seen from that track (nearest edge first)
+  if (loopPlatforms.src !== list || Math.abs(loopPlatforms.lat - lat) > 0.05) {
+    loopPlatforms.src = list;
+    loopPlatforms.lat = lat;
+    loopPlatforms.list = list.map((p) => ({ ...p, lat: (p.lat ?? []).map((e) => e - lat).sort((a, b) => Math.abs(a) - Math.abs(b)) }));
+  }
+  return loopPlatforms.list;
+}
+const loopPlatforms = { src: null, lat: 0, list: null };
 
 /** Which horn recording plays: the player's pick, or the locomotive's own. */
 function hornChoice(settings) {
@@ -136,7 +152,9 @@ const RED_AHEAD = { distance: 0, name: '' };
 const KAVACH_CTX = { speedMps: 0, front: 0, lineLimitKmh: 0, limitsAhead: LIMITS_AHEAD, redAhead: RED_AHEAD, passedRedBy: 0 };
 const AI_SPANS = [];
 const SPAN_POOL = [];
-const SIGNAL_CTX = { front: 0, speed: 0, dt: 0, stopIndex: 0, rightAway: null, dwellDone: false, aiSpans: AI_SPANS };
+const AHEAD_SPANS = [];
+const AHEAD_POOL = [];
+const SIGNAL_CTX = { front: 0, speed: 0, dt: 0, stopIndex: 0, rightAway: null, dwellDone: false, aiSpans: AI_SPANS, aheadSpans: AHEAD_SPANS };
 const INCIDENT_CTX = { front: 0, rear: 0, speed: 0, dt: 0, hornCode: null, waitingAtFailed: false };
 const LESSON_CTX = { train: null, journey: null, signal: null };
 const LESSON_SIGNAL = {}; // a copy of the next signal, kept for the lesson's checks
@@ -533,6 +551,8 @@ export default function SimulationDriver() {
         env.targetSpeedMode = game.settings.drivingMode !== 'manual';
         stepTrain(train, game.input, dt, game.trainCfg, env);
         updateJourney(game.journey, train, dt, journeyCfg, currentSpeedLimit(train));
+        // L4 boarding: doors and passengers at a halt (Train.jsx draws the doors and walkers from it)
+        game.boarding = boardingState(game.journey, journeyCfg, platformsOf);
         updateRunStats(game.stats, train, dt);
         // horn codes (IRFCA notation) and the incidents that listen for them
         const hornCode = updateHornReader(r.horn, game.input.horn, dt);
@@ -565,7 +585,24 @@ export default function SimulationDriver() {
             span[1] = ai.front + ai.length;
             AI_SPANS[n++] = span;
           }
+          // MT2/MT3: the parts of extra-line trains still on a main line (Rich scenery only; drawn only then)
+          let m = 0;
+          if (game.extraAi?.length && richWorldOn()) {
+            for (const ai of game.extraAi) {
+              const line = ROUTE.extraLines?.[ai.line];
+              const span = line && mainSpan(ai, line, (AHEAD_POOL[m] ??= [0, 0]));
+              if (!span) continue;
+              if (ai.dir === 1) AHEAD_SPANS[m++] = span; // on the player's line
+              else {
+                const copy = (SPAN_POOL[n] ??= [0, 0]); // on the down main: an opposing train
+                copy[0] = span[0];
+                copy[1] = span[1];
+                AI_SPANS[n++] = copy;
+              }
+            }
+          }
           AI_SPANS.length = n;
+          AHEAD_SPANS.length = m;
           const sc = SIGNAL_CTX;
           sc.front = train.routeDistance;
           sc.speed = train.speedMps;
@@ -590,6 +627,12 @@ export default function SimulationDriver() {
             if (rTurn.dispatchTimer >= 0.5) {
               rTurn.dispatchTimer = 0;
               const disp = stepDispatch(game.turnouts, game.signalling, game.aiTrains, train.routeDistance, pRear, AI_SPANS, game.journey.elapsed);
+              // 30 km/h over the points of a station loop (web reception.js figure)
+              const limits = syncLoopLimits(game.turnouts, game.runLimits ?? SPEED_LIMITS, disp.changed, train.routeDistance);
+              if (limits) {
+                game.runLimits = limits;
+                if (limits.some((l) => l.loop && l.from > train.routeDistance)) showToast('Points set for the loop line · 30 km/h over the turnout', 4500);
+              }
               for (const d of disp.changed) {
                 audioEngine.playPointMotor(d.sStart - train.routeDistance);
               }
@@ -604,6 +647,8 @@ export default function SimulationDriver() {
           AI_OPTS.playerFront = train.routeDistance;
           stepAiTrains(game.aiTrains, dt, game.journey.elapsed, AI_OPTS);
         }
+        // MT2: trains on the extra running lines (their own lines: no signals or occupancy on ours)
+        if (game.extraAi?.length && richWorldOn()) stepAiTrains(game.extraAi, dt, game.journey.elapsed, AI_OPTS);
         if (train.hitBufferStop && speedBefore > 0.5) showToast('End of the line — the train hit the buffer stop');
       });
       // Interpolate between the last two physics states for silky motion
@@ -738,7 +783,7 @@ export default function SimulationDriver() {
     a.stationProximityAt = stationProximity; // evaluated at the listener's position by the engine
     a.roadProximityAt = roadProximity;
     a.stationBusy = nearSt?.sound === 'city' || nearSt === STATIONS[0];
-    a.enclosure = game.cameraMode === 'orbit' || game.cameraMode === 'trackside' ? t.tunnelTrain * 0.5 : t.tunnelTrain;
+    a.enclosure = game.cameraMode === 'orbit' || game.cameraMode === 'trackside' || game.cameraMode === 'bird' ? t.tunnelTrain * 0.5 : t.tunnelTrain;
     a.onBridge = !!bridgeAt(front - 40);
     a.water = t.water;
     a.roadProximity = roadProximity(front);
@@ -746,10 +791,12 @@ export default function SimulationDriver() {
     a.lcDistance = lcDistance;
     a.passingAiTrain = passingAiTrain;
     a.aiTrains = game.aiTrains;
+    a.extraAi = richWorldOn() ? game.extraAi : null; // MT2: trains on the extra running lines
     a.cameraMode = game.cameraMode;
+    a.playerLat = activeOffsetAt(game.turnouts, game.renderDistance); // the train's own track, off the main in a loop
     a.listenerHintS = game.cameraMode === 'drone' && game.drone.ready ? game.drone.s : null; // the drone can be km from the train
     a.coachType = consist.type;
-    a.coachCount = consist.count;
+    a.coachCount = rakeCount(game.settings.coachLivery, game.settings); // the player's chosen rake length (no allocation per frame)
     a.coachEyeX = sceneRefs.coachEye?.eye[0] ?? 0;
     a.curveRadius = k > 0 ? 1 / k : Infinity;
     const activeTurn = game.turnouts ? nearestTurnout(game.turnouts, front, 18) : null;

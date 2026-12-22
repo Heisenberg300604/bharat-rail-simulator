@@ -14,7 +14,7 @@ import { DOWN_LINE_OFFSET } from '../../routes/stationLayouts.js';
 import { createTerrain, setTerrainGridOptions } from '../terrain.js';
 import { terrainGridOptionsFor, terrainParams, generateTerrainCell, generateFarPlane } from '../terrainGen.js';
 import { trackParams, generateTrackPiece, BALLAST_TILE_M } from '../trackGen.js';
-import { createLine } from '../trackLayout.js';
+import { createLine, buildExtraLines, buildCrossovers } from '../trackLayout.js';
 import { buildTurnouts } from '../../simulation/turnouts.js';
 import { SCENERY_CELL_M, paletteFor, generateSceneryCell } from '../sceneryGen.js';
 import { prepareRichScenery, generateRichSceneryCell } from '../richScenery.js';
@@ -115,7 +115,9 @@ function buildTrackLines(r, T) {
     if (t.kind !== 'crossover') continue;
     const { sStart, sEnd, fromOffset, toOffset } = t;
     const offsetFn = (s) => fromOffset + (toOffset - fromOffset) * smoothstep(sStart, sEnd, s);
-    list.push(createLine(t.id, offsetFn, sStart, sEnd, geo));
+    const line = createLine(t.id, offsetFn, sStart, sEnd, geo);
+    line.turnout = true;
+    list.push(line);
   }
   return list;
 }
@@ -229,14 +231,19 @@ export function handleWorkerRequest(msg, state = workerState) {
         settings,
         palette: terrainPaletteFor(built),
       });
+      // extra running lines and station crossovers exist only with Rich scenery (Classic stays as it was)
+      const rich = settings?.scenery !== 'classic' && !quality?.forceClassic;
+      const extraLines = rich ? buildExtraLines(built) : [];
       const trParams = trackParams({
-        lines,
+        lines: rich ? [...lines, ...extraLines, ...buildCrossovers(built)] : lines,
         mainLine,
         levelCrossings: built.levelCrossings,
         track: TRACK,
         quality,
         ballastUvScale: BALLAST_TILE_M,
         settings,
+        rich,
+        downOffset: DOWN_LINE_OFFSET,
       });
       const sParams = sceneryParams({
         routeDef: built,
@@ -252,6 +259,9 @@ export function handleWorkerRequest(msg, state = workerState) {
         terrain,
         branchLines,
         density: quality?.sceneryDensity ?? 1,
+        quality,
+        lines,
+        extraLines,
       });
 
       state.initialized = true;

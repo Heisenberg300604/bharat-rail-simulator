@@ -3,7 +3,7 @@
 // Everything a definition leaves out gets a sensible default here, so route
 // files stay short. Pure JS (no Three.js / React) so it is unit-tested.
 import { createRoute } from '../simulation/routeMath.js';
-import { STATION_LAYOUTS, STATION_STYLES, DOWN_LINE_OFFSET } from './stationLayouts.js';
+import { STATION_LAYOUTS, STATION_STYLES, DOWN_LINE_OFFSET, EXTRA_UP_OFFSET, EXTRA_DOWN_OFFSET } from './stationLayouts.js';
 import { computeTimetable } from './timetable.js';
 
 export const YARD_TRANSITION = 260; // metres over which yard tracks fan out
@@ -103,6 +103,11 @@ export function buildRoute(def) {
         )
       : [],
     parkedTrains: def.parkedTrains ?? [],
+    // MT1: extra running lines (3rd/4th line) on stretches of a double line, drawn with Rich scenery only.
+    // { side: 'up' | 'down', from, to }: fully diverged from `from` to `to`; the turnouts lie outside that.
+    // `traffic`: AI trains that run on them (MT2), each { line: index into extraLines, ...aiTrain def }.
+    extraLines: double ? (def.extraLines ?? []) : [],
+    extraTraffic: double ? (def.extraTraffic ?? []).filter((t) => def.extraLines?.[t.line]).map((t) => (def.extraLines[t.line].side === 'up' ? { ...t, dir: 1, lat: EXTRA_UP_OFFSET } : { ...t, dir: -1, lat: EXTRA_DOWN_OFFSET })) : [],
     bridges: (def.bridges ?? []).map((b) => ({ type: 'girder', span: 30, ...b })),
     tunnels: def.tunnels ?? [],
     terrain: { noise: 2, zones: [], ...(def.terrain ?? {}) },

@@ -8,6 +8,7 @@ import { seededRandom } from '../cellSeed.js';
 import { TILE } from '../sceneryTiles.js';
 
 const leafOpts = (extra = null) => (extra ? { tile: TILE.LEAVES, uvScale: 2, ...extra } : { tile: TILE.LEAVES, uvScale: 2 });
+const LEAF = { tile: TILE.LEAVES, uvScale: 2 };
 const shade = (rand, cols) => cols[Math.floor(rand() * cols.length)];
 
 function trunk(kb, x0, z0, x1, y1, z1, r0, r1, color = '#6a5440') {
@@ -27,7 +28,7 @@ function crown(kb, rand, n, cx, cy, cz, rx, ry, cols, jitter = 0.18) {
 }
 
 /** Peepal (sacred fig): a broad, airy, light-green crown on a thick pale trunk. */
-export function peepal(kb, rand, sc = 1) {
+function peepalV1(kb, rand, sc = 1) {
   const h = 7 * sc;
   trunk(kb, 0, 0, 0.3, h * 0.6, 0.2, 0.55 * sc, 0.35 * sc, '#8a7d6b');
   kb.rod(0.3, h * 0.55, 0.2, -1.8 * sc, h * 0.8, 0.6, 0.35 * sc, '#8a7d6b');
@@ -36,7 +37,7 @@ export function peepal(kb, rand, sc = 1) {
 }
 
 /** Banyan: very wide dark crown, several trunks, aerial roots dropping to the ground. */
-export function banyan(kb, rand, sc = 1) {
+function banyanV1(kb, rand, sc = 1) {
   const h = 8 * sc;
   for (let k = 0; k < 3; k++) trunk(kb, (k - 1) * 1.4 * sc, (rand() - 0.5) * 1.2, (k - 1) * 2.4 * sc, h * 0.7, (rand() - 0.5) * 2, 0.6 * sc, 0.4 * sc, '#7d7061');
   const R = 10 * sc;
@@ -52,14 +53,14 @@ export function banyan(kb, rand, sc = 1) {
 }
 
 /** Mango: dense, dark, rounded dome on a short trunk. */
-export function mango(kb, rand, sc = 1) {
+function mangoV1(kb, rand, sc = 1) {
   const h = 4.5 * sc;
   trunk(kb, 0, 0, 0.1, h * 0.7, 0, 0.35 * sc, 0.25 * sc, '#5b4633');
   crown(kb, rand, 5, 0, h + 1.2 * sc, 0, 4.6 * sc, 4.4 * sc, ['#2f5a24', '#36632a', '#2a5220', '#3c6a2e'], 0.12);
 }
 
 /** Neem: a lighter, feathery crown made of many small clumps. */
-export function neem(kb, rand, sc = 1) {
+function neemV1(kb, rand, sc = 1) {
   const h = 6 * sc;
   trunk(kb, 0, 0, -0.2, h * 0.7, 0.1, 0.3 * sc, 0.2 * sc, '#4f4034');
   for (let k = 0; k < 9; k++) {
@@ -70,7 +71,7 @@ export function neem(kb, rand, sc = 1) {
 }
 
 /** Areca nut palm: very slender, straight, a small tuft of fronds. */
-export function areca(kb, rand, sc = 1) {
+function arecaV1(kb, rand, sc = 1) {
   const h = (11 + rand() * 5) * sc;
   const lean = (rand() - 0.5) * 0.6;
   kb.rod(0, 0, 0, lean, h, 0, 0.2, '#9c9484');
@@ -102,6 +103,178 @@ export function palmyra(kb, rand, sc = 1) {
     );
   }
   kb.shape('ico', 0, h + 0.2, 0, 0.8, 0.7, 0.8, '#3b3a2a', leafOpts());
+}
+
+// ---- TR1/TR3 (2026-12-19): realistic crowns and more species ---------------------------------------
+// Each tree first runs its old builder on NULL_KIT, which draws nothing but takes exactly the same numbers
+// from the shared random stream, so every house, field and tree placed after it stays where it was.
+// The new shape then uses its own stream (localRand: seeded by where the tree stands).
+const NULL_KIT = new Proxy({}, { get: (_, k) => (k === 'sub' ? (...a) => (a[a.length - 1](), NULL_KIT) : () => NULL_KIT) });
+
+function localRand(kb) {
+  const m = kb.frame;
+  let h = (Math.round(m[9] * 8) * 73856093) ^ (Math.round(m[11] * 8) * 19349663) ^ (kb.n * 83492791);
+  return () => {
+    h = (h + 0x6d2b79f5) | 0;
+    let t = Math.imul(h ^ (h >>> 15), 1 | h);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** A colour lightened (f > 1, towards warm yellow-green, sunlit) or darkened (f < 1, shaded). */
+function tone(hex, f) {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = (v, warm) => Math.max(0, Math.min(255, Math.round(f > 1 ? v * f + warm * (f - 1) * 120 : v * f)));
+  return `#${[ch(n >> 16, 0.5), ch((n >> 8) & 255, 0.35), ch(n & 255, 0)].map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * A crown on visible branches: `branches` limbs fork out of the trunk top (x, y, z), each carrying a few
+ * clumps; inner and lower clumps are darker, the top ones lighter, with gaps between them.
+ * flat < 1 squashes the crown into an umbrella (babool, gulmohar).
+ */
+function branchyCrown(kb, r, { x = 0, y, z = 0, R, H, cols, branches, perBranch = 3, limb, bark, flat = 1, jitter = 0.2, flowers = null, size = 1 }) {
+  const base = cols[Math.floor(r() * cols.length)];
+  // the shaded heart of the crown (fills the middle, so gaps show sky only at the edges)
+  kb.shape('ico', x, y + H * 0.35 * flat, z, R * 0.42 * size, H * 0.36 * flat, R * 0.42 * size, tone(base, 0.62), { ...LEAF, jitter, yaw: r() * 6 });
+  for (let b = 0; b < branches; b++) {
+    const a = ((b + r() * 0.6) / branches) * Math.PI * 2;
+    const reach = R * (0.45 + r() * 0.25);
+    const ex = x + Math.cos(a) * reach, ez = z + Math.sin(a) * reach, ey = y + H * (0.25 + r() * 0.35) * flat;
+    kb.rod(x, y - 0.2, z, ex, ey, ez, limb, bark);
+    kb.rod(ex, ey, ez, ex + Math.cos(a + 0.7) * reach * 0.35, ey + H * 0.15 * flat, ez + Math.sin(a + 0.7) * reach * 0.35, limb * 0.55, bark);
+    for (let k = 0; k < perBranch; k++) {
+      const s = R * (0.24 + r() * 0.14) * size;
+      const cx = ex + (r() - 0.5) * R * 0.45, cz = ez + (r() - 0.5) * R * 0.45;
+      const cy = ey + (r() - 0.25) * H * 0.35 * flat;
+      const up = (cy - y) / (H * flat + 1e-3); // 0 at the fork, ~1 at the top
+      kb.shape('ico', cx, cy, cz, s, s * (0.62 + r() * 0.2) * Math.max(flat, 0.75), s, tone(base, 0.78 + up * 0.42), { ...LEAF, jitter, yaw: r() * 6 });
+      // flower clusters sit on top of the leaves (gulmohar)
+      if (flowers && r() < flowers.share) kb.shape('ico', cx + (r() - 0.5) * s, cy + s * 0.45, cz + (r() - 0.5) * s, s * 0.45, s * 0.3, s * 0.45, flowers.cols[Math.floor(r() * flowers.cols.length)], { ...LEAF, jitter: 0.35, yaw: r() * 6 });
+    }
+  }
+  // two sunlit clumps on top
+  for (let k = 0; k < 2; k++) {
+    const a = r() * Math.PI * 2, d = R * r() * 0.3;
+    kb.shape('ico', x + Math.cos(a) * d, y + H * 0.75 * flat, z + Math.sin(a) * d, R * 0.32, H * 0.22 * flat, R * 0.32, tone(base, 1.22), { ...LEAF, jitter, yaw: r() * 6 });
+  }
+}
+
+function mainTrunk(kb, r, h, r0, color, lean = 0.4) {
+  const tx = (r() - 0.5) * lean, tz = (r() - 0.5) * lean;
+  kb.cyl(0, -0.2, 0, r0, r0 * 0.6, h * 0.55, color, 6, { tile: TILE.BARK });
+  kb.rod(0, h * 0.5, 0, tx, h, tz, r0 * 1.3, color);
+  return [tx, tz];
+}
+
+/** Peepal (sacred fig): a broad, airy, light-green crown on a thick pale trunk. */
+export function peepal(kb, rand, sc = 1) {
+  peepalV1(NULL_KIT, rand, sc);
+  const r = localRand(kb);
+  const h = 6.2 * sc;
+  const [tx, tz] = mainTrunk(kb, r, h, 0.6 * sc, '#8a7d6b');
+  branchyCrown(kb, r, { x: tx, y: h, z: tz, R: 6.5 * sc, H: 5.2 * sc, cols: ['#6f9a3c', '#7aa647', '#628f35', '#86b052'], branches: 5, limb: 0.32 * sc, bark: '#8a7d6b', jitter: 0.26 });
+}
+
+/** Banyan: very wide dark crown, several trunks, aerial roots dropping to the ground. */
+export function banyan(kb, rand, sc = 1) {
+  banyanV1(NULL_KIT, rand, sc);
+  const r = localRand(kb);
+  const h = 7 * sc, R = 10 * sc;
+  for (let k = 0; k < 3; k++) kb.cyl((k - 1) * 1.6 * sc, -0.2, (r() - 0.5) * 1.4, 0.65 * sc, 0.45 * sc, h, '#7d7061', 6, { tile: TILE.BARK });
+  branchyCrown(kb, r, { y: h, R, H: 5 * sc, cols: ['#3f6a2a', '#466f2e', '#365e24', '#4d7a33'], branches: 8, perBranch: 4, limb: 0.45 * sc, bark: '#7d7061', flat: 0.9, jitter: 0.22, size: 0.85 });
+  const roots = 12 + Math.floor(r() * 8);
+  for (let k = 0; k < roots; k++) {
+    const a = r() * Math.PI * 2, d = R * (0.3 + r() * 0.5);
+    const x = Math.cos(a) * d, z = Math.sin(a) * d, thick = r() < 0.15;
+    kb.rod(x, thick ? 0 : 1.5 + r() * 2.5, z, x + (r() - 0.5) * 0.4, h + 1.2, z, thick ? 0.24 * sc : 0.06, '#8a7a66');
+  }
+}
+
+/** Mango: dense, dark, rounded dome on a short trunk. One in five is a gulmohar (flame tree). */
+export function mango(kb, rand, sc = 1) {
+  mangoV1(NULL_KIT, rand, sc);
+  const r = localRand(kb);
+  if (r() < 0.2) {
+    // gulmohar: a wide umbrella of feathery light-green leaves with scarlet-orange flower clusters
+    const h = 4.2 * sc;
+    const [tx, tz] = mainTrunk(kb, r, h, 0.32 * sc, '#6b5d4c', 1);
+    branchyCrown(kb, r, { x: tx, y: h, z: tz, R: 6 * sc, H: 3.2 * sc, cols: ['#6f9a3c', '#7da84a'], branches: 6, perBranch: 2, limb: 0.2 * sc, bark: '#6b5d4c', flat: 0.7, jitter: 0.3, flowers: { share: 0.7, cols: ['#d8451f', '#c9391c', '#e8642a'] } });
+    return;
+  }
+  const h = 3.4 * sc;
+  const [tx, tz] = mainTrunk(kb, r, h, 0.38 * sc, '#5b4633');
+  branchyCrown(kb, r, { x: tx, y: h, z: tz, R: 4.8 * sc, H: 4.8 * sc, cols: ['#2f5a24', '#36632a', '#2a5220', '#3c6a2e'], branches: 4, perBranch: 3, limb: 0.26 * sc, bark: '#5b4633', jitter: 0.14 });
+}
+
+/** Eucalyptus: tall, straight, pale peeling trunk, a narrow open crown of grey-green leaves high up. */
+function eucalyptusTree(kb, r, sc = 1) {
+  const h = (13 + r() * 6) * sc;
+  kb.cyl(0, -0.2, 0, 0.28 * sc, 0.12 * sc, h, '#d9d2c2', 6, { tile: TILE.BARK });
+  // branches leave the trunk at a visible angle and carry their clump; clumps hug the trunk so the crown
+  // reads as one narrow tree, not leaves floating round a pole
+  for (let k = 0; k < 11; k++) {
+    const y = h * (0.55 + k * 0.04 + r() * 0.04), a = r() * Math.PI * 2, d = (0.5 + r() * 1.1) * sc;
+    const ex = Math.cos(a) * d, ez = Math.sin(a) * d;
+    kb.rod(0, y - 1.4 * sc, 0, ex, y, ez, 0.14 * sc, '#cfc6b3');
+    const sz = (0.8 + r() * 0.5) * sc;
+    kb.shape('ico', ex * 1.15, y + 0.3 * sc, ez * 1.15, sz, sz * 1.4, sz, tone(['#7d9470', '#88a07a', '#6f8a63'][k % 3], 0.8 + (k / 11) * 0.4), { ...LEAF, jitter: 0.4, yaw: r() * 6 });
+  }
+  // a leading clump on the top of the trunk
+  kb.shape('ico', 0, h + 0.4 * sc, 0, 0.9 * sc, 1.4 * sc, 0.9 * sc, tone('#88a07a', 1.15), { ...LEAF, jitter: 0.4, yaw: r() * 6 });
+}
+
+/** Neem: a lighter, feathery crown made of many small clumps. One in three is a eucalyptus. */
+export function neem(kb, rand, sc = 1) {
+  neemV1(NULL_KIT, rand, sc);
+  const r = localRand(kb);
+  if (r() < 0.33) return eucalyptusTree(kb, r, sc);
+  const h = 5.2 * sc;
+  const [tx, tz] = mainTrunk(kb, r, h, 0.3 * sc, '#4f4034');
+  branchyCrown(kb, r, { x: tx, y: h, z: tz, R: 3.8 * sc, H: 3.6 * sc, cols: ['#5d8a35', '#6c983f', '#557f30', '#7aa249'], branches: 5, perBranch: 3, limb: 0.18 * sc, bark: '#4f4034', jitter: 0.3 });
+}
+
+/** Areca nut palm (slender, small tuft), or half the time a coconut palm (curved trunk, long arching fronds). */
+export function areca(kb, rand, sc = 1) {
+  const r = localRand(kb);
+  if (r() >= 0.5) return arecaV1(kb, rand, sc);
+  arecaV1(NULL_KIT, rand, sc);
+  const h = (9 + r() * 6) * sc;
+  const lean = (0.8 + r() * 1.6) * sc, a = r() * Math.PI * 2;
+  const lx = Math.cos(a) * lean, lz = Math.sin(a) * lean;
+  // a gently curved, ringed grey trunk in three pieces
+  const pts = [[0, 0, 0], [lx * 0.2, h * 0.4, lz * 0.2], [lx * 0.6, h * 0.75, lz * 0.6], [lx, h, lz]];
+  for (let i = 0; i < 3; i++) kb.rod(...pts[i], ...pts[i + 1], 0.34 - i * 0.05, '#8d8273');
+  for (let f = 0; f < 14; f++) {
+    const fa = (f / 14) * Math.PI * 2 + r() * 0.4, droop = 0.45 + r() * 0.8, len = (3.6 + r() * 1.4) * sc;
+    kb.sub(lx, h, lz, fa, 0, 0, () => {
+      // a frond: rachis in two bends, a flat blade of leaflets along each
+      const mx = len * 0.5, my = len * 0.18 - droop * 0.4, ex = len, ey = -droop * len * 0.45;
+      kb.rod(0, 0, 0, mx, my, 0, 0.07, '#7a7a45');
+      kb.rod(mx, my, 0, ex, ey, 0, 0.05, '#7a7a45');
+      const col = f % 3 ? '#4f7a2a' : '#5c8a32';
+      kb.tri(0.2, 0, 0, mx, my - 0.15, 1.0, mx, my - 0.15, -1.0, col).tri(0.2, 0, 0, mx, my - 0.15, -1.0, mx, my - 0.15, 1.0, col);
+      kb.tri(mx, my - 0.15, 1.0, ex, ey, 0, mx, my - 0.15, -1.0, col).tri(mx, my - 0.15, -1.0, ex, ey, 0, mx, my - 0.15, 1.0, col);
+    });
+  }
+  kb.shape('ico', lx, h - 0.3, lz, 0.45, 0.4, 0.45, '#6b6a3a'); // nuts
+}
+
+/** Thorny scrub (babool / prosopis): crooked multi-stemmed, a flat, airy dark-olive umbrella. */
+export function scrub(kb, rand, sc = 1) {
+  scrubV1(NULL_KIT, rand, sc);
+  const r = localRand(kb);
+  const h = (2.4 + r() * 1.4) * sc;
+  for (let k = 0; k < 3; k++) {
+    const a = r() * Math.PI * 2, mx = Math.cos(a) * 0.6 * sc, mz = Math.sin(a) * 0.6 * sc;
+    kb.rod(0, 0, 0, mx, h * 0.55, mz, 0.17, '#4a3d30');
+    kb.rod(mx, h * 0.55, mz, mx * 1.8, h, mz * 1.8, 0.11, '#4a3d30');
+  }
+  for (let k = 0; k < 10; k++) {
+    const a = r() * Math.PI * 2, d = r() * 1.9 * sc, s = (0.75 + r() * 0.5) * sc;
+    kb.shape('ico', Math.cos(a) * d, h + 0.2 + r() * 0.5, Math.sin(a) * d, s, s * 0.6, s, tone(['#56613a', '#4c5833', '#606b40'][k % 3], 0.75 + r() * 0.5), { ...LEAF, jitter: 0.35, yaw: r() * 6 });
+  }
 }
 
 /** Banana: a short pseudo-stem and broad drooping leaves; usually in clumps. */
@@ -137,7 +310,7 @@ export function bamboo(kb, rand, sc = 1) {
 }
 
 /** Thorny scrub (babool / prosopis): crooked multi-stemmed, a flat dark-olive canopy. */
-export function scrub(kb, rand, sc = 1) {
+function scrubV1(kb, rand, sc = 1) {
   const h = (2.6 + rand() * 1.4) * sc;
   for (let k = 0; k < 3; k++) {
     const a = rand() * Math.PI * 2;
@@ -170,7 +343,28 @@ export function grass(kb, rand, sc = 1, color = '#8a9a52') {
   }
 }
 
-export const PLANTS = { peepal, banyan, mango, neem, areca, palmyra, banana, bamboo, scrub, bush, grass };
+/**
+ * Low verge grass by the track (doob grass and weeds, T2): a short clump of
+ * blades in mixed shades from `cols`, leaning outward. ~24 triangles.
+ */
+export function verge(kb, rand, sc = 1, cols = ['#7d9a45']) {
+  const n = 9 + Math.floor(rand() * 7);
+  for (let k = 0; k < n; k++) {
+    const a = rand() * Math.PI * 2;
+    const h = (0.22 + rand() * 0.45) * sc;
+    const bx = (rand() - 0.5) * 0.55 * sc, bz = (rand() - 0.5) * 0.55 * sc;
+    const x = bx + Math.cos(a) * 0.4 * h, z = bz + Math.sin(a) * 0.4 * h;
+    const w = 0.05 * sc;
+    const c = shade(rand, cols);
+    kb.tri(bx - w, 0, bz, bx + w, 0, bz, x, h, z, c);
+    kb.tri(bx + w, 0, bz, bx - w, 0, bz, x, h, z, c);
+  }
+}
+
+// eucalyptus is used directly by richScenery's last tree pass (its own random stream)
+const eucalyptus = (kb, rand, sc = 1) => eucalyptusTree(kb, localRand(kb), sc);
+
+export const PLANTS = { peepal, banyan, mango, neem, areca, palmyra, banana, bamboo, scrub, bush, grass, verge, eucalyptus };
 
 export const PLANT_TILES = Object.freeze({ LEAVES: 28, BARK: 30 });
 

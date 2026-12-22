@@ -59,6 +59,20 @@ export default {
     { type: 'taj', s: 18700, lat: 820, scale: 1 },
     { type: 'fort', s: 20600, lat: -620, scale: 1 },
   ],
+  // MT1–MT3 extra running lines (Rich scenery). GAME ASSUMPTION: where they run is invented; Indian
+  // Railways is tripling/quadrupling its trunk routes, so a busy Delhi–Agra style corridor gets a long
+  // four-line stretch out of Mathura and a three-line stretch further on.
+  extraLines: [
+    { side: 'down', from: 1500, to: 9500 },
+    { side: 'up', from: 2900, to: 8800 },
+    { side: 'up', from: 11200, to: 16900 },
+  ],
+  extraTraffic: [
+    // MT3: a goods ahead on your line from the start, turning off onto the up slow line at 2.6 km
+    { line: 1, id: 'up-ahead-goods', type: 'boxn', livery: 'boxn', loco: 'wag9', coaches: 30, appear: 'start', departAt: 0, startFront: 2450, stopFront: 8500, maxKmh: 45 },
+    { line: 0, id: 'dn-slow-local', type: 'icf', livery: 'icfBlue', coaches: 12, departAt: 30, startFront: 9300, stopFront: 1700, maxKmh: 80, vanish: true },
+    { line: 2, id: 'up-slow-goods', type: 'boxn', livery: 'boxn', loco: 'wag9', coaches: 30, departAt: 200, startFront: 11450, stopFront: 16500, maxKmh: 50 },
+  ],
   road: { lateral: 46, from: 2600, to: 16400, width: 9 },
   aiTrains: [
     { id: 'shatabdi', type: 'lhb', livery: 'lhbBlue', coaches: 14, departAt: 60, startFront: 21880, stopFront: 150, maxKmh: 130 },

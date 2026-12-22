@@ -311,6 +311,20 @@ kbd {
   font-weight: 400;
   color: var(--ink-dim);
 }
+/* "NEW" tag on a newly added train (option `isNew`) */
+.cselect__new {
+  display: inline-block;
+  margin-left: 0.45em;
+  padding: 0.05em 0.4em;
+  border-radius: 3px;
+  background: #f07c22;
+  color: #1a1208;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  vertical-align: 0.12em;
+  line-height: 1.4;
+}
 .cselect__opt-meta {
   flex: none;
   font-size: 0.72rem;
@@ -3483,4 +3497,62 @@ dialog.tdialog::backdrop {
   .segmented__btn.is-active {
     outline: 2px solid Highlight;
   }
+}
+
+/* ---------- Train length − / + (RakeLengthStepper) ---------- */
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.stepper__btn {
+  font: 700 1rem var(--font);
+  width: 34px;
+  height: 32px;
+  color: var(--ink);
+  background: var(--bg-card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+.stepper__btn:hover:not(:disabled) {
+  background: var(--bg-card-hover);
+}
+.stepper__btn:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.stepper__value {
+  min-width: 92px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+.stepper__unit {
+  font-weight: 500;
+  font-size: 0.78rem;
+  color: var(--ink-dim);
+}
+.stepper__hint {
+  font-size: 0.72rem;
+  color: var(--ink-dim);
+  display: inline-flex;
+  gap: 8px;
+  align-items: center;
+}
+.stepper__reset {
+  font: 600 0.72rem var(--font);
+  color: var(--accent);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.stepper--compact .stepper__btn {
+  width: 30px;
+  height: 28px;
 }

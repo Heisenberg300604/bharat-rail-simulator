@@ -1,0 +1,7 @@
+tamping-machine.glb, tower-car.glb — track machines (Bharat Rail Simulator)
+
+Original models made for this project in Blender 5.3 from Python scripts (the .blend is kept in
+incoming-models/track-machines/, not shipped). No third-party geometry, textures or other assets.
+Same terms as the rest of the project. Generic shapes: no maker's name, logo or fleet number.
+One material with a 256x16 colour-palette texture each; 1644 and 1120 faces.
+Details: docs/ASSET_CREDITS.md, section "Original assets".

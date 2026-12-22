@@ -1,6 +1,6 @@
 [package]
 name = "bharat-rail-simulator"
-version = "0.2.0"
+version = "0.3.0"
 description = "Bharat Rail Simulator — Indian Railways 3D Cab & Route Simulator"
 authors = ["Nibedan Pati"]
 edition = "2021"

@@ -17,7 +17,7 @@ import { mainLine } from '../../world/trackLayout.js';
 import { terrain } from '../../world/terrain.js';
 import { seededRandom } from '../../world/geometry.js';
 import { onEnvironmentChange } from '../../world/environment.js';
-import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, beatEnds, randomPerson, ANIM, ANIM2, PERSON_REACH } from '../../world/models/people.js';
+import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, beatEnds, randomPerson, ANIM, ANIM2, SEATED, PERSON_REACH } from '../../world/models/people.js';
 import { buildPersonGeometryFar, buildPersonGeometryNear } from '../../world/models/peopleGeometry.js';
 import { getFloorPlan } from '../../world/floorPlans.js';
 import { amenitiesFor } from '../../routes/stationRules.js';
@@ -278,6 +278,20 @@ function stationPeopleV2(station, density, seed, floor, real) {
           });
         }
       }
+    }
+
+    // 5. ST2: families sitting on their luggage or on the floor beside it (floor.squats from the station
+    //    builder). Own random stream, so the people above keep their places. The seated pose sits at bench
+    //    height; on the floor it is lowered by 0.46 m (the legs then go into the platform, as if folded).
+    const r5 = seededRandom(seed * 7919 + pfIndex * 131 + 5);
+    for (const sq of floor?.squats ?? []) {
+      if (sq.x < px0 || sq.x > px1 || sq.z < z0 || sq.z > z1) continue;
+      if (r5() > Math.min(1, density + 0.35)) continue;
+      const person = randomPerson(r5, r5() < 0.55 ? 'woman' : r5() < 0.3 ? 'child' : 'man');
+      person.headLoad = 0;
+      person.bag = 0;
+      const pose = [ANIM.sit, SEATED.phone, SEATED.doze, SEATED.fold, ANIM.sit][Math.floor(r5() * 5)];
+      out.push({ x: sq.x, y: sq.onLuggage ? y : y - 0.46, z: sq.z, yaw: faceZ(sq.side) + (r5() - 0.5) * 0.5, person, anim: pose, phase: r5(), light: lightAt(sq.x) });
     }
   }
   return out;

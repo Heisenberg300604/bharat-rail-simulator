@@ -16,7 +16,9 @@ export function buildRouteCacheKey(routeDef, quality = {}, settings = {}) {
   const stations = settings?.stations ?? 'real';
   const people = settings?.people ?? 'real';
   const interior = settings?.interior ?? 'classic';
-  return `v3|${id}|r${rowStep}|t${trackStep}|d${density}|c${classic}|${scenery}|${stations}|${people}|${interior}`;
+  const near = quality?.volumetricTrees ? quality.treeDetailLat ?? 120 : 0; // which trees rich cells convert
+  const grass = (quality?.grassClumps ?? 0) > 0 ? 1 : 0;
+  return `v6|${id}|r${rowStep}|t${trackStep}|d${density}|c${classic}|${scenery}|${stations}|${people}|${interior}|n${near}|g${grass}`;
 }
 
 export function createSmartRouteCache({ maxRoutes = MAX_ROUTES, maxTotalCells = MAX_TOTAL_CELLS } = {}) {

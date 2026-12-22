@@ -2,6 +2,7 @@
 // Pure JS (no Three.js / React) — unit-tested in turnouts.test.js.
 import { yardTrackSpans, YARD_TRANSITION } from '../routes/buildRoute.js';
 import { DOWN_LINE_OFFSET } from '../routes/stationLayouts.js';
+import { RECEPTION } from './reception.js';
 
 const smoothstep = (a, b, x) => {
   if (b <= a) return x >= b ? 1 : 0;
@@ -324,4 +325,25 @@ export function stepDispatch(system, signalling, aiTrains = [], playerFront = 0,
   }
 
   return result;
+}
+
+/** Notice (m) a driver needs to slow for the loop: below this no limit is set, so points changed late never trip Kavach. */
+export const LOOP_LIMIT_NOTICE_M = 900;
+
+/**
+ * Speed limits after dispatch changed some diversions: a station loop set for the player gets the web game's
+ * 30 km/h over its entry turnout (RECEPTION.kmh, a game assumption); set back to normal, the limit goes.
+ * Mid-section crossovers get none: they are set by themselves about 700 m ahead, too late to brake for.
+ * Returns the new list, or null if nothing changed.
+ */
+export function syncLoopLimits(system, limits, changed, playerFront) {
+  let out = limits;
+  for (const d of changed) {
+    if (d.kind !== 'yard') continue;
+    const reverse = system.turnouts.find((t) => t.id === d.inId)?.state === 'reverse';
+    const has = out.some((l) => l.loop === d.id);
+    if (reverse && !has && d.sStart - playerFront >= LOOP_LIMIT_NOTICE_M) out = [...out, { from: d.sStart, to: d.sFlatStart, kmh: RECEPTION.kmh, loop: d.id, reason: 'Loop line' }];
+    else if (!reverse && has) out = out.filter((l) => l.loop !== d.id);
+  }
+  return out === limits ? null : out;
 }

@@ -9,6 +9,7 @@ import { audioEngine } from '../game/audio/audioEngine.js';
 import CustomSelect from './CustomSelect.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
 import { isFullscreen, isTauri, setFullscreen, getAppVersion, checkForGameUpdate, installGameUpdate } from '../desktop/tauriBridge.js';
+import RakeLengthStepper from './RakeLengthStepper.jsx';
 
 let hornListCache = null;
 function engineHornList() {
@@ -114,11 +115,11 @@ export default function SettingsPanel({ settings, inRun = false }) {
     [horns],
   );
   const locoOpts = useMemo(
-    () => pickableLocos(locoModels, settings.showStandIns).map(([id, l]) => ({ value: id, label: l.standIn && !locoModels[id] ? `${l.label} (stand-in)` : l.label })),
+    () => pickableLocos(locoModels, settings.showStandIns).map(([id, l]) => ({ value: id, label: l.standIn && !locoModels[id] ? `${l.label} (stand-in)` : l.label, isNew: !!l.isNew })),
     [locoModels, settings.showStandIns],
   );
   const consistOpts = useMemo(
-    () => Object.entries(CONSISTS).map(([id, c]) => ({ value: id, label: c.label })),
+    () => Object.entries(CONSISTS).map(([id, c]) => ({ value: id, label: c.label, isNew: !!c.isNew })),
     [],
   );
 
@@ -268,6 +269,12 @@ export default function SettingsPanel({ settings, inRun = false }) {
                     <span className="scard__label">Train Consist</span>
                   </div>
                   <CustomSelect ariaLabel="Coaches" value={settings.coachLivery} options={consistOpts} onChange={(coachLivery) => updateSettings({ coachLivery })} />
+                </div>
+                <div className="scard">
+                  <div className="scard__head">
+                    <span className="scard__label">Train length</span>
+                  </div>
+                  <RakeLengthStepper settings={settings} compact />
                 </div>
               </div>
             </div>

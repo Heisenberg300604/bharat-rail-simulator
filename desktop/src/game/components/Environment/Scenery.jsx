@@ -477,7 +477,8 @@ export default function Scenery() {
       <StreamedInstances pool={pools.rocks} geometry={assets.rock} material={rough.rockMat} maxDistance={far} />
       <StreamedInstances pool={pools.buildings} geometry={assets.unitBox} material={rough.buildingMat} maxDistance={far} />
       <StreamedInstances pool={pools.tanks} geometry={assets.tank} material={assets.tankMat} maxDistance={quality.detailDistance} />
-      <StreamedInstances pool={pools.kmPosts} geometry={assets.unitBox} material={assets.postMat} maxDistance={quality.detailDistance} />
+      {/* Rich scenery draws proper km posts in LinesideBoards (T3) */}
+      {!rich && <StreamedInstances pool={pools.kmPosts} geometry={assets.unitBox} material={assets.postMat} maxDistance={quality.detailDistance} />}
 
       {nearTrees && nearGeo && volTreeMat && (
         <>

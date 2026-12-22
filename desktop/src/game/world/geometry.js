@@ -87,13 +87,14 @@ export function seededRandom(seed) {
   };
 }
 
-/** Join several indexed BufferGeometries (position/normal/uv) into one mesh = one draw call. */
+/** Join several indexed BufferGeometries (position/normal/uv, plus colour when every one has it) into one mesh = one draw call. */
 export function mergeGeometries(geos) {
   const total = (name) => geos.reduce((n, g) => n + g.attributes[name].array.length, 0);
   const position = new Float32Array(total('position'));
   const normal = new Float32Array(total('normal'));
   const uv = new Float32Array(total('uv'));
   const index = new Uint32Array(geos.reduce((n, g) => n + g.index.count, 0));
+  const color = geos.length && geos.every((g) => g.attributes.color) ? new Float32Array(total('color')) : null;
   let pOff = 0;
   let uvOff = 0;
   let iOff = 0;
@@ -101,6 +102,7 @@ export function mergeGeometries(geos) {
   for (const g of geos) {
     position.set(g.attributes.position.array, pOff);
     normal.set(g.attributes.normal.array, pOff);
+    if (color) color.set(g.attributes.color.array, pOff);
     uv.set(g.attributes.uv.array, uvOff);
     const src = g.index.array;
     for (let i = 0; i < src.length; i++) index[iOff + i] = src[i] + vertexOffset;
@@ -114,6 +116,7 @@ export function mergeGeometries(geos) {
   merged.setAttribute('position', new THREE.BufferAttribute(position, 3));
   merged.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
   merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (color) merged.setAttribute('color', new THREE.BufferAttribute(color, 3));
   merged.setIndex(new THREE.BufferAttribute(index, 1));
   return merged;
 }

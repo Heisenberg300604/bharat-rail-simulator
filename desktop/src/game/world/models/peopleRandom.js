@@ -6,6 +6,8 @@ export const ANIM2 = { ...ANIM, phone: 4, hips: 5, chat: 6, watch: 7 };
  * reading a phone, looking out of the window to their left (−z) or right (+z), dozing, arms folded.
  */
 export const SEATED = { phone: 8, lookLeft: 9, lookRight: 10, doze: 11, fold: 12 };
+/** v2 only: walking legs and arms without travel; the instance matrix moves the person (boarding, B3). */
+export const WALK_IN_PLACE = 13;
 
 const SKIN = ['#8d5524', '#a0662f', '#c68642', '#7a4a26', '#b5835a', '#6b4226', '#9a6a44'];
 const MEN_TOP = ['#f4f1ea', '#bcd3e6', '#e8e1d0', '#3c5a8a', '#7a2e2e', '#2f6b4f', '#d9a441', '#9aa3ad', '#f2f2f2', '#c8b28a', '#5b4e7a'];

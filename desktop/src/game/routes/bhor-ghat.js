@@ -89,6 +89,17 @@ export default {
     { type: 'waterfall', s: 5600, lat: 150, height: 60 },
     { type: 'waterfall', s: 8000, lat: 140, height: 50 },
   ],
+  // MT1–MT2 extra running lines (Rich scenery). The real ghat between Karjat and Lonavala has three
+  // lines; here a third line runs on the flat ground at each end of the climb (placement and side are a
+  // GAME ASSUMPTION; the ghat itself stays double).
+  extraLines: [
+    { side: 'down', from: 1250, to: 2700 },
+    { side: 'up', from: 11250, to: 12500 },
+  ],
+  extraTraffic: [
+    { line: 0, id: 'dn-slow-goods', type: 'boxn', livery: 'boxn', loco: 'wag9', coaches: 20, departAt: 90, startFront: 2580, stopFront: 1350, maxKmh: 45, vanish: true },
+    { line: 1, id: 'up-slow-goods', type: 'boxn', livery: 'boxn', loco: 'wag9', coaches: 20, departAt: 500, startFront: 11450, stopFront: 12400, maxKmh: 40 },
+  ],
   aiTrains: [
     { id: 'deccan', type: 'lhb', livery: 'lhbBlue', coaches: 12, departAt: 45, startFront: 13900, stopFront: 150, maxKmh: 45 },
     { id: 'ghat-goods', type: 'boxn', livery: 'boxn', loco: 'wag9', coaches: 30, departAt: 320, startFront: 13900, stopFront: 1000, maxKmh: 40 },

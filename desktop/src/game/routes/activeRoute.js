@@ -31,6 +31,8 @@ export let STATIONS;
 export let JOURNEY;
 export let SPEED_LIMITS;
 export let AI_TRAINS;
+/** MT2: AI trains on the extra running lines ({ line, dir, ...aiTrain def }); [] on most routes. */
+export let EXTRA_TRAFFIC;
 export let PARKED_TRAINS;
 export let ROAD;
 export let LEVEL_CROSSINGS;
@@ -58,6 +60,7 @@ export function setActiveRoute(id) {
   JOURNEY = next.journey;
   SPEED_LIMITS = next.speedLimits;
   AI_TRAINS = next.aiTrains;
+  EXTRA_TRAFFIC = next.extraTraffic ?? [];
   PARKED_TRAINS = next.parkedTrains;
   ROAD = next.road;
   LEVEL_CROSSINGS = next.levelCrossings;

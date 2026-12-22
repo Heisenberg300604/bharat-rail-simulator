@@ -1,0 +1,6 @@
+Model: WDM-3D diesel locomotive (wdm3d.glb)
+Author: the owner's friend (Bharat Rail Simulator owner's asset pack "RailGameAssets")
+Licence: not Creative Commons. Used in Bharat Rail Simulator with the author's permission, as
+reported by the owner on 2026-12-20. Do not reuse outside this game without asking the author.
+Changes: fleet number changed to the fictional 11926, shed lettering changed to "भारत",
+scaled to 18.65 m, converted to GLB (see docs/ASSET_CREDITS.md).

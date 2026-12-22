@@ -143,6 +143,8 @@ function build(items, geometry, material, cellSize, castShadow, receiveShadow, s
   for (const list of map.values()) {
     const start = k;
     const inst = ensureSphereScratch(list.length);
+    let ox = 0; // middle of the item positions: the same for every geometry drawn with these items (lod)
+    let oz = 0;
     let minX = Infinity;
     let minY = Infinity;
     let minZ = Infinity;
@@ -152,6 +154,8 @@ function build(items, geometry, material, cellSize, castShadow, receiveShadow, s
     for (let li = 0; li < list.length; li++) {
       const it = list[li];
       _p.set(it.x, it.y ?? 0, it.z);
+      ox += it.x / list.length;
+      oz += it.z / list.length;
       _q.setFromAxisAngle(UP, it.yaw ?? 0);
       _s.set(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1);
       _m.compose(_p, _q, _s);
@@ -180,7 +184,7 @@ function build(items, geometry, material, cellSize, castShadow, receiveShadow, s
     for (let i = 0; i < list.length * 4; i += 4) {
       R = Math.max(R, Math.hypot(inst[i] - cx, inst[i + 1] - cy, inst[i + 2] - cz) + inst[i + 3]);
     }
-    cells.push({ start, count: list.length, x: cx, y: cy, z: cz, r: R });
+    cells.push({ start, count: list.length, x: cx, y: cy, z: cz, r: R, ox, oz });
   }
 
   const mesh = new THREE.InstancedMesh(geometry, material, count);
@@ -509,7 +513,7 @@ export function StreamedInstances({ pool, geometry, material, maxDistance = 1500
   return <primitive object={group} />;
 }
 
-export default function ChunkedInstances({ items, stream = null, geometry, material, cellSize = 300, maxDistance = 1500, castShadow = false, receiveShadow = false, shadowLayer = null }) {
+export default function ChunkedInstances({ items, stream = null, geometry, material, cellSize = 300, maxDistance = 1500, castShadow = false, receiveShadow = false, shadowLayer = null, lod = null }) {
   if (stream) {
     return (
       <StreamedInstances
@@ -533,11 +537,17 @@ export default function ChunkedInstances({ items, stream = null, geometry, mater
       castShadow={castShadow}
       receiveShadow={receiveShadow}
       shadowLayer={shadowLayer}
+      lod={lod}
     />
   );
 }
 
-function StaticChunkedInstances({ items, geometry, material, cellSize, maxDistance, castShadow, receiveShadow, shadowLayer }) {
+/**
+ * `lod` {near, far} (metres, cell middle to camera): draw a cell only in that range. Two components with
+ * the same items and cellSize, one {near: 0, far: D} and one {near: D, far: Infinity}, swap a detailed
+ * geometry for a simple one with never both or neither drawn.
+ */
+function StaticChunkedInstances({ items, geometry, material, cellSize, maxDistance, castShadow, receiveShadow, shadowLayer, lod }) {
   const built = useMemo(() => build(items, geometry, material, cellSize, castShadow, receiveShadow, shadowLayer), [items, geometry, material, cellSize, castShadow, receiveShadow, shadowLayer]);
 
   useEffect(
@@ -549,6 +559,8 @@ function StaticChunkedInstances({ items, geometry, material, cellSize, maxDistan
 
   const maxDist = useRef(maxDistance);
   maxDist.current = maxDistance;
+  const near = lod?.near ?? 0;
+  const far = lod?.far ?? Infinity;
   const frame = useRef(0);
   const lastCheck = useRef(new THREE.Vector3(1e9, 0, 0));
   useFrame(({ camera }) => {
@@ -564,7 +576,11 @@ function StaticChunkedInstances({ items, geometry, material, cellSize, maxDistan
     let changed = false;
     for (let i = 0; i < cells.length; i++) {
       const c = cells[i];
-      const v = Math.hypot(c.x - cam.x, c.y - cam.y, c.z - cam.z) - c.r < max ? 1 : 0;
+      let v = Math.hypot(c.x - cam.x, c.y - cam.y, c.z - cam.z) - c.r < max ? 1 : 0;
+      if (v && lod) {
+        const d = Math.hypot(c.ox - cam.x, c.oz - cam.z);
+        if (d < near || d >= far) v = 0;
+      }
       if (v !== on[i]) {
         on[i] = v;
         changed = true;

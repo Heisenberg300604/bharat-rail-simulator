@@ -16,6 +16,7 @@ const GROUPS = [
     items: [
       ['orbit', 'Orbit', '5'],
       ['trackside', 'Trackside', '6'],
+      ['bird', "Bird's eye", '8'],
       ['chase', 'Chase', '9'],
     ],
   },

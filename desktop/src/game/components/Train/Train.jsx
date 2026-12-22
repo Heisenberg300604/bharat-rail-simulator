@@ -10,21 +10,23 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { game, formation, useGameValue, useQuality, setLocoModelAvailable, kavachActive, setThrottleLever, setBrakeLever, toggleCabSwitch, cycleDirection, emergencyBrake, acknowledgeVcd, setInputFlag } from '../../state/gameStore.js';
+import { game, formation, useGameValue, useQuality, setLocoModelAvailable, kavachActive, setThrottleLever, setBrakeLever, toggleCabSwitch, cycleDirection, emergencyBrake, acknowledgeVcd, setInputFlag, richWorldOn } from '../../state/gameStore.js';
 import { audioEngine } from '../../audio/audioEngine.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
-import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RADIUS_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, TRACK, LOCOMOTIVES, STATIONS, consistFor, locoLength, firstCoachGap } from '../../config/gameConfig.js';
+import { COACH_DOORS } from '../../config/gameConfig.js';
+import { doorPose, planWalkers, walkerPose, alongPlatform, WALK } from '../../simulation/boarding.js';
+import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RADIUS_M, LIVERIES, PARKED_TRAINS, AI_TRAINS, EXTRA_TRAFFIC, TRACK, LOCOMOTIVES, STATIONS, consistFor, rakeCount, locoLength, firstCoachGap } from '../../config/gameConfig.js';
 import { neededModelKeys, modelLoadRadius } from '../../state/modelNeeds.js';
 import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { vehiclePose } from '../../simulation/routeMath.js';
-import { lines, mainLine, downLine, playerLine } from '../../world/trackLayout.js';
+import { lines, mainLine, downLine, extraLines, playerLine } from '../../world/trackLayout.js';
 import { buildLocomotive, buildBogieFrame, buildWheelset, buildCoachExtras, buildRearEndIndicators, tailLampPosition, buildWagonProxy } from '../../world/models/trainModels.js';
 import { getCoachVariants, coachVariantKey } from '../../world/models/coaches.js';
 import { buildCabInterior, buildCabMoving } from './CabInterior.jsx';
 import { cheapFor } from '../../world/litMaterial.js';
 import { buildCoachInterior, createInteriorMaterials, coachEye, COACH_LAYOUTS, INTERIOR_FLOOR, buildDoorway, doorEye, MODEL_LAYOUTS, modelCoachEye, modelDoorEye, modelSeats } from './CoachInterior.jsx';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM, SEATED } from '../../world/models/people.js';
+import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM, SEATED, WALK_IN_PLACE } from '../../world/models/people.js';
 import { buildPersonGeometryNear } from '../../world/models/peopleGeometry.js';
 import { seededRandom } from '../../world/geometry.js';
 import { loadMergedModel, measureLampAnchors, ensureIndexed } from '../../world/models/loadGlbModel.js';
@@ -137,6 +139,8 @@ async function warmModel(parts) {
 // Per-vehicle matrix cache (updateAll): every recompute gets a new number from this counter, so a
 // slot that still holds (vehicle, version) needs no rewrite, even across a rebuilt vehicle list
 let poseVersion = 0;
+const BIRD_LOD_FACTOR = 3.5; // bird's eye: detailed coaches to 350–525 m (player's train only)
+const ZERO = new Float32Array(16); // a zero-scale matrix (cheap procedural parts hidden in place)
 
 /**
  * Write a 16-float matrix into one instance slot, unless the slot already holds it: `token` says
@@ -174,6 +178,24 @@ function nearNow() {
   };
 }
 
+// L4 B2: boarding doors on the player's train (docs/LIVING_WORLD_PLAN.md §7). One instanced box mesh for the
+// dark doorways and one for the door leaves (livery colour per instance): 2 draw calls, only while doors are open.
+const DOOR_SLOTS = 80; // 4 doors × 18 ICF coaches (longest rake, RAKE_LIMITS) + spare
+const DOOR_OPEN_S = 1.4; // seconds for a door to open or shut
+const _dq = new THREE.Quaternion();
+const _dp = new THREE.Vector3();
+const _ds = new THREE.Vector3();
+const _dm = new THREE.Matrix4();
+const _dc = new THREE.Color();
+
+/** COACH_DOORS entry of a vehicle of the player's train, or null (vans, wagons, ordinary locos). */
+function boardingDoorsOf(v) {
+  if (!v.isPlayer && !v.isRearCab) return null;
+  if (v.kind === 'coach') return COACH_DOORS[v.type] ?? null;
+  if (v.kind === 'locomotive' && LOCOMOTIVES[v.model]?.trainset) return COACH_DOORS.vbCab;
+  return null;
+}
+
 export const FRAME_PRIORITY_TRAIN = -2; // after the simulation (-3), before cameras (-1)
 
 const _m = new THREE.Matrix4();
@@ -203,7 +225,8 @@ function locoSpec(model) {
   let byModel = _locoSpecs.get(base);
   if (!byModel) _locoSpecs.set(base, (byModel = new Map()));
   let spec = byModel.get(model);
-  if (!spec) byModel.set(model, (spec = { ...base, bogieSpacing: base.bogieSpacing * (locoLength(model) / base.length) }));
+  // a loco may state its real bogie centres (VB: 14.9 m); otherwise scaled from the WAP-7's by length
+  if (!spec) byModel.set(model, (spec = { ...base, bogieSpacing: LOCOMOTIVES[model]?.bogieSpacing ?? base.bogieSpacing * (locoLength(model) / base.length) }));
   return spec;
 }
 
@@ -213,9 +236,9 @@ function locoSpec(model) {
  * 2. Stationary parked trains at station platforms
  * 3. Dynamic AI trains operating on the DOWN main line
  */
-function buildVehicleList(coachSetting, playerLoco = 'wap7') {
+function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(coachSetting).count) {
   const list = [];
-  const consist = consistFor(coachSetting);
+  const consist = { ...consistFor(coachSetting), count }; // count: the player's chosen rake length (rakeCount)
   const playerType = consist.type;
   const playerLivery = consist.livery;
 
@@ -250,6 +273,14 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
       reverseHeading: false,
     });
     playerBack += playerSpec.length;
+  }
+  // a trainset (Vande Bharat) ends with a second driving car, turned round. Drawn like another train's
+  // loco (instanced), so the player's own loco, cab and lamps are untouched; it shows red tail lamps.
+  if (consist.rearCab) {
+    const RL = locoLength(consist.rearCab);
+    playerBack += firstCoachGap(consist.rearCab, playerType);
+    list.push({ kind: 'locomotive', type: 'locomotive', line: playerLine ?? mainLine, offset: playerBack + RL / 2, dynamic: true, isRearCab: true, livery: LOCOMOTIVES[consist.rearCab].livery ?? 'wap7', model: consist.rearCab, reverseHeading: true });
+    playerBack += RL;
   }
   // goods trains end with the guard's brake van
   if (consist.brakeVan) {
@@ -328,6 +359,27 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7') {
       back += ct.length;
     }
     if (def.type === 'boxn') list.push({ kind: 'glb', isVan: true, type: 'bvzi', line: aiLine, dynamic: true, isAi: true, aiDir: isUp ? 1 : -1, aiIndex: aiIdx, offsetFromFront: back + gap + COACH_TYPES.bvzi.length / 2, reverseHeading: !isUp });
+  });
+
+  // 4. MT2: AI trains on the extra running lines, either direction (drawn with Rich scenery only;
+  // hidden while waiting/gone). `centerS` is only where modelNeeds looks for them.
+  EXTRA_TRAFFIC.forEach((def, xi) => {
+    const line = extraLines[def.line];
+    if (!line) return;
+    const ct = COACH_TYPES[def.type] || COACH_TYPES.lhb;
+    const gap = ct.gap ?? 0.5;
+    const loco = def.loco ?? 'wap7';
+    const L = locoLength(loco);
+    const rev = def.dir !== 1; // running down: turned round, like the down-line AI trains
+    const common = { line, dynamic: true, isExtra: true, aiIndex: xi, centerS: def.startFront, reverseHeading: rev };
+    list.push({ ...common, kind: 'locomotive', type: 'locomotive', offsetFromFront: L / 2, livery: 'wap7', model: loco });
+    let back = L;
+    for (let i = 0; i < def.coaches; i++) {
+      back += i === 0 ? firstCoachGap(loco, def.type) : gap;
+      list.push({ ...common, kind: 'coach', type: def.type, offsetFromFront: back + ct.length / 2, livery: def.livery });
+      back += ct.length;
+    }
+    if (def.type === 'boxn') list.push({ ...common, kind: 'glb', isVan: true, type: 'bvzi', offsetFromFront: back + gap + COACH_TYPES.bvzi.length / 2 });
   });
 
   return list;
@@ -504,7 +556,8 @@ export default function Train() {
   const pbr = !!quality?.pbr && !quality?.cheapMaterials;
   const pbrRef = useRef(pbr);
   pbrRef.current = pbr;
-  const vehicles = useMemo(() => buildVehicleList(coachLivery, playerLoco), [coachLivery, playerLoco, routeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rakeN = useGameValue((s) => rakeCount(s.settings.coachLivery, s.settings)); // coaches/wagons chosen in Settings
+  const vehicles = useMemo(() => buildVehicleList(coachLivery, playerLoco, rakeN), [coachLivery, playerLoco, rakeN, routeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const assets = useMemo(() => {
     const loco = buildLocomotive();
@@ -658,6 +711,15 @@ export default function Train() {
         loadMergedModel(locoUrl(id), { forwardAxis: 'z' })
           .then(async (m) => {
             if (!st.alive) return;
+            // models that bring their own wheels (VB) set treadDrop like the GLB coaches: the treads on the
+            // rail, not the flanges. Once only: the loader caches the parts.
+            const drop = LOCOMOTIVES[id].treadDrop;
+            if (drop) for (const p of m.parts) if (!p.geometry.userData.onTread) {
+              p.geometry.translate(0, -drop, 0);
+              p.geometry.computeBoundingBox();
+              p.geometry.computeBoundingSphere();
+              p.geometry.userData.onTread = true;
+            }
             setLocoModelAvailable(id, true);
             measureLampAnchors(m.parts); // measured (and cached) now, not in the render that shows it
             let clearcoatParts = null;
@@ -810,8 +872,9 @@ export default function Train() {
             fixed: dc.fixed.map((p) => ({ ...p, material: matMap.get(p.material) ?? p.material })),
             door: dc.door.map((p) => ({ ...p, material: matMap.get(p.material) ?? p.material })),
             // hinged on the edge towards the middle of the coach: on the outer face for an
-            // outward-swinging LHB door, the inner face for an inward ICF door
-            hinge: [dc.box.min.x, 0, MODEL_LAYOUTS[spec.file.startsWith('icf') ? 'icf' : 'lhb'].hinge === 'outer' ? dc.box.min.z : dc.box.max.z],
+            // door swinging outward (hinge: outer), the inner face for an inward one (LHB, ICF)
+            // (a sliding plug door, Vande Bharat, has no hinge: the pivot stays at the origin and moves)
+            hinge: spec.interiorFile ? [0, 0, 0] : [dc.box.min.x, 0, MODEL_LAYOUTS[spec.file.startsWith('icf') ? 'icf' : 'lhb'].hinge === 'outer' ? dc.box.min.z : dc.box.max.z],
             doorX: dc.doorX,
           };
           // the detailed body casts no shadow; an invisible coach-sized box casts it (last part)
@@ -856,13 +919,19 @@ export default function Train() {
    * coach you sit in on the owner's model, `soloV`, is chosen explicitly and is not affected). A preset
    * switch needs no extra pass: every coach, parked or moving, is re-checked every frame (updateAll).
    */
-  const lodLimit = (v) => (qualityRef.current?.coachModelLod === 0 ? 0 : (COACH_MODELS[v.variantKey]?.lodM ?? COACH_MODEL_LOD_M) + (v.lodNear ? 10 : 0));
+  // Bird's eye (camera 8) looks at the whole train from 100–300 m: your own coaches keep their detailed body that far
+  const lodLimit = (v) =>
+    qualityRef.current?.coachModelLod === 0
+      ? 0
+      : (COACH_MODELS[v.variantKey]?.lodM ?? COACH_MODEL_LOD_M) * (v.isPlayer && game.cameraMode === 'bird' ? BIRD_LOD_FACTOR : 1) + (v.lodNear ? 10 : 0);
 
   // Inside the first coach: the interior for the chosen coach type, with
   // passengers sitting on the berths around you.
-  const consist = consistFor(coachLivery);
+  const consist = useMemo(() => ({ ...consistFor(coachLivery), count: rakeN }), [coachLivery, rakeN]);
   const playerCoachType = consist.type === 'icf' ? 'icf' : 'lhb'; // which passenger interior to build
-  const lastVehicleType = consist.brakeVan ? 'van' : consist.type; // what the X / LV board / tail lamp mount on (brake van: no X)
+  const lastVehicleType = consist.brakeVan ? 'van' : consist.type === 'vb' ? 'lhb' : consist.type; // what the X / LV board / tail lamp mount on (brake van: no X; VB: hidden, its rear cab has lamps)
+  // the chair car you sit in on the model (coach/door views): Vande Bharat has its own; else the sleeper's
+  const modelType = consist.type === 'vb' ? 'vb' : playerCoachType;
   const passengers = useMemo(() => {
     const c = COACH_LAYOUTS[playerCoachType];
     const rand = seededRandom(playerCoachType === 'icf' ? 71 : 72);
@@ -891,16 +960,16 @@ export default function Train() {
   useEffect(() => () => passengers.geometry.dispose(), [passengers]);
   // the same, sitting on the owner's model's 9 bays (setting interior: 'model')
   const modelPassengers = useMemo(() => {
-    const rand = seededRandom(playerCoachType === 'icf' ? 73 : 74);
-    const floor = MODEL_LAYOUTS[playerCoachType].floor;
-    const people = modelSeats(playerCoachType, rand).map(({ x, z, yaw }) => {
+    const rand = seededRandom(modelType === 'icf' ? 73 : modelType === 'vb' ? 75 : 74);
+    const floor = MODEL_LAYOUTS[modelType].floor;
+    const people = modelSeats(modelType, rand).map(({ x, z, yaw }) => {
       const person = randomPerson(rand, rand() < 0.45 ? 'woman' : rand() < 0.15 ? 'child' : 'man');
       person.headLoad = 0;
       person.bag = 0;
       return { x, y: floor, z, yaw, person, anim: ANIM.sit, phase: rand() };
     });
     return seatedCrowd(people, assets, peopleSetting);
-  }, [playerCoachType, assets, peopleSetting]);
+  }, [modelType, assets, peopleSetting]);
   useEffect(() => () => modelPassengers.geometry.dispose(), [modelPassengers]);
   // the owner's model for the first coach (coach view) and the second (door view), once loaded
   const playerCoachRes = useMemo(() => {
@@ -927,23 +996,266 @@ export default function Train() {
   }, [coachModels, pbr]);
   useEffect(() => () => playerCoachRes.created.forEach((m) => m.dispose()), [playerCoachRes]);
 
-  const modelOf = (v) => (interiorSetting === 'model' && v && playerCoachRes.byKey[v.variantKey]?.inside ? playerCoachRes.byKey[v.variantKey] : null);
+  const modelOf = (v) => {
+    const m = v && playerCoachRes.byKey[v.variantKey];
+    if (!m?.inside) return null;
+    if (COACH_MODELS[v.variantKey]?.interiorFile) return m.interiorParts ? m : null; // Vande Bharat: its own saloon, once loaded
+    return interiorSetting === 'model' ? m : null;
+  };
+  // Vande Bharat saloon (COACH_MODELS[...].interiorFile): fetched the first time the coach or door camera is used
+  const wantsInterior = (cameraMode === 'interior' || cameraMode === 'door') && vehicles[1]?.variantKey && COACH_MODELS[vehicles[1].variantKey]?.interiorFile ? vehicles[1].variantKey : null;
+  const interiorLoads = useRef(new Set());
+  useEffect(() => {
+    if (!wantsInterior || interiorLoads.current.has(wantsInterior) || !coachModels[wantsInterior]) return;
+    interiorLoads.current.add(wantsInterior);
+    const spec = COACH_MODELS[wantsInterior];
+    let alive = true;
+    trackLoad(loadMergedModel(assetUrl(`models/stock/${spec.interiorFile}`), { forwardAxis: 'z' })
+      .then(async (m) => {
+        for (const p of m.parts) {
+          if (!p.geometry.userData.onTread) {
+            p.geometry.translate(0, -spec.treadDrop, 0); // same frame as the coach model (5 cm markers at its corners)
+            p.geometry.computeBoundingSphere();
+            p.geometry.userData.onTread = true;
+          }
+          // Blender's emission strengths (LED strips 8, reading lights 4) would burn white here
+          if (p.material.emissiveIntensity > 1) p.material.emissiveIntensity = 1;
+        }
+        await warmModel(m.parts);
+        if (alive) setCoachModels((prev) => ({ ...prev, [wantsInterior]: { ...prev[wantsInterior], interiorParts: m.parts } }));
+      })
+      .catch((err) => console.warn(`${spec.interiorFile} failed to load:`, err)));
+    return () => {
+      alive = false;
+    };
+  }, [wantsInterior, coachModels]);
   const insideCoach = modelOf(vehicles[1]);
   const doorCoach = modelOf(vehicles[2]);
   const soloModel = cameraMode === 'interior' ? insideCoach : cameraMode === 'door' ? doorCoach : null;
   const modelView = useRef({ interior: false, door: false, doorOpen: 0 });
+  const boardDoors = useMemo(() => {
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    const doorway = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ color: '#1c1d20' }), DOOR_SLOTS);
+    const leafMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.45, metalness: 0.1 });
+    const leaf = new THREE.InstancedMesh(box, leafMat, DOOR_SLOTS);
+    leaf.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(DOOR_SLOTS * 3), 3);
+    for (const m of [doorway, leaf]) {
+      m.count = 0;
+      m.visible = false;
+      m.frustumCulled = false; // spread along the whole train; only drawn while stopped at a platform
+      m.renderOrder = ORDER_TRAIN;
+    }
+    return { doorway, leaf, open: 0 };
+  }, []);
+  useEffect(
+    () => () => {
+      boardDoors.doorway.geometry.dispose();
+      boardDoors.doorway.material.dispose();
+      boardDoors.leaf.material.dispose();
+    },
+    [boardDoors],
+  );
+
+  // B3: people getting off and on at the open doors. Their number follows the preset's crowd density
+  // (Ultra Low 9 … High 36); ONE draw call (the detailed person mesh), no shadow, drawn only during a halt.
+  const walkerMax = Math.round(36 * (quality.crowdDensity ?? 1));
+  const boardWalkers = useMemo(() => {
+    let doorCount = 0;
+    for (const v of vehicles) doorCount += boardingDoorsOf(v)?.xs.length ?? 0;
+    const rand = seededRandom(91);
+    const plan = planWalkers(doorCount, walkerMax, rand);
+    if (!plan.length) return null;
+    const people = plan.map((w) => ({
+      x: 0, y: 0, z: 0, yaw: 0, anim: ANIM.stand, speed: WALK.speed, range: 0, phase: rand(),
+      person: randomPerson(rand, w.alight && rand() < 0.15 ? 'porter' : undefined),
+    }));
+    const mat = createPeopleMaterial({ v2: true, near: true });
+    const mesh = makeCrowdMesh(people, assets.personGeoV2, mat, { v2: true, script: STATIONS[0]?.regionalScript });
+    mesh.frustumCulled = false; // a few people along the train, only during a halt
+    mesh.visible = false;
+    mesh.count = 0;
+    const attrs = ['aTop', 'aBottom', 'aSkin', 'aFlags', 'aStyle'].map((n) => mesh.geometry.getAttribute(n));
+    const source = attrs.map((a) => a.array.slice()); // per walker; copied into the first slots when they show
+    return { mesh, plan, people, attrs, source, active: '' };
+  }, [vehicles, walkerMax, assets]);
+  useEffect(
+    () => () => {
+      if (!boardWalkers) return;
+      boardWalkers.mesh.geometry.dispose();
+      boardWalkers.mesh.material.dispose();
+    },
+    [boardWalkers],
+  );
+
+  /** B3: place the walkers of this halt (game.boarding) beside the open doors. */
+  function updateBoardingWalkers(time) {
+    const bw = boardWalkers;
+    if (!bw) return;
+    const b = game.boarding;
+    const mesh = bw.mesh;
+    if (!b || b.phase === 'none' || !b.side) {
+      if (mesh.visible) {
+        mesh.visible = false;
+        mesh.count = 0;
+        bw.active = '';
+      }
+      return;
+    }
+    const anim = mesh.geometry.getAttribute('aAnim');
+    const pfSt = STATIONS.find((st) => st.id === b.stationId); // a long rake at a short halt: only doors alongside it
+    let doorIdx = 0;
+    let n = 0;
+    let ids = '';
+    for (const v of vehicles) {
+      const door = boardingDoorsOf(v);
+      if (!door || !v.mat) continue;
+      const zSign = -b.side * (v.reverseHeading ? -1 : 1);
+      _m.fromArray(v.mat);
+      for (const x of door.xs) {
+        const along = alongPlatform(game.renderDistance - v.offset + (v.reverseHeading ? -x : x), pfSt);
+        for (let i = 0; along && i < bw.plan.length; i++) {
+          const w = bw.plan[i];
+          if (w.door !== doorIdx) continue;
+          const p = walkerPose(w, door, x, zSign, b);
+          if (!p) continue;
+          const sc = bw.people[i].person.scale;
+          _dq.setFromAxisAngle(_up, p.yaw);
+          _dm.compose(_dp.set(p.x, p.y, p.z), _dq, _ds.set(sc, sc, sc));
+          mesh.setMatrixAt(n, _dm.premultiply(_m));
+          anim.setXYZW(n, WALK.speed, 0, bw.people[i].phase, p.moving ? WALK_IN_PLACE : ANIM.stand);
+          ids += i + ',';
+          // this walker's colours and style into slot n (uploaded only when who is shown changes)
+          bw.attrs.forEach((a, k) => {
+            const size = a.itemSize;
+            a.array.set(bw.source[k].subarray(i * size, i * size + size), n * size);
+          });
+          n++;
+        }
+        doorIdx++;
+      }
+    }
+    if (bw.active !== ids) {
+      bw.active = ids;
+      bw.attrs.forEach((a) => (a.needsUpdate = true));
+    }
+    mesh.count = n;
+    mesh.visible = n > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    anim.needsUpdate = true;
+    const u = mesh.material.userData.uniforms;
+    u.uTime.value = time;
+    u.uFill.value = 0.07 - 0.04 * envState.night;
+    if (u.uLamp) u.uLamp.value = 0.34 * envState.lamps * envState.night;
+  }
+
+  // Vande Bharat plug doors drawn with the model's own leaves (vb-mid.glb Door_FL/FR/RL/RR, navy with the window):
+  // one InstancedMesh per door node and material; the driving car's passenger door is the same leaf as the chair
+  // car's rear door (same position and size), so it reuses Door_RL / Door_RR. Drawn only while open.
+  const vbModel = coachModels['vb-white'];
+  const vbLeaves = useMemo(() => {
+    const nodes = vbModel?.nodes;
+    if (!nodes?.Door_FL) return null;
+    const out = {};
+    for (const k of ['FL', 'FR', 'RL', 'RR']) {
+      out[k] = (nodes[`Door_${k}`] ?? []).map((p) => {
+        const mesh = new THREE.InstancedMesh(p.geometry, p.material, DOOR_SLOTS);
+        mesh.count = 0;
+        mesh.visible = false;
+        mesh.frustumCulled = false;
+        mesh.renderOrder = ORDER_TRAIN;
+        return mesh;
+      });
+    }
+    out.all = Object.values(out).flat();
+    return out;
+  }, [vbModel]);
+  useEffect(() => () => vbLeaves?.all.forEach((m) => m.dispose()), [vbLeaves]); // geometry/material belong to the model
+
+  /** B2: open/shut the platform-side doors of every coach of the player's train from game.boarding. */
+  function updateBoardingDoors(delta, playing, isCab) {
+    const b = game.boarding;
+    const target = playing && b?.doors > 0 && b.side ? 1 : 0;
+    const bd = boardDoors;
+    sceneRefs.boardingDoors = bd; // dev inspection (the mounted one)
+    const step = Math.min(delta, 0.1) / DOOR_OPEN_S;
+    bd.open = target > bd.open ? Math.min(1, bd.open + step) : Math.max(0, bd.open - step);
+    if (bd.open > 0.01 && b?.side) bd.side = b.side; // keep the side while the doors shut
+    if (bd.open <= 0.01) {
+      if (bd.doorway.visible) {
+        bd.doorway.visible = bd.leaf.visible = false;
+        bd.doorway.count = bd.leaf.count = 0;
+        vbLeaves?.all.forEach((m) => ((m.visible = false), (m.count = 0)));
+      }
+      return;
+    }
+    const open = bd.open * bd.open * (3 - 2 * bd.open); // smoothstep
+    let nW = 0;
+    let nL = 0;
+    const nReal = { FL: 0, FR: 0, RL: 0, RR: 0 };
+    const pfSt = STATIONS.find((st) => st.id === b?.stationId); // a long rake at a short halt: only doors alongside it
+    for (const v of vehicles) {
+      const door = boardingDoorsOf(v);
+      if (!door || !v.mat) continue;
+      if (isCab && v.isPlayer && v.kind === 'locomotive') continue; // its body is hidden in the cab view
+      // platform on the left of the track (positive lat) = the vehicle's −z, mirrored for a turned-round car
+      const zSign = -bd.side * (v.reverseHeading ? -1 : 1);
+      _m.fromArray(v.mat);
+      const paint = door.paint ?? LIVERIES[v.livery]?.paint ?? '#6b6f75';
+      for (const x of door.xs) {
+        if (!alongPlatform(game.renderDistance - v.offset + (v.reverseHeading ? -x : x), pfSt)) continue;
+        const p = doorPose(door, x, zSign, open);
+        if (p.doorway && nW < DOOR_SLOTS) {
+          _dm.compose(_dp.set(p.doorway.x, p.doorway.y, p.doorway.z), _dq.identity(), _ds.set(p.doorway.w, p.doorway.h, 0.012));
+          bd.doorway.setMatrixAt(nW++, _dm.premultiply(_m));
+        }
+        if (p.leaf && door.style === 'slide' && vbLeaves) {
+          // the model's own leaf, moved from where it sits closed (local frame) by the plug-and-slide offset
+          const key = (x > 0 ? 'F' : 'R') + (zSign < 0 ? 'L' : 'R');
+          const meshes = vbLeaves[key];
+          if (meshes.length && nReal[key] < DOOR_SLOTS) {
+            _dm.makeTranslation(p.leaf.x - x, 0, p.leaf.z - zSign * (door.z + 0.02)).premultiply(_m);
+            for (const mesh of meshes) mesh.setMatrixAt(nReal[key], _dm);
+            nReal[key]++;
+            continue;
+          }
+        }
+        if (p.leaf && nL < DOOR_SLOTS) {
+          _dq.setFromAxisAngle(_up, p.leaf.yaw);
+          _dm.compose(_dp.set(p.leaf.x, p.leaf.y, p.leaf.z), _dq, _ds.set(p.leaf.w, p.leaf.h, 0.045));
+          bd.leaf.setMatrixAt(nL, _dm.premultiply(_m));
+          bd.leaf.setColorAt(nL++, _dc.set(paint).multiplyScalar(0.8)); // a shade darker, so the open leaf reads against the body
+        }
+      }
+    }
+    bd.doorway.count = nW;
+    bd.leaf.count = nL;
+    if (vbLeaves) {
+      for (const k of ['FL', 'FR', 'RL', 'RR']) {
+        for (const mesh of vbLeaves[k]) {
+          mesh.count = nReal[k];
+          mesh.visible = nReal[k] > 0;
+          mesh.instanceMatrix.needsUpdate = true;
+        }
+      }
+    }
+    bd.doorway.visible = nW > 0;
+    bd.leaf.visible = nL > 0;
+    bd.doorway.instanceMatrix.needsUpdate = true;
+    bd.leaf.instanceMatrix.needsUpdate = true;
+    if (bd.leaf.instanceColor) bd.leaf.instanceColor.needsUpdate = true;
+  }
   modelView.current.interior = !!insideCoach;
   modelView.current.door = !!doorCoach;
   const soloCoachGroup = useRef();
   const doorPivot = useRef();
   useLayoutEffect(() => {
-    sceneRefs.coachEye = insideCoach ? modelCoachEye(playerCoachType) : coachEye(playerCoachType);
-    sceneRefs.doorEye = doorCoach ? modelDoorEye(playerCoachType, doorCoach.inside.doorX) : doorEye(playerCoachType);
+    sceneRefs.coachEye = insideCoach ? modelCoachEye(modelType) : coachEye(playerCoachType);
+    sceneRefs.doorEye = doorCoach ? modelDoorEye(modelType, doorCoach.inside.doorX) : doorEye(playerCoachType);
     const [tx, ty, tz] = tailLampPosition(lastVehicleType);
     setGlow(lamps.tail, 0, tx - 0.05, ty, tz, 1.1, '#ff2a1a');
     lamps.tail.instanceMatrix.needsUpdate = true;
     if (tailLampRef.current) tailLampRef.current.position.set(tx + 0.03, ty, tz);
-  }, [playerCoachType, lastVehicleType, lamps, insideCoach, doorCoach]);
+  }, [playerCoachType, modelType, lastVehicleType, lamps, insideCoach, doorCoach]);
 
   // Parts to draw for each locomotive model: GLB parts if loaded, else procedural groups
   const partsByModel = useMemo(() => {
@@ -994,7 +1306,7 @@ export default function Train() {
 
   const counts = useMemo(() => {
     const coaches = vehicles.filter((v) => v.kind === 'coach');
-    const lhbCoaches = coaches.filter((v) => v.type === 'lhb');
+    const lhbCoaches = coaches.filter((v) => v.type === 'lhb' || v.type === 'vb'); // VB chair cars use the LHB fittings when procedural
     const icfCoaches = coaches.filter((v) => v.type === 'icf');
     const boxnWagons = coaches.filter((v) => v.type === 'boxn');
 
@@ -1253,6 +1565,13 @@ export default function Train() {
    * A vehicle's body matrix (`v.mat`, position `v.pos`), recomputed only when its position inputs
    * changed: a stopped player train, a waiting AI train and every parked train cost nothing here.
    */
+  /** MT2: an extra-line train that is not on the line: its fixed procedural slots hold nothing. */
+  function hideVehicle(v) {
+    const idx = v.kind === 'locomotive' ? v.modelIndex : v.kind === 'glb' ? v.glbIndex : v.variantIndex;
+    for (const m of v.procMeshes ?? []) writeSlot(m, idx, ZERO, -1, 0);
+    if (v.extrasMesh) writeSlot(v.extrasMesh, v.typeIndex, ZERO, -1, 0);
+  }
+
   function poseVehicle(v, centerS, dist) {
     if (centerS === v.cS && dist === v.cD) return;
     v.cS = centerS;
@@ -1333,13 +1652,13 @@ export default function Train() {
       }
     };
     const a = anchors[v.model] ?? DEFAULT_ANCHORS;
-    if (v.isAi) {
+    if (v.isAi || v.isExtra) {
       _v.set(...a.head).applyMatrix4(_m);
       write(idx++, _v.x, _v.y, _v.z, 2.4, '#fff4dc');
     }
     for (const mk of a.markers) {
       _v.set(...mk).applyMatrix4(_m);
-      write(idx++, _v.x, _v.y, _v.z, 0.7, v.isAi ? '#fff2d0' : '#ff3b2a');
+      write(idx++, _v.x, _v.y, _v.z, 0.7, v.isAi || v.isExtra ? '#fff2d0' : '#ff3b2a');
     }
     return idx;
   }
@@ -1382,11 +1701,20 @@ export default function Train() {
     const cam = camera.position;
     // beyond the far plane (+ the longest vehicle and a margin for shadows) a vehicle takes no packed slot
     const farM = camera.far + 60;
+    const richOn = richWorldOn(); // MT2: extra-line trains only with Rich scenery
 
     for (const v of vehicles) {
       let centerS;
       let dist;
-      if (v.isAi) {
+      if (v.isExtra) {
+        const tr = game.extraAi?.[v.aiIndex];
+        if (!tr || !richOn || tr.state === 'waiting' || tr.state === 'gone') {
+          hideVehicle(v);
+          continue;
+        }
+        centerS = tr.front - tr.dir * v.offsetFromFront;
+        dist = tr.front;
+      } else if (v.isAi) {
         const aiTrain = game.aiTrains?.[v.aiIndex];
         const front = aiTrain ? aiTrain.front : AI_TRAINS[v.aiIndex]?.startFront ?? 0;
         centerS = v.aiDir === 1 ? front - v.offsetFromFront : front + v.offsetFromFront;
@@ -1423,7 +1751,8 @@ export default function Train() {
           continue;
         }
         // GLB near the camera (preset locoModelLod; +10 m to switch back, no flicker), procedural beyond
-        const near = !!v.glbMeshes?.length && (locoLodM == null || camD < locoLodM + (v.lodNear ? 10 : 0));
+        // a trainset's rear driving car is the player's own train: always its model, like the front one
+        const near = !!v.glbMeshes?.length && (v.isRearCab || locoLodM == null || camD < locoLodM + (v.lodNear ? 10 : 0));
         v.lodNear = near;
         if (near && inRange) for (const m of v.glbMeshes) pushSlot(m, v.mat, tok, v.ver);
         // the procedural body is packed: a stand-in behind the GLB takes no slot (no zero scale)
@@ -1483,10 +1812,12 @@ export default function Train() {
     if (g2 && vehicles[2] && (g2.visible || game.cameraMode === 'door')) placeOnMain(g2, d - vehicles[2].offset, COACH_TYPES[vehicles[2].type] || COACH_TYPES.lhb);
 
     // Place LV board and flashing red tail lamp on the rear wall of the player train
-    const lastVehicle = consist.brakeVan ? vehicles.find((x) => x.isVan && x.isPlayer) : vehicles[consist.count];
+    // (a trainset's rear driving car has its own tail lamps: the group is hidden but still marks the rear for the rear camera)
+    const lastVehicle = consist.brakeVan ? vehicles.find((x) => x.isVan && x.isPlayer) : consist.rearCab ? vehicles.find((x) => x.isRearCab) : vehicles[consist.count];
     if (rearEndGroup.current && lastVehicle) {
-      const coachSpec = COACH_TYPES[lastVehicle.type] || COACH_TYPES.lhb;
-      placeOnMain(rearEndGroup.current, d - (lastVehicle.offset + coachSpec.length / 2), coachSpec);
+      const coachSpec = lastVehicle.isRearCab ? lastVehicle.spec : COACH_TYPES[lastVehicle.type] || COACH_TYPES.lhb;
+      const half = lastVehicle.isRearCab ? locoLength(lastVehicle.model) / 2 : coachSpec.length / 2;
+      placeOnMain(rearEndGroup.current, d - (lastVehicle.offset + half), coachSpec);
     }
 
     const nextGlowCount = lit ? glowIdx : 0;
@@ -1535,9 +1866,18 @@ export default function Train() {
     if (doorGroup.current) doorGroup.current.visible = isDoor && !mv.door; // classic doorway frame
     if (soloCoachGroup.current) soloCoachGroup.current.visible = (isDoor && mv.door) || (isInterior && mv.interior);
     updateAll(false);
-    // the door you stand in swings open when you get there (LHB outward, ICF inward)
+    updateBoardingDoors(delta, isPlaying, isCab);
+    updateBoardingWalkers(state.clock.elapsedTime);
+    // the door you stand in swings open when you get there (LHB and ICF inward; Vande Bharat slides)
     mv.doorOpen = isDoor && mv.door ? Math.min(1, mv.doorOpen + delta / 1.4) : 0;
-    if (doorPivot.current) doorPivot.current.rotation.y = MODEL_LAYOUTS[playerCoachType].swingDeg * (Math.PI / 180) * (1 - (1 - mv.doorOpen) ** 3);
+    const slide = MODEL_LAYOUTS[modelType].slide;
+    if (doorPivot.current && slide) {
+      // plug door: out first (first quarter), then along the body towards the middle of the car
+      const t = mv.doorOpen;
+      const plug = Math.min(1, t / 0.25);
+      const along = Math.max(0, (t - 0.25) / 0.75);
+      doorPivot.current.position.set(slide.along * (1 - (1 - along) ** 3), 0, slide.plug * (1 - (1 - plug) ** 2));
+    } else if (doorPivot.current) doorPivot.current.rotation.y = MODEL_LAYOUTS[playerCoachType].swingDeg * (Math.PI / 180) * (1 - (1 - mv.doorOpen) ** 3);
     // from inside the owner's model, the tinted glass reads lighter (as through the real windows)
     const glass = insideGlass;
     if (glass) {
@@ -1658,6 +1998,10 @@ export default function Train() {
 
   return (
     <group>
+      <primitive object={boardDoors.doorway} />
+      <primitive object={boardDoors.leaf} />
+      {boardWalkers && <primitive object={boardWalkers.mesh} />}
+      {vbLeaves?.all.map((m) => <primitive key={m.uuid} object={m} />)}
       {/* Player locomotive: regular meshes (for cab view and headlight) */}
       <group ref={locoGroup}>
         <group ref={exteriorGroup}>
@@ -1713,6 +2057,9 @@ export default function Train() {
             {soloModel.inside.fixed.map((p, k) => (
               <mesh key={`f${k}`} geometry={p.geometry} material={p.material} receiveShadow renderOrder={opaqueOrder(p.material, ORDER_INSIDE)} />
             ))}
+            {soloModel.interiorParts?.map((p, k) => (
+              <mesh key={`i${k}`} geometry={p.geometry} material={p.material} receiveShadow renderOrder={opaqueOrder(p.material, ORDER_INSIDE)} />
+            ))}
             <mesh geometry={soloModel.shadowOnly.geometry} material={soloModel.shadowOnly.material} castShadow />
             <group ref={doorPivot} position={soloModel.inside.hinge}>
               {soloModel.inside.door.map((p, k) => (
@@ -1730,7 +2077,7 @@ export default function Train() {
         ))}
       </group>
 
-      <group ref={rearEndGroup}>
+      <group ref={rearEndGroup} visible={!consist.rearCab}>
         {Object.entries(assets.rearEnds[lastVehicleType]).map(([key, geo]) => (
           <mesh key={`${lastVehicleType}${key}`} geometry={geo} material={key === 'reflect' ? assets.reflectMat : assets.interiorMats.body} castShadow renderOrder={T} />
         ))}

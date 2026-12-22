@@ -6,7 +6,7 @@
 import { Suspense, lazy, memo, useCallback, useMemo, useState } from 'react';
 import { consumeDispatchOnTitle, game, selectSpawn, startJourney, updateSettings, records, startLesson, trips, useGameValue } from '../game/state/gameStore.js';
 import { LESSONS } from '../game/simulation/driverSchool.js';
-import { LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE, DIFFICULTY, difficultyFor } from '../game/config/gameConfig.js';
+import { LOCOMOTIVES, CONSISTS, pickableLocos, ROUTE, DIFFICULTY, difficultyFor, rakeCount } from '../game/config/gameConfig.js';
 import { routeSummaries } from '../game/routes/activeRoute.js';
 import ControlsTable from './ControlsTable.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
@@ -14,6 +14,7 @@ import { filterRoutes, RouteList, RouteDetail } from './RoutePicker.jsx';
 import SpawnPicker from './SpawnPicker.jsx';
 const NetworkMap = lazy(() => import('./NetworkMap.jsx'));
 import CustomSelect from './CustomSelect.jsx';
+import RakeLengthStepper from './RakeLengthStepper.jsx';
 import Modal from './Modal.jsx';
 import SettingsPanel from './SettingsPanel.jsx';
 import { IconBack, IconHelp, IconNetwork, IconPlay, IconRecords, IconSchool, IconSettings } from './HudIcons.jsx';
@@ -284,7 +285,7 @@ export default memo(function StartScreen() {
       pickableLocos(locoModels, settings.showStandIns).map(([id, l]) => {
         const [name, role] = l.label.split(' · ');
         const maxSpeed = l.physics?.locoMaxKmh ?? 140;
-        return { value: id, label: name, sub: l.standIn && !locoModels[id] ? `${role} · stand-in` : role, meta: `${maxSpeed} km/h` };
+        return { value: id, label: name, sub: l.standIn && !locoModels[id] ? `${role} · stand-in` : role, meta: `${maxSpeed} km/h`, isNew: !!l.isNew };
       }),
     [locoModels, settings.showStandIns],
   );
@@ -294,9 +295,10 @@ export default memo(function StartScreen() {
       Object.entries(CONSISTS).map(([id, c]) => ({
         value: id,
         label: c.label,
-        meta: `${c.count} ${c.passenger ? 'cars' : 'wagons'}`,
+        meta: `${rakeCount(id, settings) + (c.rearCab ? 2 : 0)} ${c.passenger ? 'cars' : 'wagons'}`, // the chosen length; a trainset's two driving cars count too
+        isNew: !!c.isNew,
       })),
-    [],
+    [settings.coachCount, settings.wagonCount], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const activeLocoLabel = (LOCOMOTIVES[settings.locomotive]?.label ?? settings.locomotive).split(' ·')[0];
@@ -420,13 +422,11 @@ export default memo(function StartScreen() {
               <span>Made by {CREATOR.name}</span>
               <span aria-hidden="true">↗</span>
             </a>
-            <a className="corner-link corner-link--coffee" href={SUPPORT_URL} target="_blank" rel="noopener" title="This game is free. A coffee keeps the servers running.">
+            <a className="corner-link corner-link--coffee" href={SUPPORT_URL} target="_blank" rel="noopener" title="This game is free. Your support keeps the servers running and new trains coming.">
               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                <path d="M4 9h12v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Z" fill="currentColor" />
-                <path d="M16 10.5h1.5a2.5 2.5 0 0 1 0 5H16" fill="none" stroke="currentColor" strokeWidth="2" />
-                <path d="M8 3.5c-.6.8-.6 1.7 0 2.5M12 3.5c-.6.8-.6 1.7 0 2.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" />
+                <path d="M12 20.5s-7.5-4.6-7.5-10.1A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8c0 5.5-7.5 10.1-7.5 10.1Z" fill="currentColor" />
               </svg>
-              <span>Buy me a coffee</span>
+              <span>Support the game</span>
             </a>
           </nav>
 
@@ -503,6 +503,11 @@ export default memo(function StartScreen() {
                         onChange={(coachLivery) => updateSettings({ coachLivery })}
                       />
                     </div>
+                  </div>
+
+                  <div className="setup__field">
+                    <span className="setup__field-label">Train length</span>
+                    <RakeLengthStepper settings={settings} />
                   </div>
 
                   {freightOnGhat && <p className="setup__note">Two WAG-9 bankers will push from the rear up the 1 in 37 ghat.</p>}

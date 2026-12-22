@@ -60,6 +60,22 @@ export default {
     { line: 'ndls-T3', frontS: 430, coaches: 8, livery: 'icfBlue', type: 'icf' },
     { line: 'gzb-T4', frontS: 7640, coaches: 8, livery: 'contrast', type: 'lhb' },
   ],
+  // MT1 (Rich scenery): a down slow line from beyond New Delhi's yard almost to Ghaziabad, and an up slow
+  // line in the middle, so the route runs double → triple → quadruple → triple → double. New 3rd/4th
+  // lines around Delhi–Ghaziabad are real (Rajya Sabha answer, March 2025); this layout is a game assumption.
+  extraLines: [
+    { side: 'down', from: 1250, to: 6380 },
+    { side: 'up', from: 2450, to: 5550 },
+  ],
+  // MT2: trains on those lines. Down slow: a local and a goods meet you head-on and stop at the signal
+  // before the line joins the down main. MT3: the up goods starts ON YOUR LINE 1.3 km ahead of the
+  // platform, so your signals show caution behind it; at 2.2 km it turns off onto the up slow line,
+  // the signals clear, and you overtake it (Rich scenery only).
+  extraTraffic: [
+    { line: 0, id: 'dn-slow-local', type: 'icf', livery: 'icfBlue', coaches: 12, departAt: 15, startFront: 6200, stopFront: 1350, maxKmh: 75, vanish: true },
+    { line: 0, id: 'dn-slow-goods', type: 'boxn', livery: 'boxn', loco: 'wag9', coaches: 30, departAt: 150, startFront: 6200, stopFront: 1800, maxKmh: 50, vanish: true },
+    { line: 1, id: 'up-slow-goods', type: 'boxn', livery: 'boxn', loco: 'wag9', coaches: 30, appear: 'start', departAt: 0, startFront: 1700, stopFront: 5450, maxKmh: 45 },
+  ],
   road: { lateral: 32, from: 1250, to: 6350, width: 7 },
   levelCrossings: [
     { id: 'LC-41', s: 1120, closeAhead: 650, whistleBoard: 600 },

@@ -8,10 +8,10 @@
       "tone": "single ~287 Hz",
       "loopStart": 2.50016,
       "loopEnd": 3.22381,
-      "releaseS": 1,
+      "releaseS": 1.0,
       "source": "https://freesound.org/people/arundasstp/sounds/403930/",
       "licence": "CC BY 4.0",
-      "gain": 2
+      "gain": 2.0
     },
     {
       "id": "rajasthan-twotone",
@@ -21,10 +21,23 @@
       "tone": "two-tone ~330 + 430 Hz",
       "loopStart": 0.74993,
       "loopEnd": 2.7956,
-      "releaseS": 1,
+      "releaseS": 1.0,
       "source": "https://freesound.org/people/xserra/sounds/94012/",
       "licence": "CC BY 4.0",
       "gain": 1.7
+    },
+    {
+      "id": "india-cc0-single",
+      "file": "horn-india-cc0.flac",
+      "label": "Indian loco horn · single tone (distant, 2020)",
+      "kind": "player",
+      "tone": "single ~308 Hz",
+      "loopStart": 1.8939,
+      "loopEnd": 2.59065,
+      "releaseS": 1.0,
+      "source": "https://freesound.org/people/sama66/sounds/539923/",
+      "licence": "CC0 1.0",
+      "gain": 2.2
     },
     {
       "id": "kerala-passing",

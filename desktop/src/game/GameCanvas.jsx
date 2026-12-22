@@ -1,6 +1,6 @@
 // The 3D view. Everything inside <Canvas> is Three.js, written as React
 // components via React Three Fiber.
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Component, memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -29,6 +29,8 @@ import Structures from './components/Environment/Structures.jsx';
 import Landmarks from './components/Environment/Landmarks.jsx';
 import Signals from './components/Environment/Signals.jsx';
 import SpeedBoards from './components/Environment/SpeedBoards.jsx';
+import LinesideBoards from './components/Environment/LinesideBoards.jsx';
+import TrackMachines from './components/Environment/TrackMachines.jsx';
 import IncidentBoards from './components/Environment/IncidentBoards.jsx';
 import PassDust from './components/Environment/PassDust.jsx';
 import DerailmentSite from './components/Environment/DerailmentSite.jsx';
@@ -37,6 +39,11 @@ import { Sky, Lighting, EnvironmentLighting, EnvironmentController, HORIZON_COLO
 import Weather from './components/Environment/Weather.jsx';
 import Crowds from './components/People/Crowds.jsx';
 import CameraRig from './components/Cameras/CameraRig.jsx';
+
+// Fog by true distance from the camera, not depth along the view: scenery is hidden by distance
+// (ChunkedInstances, sceneryDistance = fogFar), so with depth fog objects at the screen sides popped
+// out while still visible. Set before any material compiles.
+THREE.ShaderChunk.fog_vertex = '#ifdef USE_FOG\n\tvFogDepth = length( mvPosition.xyz );\n#endif';
 
 /**
  * Shared off-thread world generation coordinator for one `<RouteWorld>`.
@@ -122,12 +129,34 @@ function createWorldGenCoordinator() {
  * unmounts the old world (each builder disposes its GPU buffers) and builds
  * the new one, so there is no partial hot-swap to get wrong.
  */
+/**
+ * Crash guard: an error in one part of the world (a bad model, one station) hides that part and is
+ * logged, instead of blanking the whole page or freezing the picture.
+ */
+class Part extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(err) {
+    console.error(`${this.props.name} failed to draw and is hidden:`, err);
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
 function RouteWorld() {
   const quality = useQuality();
   const screen = useGameValue((s) => s.screen);
   const routeId = useGameValue((s) => s.routeId);
   const wantGridOpts = terrainGridOptionsFor(quality);
-  const wantGenKey = `${routeId}|${wantGridOpts.rowStep}|${wantGridOpts.latLimit ?? ''}|${quality.trackStepM ?? 3}|${quality.sceneryDensity}`;
+  // Rich scenery adds the extra running lines to the track pieces; the tree and grass keys decide which
+  // trees and verge tufts the rich cells contain (richScenery.js), so a change of any of them regenerates.
+  const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
+  const treeDetailLat = quality.volumetricTrees ? quality.treeDetailLat ?? 120 : 0;
+  const grassClumps = quality.grassClumps ?? 0;
+  const wantGenKey = `${routeId}|${wantGridOpts.rowStep}|${wantGridOpts.latLimit ?? ''}|${quality.trackStepM ?? 3}|${quality.sceneryDensity}|${rich ? 1 : 0}|${treeDetailLat}|${grassClumps > 0 ? 1 : 0}`;
   // Hold structural world regeneration on autoQuality fallbacks while driving/photo mode,
   // matching the antialias hold pattern, until returning to title, loading or completed.
   const genHold = useRef(null);
@@ -181,23 +210,59 @@ function RouteWorld() {
   return (
     <>
       <SimulationDriver />
-      <Terrain />
-      <TrackRoute />
-      <Structures />
-      <Scenery />
-      <CorridorGrass />
-      <Landmarks />
-      <Road />
-      <Signals />
-      <SpeedBoards />
-      <IncidentBoards />
-      <DerailmentSite />
-      <PassDust />
-      <Guard />
+      <Part name="Terrain">
+        <Terrain />
+      </Part>
+      <Part name="TrackRoute">
+        <TrackRoute />
+      </Part>
+      <Part name="Structures">
+        <Structures />
+      </Part>
+      <Part name="Scenery">
+        <Scenery />
+      </Part>
+      <Part name="CorridorGrass">
+        <CorridorGrass />
+      </Part>
+      <Part name="Landmarks">
+        <Landmarks />
+      </Part>
+      <Part name="Road">
+        <Road />
+      </Part>
+      <Part name="Signals">
+        <Signals />
+      </Part>
+      <Part name="SpeedBoards">
+        <SpeedBoards />
+      </Part>
+      <Part name="LinesideBoards">
+        <LinesideBoards />
+      </Part>
+      <Part name="TrackMachines">
+        <TrackMachines />
+      </Part>
+      <Part name="IncidentBoards">
+        <IncidentBoards />
+      </Part>
+      <Part name="DerailmentSite">
+        <DerailmentSite />
+      </Part>
+      <Part name="PassDust">
+        <PassDust />
+      </Part>
+      <Part name="Guard">
+        <Guard />
+      </Part>
       {STATIONS.map((st) => (
-        <Station key={st.id} station={st} />
+        <Part key={st.id} name={`Station ${st.id}`}>
+          <Station station={st} />
+        </Part>
       ))}
-      <Crowds />
+      <Part name="Crowds">
+        <Crowds />
+      </Part>
     </>
   );
 }

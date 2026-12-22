@@ -154,6 +154,7 @@ export function tiledHouse(kb, o) {
   // verandah: lean-to roof on posts across the front
   const vz = -d / 2 - 2.2;
   kb.slope(-w / 2, w / 2, vz, y0 + 2.3, -d / 2, y0 + h - 0.3, roofCol, roofTile, 2);
+  kb.slope(w / 2, -w / 2, vz, y0 + 2.26, -d / 2, y0 + h - 0.34, '#6f6a62'); // its underside (seen from below)
   for (const x of [-w / 2 + 0.3, 0, w / 2 - 0.3]) kb.box(x - 0.12, x + 0.12, y0, y0 + 2.3, vz + 0.2, vz + 0.44, rand() < 0.5 ? '#f1ece0' : '#6b4a2e');
 }
 
