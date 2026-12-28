@@ -448,6 +448,10 @@ export function buildCabMoving() {
       st.redraw = c.quality?.cabRedraw ?? 0.12;
       const mr = 9.3 + 0.45 * Math.sin(st.t / 37) - 0.8 * st.flow; // GAME ASSUMPTION: compressor cycle 8.5–9.8 kg/cm²
       const oheKv = 25.0 + 0.35 * Math.sin(st.t * 0.13) + 0.12 * Math.sin(st.t * 0.71); // GAME ASSUMPTION
+      // N8: dials glow softly at night instead of shining glaring white
+      const nfx = c.env.nightFx ?? 0;
+      panelMat.color.setScalar(1 - 0.55 * nfx);
+      panelMat.emissiveIntensity = 0.32 - 0.14 * nfx;
       const vcdWarn = c.vcd?.phase === 'warning';
       const lamps = {
         LSDJ: !!tr.emergency, // the emergency stop opens the VCB (IRFCA brakes doc)

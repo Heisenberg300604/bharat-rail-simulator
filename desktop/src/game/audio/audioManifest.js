@@ -90,8 +90,10 @@ export const MIX = {
   master: 1.0,
   rolling: 0.9, // rolling bed at full speed
   joint: 0.85, // a single wheel-over-joint impact right under the listener
-  frog: 1.6, // turnout crossing nose (relative to joint)
-  heel: 1.15,
+  // turnouts, relative to joint: crossing nose louder than plain track
+  frog: 4.2, // crossing nose
+  xing: 2.2, // joints before and after the crossing
+  heel: 2,
   lc: 1.25,
   squeal: 0.22,
   brakeSqueal: 0.32,
@@ -102,6 +104,7 @@ export const MIX = {
   announcement: 0.75,
   passby: 1.0,
   aiRoll: 0.55, // D4: the opposing train's rolling noise (Doppler-shifted moving source)
+  diesel: 0.9, // ALCO diesel engine at full load
   hum: 0.05,
   blower: 0.22,
   inverter: 0.035,

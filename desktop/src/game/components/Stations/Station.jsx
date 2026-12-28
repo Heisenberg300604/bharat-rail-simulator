@@ -19,8 +19,11 @@ import { buildSignAtlas, stationNoiseTexture, stationFacadeTexture, stationPlate
 import { makeStationBoardTexture, makeFacadeGlowTexture } from '../../world/textures.js';
 import { setFloorPlan } from '../../world/floorPlans.js';
 import { createGlowMaterial, createPoolMaterial, makeGlowMesh, disposeGlowMaterial } from '../../world/glow.js';
+import { addLampLight, litByLamps, litAtStations, setStationSpan } from '../../world/stationLight.js';
 import { onEnvironmentChange } from '../../world/environment.js';
 import { assetUrl } from '../../assetUrl.js';
+
+const LIT = ['body', 'platform', 'facade', 'roof'];
 
 export { PLATFORM_TOP, CANOPY_H };
 
@@ -71,10 +74,14 @@ export default function Station({ station }) {
     const pose = route.sample(centerS, {});
     const atlas = real ? buildSignAtlas(station) : null;
     const { geos, officeGeos, lights, floor } = real ? buildRealStation(station, atlas, { separateOffice: true }) : buildStation(length, layout, station.style, station.side, { separateOffice: true });
+    if (real) for (const key of LIT) if (geos[key]) addLampLight(geos[key], lights); // N3: lamp light per corner
+    if (real && officeGeos) for (const key of LIT) if (officeGeos[key]) addLampLight(officeGeos[key], lights);
     setFloorPlan(station.id, real ? 'real' : 'classic', floor); // people keep clear of it (Crowds.jsx)
     // body, platform and facade are made below (`rough`), so a preset switch rebuilds only them
+    const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 });
+    if (real) litByLamps(roofMat);
     const materials = {
-      roof: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.3 }),
+      roof: roofMat,
       lamp: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: '#fff4d6', emissiveIntensity: 0.6 }),
       // every sign of the station in one atlas → one draw call (lit softly at night)
       ...(atlas ? { signs: new THREE.MeshStandardMaterial({ map: atlas.texture, roughness: 0.65, emissive: '#ffffff', emissiveMap: atlas.texture, emissiveIntensity: 0 }) } : {}),
@@ -84,7 +91,7 @@ export default function Station({ station }) {
     for (const m of Object.values(materials)) sceneRefs.setupCsmMaterial?.(m);
     // Night: glow sprites at every lamp and soft pools of light on the platforms
     const glowMat = createGlowMaterial();
-    const poolMat = createPoolMaterial({ strength: 0.75 });
+    const poolMat = createPoolMaterial({ strength: 0.75, fxStrength: real ? 0.4 : 0.75 });
     const glowItems = [
       ...lights.tubes.map((l) => ({ ...l, size: 2.4, color: '#fff3dc' })),
       ...lights.posts.map((l) => ({ ...l, size: l.small ? 2.4 : 5.5, color: '#ffe7c2' })),
@@ -100,21 +107,30 @@ export default function Station({ station }) {
     const boardTex = real ? null : makeStationBoardTexture(station.hindi, station.name, station.regional, station.regionalScript, station.msl);
     const pfTextures = real ? [] : PLATFORMS.map((pf) => stationPlateTexture(pf.id)); // shared, never disposed
     const stopTex = stops.length ? stationStopTexture() : null; // shared, never disposed
-    return { pose, geos, officeGeos, materials, boardTex, pfTextures, stopTex, glows, pools, atlas };
+    return { pose, geos, officeGeos, lights, materials, boardTex, pfTextures, stopTex, glows, pools, atlas };
   }, [centerS, length, station, layout, PLATFORMS, stops.length, real]);
 
   // rough, non-metal surfaces: Lambert on presets with cheapMaterials (litMaterial.js)
   const rough = useMemo(() => {
     // platform noise and facade are shared by every station (stationSigns.js): only the materials
     // and the glow map made here are disposed; the shared maps stay alive
+    const lit = real ? litByLamps : (m) => m;
     const out = {
-      body: litMaterial({ vertexColors: true, roughness: 0.85 }, cheap),
-      platform: litMaterial({ vertexColors: true, map: stationNoiseTexture(), roughness: 0.95 }, cheap),
-      facade: litMaterial({ vertexColors: true, map: stationFacadeTexture(), roughness: 0.9, emissive: '#ffffff', emissiveMap: makeFacadeGlowTexture(), emissiveIntensity: 0 }, cheap),
+      body: lit(litMaterial({ vertexColors: true, roughness: 0.85 }, cheap)),
+      platform: lit(litMaterial({ vertexColors: true, map: stationNoiseTexture(), roughness: 0.95 }, cheap)),
+      facade: lit(litMaterial({ vertexColors: true, map: stationFacadeTexture(), roughness: 0.9, emissive: '#ffffff', emissiveMap: makeFacadeGlowTexture(), emissiveIntensity: 0 }, cheap)),
     };
     for (const m of Object.values(out)) sceneRefs.setupCsmMaterial?.(m);
     return out;
-  }, [cheap]);
+  }, [cheap, real]);
+  useEffect(() => {
+    const roofs = built.lights.roofs;
+    if (!real || !roofs?.length) return undefined;
+    const zs = PLATFORMS.flatMap((pf) => pf.lat.map(zOf));
+    const box = [Math.min(...roofs.map((r) => r.x0)), Math.max(...roofs.map((r) => r.x1)), Math.min(...zs), Math.max(...zs)];
+    setStationSpan(station.id, { s: centerS, x: built.pose.x, y: station.elevation + CANOPY_H, z: built.pose.z, heading: built.pose.heading, box });
+    return () => setStationSpan(station.id, null);
+  }, [built, real, station, centerS, PLATFORMS]);
   useEffect(
     () => () => {
       Object.values(rough).forEach((m) => {
@@ -129,7 +145,7 @@ export default function Station({ station }) {
     () =>
       onEnvironmentChange((env) => {
         built.materials.lamp.emissiveIntensity = 0.45 + 2.4 * env.lamps;
-        rough.facade.emissiveIntensity = 0.9 * env.lamps * env.night;
+        rough.facade.emissiveIntensity = 0.9 * env.lamps * env.night * (1 - 0.4 * (env.nightFx ?? 0));
         if (built.materials.signs) built.materials.signs.emissiveIntensity = 0.3 * env.lamps;
       }),
     [built, rough],
@@ -182,7 +198,7 @@ export default function Station({ station }) {
             <mesh
               key={k}
               geometry={p.geometry}
-              material={p.material}
+              material={real ? litAtStations(p.material) : p.material}
               position={[0, 0, zFront - (side * STATION_MODEL_DEPTH) / 2]}
               rotation={[0, side * STATION_MODEL_FRONT > 0 ? 0 : Math.PI, 0]}
               castShadow

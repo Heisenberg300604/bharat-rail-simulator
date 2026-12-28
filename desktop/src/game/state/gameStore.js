@@ -188,6 +188,10 @@ function loadSettings() {
     interior: 'classic', // coach + door views: 'model' (the owner's Blender coach inside, plan I1/I2) | 'classic' (the original)
     autoQuality: 'on', // 'on' | 'off': step the graphics preset down by itself when the game can't hold its frame rate (lowerQualityAuto)
     postFx: 'off', // 'on' | 'off': post-processing (bloom, SMAA, grading) on High; Ultra always has it
+    ssr: 'off', // 'on' | 'off' (opt-in on High, on by default on Ultra)
+    volumetricSmoke: 'on', // 'on' | 'off'
+    heatHaze: 'on', // 'on' | 'off'
+    motionBlur: 'off', // 'off' | 'low' | 'medium' | 'high'
     drivingMode: 'target', // 'target' (set target speed on speedometer) | 'manual' (classic TE/BE lever)
     coachCount: null, // passenger rake length chosen by the player (RAKE_LIMITS); null = the consist's own (8)
     wagonCount: null, // freight wagons chosen by the player; null = the consist's own (20)
@@ -214,6 +218,10 @@ function loadSettings() {
     if (!['model', 'classic'].includes(merged.interior)) merged.interior = defaults.interior;
     if (!['on', 'off'].includes(merged.autoQuality)) merged.autoQuality = defaults.autoQuality;
     if (!['on', 'off'].includes(merged.postFx)) merged.postFx = defaults.postFx;
+    if (!['on', 'off'].includes(merged.ssr)) merged.ssr = defaults.ssr;
+    if (!['on', 'off'].includes(merged.volumetricSmoke)) merged.volumetricSmoke = defaults.volumetricSmoke;
+    if (!['on', 'off'].includes(merged.heatHaze)) merged.heatHaze = defaults.heatHaze;
+    if (!['off', 'low', 'medium', 'high'].includes(merged.motionBlur)) merged.motionBlur = defaults.motionBlur;
     for (const k of ['coachCount', 'wagonCount']) if (!Number.isInteger(merged[k])) merged[k] = null; // clamped to RAKE_LIMITS where used
     return merged;
   } catch {

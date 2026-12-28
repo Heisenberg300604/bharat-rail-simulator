@@ -6,6 +6,16 @@
 !macroend
 
 !macro NSIS_HOOK_POSTUNINSTALL
+  ; Always remove temporary updater staging files on non-update uninstall.
+  ${If} $UpdateMode <> 1
+    ${If} ${FileExists} "$INSTDIR\updates\*.*"
+      RMDir /r "$INSTDIR\updates"
+    ${EndIf}
+    ${If} ${FileExists} "$INSTDIR\updates"
+      RMDir /r "$INSTDIR\updates"
+    ${EndIf}
+  ${EndIf}
+
   ; Preserve $INSTDIR\data on updates; on uninstall, prompt unless running silently.
   ${If} $UpdateMode <> 1
   ${AndIf} ${FileExists} "$INSTDIR\data\*.*"

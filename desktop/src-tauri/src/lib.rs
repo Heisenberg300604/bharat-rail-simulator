@@ -1,16 +1,21 @@
 mod assets;
+mod route_pack;
 mod store;
+mod sysinfo_probe;
+mod updater;
 mod window_state;
 
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use route_pack::RoutePackCache;
 use store::{AssetRoot, DataRoot};
 use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Manager, WebviewWindow, WebviewWindowBuilder,
 };
+use updater::UpdateControl;
 
 #[tauri::command]
 fn toggle_fullscreen(window: WebviewWindow) -> Result<bool, String> {
@@ -98,14 +103,24 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        // brs://<path> (WebView2: http://brs.localhost/<path>) serves <resource_dir>/assets/.
+        .manage(RoutePackCache::default())
+        .manage(UpdateControl::default())
+        // brs://<path> (WebView2: http://brs.localhost/<path>) serves <resource_dir>/game_data/.
+        // Route pack chunks at /routes/<routeId>/<kind>/<cellIndex> go through RoutePackCache with CRC32 validation.
         .register_asynchronous_uri_scheme_protocol("brs", |ctx, request, responder| {
-            let root: Option<PathBuf> = ctx
-                .app_handle()
+            let app_handle = ctx.app_handle().clone();
+            let root: Option<PathBuf> = app_handle
                 .try_state::<AssetRoot>()
                 .and_then(|state| state.0.clone());
             // File IO happens off the UI thread on the bounded blocking pool.
             tauri::async_runtime::spawn_blocking(move || {
+                let path = request.uri().path();
+                if let Some(cache) = app_handle.try_state::<RoutePackCache>() {
+                    if let Some(resp) = route_pack::serve_chunk(&cache, root.as_deref(), request.method(), path) {
+                        responder.respond(resp);
+                        return;
+                    }
+                }
                 let response = assets::serve(root.as_deref(), &request);
                 responder.respond(response);
             });
@@ -115,17 +130,32 @@ pub fn run() {
             let (root, fallback) = store::resolve_root(&handle);
             let store_dir = root.join("store");
             let webview_dir = root.join("webview");
+            let data_root_for_cleanup = root.clone();
             app.manage(DataRoot {
                 root,
                 fallback,
                 write_lock: Arc::new(Mutex::new(())),
             });
+
+            // Installed Game Data lives in <install_dir>/game_data/ (separate from data/ and updates/).
             let assets_dir = handle
                 .path()
                 .resource_dir()
                 .ok()
-                .and_then(|dir| std::fs::canonicalize(dir.join("assets")).ok());
+                .and_then(|dir| std::fs::canonicalize(dir.join("game_data")).ok());
+            if let Some(ref game_data_dir) = assets_dir {
+                let check_dir = game_data_dir.clone();
+                std::thread::spawn(move || {
+                    let _ = route_pack::verify_manifest_on_boot(&check_dir);
+                });
+            }
             app.manage(AssetRoot(assets_dir));
+
+            // Remove any leftover update installer staged inside <install_dir>/updates/ after relaunch.
+            let install_dir = std::env::current_exe()
+                .ok()
+                .and_then(|exe| exe.parent().map(|d| d.to_path_buf()));
+            updater::cleanup_updates_dir_async(install_dir, data_root_for_cleanup);
 
             setup_tray(&handle)?;
 
@@ -168,7 +198,13 @@ pub fn run() {
             store::save_png,
             store::data_info,
             store::cache_read,
-            store::cache_write
+            store::cache_write,
+            route_pack::route_pack_toc,
+            sysinfo_probe::system_info,
+            updater::update_check,
+            updater::update_cancel,
+            updater::update_cleanup,
+            updater::update_stage_install
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -4,7 +4,7 @@ import { Component, memo, useEffect, useLayoutEffect, useMemo, useRef, useState 
 import * as THREE from 'three';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
@@ -17,6 +17,11 @@ import { setTerrainGridOptions } from './world/terrain.js';
 import { terrainGridOptionsFor } from './world/terrainGen.js';
 import { createWorldGenClient } from './world/workers/worldGenClient.js';
 import { reversedDepth } from './state/renderCaps.js';
+import { createSsrPass } from './fx/ssrPass.js';
+import { createHeatHazePass } from './fx/heatHazePass.js';
+import { createMotionBlurPass } from './fx/motionBlurPass.js';
+import { heatHazeStrengthFor, motionBlurStrengthFor, motionBlurTapsFor, shouldEnableHeatHaze, shouldEnableSsr } from './fx/fxLogic.js';
+import { envState } from './world/environment.js';
 import SimulationDriver from './SimulationDriver.jsx';
 import TrackRoute from './components/Track/TrackRoute.jsx';
 import Train from './components/Train/Train.jsx';
@@ -33,6 +38,8 @@ import LinesideBoards from './components/Environment/LinesideBoards.jsx';
 import TrackMachines from './components/Environment/TrackMachines.jsx';
 import IncidentBoards from './components/Environment/IncidentBoards.jsx';
 import PassDust from './components/Environment/PassDust.jsx';
+import SmokeLayer from './components/Environment/SmokeLayer.jsx';
+import ElectricSparksLayer from './components/Environment/ElectricSparksLayer.jsx';
 import DerailmentSite from './components/Environment/DerailmentSite.jsx';
 import Guard from './components/People/Guard.jsx';
 import { Sky, Lighting, EnvironmentLighting, EnvironmentController, HORIZON_COLOR } from './components/Environment/Atmosphere.jsx';
@@ -252,6 +259,12 @@ function RouteWorld() {
       <Part name="PassDust">
         <PassDust />
       </Part>
+      <Part name="SmokeLayer">
+        <SmokeLayer />
+      </Part>
+      <Part name="ElectricSparksLayer">
+        <ElectricSparksLayer />
+      </Part>
       <Part name="Guard">
         <Guard />
       </Part>
@@ -309,6 +322,9 @@ export default memo(function GameCanvas() {
   useEffect(() => () => detachContextListeners(listeners), []);
   // post-processing (preset postFx; opt-in presets also need the player's setting)
   const postSetting = useGameValue((s) => s.settings.postFx);
+  const ssrSetting = useGameValue((s) => s.settings.ssr);
+  const heatHazeSetting = useGameValue((s) => s.settings.heatHaze);
+  const motionBlurSetting = useGameValue((s) => s.settings.motionBlur);
   const postOn = quality.postFx === 'on' || (quality.postFx === 'optin' && postSetting === 'on');
   // Which canvas's context events count. Cleared as soon as the key
   // changes, so the old canvas being thrown away (R3F forces its context lost
@@ -387,14 +403,21 @@ export default memo(function GameCanvas() {
           <fog attach="fog" args={[HORIZON_COLOR, 300, quality.fogFar]} />
           {/* SimulationDriver lives inside RouteWorld: exactly ONE per frame (two = double-speed physics) */}
           <EnvironmentController />
-          <EnvironmentLighting enabled={quality.environment} />
-          <Lighting shadows={quality.shadows} shadowMapSize={quality.shadowMapSize} shadowMode={quality.shadowMode} />
+          <EnvironmentLighting enabled={quality.environment} dynamicProbeSize={quality.dynamicProbe} />
+          <Lighting shadows={quality.shadows} shadowMapSize={quality.shadowMapSize} shadowMode={quality.shadowMode} csmCascades={quality.csmCascades} csmMaxFar={quality.csmMaxFar} />
           <Sky radius={quality.cameraFar * 0.9} />
           <RouteWorld key={routeId} />
           <Train />
           <Weather />
           <CameraRig />
-          {postOn && <PostFX />}
+          {postOn && (
+            <PostFX
+              quality={quality}
+              ssrSetting={ssrSetting}
+              heatHazeSetting={heatHazeSetting}
+              motionBlurSetting={motionBlurSetting}
+            />
+          )}
         </Canvas>
       </ErrorBoundary>
       {lost && (
@@ -476,36 +499,101 @@ function makeComposerTarget(gl, w, h) {
   return rt;
 }
 
+function makeComposerColorTarget(w, h) {
+  const width = Math.max(1, Math.round(w));
+  const height = Math.max(1, Math.round(h));
+  // No depthBuffer/depthTexture on ping-pong targets so reading `sceneRt.depthTexture`
+  // inside SSR / HeatHaze / MotionBlur can NEVER form a WebGL framebuffer feedback loop.
+  const rt = new THREE.WebGLRenderTarget(width, height, {
+    type: THREE.HalfFloatType,
+    depthBuffer: false,
+    stencilBuffer: false,
+  });
+  rt.texture.name = 'EffectComposer.color';
+  return rt;
+}
+
+/**
+ * Renders (scene, camera) once into an isolated `sceneRt` (which owns the FloatType
+ * DepthTexture) and copies color into the composer's depth-free writeBuffer.
+ */
+function createSceneCapturePass(scene, camera, sceneRt) {
+  const copyMat = new THREE.ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    uniforms: { tDiffuse: { value: null } },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      varying vec2 vUv;
+      void main() {
+        gl_FragColor = texture2D(tDiffuse, vUv);
+      }`,
+  });
+  const quad = new FullScreenQuad(copyMat);
+
+  class SceneCapturePass extends Pass {
+    constructor() {
+      super();
+      this.sceneRt = sceneRt;
+      this.needsSwap = true;
+    }
+    setTarget(nextRt) {
+      this.sceneRt = nextRt;
+    }
+    render(renderer, writeBuffer) {
+      const prevAutoClear = renderer.autoClear;
+      renderer.autoClear = true;
+      renderer.setRenderTarget(this.sceneRt);
+      renderer.render(scene, camera);
+      renderer.autoClear = prevAutoClear;
+
+      copyMat.uniforms.tDiffuse.value = this.sceneRt.texture;
+      renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+      quad.render(renderer);
+    }
+    dispose() {
+      quad.dispose();
+      copyMat.dispose();
+    }
+  }
+  return new SceneCapturePass();
+}
+
 function syncComposerSize(gl, f, width, height) {
   const pr = gl.getPixelRatio();
   if (pr === f.pr && width === f.w && height === f.h) return;
   f.pr = pr;
   f.w = width;
   f.h = height;
-  if (f.useFloatDepth) {
-    const ew = Math.max(1, Math.round(width * pr));
-    const eh = Math.max(1, Math.round(height * pr));
-    f.comp.reset(makeComposerTarget(gl, ew, eh));
-    f.comp._pixelRatio = pr;
-    f.comp._width = width;
-    f.comp._height = height;
-    for (let i = 0; i < f.comp.passes.length; i++) f.comp.passes[i].setSize(ew, eh);
-  } else {
-    f.comp.setPixelRatio(pr);
-    f.comp.setSize(width, height);
-  }
+  const ew = Math.max(1, Math.round(width * pr));
+  const eh = Math.max(1, Math.round(height * pr));
+  const nextSceneRt = makeComposerTarget(gl, ew, eh);
+  f.sceneRt?.dispose();
+  f.sceneRt = nextSceneRt;
+  f.capture.setTarget(nextSceneRt);
+  const dt = nextSceneRt.depthTexture ?? null;
+  f.ssr?.setDepthTexture(dt);
+  f.heat?.setDepthTexture(dt);
+  f.blur?.setDepthTexture(dt);
+  f.comp.reset(makeComposerColorTarget(ew, eh));
+  f.comp._pixelRatio = pr;
+  f.comp._width = width;
+  f.comp._height = height;
+  for (let i = 0; i < f.comp.passes.length; i++) f.comp.passes[i].setSize(ew, eh);
 }
 
 /**
- * Post-processing (presets with postFx): the scene renders into a float target, then
- * thresholded bloom, SMAA (instead of MSAA: the composer's target has no samples), and
- * OutputPass for ACES tone mapping and sRGB, which the composer skips. Mounted only when
- * on: a priority > 0 useFrame makes R3F stop its own render, so this must not stay
- * mounted when off. Costs ~4 extra full-screen passes per frame, plus the target's memory.
- * When reversedDepthBuffer is active, uses a 32-bit Float DepthTexture so distant terrain
- * and track keep full reversed-depth precision inside the composer.
+ * Post-processing (presets with postFx): isolated `sceneRt` (with FloatType DepthTexture)
+ * + depth-free composer ping-pong buffers -> optional SSR + bloom + optional HeatHaze +
+ * optional MotionBlur + SMAA + OutputPass (zero framebuffer-texture feedback loops).
  */
-function PostFX() {
+function PostFX({ quality, ssrSetting, heatHazeSetting, motionBlurSetting }) {
   const gl = useThree((s) => s.gl);
   const scene = useThree((s) => s.scene);
   const camera = useThree((s) => s.camera);
@@ -513,27 +601,54 @@ function PostFX() {
   const sizeRef = useRef(size);
   sizeRef.current = size;
   const fx = useRef(null);
+
+  const ssrEnabled = shouldEnableSsr(quality, { ssr: ssrSetting }, {
+    reversedDepth: !!gl.capabilities?.reversedDepthBuffer,
+    hasFloatDepth: !!gl.capabilities?.reversedDepthBuffer,
+    hasHalfFloat: true,
+  });
+  const heatEnabled = shouldEnableHeatHaze(quality, { heatHaze: heatHazeSetting });
+  const blurTaps = motionBlurTapsFor(quality, { motionBlur: motionBlurSetting });
+  const blurStrength = motionBlurStrengthFor(motionBlurSetting ?? (quality?.motionBlur === 'on' ? 'medium' : 'off'));
+
   useEffect(() => {
     const pr = gl.getPixelRatio();
     const { width, height } = sizeRef.current;
+    const ew = Math.max(1, Math.round(width * pr));
+    const eh = Math.max(1, Math.round(height * pr));
     const useFloatDepth = !!gl.capabilities.reversedDepthBuffer;
-    const rt = makeComposerTarget(gl, width * pr, height * pr);
-    const comp = new EffectComposer(gl, rt);
-    const renderPass = new RenderPass(scene, camera);
+    const sceneRt = makeComposerTarget(gl, ew, eh);
+    const comp = new EffectComposer(gl, makeComposerColorTarget(ew, eh));
+    const capture = createSceneCapturePass(scene, camera, sceneRt);
+    const ssr = ssrEnabled ? createSsrPass({ steps: quality.ssrSteps ?? 16, reversed: useFloatDepth }) : null;
     const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.92);
+    const heat = heatEnabled ? createHeatHazePass({ reversed: useFloatDepth }) : null;
+    const blur = blurTaps > 0 ? createMotionBlurPass({ taps: blurTaps, reversed: useFloatDepth }) : null;
     const smaa = new SMAAPass();
     const output = new OutputPass();
-    comp.addPass(renderPass);
+
+    comp.addPass(capture);
+    if (ssr) {
+      ssr.setCamera(camera);
+      ssr.setDepthTexture(sceneRt.depthTexture ?? null);
+      comp.addPass(ssr);
+    }
     comp.addPass(bloom);
+    if (heat) {
+      heat.setDepthTexture(sceneRt.depthTexture ?? null);
+      comp.addPass(heat);
+    }
+    if (blur) {
+      blur.setDepthTexture(sceneRt.depthTexture ?? null);
+      comp.addPass(blur);
+    }
     comp.addPass(smaa);
     comp.addPass(output);
     comp._pixelRatio = pr;
     comp._width = width;
     comp._height = height;
-    const ew = Math.max(1, Math.round(width * pr));
-    const eh = Math.max(1, Math.round(height * pr));
     for (let i = 0; i < comp.passes.length; i++) comp.passes[i].setSize(ew, eh);
-    const state = { comp, renderPass, bloom, smaa, output, useFloatDepth, pr, w: width, h: height, warmed: false, pendingKey: `${pr}|${width}|${height}`, pendingAt: 0, lastSyncAt: performance.now() };
+    const state = { comp, sceneRt, capture, ssr, bloom, heat, blur, smaa, output, useFloatDepth, pr, w: width, h: height, warmed: false, pendingKey: `${pr}|${width}|${height}`, pendingAt: 0, lastSyncAt: performance.now() };
     fx.current = state;
     sceneRefs.postFxWarmup = () => {
       const f = fx.current;
@@ -547,13 +662,18 @@ function PostFX() {
     return () => {
       if (sceneRefs.postFxWarmup) sceneRefs.postFxWarmup = null;
       fx.current = null;
+      state.sceneRt?.dispose();
       comp.dispose();
-      renderPass.dispose?.();
+      capture.dispose();
+      ssr?.dispose();
       bloom.dispose();
+      heat?.dispose();
+      blur?.dispose();
       smaa.dispose();
       output.dispose();
     };
-  }, [gl, scene, camera]);
+  }, [gl, scene, camera, ssrEnabled, heatEnabled, blurTaps, quality.ssrSteps]);
+
   // priority 1: runs after the scene's own updates (priority 0) and draws the frame instead of R3F
   useFrame((state) => {
     const f = fx.current;
@@ -576,6 +696,30 @@ function PostFX() {
       } else {
         f.pendingKey = `${pr}|${width}|${height}`;
       }
+    }
+    if (f.ssr) {
+      f.ssr.setRain(envState.rain ?? 0);
+      f.ssr.setReversedDepth(!!state.gl.capabilities?.reversedDepthBuffer);
+    }
+    if (f.heat) {
+      const isSummerMidday = game.settings.timeOfDay === 'noon' && game.settings.weather === 'clear';
+      const isDiesel = game.settings.locomotive === 'wdm3d';
+      const brakeHeat = Math.min(1, Math.max(0, (game.train?.brake ?? 0) * ((game.train?.speedMps ?? 0) / 25)));
+      f.heat.setParams({
+        time: state.clock.elapsedTime,
+        strength: heatHazeStrengthFor({ isSummerMidday, isDiesel, brakeHeat, rain: envState.rain ?? 0 }),
+        near: camera.near,
+        far: camera.far,
+        reversedDepth: !!state.gl.capabilities?.reversedDepthBuffer,
+      });
+    }
+    if (f.blur) {
+      f.blur.updateCamera(camera);
+      f.blur.setParams({
+        strength: blurStrength,
+        cabMask: game.cameraMode === 'cab' ? 0.35 : 1.0,
+        reversedDepth: !!state.gl.capabilities?.reversedDepthBuffer,
+      });
     }
     f.comp.render();
   }, 1);
@@ -614,6 +758,7 @@ function AnisotropyCap({ max }) {
   const gl = useThree((s) => s.gl);
   useEffect(() => {
     const caps = gl.capabilities;
+    if (!caps || typeof caps.getMaxAnisotropy !== 'function') return undefined;
     if (!originalMaxAnisotropy.has(caps)) originalMaxAnisotropy.set(caps, caps.getMaxAnisotropy);
     const original = originalMaxAnisotropy.get(caps);
     if (typeof max === 'number') caps.getMaxAnisotropy = () => Math.min(max, original());

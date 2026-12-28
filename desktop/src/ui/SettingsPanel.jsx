@@ -224,6 +224,45 @@ export default function SettingsPanel({ settings, inRun = false }) {
                 onChange={(on) => updateSettings({ postFx: on ? 'on' : 'off' })}
               />
             )}
+            {(settings.quality === 'high' || settings.quality === 'ultra') && (
+              <>
+                <ToggleRow
+                  id="set-ssr"
+                  label="Screen-space reflections"
+                  hint="Wet rails, monsoon platforms, water"
+                  checked={settings.quality === 'ultra' ? settings.ssr !== 'off' : settings.ssr === 'on'}
+                  onChange={(on) => updateSettings({ ssr: on ? 'on' : 'off' })}
+                />
+                <ToggleRow
+                  id="set-heathaze"
+                  label="Heat haze distortion"
+                  hint="Diesel exhaust & summer rail mirage"
+                  checked={(settings.heatHaze ?? 'on') === 'on'}
+                  onChange={(on) => updateSettings({ heatHaze: on ? 'on' : 'off' })}
+                />
+                <PillGroup
+                  label="Motion Blur"
+                  hint="Cab gauges stay sharp"
+                  value={settings.motionBlur ?? 'off'}
+                  options={[
+                    { value: 'off', label: 'Off' },
+                    { value: 'low', label: 'Low' },
+                    { value: 'medium', label: 'Med' },
+                    { value: 'high', label: 'High' },
+                  ]}
+                  onChange={(motionBlur) => updateSettings({ motionBlur })}
+                />
+              </>
+            )}
+            {settings.quality !== 'ultraLow' && (
+              <ToggleRow
+                id="set-smoke"
+                label="Volumetric smoke"
+                hint="WDM-3D diesel exhaust plume"
+                checked={(settings.volumetricSmoke ?? 'on') === 'on'}
+                onChange={(on) => updateSettings({ volumetricSmoke: on ? 'on' : 'off' })}
+              />
+            )}
             <ToggleRow
               id="set-crowd"
               label="People on platforms"

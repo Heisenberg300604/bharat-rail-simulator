@@ -14,6 +14,7 @@ const ASSET_TYPES = {
   '.opus': 'audio/ogg',
   '.m4a': 'audio/mp4',
   '.json': 'application/json',
+  '.bin': 'application/octet-stream',
 };
 
 /** Parse HTTP `Range: bytes=start-end` matching `src-tauri/src/assets.rs`. */

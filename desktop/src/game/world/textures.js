@@ -717,11 +717,15 @@ export function makeTerrainPbrMaps() {
   return cachedPbr('terrain', () => {
     const bumpMap = makeDataMap(256, '#808080', (g, size) => {
       const rand = seededRandom(101);
+      // subtle macro earth mounds + contact crevice darkening (zero extra texture fetch)
+      drawSpecklesWrapped(g, size, rand, 48, ['#5a5a5a', '#9c9c9c', '#6a6a6a', '#909090'], 16, 36, 0.35);
       drawSpecklesWrapped(g, size, rand, 180, ['#686868', '#989898', '#747474', '#8e8e8e'], 5, 16, 0.55);
       drawSpecklesWrapped(g, size, rand, 2800, ['#4d4d4d', '#b4b4b4', '#626262', '#9f9f9f', '#c2c2c2'], 1, 3.2, 0.65);
     });
     const roughnessMap = makeDataMap(256, '#dedede', (g, size) => {
       const rand = seededRandom(102);
+      // subtle monsoon streak variation + dry soil contrast
+      drawSpecklesWrapped(g, size, rand, 64, ['#bababa', '#e6e6e6', '#c8c8c8', '#f2f2f2'], 12, 28, 0.42);
       drawSpecklesWrapped(g, size, rand, 240, ['#c6c6c6', '#efefef', '#d2d2d2', '#f7f7f7'], 6, 18, 0.6);
       drawSpecklesWrapped(g, size, rand, 1400, ['#bdbdbd', '#f5f5f5', '#d5d5d5'], 1.2, 3.5, 0.7);
     });
@@ -833,4 +837,80 @@ export function makePbrMaps(kind) {
     default:
       throw new Error(`unknown PBR texture kind: ${kind}`);
   }
+}
+
+/**
+ * Cached procedural alpha-cutout grass-cluster card texture (inspired by lush arched
+ * clumps with seed stalks, original artwork, zero external deps or licences).
+ * Drawn in bright neutral tones so CorridorGrass multiplies biome root/tip/dry colors.
+ */
+export function makeGrassCardTexture(size = 256) {
+  return cachedPbr(`grass-card-${size}`, () => {
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, size, size);
+    const rand = seededRandom(733);
+
+    // 44 arched grass blades fanning naturally from the lower band
+    for (let i = 0; i < 44; i++) {
+      const bx = size * (0.14 + rand() * 0.72);
+      const by = size * (0.98 + rand() * 0.04);
+      const lean = (bx / size - 0.5) * size * 0.85 + (rand() - 0.5) * size * 0.55;
+      const h = size * (0.38 + rand() * 0.54);
+      const tx = Math.max(size * 0.04, Math.min(size * 0.96, bx + lean));
+      const ty = Math.max(size * 0.04, by - h);
+      const cx = (bx + tx) * 0.5 + (rand() - 0.5) * size * 0.14;
+      const cy = by - h * (0.58 + rand() * 0.16);
+      const hw = size * (0.014 + rand() * 0.016);
+      const shade = Math.round(178 + rand() * 68);
+      const tipShade = Math.min(255, shade + 24);
+      const grad = g.createLinearGradient(bx, by, tx, ty);
+      grad.addColorStop(0, `rgb(${Math.round(shade * 0.62)},${Math.round(shade * 0.66)},${Math.round(shade * 0.58)})`);
+      grad.addColorStop(0.55, `rgb(${shade},${shade},${Math.round(shade * 0.94)})`);
+      grad.addColorStop(1, `rgb(${tipShade},${tipShade},${Math.round(tipShade * 0.9)})`);
+
+      g.fillStyle = grad;
+      g.beginPath();
+      g.moveTo(bx - hw, by);
+      g.quadraticCurveTo(cx - hw * 0.45, cy, tx, ty);
+      g.quadraticCurveTo(cx + hw * 0.45, cy, bx + hw, by);
+      g.closePath();
+      g.fill();
+    }
+
+    // 5 taller fountain-grass seed stalks for silhouette breakup
+    for (let i = 0; i < 5; i++) {
+      const bx = size * (0.28 + rand() * 0.44);
+      const by = size;
+      const tx = size * (0.18 + rand() * 0.64);
+      const ty = size * (0.04 + rand() * 0.16);
+      const cx = (bx + tx) * 0.5 + (rand() - 0.5) * size * 0.12;
+      const cy = size * 0.46;
+      g.strokeStyle = 'rgba(214,210,192,0.95)';
+      g.lineWidth = Math.max(1.5, size * 0.01);
+      g.beginPath();
+      g.moveTo(bx, by);
+      g.quadraticCurveTo(cx, cy, tx, ty);
+      g.stroke();
+
+      g.fillStyle = 'rgba(244,238,214,0.96)';
+      for (let k = 0; k < 5; k++) {
+        const t = 0.72 + k * 0.065;
+        const px = (1 - t) * (1 - t) * bx + 2 * (1 - t) * t * cx + t * t * tx;
+        const py = (1 - t) * (1 - t) * by + 2 * (1 - t) * t * cy + t * t * ty;
+        g.beginPath();
+        g.ellipse(px, py, size * 0.016, size * 0.032, (tx - bx) * 0.002, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.ClampToEdgeWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.anisotropy = 4;
+    tex.needsUpdate = true;
+    return tex;
+  });
 }

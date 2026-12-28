@@ -16,7 +16,8 @@ import { onEnvironmentChange } from '../../world/environment.js';
 import { createPlacement } from '../../world/placement.js';
 import { seededRandom } from '../../world/cellSeed.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
-import { buildOpaqueGrassClumpGeometry, swayTime } from '../../world/models/plants.js';
+import { buildOpaqueGrassClumpGeometry, buildGrassCardClumpGeometry, swayTime } from '../../world/models/plants.js';
+import { makeGrassCardTexture } from '../../world/textures.js';
 import {
   S_ROWS,
   LAT_COLS,
@@ -41,6 +42,7 @@ export default function CorridorGrass() {
   const fadeStart = quality.grassFadeStart ?? 50;
   const fadeEnd = quality.grassFadeEnd ?? 85;
   const slipstream = !!quality.grassSlipstream;
+  const useCards = !!quality.grassCards;
   const cheap = cheapFor(quality);
 
   const placement = useMemo(
@@ -52,11 +54,12 @@ export default function CorridorGrass() {
   // Static InstancedBufferGeometry + deterministic clump scatter
   const instGeo = useMemo(() => {
     if (clumpCount <= 0) return null;
-    const base = buildOpaqueGrassClumpGeometry(29);
+    const base = useCards ? buildGrassCardClumpGeometry(29) : buildOpaqueGrassClumpGeometry(29);
     const geo = new THREE.InstancedBufferGeometry();
     geo.index = base.index;
     geo.attributes.position = base.attributes.position;
     geo.attributes.normal = base.attributes.normal;
+    if (base.attributes.uv) geo.attributes.uv = base.attributes.uv;
     geo.attributes.aBladeT = base.attributes.aBladeT;
     geo.instanceCount = clumpCount;
 
@@ -72,7 +75,7 @@ export default function CorridorGrass() {
       let lat = side * band;
       if (lat > ballMin && lat < ballMax) lat = side < 0 ? ballMin - 0.3 : ballMax + 0.3;
       const yaw = rand() * Math.PI * 2;
-      const scale = 0.75 + rand() * 0.65;
+      const scale = useCards ? 0.9 + rand() * 0.65 : 0.75 + rand() * 0.65;
       arr[i * 4] = uS;
       arr[i * 4 + 1] = lat;
       arr[i * 4 + 2] = yaw;
@@ -81,7 +84,7 @@ export default function CorridorGrass() {
     geo.setAttribute('aClump', new THREE.InstancedBufferAttribute(arr, 4));
     base.dispose();
     return geo;
-  }, [clumpCount]);
+  }, [clumpCount, useCards]);
 
   useEffect(() => () => instGeo?.dispose(), [instGeo]);
 
@@ -161,15 +164,24 @@ export default function CorridorGrass() {
   }, []);
 
   const mat = useMemo(() => {
-    const m = litMaterial({ roughness: 0.92, metalness: 0, side: THREE.DoubleSide }, cheap);
+    const cardMap = useCards ? makeGrassCardTexture(256) : null;
+    const m = litMaterial(
+      {
+        roughness: 0.9,
+        metalness: 0,
+        side: THREE.DoubleSide,
+        ...(cardMap ? { map: cardMap, alphaTest: 0.42 } : {}),
+      },
+      cheap,
+    );
     m.transparent = false;
-    m.alphaTest = 0;
+    m.alphaTest = cardMap ? 0.42 : 0;
 
     const hasPrevCompile = Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile');
     const prevCompile = m.onBeforeCompile;
     const hasPrevKey = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey');
     const prevKey = m.customProgramCacheKey;
-    const gKey = `corridor-grass:${cheap ? 1 : 0}:${slipstream ? 1 : 0}`;
+    const gKey = `corridor-grass:${cheap ? 1 : 0}:${slipstream ? 1 : 0}:${useCards ? 1 : 0}`;
     m.customProgramCacheKey = () => (hasPrevKey ? `${prevKey.call(m)}|${gKey}` : gKey);
 
     m.onBeforeCompile = (shader, renderer) => {
@@ -291,12 +303,15 @@ export default function CorridorGrass() {
         )
         .replace(
           '#include <color_fragment>',
-          `#include <color_fragment>
+          useCards
+            ? `#include <color_fragment>
+          diffuseColor.rgb *= mix(uRootColor, mix(uTipColor, uDryColor, vDryness), pow(vBladeT, 0.72));`
+            : `#include <color_fragment>
           diffuseColor.rgb = mix(uRootColor, mix(uTipColor, uDryColor, vDryness), pow(vBladeT, 0.72));`,
         );
     };
     return m;
-  }, [cheap, slipstream]);
+  }, [cheap, slipstream, useCards]);
 
   useEffect(() => {
     if (quality.shadowMode === 'csm') sceneRefs.setupCsmMaterial?.(mat);

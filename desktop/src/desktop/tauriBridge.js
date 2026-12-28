@@ -1,9 +1,8 @@
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
+import { listen } from '@tauri-apps/api/event';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { readTextFile, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
-import { check as checkUpdate } from '@tauri-apps/plugin-updater';
-import { relaunch } from '@tauri-apps/plugin-process';
 
 const PNG_PREFIX = 'data:image/png;base64,';
 
@@ -131,24 +130,62 @@ export async function getAppVersion() {
   }
 }
 
-export async function checkForGameUpdate() {
-  if (!isTauri()) return { status: 'unsupported' };
-  const update = await checkUpdate();
-  if (!update) return { status: 'uptodate' };
-  return { status: 'available', version: update.version, notes: update.body ?? '', update };
+export async function getSystemInfo() {
+  if (!isTauri()) return null;
+  try {
+    return await invoke('system_info');
+  } catch {
+    return null;
+  }
 }
 
-export async function installGameUpdate(update, onProgress) {
-  if (!isTauri() || !update) return false;
-  let downloaded = 0;
-  let total = 0;
-  await update.downloadAndInstall((ev) => {
-    if (ev.event === 'Started') total = ev.data?.contentLength ?? 0;
-    else if (ev.event === 'Progress') {
-      downloaded += ev.data?.chunkLength ?? 0;
-      if (total > 0) onProgress?.(Math.min(100, Math.round((downloaded / total) * 100)));
-    } else if (ev.event === 'Finished') onProgress?.(100);
-  });
-  await relaunch();
-  return true;
+export async function getRoutePackToc(routeId) {
+  if (!isTauri() || !routeId) return null;
+  try {
+    return await invoke('route_pack_toc', { routeId });
+  } catch {
+    return null;
+  }
+}
+
+export async function writeAppLog(line) {
+  if (!isTauri()) return;
+  try {
+    await invoke('write_log', { line: String(line ?? '') });
+  } catch {
+    // ignore log failures
+  }
+}
+
+export async function checkForGameUpdate() {
+  if (!isTauri()) return { status: 'unsupported' };
+  const res = await invoke('update_check');
+  if (res?.status !== 'available') return { status: 'uptodate' };
+  return { status: 'available', version: res.version, notes: res.notes ?? '', update: res };
+}
+
+export async function cancelGameUpdate() {
+  if (!isTauri()) return;
+  try {
+    await invoke('update_cancel');
+  } catch {
+    // ignore cancel errors
+  }
+}
+
+/** Stages a minisign-verified update into `<install_dir>/updates/`, launches NSIS, and exits. */
+export async function installGameUpdate(_update, onProgress) {
+  if (!isTauri()) return false;
+  let unlisten = null;
+  try {
+    if (onProgress) {
+      unlisten = await listen('brs-update-progress', (ev) => {
+        const pct = ev.payload?.percent;
+        if (typeof pct === 'number') onProgress(pct);
+      });
+    }
+    return Boolean(await invoke('update_stage_install'));
+  } finally {
+    unlisten?.();
+  }
 }

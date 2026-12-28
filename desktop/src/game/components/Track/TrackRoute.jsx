@@ -23,6 +23,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadMergedModel } from '../../world/models/loadGlbModel.js';
 import { trackLoad } from '../../state/loadSettle.js';
 import { assetUrl } from '../../assetUrl.js';
+import { headBeam } from '../../world/glow.js';
 
 // A1 (docs/WORLD_AND_FLEET_PLAN.md §6): the Blender cantilever mast for Rich scenery.
 // Built with the mast at z = 0, the cantilever reaching +z to the track 3.6 m away and its
@@ -66,7 +67,8 @@ export function stationZones() {
  */
 function makeSpillPatch(top) {
   const rand = seededRandom(31);
-  const chip = new THREE.OctahedronGeometry(1, 0).toNonIndexed();
+  const rawChip = new THREE.OctahedronGeometry(1, 0);
+  const chip = rawChip.index ? rawChip.toNonIndexed() : rawChip;
   const cp = chip.attributes.position;
   const COUNT = 140;
   const pos = new Float32Array(COUNT * cp.count * 3);
@@ -177,14 +179,38 @@ export default function TrackRoute() {
     [rough],
   );
 
-  // Rail materials: always Standard (metallic), wired with pbr + wet sheen.
-  const railMats = useMemo(
-    () => ({
+  // Rail materials: always Standard (metallic), wired with pbr + wet sheen + N4 night headlight rail glint.
+  const railMats = useMemo(() => {
+    const head = litMaterial({ color: '#d6d4d0', metalness: 0.9, roughness: 0.25 }, false, { pbr, wet });
+    const prevCompile = head.onBeforeCompile;
+    const prevKey = head.customProgramCacheKey?.() ?? '';
+    head.onBeforeCompile = (sh, renderer) => {
+      prevCompile?.call(head, sh, renderer);
+      Object.assign(sh.uniforms, { uBeamPos: headBeam.pos, uBeamDir: headBeam.dir, uBeamOn: headBeam.on });
+      sh.vertexShader = sh.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRailPos;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRailPos = (modelMatrix * vec4(position, 1.0)).xyz;');
+      sh.fragmentShader = sh.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRailPos;\nuniform vec3 uBeamPos;\nuniform vec3 uBeamDir;\nuniform float uBeamOn;')
+        .replace(
+          '#include <emissivemap_fragment>',
+          `#include <emissivemap_fragment>
+if (uBeamOn > 0.0) {
+  vec3 toRail = vRailPos - uBeamPos;
+  float d = length(toRail);
+  float off = 1.0 - dot(toRail / d, uBeamDir);
+  float low = 1.0 - abs(normalize(cameraPosition - vRailPos).y);
+  totalEmissiveRadiance += vec3(1.0, 0.95, 0.83) * uBeamOn * 1.5 * exp(-off * 60.0) * exp(-d / 260.0) * low * low;
+}`,
+        );
+    };
+    head.customProgramCacheKey = () => `${prevKey}|rail-head`;
+    head.needsUpdate = true;
+    return {
       rail: litMaterial({ color: '#5e5650', metalness: 0.5, roughness: 0.7 }, false, { pbr, wet }),
-      head: litMaterial({ color: '#d6d4d0', metalness: 0.9, roughness: 0.25 }, false, { pbr, wet }),
-    }),
-    [pbr, wet],
-  );
+      head,
+    };
+  }, [pbr, wet]);
   useEffect(
     () => () => {
       railMats.rail.dispose();

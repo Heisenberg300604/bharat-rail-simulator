@@ -15,17 +15,23 @@ import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { CSM } from 'three/addons/csm/CSM.js';
-import { game, useGameValue, useQuality } from '../../state/gameStore.js';
+import { STATIONS } from '../../config/gameConfig.js';
+import { game, useGameValue, useQuality, richWorldOn } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { computeEnvironment, envState, blendEnvironment, snapEnvironment, notifyEnvironment, onEnvironmentChange } from '../../world/environment.js';
+import { cityGlowAt } from '../../world/placement.js';
 import { damp } from '../Cameras/cameraConstants.js';
 import { swayTime } from '../../world/models/plants.js';
+import { createDynamicProbe } from '../../fx/dynamicProbe.js';
 
 // Minimum seconds between two reflection re-bakes while the weather is 'changing'
 // (preset key envRebake). Each bake renders a PMREM cube (6 faces) plus a blur.
 const REBAKE_MIN_S = 15;
 
 export const HORIZON_COLOR = '#d9dccf';
+// Realistic night (N6): warm urban haze on the horizon and in fog near stations
+const CITY_GLOW = new THREE.Color(0.046, 0.031, 0.02);
+const _city = new THREE.Color();
 
 function makeSkyMaterial() {
   return new THREE.ShaderMaterial({
@@ -43,6 +49,8 @@ function makeSkyMaterial() {
       time: { value: 0 },
       flash: { value: 0 },
       cloud: { value: 0 },
+      fx: { value: 0 },
+      city: { value: new THREE.Color(0, 0, 0) },
     },
     // The sky is drawn LAST among opaque objects (Sky: renderOrder 10) and
     // pinned to the far plane, so it fills only pixels nothing else covered and
@@ -80,6 +88,8 @@ function makeSkyMaterial() {
       uniform float time;
       uniform float flash;
       uniform float cloud;
+      uniform float fx;
+      uniform vec3 city;
       varying vec3 vDir;
 
       float hash(vec3 p) {
@@ -104,6 +114,7 @@ function makeSkyMaterial() {
         // horizon: a smooth ease from the fog colour (all presets). The old pow(h, 0.5) rose
         // steeply just above the horizon, which read as a hard band at the far edge.
         vec3 col = mix(horizon, zenith, smoothstep(0.0, 0.5, h));
+        col += city * exp(-h * 4.5) * (1.0 - exp(-h * 40.0)); // town light spreading up from the horizon
         // L2 cloud layer (Changing weather): a drifting noise deck; more cover = lower threshold, darker base
         float cl = 0.0;
         if (cloud > 0.0 && d.y > 0.0) {
@@ -125,8 +136,15 @@ function makeSkyMaterial() {
         float lowSun = 1.0 - smoothstep(0.05, 0.45, sunDir.y);
         float band = exp(-h * 9.0) * pow(max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(sunDir.x, 0.0, sunDir.z))), 0.0), 2.0);
         col += sunColor * band * lowSun * 0.45 * (1.0 - night) * sunVisible;
-        // sun disc + glow (by day) or a crisp moon (by night)
+        // sun disc + glow (by day) or a crisp moon with subtle maria (by night)
         float disc = night > 0.5 ? smoothstep(0.99975, 0.99985, sun) * 1.4 : pow(sun, 700.0) * 4.0;
+        if (fx > 0.0 && night > 0.5) {
+          vec3 side = normalize(vec3(-sunDir.z, 0.0, sunDir.x));
+          vec2 onMoon = vec2(dot(d, side), dot(d, cross(side, sunDir))) / 0.0085;
+          float seas = smoothstep(0.42, 0.68, vnoise(onMoon * 1.7 + 11.3) * 0.7 + vnoise(onMoon * 4.1 + 3.1) * 0.3);
+          float moon = smoothstep(0.999961, 0.999967, sun) * (1.5 - 0.5 * seas);
+          disc = mix(disc, moon + pow(sun, 900.0) * 0.12, fx);
+        }
         col += sunColor * (disc + pow(sun, 10.0) * 0.16 * (1.0 - night * 0.7)) * sunVisible * (1.0 - cl);
         // stars: hashed directions on a fine grid, gently twinkling
         if (stars > 0.0 && d.y > 0.0) {
@@ -137,11 +155,13 @@ function makeSkyMaterial() {
           vec3 off = vec3(hash(cell + 3.1), hash(cell + 7.7), hash(cell + 1.3)) * 0.5 + 0.25;
           float pt = 1.0 - smoothstep(0.06, 0.2, length(fract(g) - off));
           float star = step(0.993, r) * pt * smoothstep(0.0, 0.25, d.y);
+          star *= mix(1.0, smoothstep(0.35, 0.9, sunVisible) * smoothstep(0.03, 0.4, d.y) * (1.0 - 9.0 * city.r), fx);
           float tw = 0.65 + 0.35 * sin(time * (1.5 + r * 4.0) + r * 40.0);
           col += vec3(0.85, 0.9, 1.0) * star * tw * stars * (0.6 + 1.6 * fract(r * 91.7)) * (1.0 - cl);
         }
         col += vec3(0.75, 0.8, 1.0) * flash; // lightning
         gl_FragColor = vec4(col, 1.0);
+        gl_FragColor.rgb += (hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5) * fx * 2.0 / 255.0; // fine dither reduces dark banding
         #include <colorspace_fragment>
       }`,
   });
@@ -179,7 +199,8 @@ export function EnvironmentController() {
   const quality = useQuality();
   const { gl, scene } = useThree();
   const fixedTarget = useMemo(() => computeEnvironment(timeKey, weatherKey, quality.fogFar), [timeKey, weatherKey, quality.fogFar]);
-  const st = useRef({ first: true, moving: true, flash: false, dyn: null, dynAt: -1 });
+  const st = useRef({ first: true, moving: true, flash: false, dyn: null, dynAt: -1, city: 0, cityAt: -1 });
+  const scenery = useGameValue((s) => s.settings.scenery);
   // L2 'changing': the target follows the run's weather timeline, recomputed 4×/s (the blend smooths it)
   const dynamic = weatherKey === 'changing';
   let target = fixedTarget;
@@ -190,7 +211,7 @@ export function EnvironmentController() {
   }, [resetVersion]);
   useEffect(() => {
     st.current.moving = true;
-  }, [fixedTarget]);
+  }, [fixedTarget, scenery, quality]);
 
   useFrame((state, delta) => {
     const s = st.current;
@@ -213,6 +234,17 @@ export function EnvironmentController() {
       }
       target = s.dyn;
     } else target = fixedTarget;
+    if (!richWorldOn()) target.nightFx = 0;
+    else target.nightFx = Math.min(1, Math.max(0, target.night * 2 - 1));
+    // N6: city glow follows the train (twice a second, stepped)
+    if (target.nightFx > 0 && (s.first || state.clock.elapsedTime - s.cityAt > 0.5)) {
+      s.cityAt = state.clock.elapsedTime;
+      const city = cityGlowAt(game.renderDistance, STATIONS);
+      if (s.first || Math.abs(city - s.city) > 0.004) {
+        s.city = city;
+        s.moving = true;
+      }
+    }
     if (s.first) {
       snapEnvironment(target);
       s.first = false;
@@ -223,16 +255,17 @@ export function EnvironmentController() {
     s.flash = envState.lightning > 0; // one more update after a flash ends
 
     const e = envState;
+    _city.copy(CITY_GLOW).multiplyScalar(s.city * e.nightFx * (1 + 0.8 * (e.fog ?? 0)));
     if (scene.fog) {
-      scene.fog.color.copy(e.fogColor);
+      scene.fog.color.copy(e.fogColor).add(_city);
       scene.fog.near = e.fogNear;
       scene.fog.far = e.fogFar;
     }
-    if (scene.background?.isColor) scene.background.copy(e.fogColor);
+    if (scene.background?.isColor) scene.background.copy(e.fogColor).add(_city);
     gl.toneMappingExposure = e.exposure;
     scene.environmentIntensity = e.envIntensity;
     const u = skyMaterial.uniforms;
-    u.horizon.value.copy(e.horizon);
+    u.horizon.value.copy(e.horizon).add(_city);
     u.zenith.value.copy(e.zenith);
     u.sunDir.value.copy(e.sunDir);
     u.sunColor.value.copy(e.sunGlow);
@@ -241,6 +274,8 @@ export function EnvironmentController() {
     u.stars.value = e.stars;
     u.flash.value = e.lightning * 0.35;
     u.cloud.value = (e.cloud ?? 0) * (1 - 0.95 * (e.fog ?? 0)); // fog hides the cloud deck (white-out)
+    u.fx.value = e.nightFx;
+    u.city.value.copy(_city);
     notifyEnvironment();
   }, -4);
 
@@ -287,8 +322,9 @@ function makeEnvBaker(gl) {
   };
 }
 
-/** Reflections: render the current preset's sky into a PMREM environment map. */
-export function EnvironmentLighting({ enabled }) {
+/** Reflections: render the current preset's sky into a PMREM environment map, and on high/ultra
+ *  run a time-sliced 1-face/frame dynamic CubeCamera probe reflecting live tracks/canopies/trains. */
+export function EnvironmentLighting({ enabled, dynamicProbeSize = 0 }) {
   const { gl, scene } = useThree();
   const timeKey = useGameValue((s) => s.settings.timeOfDay);
   const weatherKey = useGameValue((s) => s.settings.weather);
@@ -300,14 +336,38 @@ export function EnvironmentLighting({ enabled }) {
   const throttled = rebakeOn && weatherKey === 'changing';
   const baker = useRef(null); // made on the first bake, disposed on unmount (or a new GL context)
   const rtRef = useRef(null); // the PMREM target currently on scene.environment
+  const probeRef = useRef(null);
   const lastBake = useRef(-Infinity);
   useEffect(
     () => () => {
       baker.current?.dispose();
       baker.current = null;
+      probeRef.current?.dispose();
+      probeRef.current = null;
     },
     [gl],
   );
+  useEffect(() => {
+    probeRef.current?.dispose();
+    probeRef.current = null;
+    if (!enabled || !dynamicProbeSize) return undefined;
+    try {
+      probeRef.current = createDynamicProbe(gl, { size: dynamicProbeSize });
+    } catch {
+      probeRef.current = null;
+    }
+    return () => {
+      probeRef.current?.dispose();
+      probeRef.current = null;
+    };
+  }, [enabled, dynamicProbeSize, gl]);
+  useFrame((state) => {
+    const probe = probeRef.current;
+    if (!probe || !enabled || game.screen === 'paused') return;
+    const origin = sceneRefs.locomotive?.position ?? state.camera.position;
+    const tex = probe.update(scene, origin, { hideObject: sceneRefs.locomotive });
+    if (tex) scene.environment = tex;
+  });
   useEffect(() => () => {
     rtRef.current?.dispose();
     rtRef.current = null;
@@ -393,7 +453,7 @@ function syncCsmMaterials(state, root) {
  *  - 'csm': 3-cascade CSM (three/addons/csm) with chained onBeforeCompile/customProgramCacheKey
  *    so kit, wet, terrain, water, people, and coach livery shaders keep working intact.
  */
-export function Lighting({ shadows, shadowMapSize, shadowMode }) {
+export function Lighting({ shadows, shadowMapSize, shadowMode, csmCascades = 4, csmMaxFar = 550 }) {
   const sun = useRef();
   const hemi = useRef();
   const camera = useThree((s) => s.camera);
@@ -401,7 +461,7 @@ export function Lighting({ shadows, shadowMapSize, shadowMode }) {
   const target = useMemo(() => new THREE.Object3D(), []);
   const fwd = useMemo(() => new THREE.Vector3(), []);
   const mode = shadowMode ?? (shadows ? 'full' : 'off');
-  const isCsm = mode === 'csm';
+  const isCsm = mode === 'csm' && csmCascades > 0;
   const castShadow = mode !== 'off';
   const half = mode === 'train' ? 55 : 90; // half the shadow box's width, metres
   const csmRef = useRef(null);
@@ -457,23 +517,29 @@ export function Lighting({ shadows, shadowMapSize, shadowMode }) {
       lights_pars_begin: THREE.ShaderChunk.lights_pars_begin,
     };
     const d = envState.sunDir;
+    const cascades = Math.max(2, Math.min(4, csmCascades | 0));
+    const maxFar = Math.max(180, csmMaxFar || 400);
     const csm = new CSM({
       camera,
       parent: scene,
-      cascades: 3,
-      maxFar: 400,
+      cascades,
+      maxFar,
       mode: 'practical',
       shadowMapSize,
       shadowBias: 0.00003,
       lightNear: 1,
-      lightFar: 600,
+      lightFar: maxFar + 220,
       lightMargin: 150,
       lightDirection: new THREE.Vector3(-d.x, -Math.max(d.y, 0.08), -d.z).normalize(),
       lightIntensity: envState.sunIntensity,
     });
-    for (const l of csm.lights) {
+    for (let i = 0; i < csm.lights.length; i++) {
+      const l = csm.lights[i];
       l.shadow.normalBias = 0.05;
       l.color.copy(envState.sunColor);
+      // Far cascades skip micro-props placed on layer 2 while near cascades keep full detail.
+      l.shadow.camera.layers.set(0);
+      if (i < 2) l.shadow.camera.layers.enable(2);
     }
     const state = {
       csm,
@@ -511,7 +577,7 @@ export function Lighting({ shadows, shadowMapSize, shadowMode }) {
       THREE.ShaderChunk.lights_fragment_begin = savedChunks.lights_fragment_begin;
       THREE.ShaderChunk.lights_pars_begin = savedChunks.lights_pars_begin;
     };
-  }, [isCsm, shadowMapSize, camera, scene]);
+  }, [isCsm, shadowMapSize, csmCascades, csmMaxFar, camera, scene]);
 
   const dark = useRef(0);
   useFrame(() => {
@@ -535,6 +601,17 @@ export function Lighting({ shadows, shadowMapSize, shadowMode }) {
         l.intensity = sunI;
       }
       csm.update();
+      // Texel-snap cascade light targets so shadows stop crawling at 110–160 km/h.
+      for (let i = 0; i < csm.lights.length; i++) {
+        const l = csm.lights[i];
+        const sc = l.shadow.camera;
+        const texel = (sc.right - sc.left) / Math.max(1, shadowMapSize);
+        if (texel > 0) {
+          l.target.position.x = Math.round(l.target.position.x / texel) * texel;
+          l.target.position.z = Math.round(l.target.position.z / texel) * texel;
+          l.target.updateMatrixWorld();
+        }
+      }
       if (t > 0.002 || Math.abs(t - dark.current) > 0.002) {
         dark.current = t;
         hemi.current.intensity = (envState.hemiIntensity + envState.lightning * 2.5) * (1 - 0.85 * t);

@@ -269,3 +269,72 @@ export function measureLampAnchors(parts, { headY = 4.05, markerY = 2.35, marker
   anchorCache.get(parts).set(cacheKey, out);
   return out;
 }
+
+const PANTO_ANCHOR_CACHE = new WeakMap();
+
+/**
+ * Align a loaded electric locomotive's raised pantograph head flush with the overhead
+ * contact wire (`targetY` above rail top, default `5.5` m) without scaling the body,
+ * cab, bogies, wheels, or folded pantograph (all vertices <= `baseY` stay untouched).
+ * Returns the measured contact-strip anchor `{ x, y, z }` in vehicle coordinates.
+ */
+export function seatPantographToWire(parts, { targetY = 5.5, baseY = 4.4 } = {}) {
+  if (!parts?.length) return null;
+  if (PANTO_ANCHOR_CACHE.has(parts)) return PANTO_ANCHOR_CACHE.get(parts);
+
+  let maxY = -Infinity;
+  for (const p of parts) {
+    const pos = p.geometry?.attributes?.position;
+    if (!pos) continue;
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      if (y > maxY) maxY = y;
+    }
+  }
+  if (maxY < 4.9) return null; // diesel / cab car without a raised pantograph
+
+  // Measure the carbon collector strip centre along X (vehicle forward axis).
+  let sumX = 0;
+  let count = 0;
+  for (const p of parts) {
+    const pos = p.geometry?.attributes?.position;
+    if (!pos) continue;
+    for (let i = 0; i < pos.count; i++) {
+      if (pos.getY(i) >= maxY - 0.08) {
+        sumX += pos.getX(i);
+        count++;
+      }
+    }
+  }
+  const panX = count > 0 ? sumX / count : -5.4;
+
+  // Compress strictly the raised pantograph vertices above `baseY` onto [baseY, targetY].
+  const span = maxY - baseY;
+  if (span > 0.05 && Math.abs(maxY - targetY) > 0.005) {
+    const ratio = (targetY - baseY) / span;
+    for (const p of parts) {
+      const g = p.geometry;
+      if (!g || g.userData.pantoSeated) continue;
+      const pos = g.attributes?.position;
+      if (!pos) continue;
+      let changed = false;
+      for (let i = 0; i < pos.count; i++) {
+        const y = pos.getY(i);
+        if (y > baseY) {
+          pos.setY(i, baseY + (y - baseY) * ratio);
+          changed = true;
+        }
+      }
+      if (changed) {
+        pos.needsUpdate = true;
+        g.computeBoundingBox();
+        g.computeBoundingSphere();
+      }
+      g.userData.pantoSeated = true;
+    }
+  }
+
+  const anchor = { x: panX, y: targetY, z: 0 };
+  PANTO_ANCHOR_CACHE.set(parts, anchor);
+  return anchor;
+}

@@ -25,6 +25,17 @@ const smoothstep = (a, b, x) => {
 const FP_I = [0, -1, 1, -1, 1];
 const FP_J = [0, -1, -1, 1, 1];
 
+/** Warm urban sky-glow factor (0..1) near stations for realistic night (NIGHT_PLAN N6). */
+export function cityGlowAt(s, stations = []) {
+  let g = 0;
+  for (const st of stations) {
+    const strength = st.size !== 'major' ? 0.2 : !st.category || /^NSG-?[12]$/i.test(st.category) ? 1 : 0.6;
+    const reach = st.size === 'major' ? 2600 : 900;
+    g = Math.max(g, strength * Math.exp(-(((s - st.centerS) / reach) ** 2)));
+  }
+  return g;
+}
+
 export function createPlacement(ctx) {
   const { routeDef, route, terrain: T } = ctx;
   const stations = routeDef.stations ?? [];

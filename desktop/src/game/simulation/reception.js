@@ -126,3 +126,26 @@ export function receptionOffset(rec, downOffset, yardOffsetAt) {
 export function receptionLimit(rec) {
   return { from: rec.limitFrom, to: rec.limitTo, kmh: rec.kmh, reception: true, reason: `Loop line · PF ${rec.platform ?? rec.trackId}` };
 }
+
+const GAUGE = 1.676; // m, broad gauge
+/**
+ * Crossover turnout joints for wheel sound (audio/railAcoustics.js), in running order:
+ * switch and crossing nose of the first turnout, then nose and switch of the second.
+ */
+export function crossoverJoints(span, downOffset) {
+  const off = crossoverOffset(span, Math.abs(downOffset));
+  let a = span.from;
+  let b = (span.from + span.to) / 2;
+  for (let i = 0; i < 30; i++) {
+    const mid = (a + b) / 2;
+    if (off(mid) < GAUGE) a = mid;
+    else b = mid;
+  }
+  const nose = b - span.from;
+  return [
+    { s: span.from + 10, kind: 'heel' },
+    { s: span.from + nose, kind: 'frog' },
+    { s: span.to - nose, kind: 'frog' },
+    { s: span.to - 10, kind: 'heel' },
+  ];
+}

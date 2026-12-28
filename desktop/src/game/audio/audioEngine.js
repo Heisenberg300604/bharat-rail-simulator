@@ -26,6 +26,8 @@
 import { AUDIO_FILES, LOOPED, MIX, HORN, RAIL_INDEX_URL, HORN_INDEX_URL, ON_DEMAND, audioUrl } from './audioManifest.js';
 import { trainAxles, nextJoint, specialJoints, timeToJoint, inverterTone, bandWeights, RAIL_JOINTS, dopplerFactor, nearestOnSpan, nearestLineS } from './railAcoustics.js';
 import { planRailSounds } from './railSounds.js';
+import { createAnnouncer, hasChime } from './stationAnnouncer.js';
+import { createDieselVoice } from './dieselVoice.js';
 import { onRouteChange } from '../routes/activeRoute.js';
 import { isTauri } from '../../desktop/tauriBridge.js';
 
@@ -35,10 +37,13 @@ const TAURI_AMBIENT_BATCHES = [['day', 'night'], ['wind', 'road'], ['rain', 'aiP
 
 let SPECIALS = [];
 let TURNOUT_JOINTS = []; // the heels and frogs of SPECIALS (sorted), for the flange squeal
-onRouteChange(() => {
-  SPECIALS = specialJoints(RAIL_JOINTS);
+let pathJoints = null; // this run's crossover joints (game.reception.joints), null on the main line
+function setSpecials(extra = null) {
+  pathJoints = extra;
+  SPECIALS = specialJoints(RAIL_JOINTS, extra);
   TURNOUT_JOINTS = SPECIALS.filter((j) => j.kind === 'frog' || j.kind === 'heel');
-});
+}
+onRouteChange(() => setSpecials(pathJoints));
 const MIX_SEA = 0.5;
 const NO_ENV = { night: 0, rain: 0 };
 // A looping voice whose target gain has been silent (below SILENT) for
@@ -221,6 +226,11 @@ class AudioEngine {
   lastBrake = 0;
   lastReleaseSound = -10;
   lastAnnouncementTime = -100;
+  announcer = createAnnouncer();
+  announcementChime = null;
+  announcePending = false;
+  announceRun = 0;
+  diesel = null;
   lastPassbyTime = -100;
   lastAiHornTime = -100;
   nextHonk = 4;
@@ -1224,6 +1234,68 @@ class AudioEngine {
     this.announcementSource = src;
   }
 
+  /** Hindi station announcements (309 pre-recorded clips + chime, gated by stationAnnouncer.js). */
+  updateHindiAnnouncements(ctx, station, now) {
+    const dt = now - (this.lastHindiAnnounceTime ?? now);
+    this.lastHindiAnnounceTime = now;
+    const busy = this.announcePending || !!this.announcementSource;
+    if (ctx) ctx.near = station;
+    const id = this.announcer.update(dt, busy, ctx);
+    if (id) this.playHindiAnnouncement(id);
+    setT(this.announcementGain.gain, ctx && station > 0.04 ? MIX.announcement * Math.pow(station, 1.8) * (this.announcementDuck ?? 1) : 0, now, 0.25);
+    if ((!ctx || station <= 0.02) && this.announcementSource) this.stopAnnouncement();
+  }
+
+  async playHindiAnnouncement(id) {
+    const run = (this.announceRun = (this.announceRun ?? 0) + 1);
+    this.announcePending = true;
+    try {
+      const chime = hasChime(id) ? (this.buffers.chime ??= await this.fetchBuffer(audioUrl('announcements/chime.mp3'))) : null;
+      const buf = await this.fetchBuffer(audioUrl(`announcements/${id}.mp3`));
+      if (run !== this.announceRun) return;
+      const at = this.ctx.currentTime + 0.02;
+      if (chime) {
+        this.announcementChime = this.ctx.createBufferSource();
+        this.announcementChime.buffer = chime;
+        this.announcementChime.connect(this.announcementGain);
+        this.announcementChime.start(at);
+      }
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.connect(this.announcementGain);
+      src.onended = () => {
+        if (this.announcementSource === src) this.announcementSource = null;
+      };
+      src.start(at + (chime?.duration ?? 0));
+      this.announcementSource = src;
+      this.lastAnnouncement = id;
+    } catch (err) {
+      console.warn(`Announcement "${id}" unavailable:`, err.message);
+    } finally {
+      if (run === this.announceRun) this.announcePending = false;
+    }
+  }
+
+  stopAnnouncement() {
+    for (const src of [this.announcementChime, this.announcementSource]) {
+      try {
+        src?.stop();
+      } catch {
+        /* already ended */
+      }
+    }
+    this.announcementChime = null;
+    this.announcementSource = null;
+  }
+
+  resetAnnouncements() {
+    this.announceRun = (this.announceRun ?? 0) + 1;
+    this.announcePending = false;
+    this.stopAnnouncement();
+    this.lastHindiAnnounceTime = null;
+    this.announcer.reset();
+  }
+
   /** Thunder `delay` seconds from now (light travels faster than sound). */
   playThunder(delay = 3, level = 1) {
     if (!this.ready) return;
@@ -1442,6 +1514,11 @@ class AudioEngine {
     }
 
     // ---- 2. joint impacts
+    const extra = env.pathJoints ?? null;
+    if (extra !== pathJoints) {
+      setSpecials(extra);
+      this.lastFront = null; // re-seed every axle's next joint
+    }
     this.scheduleJoints(front, v, dir, L, pKey, env.route, env.camera);
 
     // ---- 3. squeals
@@ -1462,9 +1539,12 @@ class AudioEngine {
       for (let i = 0; i < 4; i++) this.playOneShot(rand(this.synthFrog), 0.18 / (i + 1), this.trainBus.in, { when: now + i * 0.11, rate: 0.6 });
     }
 
-    // ---- 4. loco machinery
+    // ---- 4. loco machinery (ALCO diesel voice silences electric transformer/blower/converter tones)
     const te = Math.abs(train.teActual ?? 0) / 322;
-    const humLevel = MIX.hum * (this.locoIdle ? 0.3 : 1);
+    const electric = env.diesel ? 0 : 1;
+    if (env.diesel) this.diesel ??= createDieselVoice(this, setT, this.locoBus.in);
+    this.diesel?.update(env.diesel, MIX.diesel, (1 + dLoco / 14) / (1 + dLoco / 45), now);
+    const humLevel = MIX.hum * (this.locoIdle ? 0.3 : 1) * electric;
     if (humLevel > SILENT) {
       this.humQuietSince = null;
       if (!this.humOscs.length) this.wakeHum();
@@ -1473,8 +1553,8 @@ class AudioEngine {
       else if (now - this.humQuietSince > SLEEP_TAUS * 0.4) this.sleepHum();
     }
     setT(this.hum.gain, humLevel, now, 0.4);
-    if (this.locoIdle) setT(this.locoIdle.gain.gain, 0.5, now, 0.4);
-    const blowerLevel = MIX.blower * (0.55 + 0.45 * smoothstep(0, 0.4, te));
+    if (this.locoIdle) setT(this.locoIdle.gain.gain, 0.5 * electric, now, 0.4);
+    const blowerLevel = MIX.blower * (0.55 + 0.45 * smoothstep(0, 0.4, te)) * electric;
     // (a synth fallback is faded out and stopped by retireSynthFallbacks once its recording loads)
     if (this.locoBlower) setT(this.locoBlower.gain.gain, blowerLevel * 1.6, now, 0.8);
     else if (this.blower) {
@@ -1490,7 +1570,7 @@ class AudioEngine {
     }
     // converter "song": discrete pulse-mode jumps, glide within a mode
     const tone = inverterTone(v, (this._tone ??= {}));
-    const invLevel = MIX.inverter * smoothstep(0.02, 0.25, te) * (1 - smoothstep(30, 40, v) * 0.6);
+    const invLevel = MIX.inverter * smoothstep(0.02, 0.25, te) * (1 - smoothstep(30, 40, v) * 0.6) * electric;
     setT(this.inverter.gain, invLevel, now, 0.08);
     const f0 = tone.freq;
     const f1 = Math.max(30, tone.freq - 2 * tone.motorHz);
@@ -1695,15 +1775,12 @@ class AudioEngine {
     const road = env.roadProximityAt ? env.roadProximityAt(L.s) : (env.roadProximity ?? 0);
     if (env.passingAiTrain) this.playPassby(L.ext ? 1 : 0.8);
     const announcementsOn = mode !== 'off' && !!env.spokenAnnouncements;
-    if (announcementsOn && station > 0.65 && v < 12) this.playAnnouncement();
-    setT(this.announcementGain.gain, announcementsOn && station > 0.04 ? MIX.announcement * Math.pow(station, 1.8) * (this.announcementDuck ?? 1) : 0, now, 0.25);
-    if ((!announcementsOn || station <= 0.02) && this.announcementSource) {
-      try {
-        this.announcementSource.stop();
-      } catch {
-        /* already ended */
-      }
-      this.announcementSource = null;
+    if (announcementsOn && env.announce !== undefined) {
+      this.updateHindiAnnouncements(env.announce, station, now);
+    } else {
+      if (announcementsOn && station > 0.65 && v < 12) this.playAnnouncement();
+      setT(this.announcementGain.gain, announcementsOn && station > 0.04 ? MIX.announcement * Math.pow(station, 1.8) * (this.announcementDuck ?? 1) : 0, now, 0.25);
+      if ((!announcementsOn || station <= 0.02) && this.announcementSource) this.stopAnnouncement();
     }
     if (!a) return;
     const rural = 1 - station;
