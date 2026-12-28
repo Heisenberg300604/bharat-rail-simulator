@@ -290,15 +290,31 @@ export default function Scenery() {
   const kitRes = useMemo(() => (kitAtlas ? { atlas: kitAtlas, material: makeKitMaterial(kitAtlas, cheap) } : null), [kitAtlas, cheap]);
   useEffect(() => () => kitRes?.material.dispose(), [kitRes]);
 
-  const rough = useMemo(
-    () => ({
-      treeMat: litMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }, cheap),
+  const rough = useMemo(() => {
+    const treeMat = litMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }, cheap);
+    treeMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uWind = kitWind;
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uWind;')
+        .replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+          float h = max(0.0, position.y - 1.5);
+          float phase = 0.0;
+          #ifdef USE_INSTANCING
+            phase = dot(instanceMatrix[3].xz, vec2(0.17, 0.23));
+          #endif
+          transformed.x += sin(uWind * 1.6 + phase) * 0.045 * h;
+          transformed.z += cos(uWind * 1.3 + phase * 1.4) * 0.035 * h;`,
+        );
+    };
+    return {
+      treeMat,
       rockMat: litMaterial({ roughness: 1, flatShading: true }, cheap),
       fieldMat: litMaterial({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }, cheap),
       buildingMat: makeBuildingMaterial(cheap),
-    }),
-    [cheap],
-  );
+    };
+  }, [cheap]);
   useEffect(
     () => () => {
       for (const m of Object.values(rough)) {

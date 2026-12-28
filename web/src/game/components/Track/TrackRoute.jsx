@@ -3,6 +3,7 @@
 // All lines are merged into a few meshes, so the whole railway costs only a
 // handful of draw calls no matter how many tracks there are.
 import { useEffect, useMemo, useState } from 'react';
+import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TRACK, JOURNEY, STATIONS, LEVEL_CROSSINGS, DOUBLE_LINE } from '../../config/gameConfig.js';
 import { tunnelAt, bridgeAt } from '../../routes/activeRoute.js';
@@ -194,6 +195,69 @@ export default function TrackRoute() {
   const quality = useQuality();
   // Rich scenery (default) gets the T1 ballast; Classic and Ultra Low keep the original exactly
   const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
+  function TurnoutBlades({ rich }) {
+  const bladeRefs = useRef([]);
+  const switches = useMemo(() => {
+    const out = [];
+    const p = {};
+    const candidates = [
+      ...(rich ? extraLines.map((l) => ({ s: l.from + 4, line: l, dir: 1, id: l.id })) : []),
+      ...crossoverLines.map((l) => ({ s: l.from + 4, line: l, dir: 1, id: l.id })),
+      ...crossoverLines.map((l) => ({ s: l.to - 4, line: l, dir: -1, id: l.id })),
+    ];
+    for (const c of candidates) {
+      if (c.s <= 5 || c.s >= mainLine.length - 5) continue;
+      mainLine.sample(c.s, p);
+      out.push({
+        id: c.id,
+        s: c.s,
+        dir: c.dir,
+        x: p.x,
+        y: TRACK.railTop - 0.015 + p.y,
+        z: p.z,
+        yaw: -p.heading,
+      });
+    }
+    return out;
+  }, [rich]);
+
+  useFrame((_, delta) => {
+    const step = Math.min(delta, 0.1) * 3.5;
+    switches.forEach((sw, idx) => {
+      const grp = bladeRefs.current[idx];
+      if (!grp) return;
+      const rec = game.reception;
+      const active = !!rec && Math.abs(rec.xFrom - sw.s) < 900 && game.train.routeDistance < rec.xTo + 120;
+      const target = active ? 0.045 * sw.dir : 0;
+      grp.userData.throw ??= 0;
+      grp.userData.throw += (target - grp.userData.throw) * Math.min(1, step * 4);
+      grp.rotation.y = grp.userData.throw;
+    });
+  });
+
+  if (!switches.length) return null;
+  return (
+    <group>
+      {switches.map((sw, i) => (
+        <group
+          key={`${sw.id}-${sw.s}-${i}`}
+          ref={(el) => (bladeRefs.current[i] = el)}
+          position={[sw.x, sw.y, sw.z]}
+          rotation={[0, sw.yaw, 0]}
+        >
+          <mesh position={[1.8 * sw.dir, 0, half - 0.07]}>
+            <boxGeometry args={[3.6, 0.06, 0.035]} />
+            <meshStandardMaterial color="#c8c4be" metalness={0.85} roughness={0.25} />
+          </mesh>
+          <mesh position={[1.8 * sw.dir, 0, -(half - 0.07)]}>
+            <boxGeometry args={[3.6, 0.06, 0.035]} />
+            <meshStandardMaterial color="#c8c4be" metalness={0.85} roughness={0.25} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
 
   const meshes = useMemo(() => {
     const tintRand = seededRandom(23);
@@ -484,6 +548,7 @@ export default function TrackRoute() {
       {useMastModel &&
         mastModel.map((part) => <ChunkedInstances key={part.name} items={ohe.masts} geometry={part.geometry} material={part.material} cellSize={600} maxDistance={quality.sceneryDistance} />)}
       <ChunkedInstances items={buffers} geometry={materials.unitBox} material={materials.buffer} />
+      
     </group>
   );
 }

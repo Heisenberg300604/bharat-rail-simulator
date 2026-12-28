@@ -79,13 +79,9 @@ export function planExtraLines({ L, V, stations, bridges = [], tunnels = [], zon
   }
   // every double-line leg gets at least one: the longest free stretch (draws nothing more from `rand` otherwise,
   // so legs that already have lines are unchanged)
-  if (!extraLines.length) {
-    const longest = (gaps) => gaps.map(usable).sort((x, y) => y[1] - y[0] - (x[1] - x[0]))[0];
-    const dn = longest(downGaps);
-    if (!(dn && place('down', dn, 1500))) {
-      const up = longest(upGaps);
-      if (up) place('up', up, 1500);
-    }
+  if (!extraLines.some((x) => x.side === 'up')) {
+    const longestUp = upGaps.map(usable).sort((x, y) => y[1] - y[0] - (x[1] - x[0]))[0];
+    if (longestUp) place('up', longestUp, 1500);
   }
   extraLines.sort((x, y) => x.from - y.from || (x.side === 'up' ? -1 : 1));
 
@@ -111,18 +107,21 @@ export function planExtraLines({ L, V, stations, bridges = [], tunnels = [], zon
       const runFor = (startFront - meet) / ((t.maxKmh * 0.75) / 3.6);
       extraTraffic.push({ line, ...t, departAt: Math.max(20, Math.round(reachAt(meet) - runFor - 40 * rand())), startFront, stopFront, vanish: true });
     } else {
-      const t = { id: `up-slow-goods-${line}`, type: 'boxn', livery: 'boxn', loco: 'wag9', coaches: rand() < 0.5 ? 30 : 24, maxKmh: Math.min(V, 45) };
+      const isSecond = aheadUsed;
+      const t = isSecond
+        ? { id: `up-parallel-exp-${line}`, dir: 1, type: 'lhb', livery: 'shatabdi', loco: 'wap5', coaches: 10, maxKmh: Math.min(V, 130) }
+        : { id: `up-slow-goods-${line}`, dir: 1, type: 'boxn', livery: 'boxn', loco: 'wag9', coaches: rand() < 0.5 ? 30 : 24, maxKmh: Math.min(V, 50) };
       const len = plannedLength(t);
       if (span < len + 500) return;
-      // MT3: near the origin, the goods starts on the player's own line and turns off onto the slow line
       const aheadFront = x.from - FOUL_M - 40;
       if (!aheadUsed && aheadFront - len > originEnd + 320 && aheadFront < originEnd + 3500) {
         aheadUsed = true;
         extraTraffic.push({ line, ...t, id: `up-ahead-goods-${line}`, appear: 'start', departAt: 0, startFront: Math.round(aheadFront), stopFront: x.to - 60 });
         return;
       }
+      aheadUsed = true;
       const startFront = Math.round(x.from - 150 + len);
-      extraTraffic.push({ line, ...t, departAt: Math.max(20, Math.round(reachAt(x.from) - 150 - 60 * rand())), startFront, stopFront: x.to - 60 });
+      extraTraffic.push({ line, ...t, departAt: Math.max(15, Math.round(reachAt(x.from) - 120 - 40 * rand())), startFront, stopFront: x.to - 60 });
     }
   });
   return { extraLines, extraTraffic };

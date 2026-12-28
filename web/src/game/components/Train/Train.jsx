@@ -1709,6 +1709,34 @@ export default function Train() {
     if (soloCoachGroup.current) soloCoachGroup.current.visible = (isDoor && mv.door) || (isInterior && mv.interior);
     if (isInterior || isDoor) spinFans(state.clock.elapsedTime);
     updateAll(false);
+        // High-speed suspension: bogie hunting oscillation, bridge rumble & turnout roll
+    const lg = locoGroup.current;
+    if (lg && isPlaying) {
+      const speedKmh = Math.abs(game.train.speedMps) * 3.6;
+      const spdRatio = Math.min(1.2, speedKmh / 150);
+      const runFactor = spdRatio * spdRatio;
+      const t = state.clock.elapsedTime;
+      const onBridge = bridgeAt(game.renderDistance - 10) ? 1.6 : 1.0;
+
+      const huntZ = Math.sin(t * 7.2) * 0.012 * runFactor * onBridge;
+      const bounceY = Math.abs(Math.sin(t * 14.5)) * 0.008 * runFactor * onBridge;
+      const rollX = Math.sin(t * 5.8) * 0.007 * runFactor * onBridge;
+
+      let turnoutRoll = 0;
+      for (const jS of game.reception?.joints ?? []) {
+        const dist = Math.abs(game.renderDistance - jS);
+        if (dist < 18 && speedKmh > 5) {
+          turnoutRoll += Math.sin((1 - dist / 18) * Math.PI) * 0.022 * Math.min(1, speedKmh / 60);
+        }
+      }
+
+      lg.position.y += bounceY;
+      lg.translateZ(huntZ);
+      lg.rotation.x = rollX + turnoutRoll;
+    } else if (lg) {
+      lg.rotation.x = 0;
+    }
+
     updateBoardingDoors(delta, isPlaying, isCab);
     updateBoardingWalkers(state.clock.elapsedTime);
     // the door you stand in swings open when you get there (LHB and ICF inward; Vande Bharat slides)

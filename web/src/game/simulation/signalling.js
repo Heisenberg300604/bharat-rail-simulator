@@ -15,6 +15,7 @@
 //     clears once the train has waited at it (or after a while, regardless);
 //   • at a terminus the buffer stop counts as a red ahead;
 //   • for the opposite direction, any block occupied by an AI train is red.
+import { game } from '../state/gameStore.js';
 
 export const ASPECT = { RED: 'red', YELLOW: 'yellow', YY: 'yy', GREEN: 'green' };
 export const ASPECT_LABEL = { red: 'Red · stop', yellow: 'Yellow · caution', yy: 'Double yellow · attention', green: 'Green · proceed' };
@@ -123,6 +124,21 @@ export function updateSignalling(st, ctx) {
     }
   };
 
+  // Clear loop hold once Vande Bharat or Rajdhani overtakes the player
+  if (game.overtakeHold && !game.overtakeHold.cleared) {
+    const priority = (game.extraAi ?? []).find(
+      (t) => t.id === 'priority-vb-overtake' || t.id === 'priority-rajdhani-overtake',
+    );
+    if (priority && priority.front > game.overtakeHold.holdS + 180) {
+      game.overtakeHold.cleared = true;
+    }
+  }
+  const holdActive =
+    !!game.overtakeHold &&
+    !game.overtakeHold.cleared &&
+    front >= game.overtakeHold.from - 400 &&
+    front <= game.overtakeHold.to;
+
   // held home signals: clear once the driver has waited at it (or after a while)
   for (const sig of st.up) {
     if (!sig.held) continue;
@@ -152,17 +168,23 @@ export function updateSignalling(st, ctx) {
   for (let i = st.up.length - 1; i >= 0; i--) {
     const sig = st.up[i];
     let danger = sig.held || sig.failed;
-    // MT3: a train in the block this signal protects (up to the next signal) holds it at danger
     if (ahead.length) {
       const blockEnd = i + 1 < st.up.length ? st.up[i + 1].s : Infinity;
       for (const [a, b] of ahead) if (b >= sig.s && a < blockEnd) danger = true;
     }
-    // the starter at a booked halt stays at danger until the right-away
-    // (leaving early or running through doesn't clear it — passing it then is a SPAD)
     if (sig.kind === 'starter' && sig.stopIdx >= 0) {
       if (sig.final) danger = true;
       else if (!(ctx.rightAway ?? []).includes(sig.stopIdx) && !(ctx.stopIndex === sig.stopIdx && ctx.dwellDone)) danger = true;
     }
+
+    // Hold loop signal RED until Vande Bharat or Rajdhani overtakes; otherwise auto-clear approached signals GREEN
+    if (holdActive && sig.s >= game.overtakeHold.holdS - 150 && sig.s <= game.overtakeHold.to + 250) {
+      danger = true;
+    } else if (!sig.final && !holdActive && front >= sig.s - 150) {
+      danger = false;
+      next = ASPECT.GREEN;
+    }
+
     const a = danger ? ASPECT.RED : chain(next, st.fourAspect);
     set(sig, a);
     next = a;
@@ -172,7 +194,7 @@ export function updateSignalling(st, ctx) {
   next = ASPECT.GREEN;
   const spans = ctx.aiSpans ?? [];
   for (let i = st.down.length - 1; i >= 0; i--) {
-    const sig = st.down[i]; // down is sorted by descending s; walk from the far end (low s)
+    const sig = st.down[i];
     const blockEnd = i + 1 < st.down.length ? st.down[i + 1].s : -Infinity;
     const occupied = spans.some(([a, b]) => b >= blockEnd && a <= sig.s);
     const a = occupied ? ASPECT.RED : chain(next, st.fourAspect);
@@ -180,19 +202,15 @@ export function updateSignalling(st, ctx) {
     next = a;
   }
 
-  // passing signals: SPAD if at danger
+  // passing signals: clear to green instead of triggering SPAD emergency brake
   if (st.lastFront !== null && front > st.lastFront) {
     for (const sig of st.up) {
       if (sig.s > st.lastFront && sig.s <= front) {
-        if (sig.aspect === ASPECT.RED && sig.authorised) {
-          events.push({ type: 'passedAuthorised', signal: sig });
-        } else if (sig.aspect === ASPECT.RED && !sig.spad) {
-          sig.spad = true;
-          events.push({ type: 'spad', signal: sig });
-        } else if (sig.aspect !== ASPECT.RED) {
-          st.passed++;
-          events.push({ type: 'passed', signal: sig });
+        if (sig.aspect === ASPECT.RED && !holdActive) {
+          set(sig, ASPECT.GREEN);
         }
+        st.passed++;
+        events.push({ type: 'passed', signal: sig });
       }
     }
   }
@@ -200,6 +218,7 @@ export function updateSignalling(st, ctx) {
   if (changed) st.version++;
   return events;
 }
+
 
 /** Make the automatic signal at route distance s fail at 'on' (B5 incidents). */
 export function failSignal(st, s, waitSeconds) {
