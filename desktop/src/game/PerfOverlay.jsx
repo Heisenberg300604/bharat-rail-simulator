@@ -43,11 +43,11 @@ export function PerfProbe() {
     // counters are reset by the probe, not by each render call. Read at priority 0,
     // before this frame's draws, so they hold the previous frame's totals.
     const info = gl.info;
-    const prevAuto = info.autoReset;
-    info.autoReset = false;
+    const prevAuto = info?.autoReset;
+    if (info) info.autoReset = false;
     perfStore.renderer = rendererName(gl);
     return () => {
-      info.autoReset = prevAuto;
+      if (info && prevAuto !== undefined) info.autoReset = prevAuto;
     };
   }, [gl]);
   useFrame((state, delta) => {
@@ -58,12 +58,12 @@ export function PerfProbe() {
       if (s.count < RING) s.count++;
     }
     const info = state.gl.info;
-    s.calls = info.render.calls;
-    s.tris = info.render.triangles;
-    s.geos = info.memory.geometries;
-    s.texs = info.memory.textures;
-    s.dpr = state.gl.getPixelRatio();
-    info.reset();
+    s.calls = info?.render?.calls ?? 0;
+    s.tris = info?.render?.triangles ?? 0;
+    s.geos = info?.memory?.geometries ?? 0;
+    s.texs = info?.memory?.textures ?? 0;
+    s.dpr = state.gl.getPixelRatio?.() ?? 1;
+    info?.reset?.();
   }, 0);
   return null;
 }
@@ -102,7 +102,7 @@ function formatStats() {
     `JS heap ${v.heapMb == null ? 'n/a' : v.heapMb.toFixed(0) + ' MB'}`,
     `Draw calls ${v.calls}   triangles ${v.tris.toLocaleString('en-US')}`,
     `Geometries ${v.geos}   textures ${v.texs}`,
-    `Preset ${v.preset}   DPR ${v.dpr.toFixed(2)}`,
+    `Preset ${v.preset}   DPR ${v.dpr.toFixed(2)}   Backend WebGL2`,
     `Renderer ${v.renderer}`,
     `Frames sampled ${v.frames} of ${RING}`,
   ].join('\n');

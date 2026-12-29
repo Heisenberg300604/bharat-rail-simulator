@@ -26,13 +26,21 @@ onRouteChange((r) => {
   RAIL_JOINTS = r.railJoints;
 });
 
-/** Every special (non-grid) joint, sorted: { s, kind: 'heel' | 'frog' | 'lc' }. */
-export function specialJoints(cfg = RAIL_JOINTS) {
+const XING = 3.2; // m from a crossing nose to the rail joints before and after the crossing (game assumption)
+
+/**
+ * Every special (non-grid) joint, sorted: { s, kind: 'heel' | 'frog' | 'xing' | 'lc' }.
+ * Each crossing nose gets a joint on both sides ('xing') for clack-CLANK-clack.
+ * `extra`: joints only this run's path has (crossover into a platform loop).
+ */
+export function specialJoints(cfg = RAIL_JOINTS, extra = null) {
   if (!cfg) return [];
   const list = [];
   for (const [heel, frog] of cfg.turnouts) {
     list.push({ s: heel, kind: 'heel' }, { s: frog, kind: 'frog' });
   }
+  if (extra) list.push(...extra);
+  for (const j of list.filter((x) => x.kind === 'frog')) list.push({ s: j.s - XING, kind: 'xing' }, { s: j.s + XING, kind: 'xing' });
   for (const s of cfg.levelCrossings) list.push({ s: s - 4, kind: 'lc' }, { s: s + 4, kind: 'lc' });
   return list.sort((a, b) => a.s - b.s);
 }

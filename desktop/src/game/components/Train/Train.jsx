@@ -29,10 +29,14 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { buildPersonGeometry, createPeopleMaterial, makeCrowdMesh, randomPerson, ANIM, SEATED, WALK_IN_PLACE } from '../../world/models/people.js';
 import { buildPersonGeometryNear } from '../../world/models/peopleGeometry.js';
 import { seededRandom } from '../../world/geometry.js';
-import { loadMergedModel, measureLampAnchors, ensureIndexed } from '../../world/models/loadGlbModel.js';
+import { loadMergedModel, measureLampAnchors, seatPantographToWire, ensureIndexed } from '../../world/models/loadGlbModel.js';
+import { buildVbPantographRig, solveVbPantoRig, stepPantoLift, VB_PANTO_ARC_THRESHOLD } from '../../world/models/pantograph.js';
+import { soloMaterials } from '../../world/models/soloMaterials.js';
 import { trackLoad } from '../../state/loadSettle.js';
 import { makeLiveryMaterial } from '../../world/models/coachLiveries.js';
-import { createGlowMaterial, createBeamMesh, makeGlowMesh, setGlow, disposeGlowMaterial } from '../../world/glow.js';
+import { createGlowMaterial, createBeamMesh, makeGlowMesh, setGlow, setStrip, createPoolMaterial, disposeGlowMaterial, headBeam } from '../../world/glow.js';
+import { litAtStations, pickStation } from '../../world/stationLight.js';
+import { bridgeAt } from '../../routes/activeRoute.js';
 import { envState, onEnvironmentChange } from '../../world/environment.js';
 import { assetUrl } from '../../assetUrl.js';
 
@@ -45,6 +49,8 @@ const MARKERS = [
 ];
 const DEFAULT_ANCHORS = { head: HEADLAMP, markers: MARKERS };
 const _v = new THREE.Vector3();
+const MAX_STRIPS = 96; // coaches that can cast window light onto ballast at once (N5)
+const STRIP_RANGE = 320;
 
 /** Retro-reflective paint (the X and the LV board): a little glow in its own colour. */
 function makeReflectiveMaterial() {
@@ -191,8 +197,12 @@ const _dc = new THREE.Color();
 /** COACH_DOORS entry of a vehicle of the player's train, or null (vans, wagons, ordinary locos). */
 function boardingDoorsOf(v) {
   if (!v.isPlayer && !v.isRearCab) return null;
-  if (v.kind === 'coach') return v.van === 'eog' ? null : (COACH_DOORS[v.van ? `${v.type}-${v.van}` : v.type] ?? null);
-  if (v.kind === 'locomotive' && LOCOMOTIVES[v.model]?.trainset) return COACH_DOORS.vbCab;
+  if (v.kind === 'coach') {
+    if (v.van === 'eog') return null;
+    if (v.type === 'vb' && v.livery === 'vandeBharatOrange') return COACH_DOORS.vbOrange;
+    return COACH_DOORS[v.van ? `${v.type}-${v.van}` : v.type] ?? null;
+  }
+  if (v.kind === 'locomotive' && LOCOMOTIVES[v.model]?.trainset) return v.model === 'vbOrange' ? COACH_DOORS.vbOrangeCab : COACH_DOORS.vbCab;
   return null;
 }
 
@@ -563,6 +573,7 @@ export default function Train() {
   pbrRef.current = pbr;
   const rakeN = useGameValue((s) => rakeCount(s.settings.coachLivery, s.settings)); // coaches/wagons chosen in Settings
   const vehicles = useMemo(() => buildVehicleList(coachLivery, playerLoco, rakeN), [coachLivery, playerLoco, rakeN, routeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const playerVehicles = useMemo(() => vehicles.filter((v) => v.dynamic), [vehicles]);
 
   const assets = useMemo(() => {
     const loco = buildLocomotive();
@@ -622,15 +633,20 @@ export default function Train() {
     const others = makeGlowMesh([], othersMat, { maxCount: 64 });
     others.frustumCulled = false;
     others.visible = false;
+    const strips = makeGlowMesh([], createPoolMaterial({ strength: 0, fxStrength: 0.2, strip: true }), { ground: true, maxCount: MAX_STRIPS });
+    for (let i = 0; i < MAX_STRIPS; i++) strips.instanceColor.setXYZ(i, 1, 0.74, 0.42);
+    strips.instanceColor.needsUpdate = true;
+    strips.frustumCulled = false;
+    strips.visible = false;
     const othersCache = {
       vals: new Float32Array(64 * 4),
       colors: new Array(64).fill(''),
     };
-    return { head, tail, beam, others, othersCache };
+    return { head, tail, beam, others, strips, othersCache };
   }, []);
   useEffect(
     () => () => {
-      for (const m of [lamps.head, lamps.tail, lamps.others]) {
+      for (const m of [lamps.head, lamps.tail, lamps.others, lamps.strips]) {
         disposeGlowMaterial(m.material);
         m.dispose();
       }
@@ -723,6 +739,12 @@ export default function Train() {
               p.geometry.userData.onTread = true;
             }
             setLocoModelAvailable(id, true);
+            // Seat raised pantograph head flush onto the 5.5 m overhead contact wire (body/wheels untouched).
+            if (id !== 'wdm3d' && id !== 'vb' && id !== 'vbOrange') {
+              const baseY = id === 'wcam1' ? 4.58 : id === 'wap4' ? 4.48 : 4.4;
+              const anchor = seatPantographToWire(m.parts, { targetY: 5.5, baseY });
+              if (anchor) sceneRefs.pantoAnchors[id] = anchor;
+            }
             if (!LOCOMOTIVES[id].lamps) measureLampAnchors(m.parts); // measured (and cached) now, not in the render that shows it
             let clearcoatParts = null;
             let warmList = m.parts;
@@ -1023,6 +1045,34 @@ export default function Train() {
     const seats = vehicles.filter((v) => v.isPlayer && v.kind === 'coach' && !v.van);
     return [seats[0] ?? vehicles[1], seats[1] ?? vehicles[2]];
   }, [vehicles]);
+  // Vande Bharat Trailer Cars (cars 2 and 7 of the 8-car rake) carry single-arm roof pantographs
+  const isVbTrainset = !!LOCOMOTIVES[playerLoco]?.trainset;
+  const [vbTcFront, vbTcRear] = useMemo(() => {
+    if (!isVbTrainset) return [null, null];
+    const mids = vehicles.filter((v) => v.isPlayer && v.kind === 'coach');
+    if (mids.length < 2) return [mids[0] ?? null, null];
+    return [mids[0], mids[mids.length - 1]];
+  }, [isVbTrainset, vehicles]);
+  const vbPanto = useMemo(() => {
+    if (!isVbTrainset) return null;
+    const rig = buildVbPantographRig();
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.35 });
+    sceneRefs.setupCsmMaterial?.(mat);
+    return { rig, mat };
+  }, [isVbTrainset]);
+  useEffect(
+    () => () => {
+      if (!vbPanto) return;
+      vbPanto.rig.base.dispose();
+      vbPanto.rig.lowerArm.dispose();
+      vbPanto.rig.upperArm.dispose();
+      vbPanto.rig.head.dispose();
+      vbPanto.mat.dispose();
+      sceneRefs.activePantoObj = null;
+      sceneRefs.pantoTouchObj = null;
+    },
+    [vbPanto],
+  );
   // the owner's model for those two coaches, once loaded
   const modelOf = (v) => {
     const m = v && playerCoachRes.byKey[v.variantKey];
@@ -1493,7 +1543,18 @@ export default function Train() {
   const tailLampRef = useRef();
   const exteriorGroup = useRef();
   const light = useRef();
+  const vbPantoFrontRef = useRef();
+  const vbPantoRearRef = useRef();
+  const vbPantoFrontLowerRef = useRef();
+  const vbPantoFrontUpperRef = useRef();
+  const vbPantoFrontHeadRef = useRef();
+  const vbPantoRearLowerRef = useRef();
+  const vbPantoRearUpperRef = useRef();
+  const vbPantoRearHeadRef = useRef();
+  const vbPantoAnim = useRef({ front: 0, rear: 1, lastFront: -1, lastRear: -1, ready: false, frontCar: null, rearCar: null });
+  const vbPantoPose = useRef({});
   const refs = useRef({}); // instanced meshes by name
+  const stationAt = useRef(-1);
   // per-vehicle mesh lists for updateAll, rebuilt when an instanced mesh is added, replaced or removed
   const targets = useRef({ stale: true, meshes: [] });
 
@@ -1502,6 +1563,13 @@ export default function Train() {
     o.position.set(90, 0, 0);
     return o;
   }, []);
+
+  useLayoutEffect(() => {
+    sceneRefs.playerVehicles = playerVehicles;
+    return () => {
+      if (sceneRefs.playerVehicles === playerVehicles) sceneRefs.playerVehicles = null;
+    };
+  }, [playerVehicles]);
 
   useLayoutEffect(() => {
     sceneRefs.locomotive = locoGroup.current;
@@ -1717,13 +1785,16 @@ export default function Train() {
    * stock takes no slots.
    * `force`: rebuild the mesh lists and recompute every pose.
    */
-  function updateAll(force = false) {
+  function updateAll(force = false, delta = 0) {
     const tg = targets.current;
     if (force || tg.stale) buildTargets();
     const d = game.renderDistance;
     const q = qualityRef.current;
     const locoLodM = q?.locoModelLod; // undefined: a loaded GLB loco at any distance (as before)
     const wagonLodM = q?.wagonModelLod;
+    const strips = (envState.nightFx ?? 0) > 0.01;
+    let stripIdx = 0;
+    const stripAll = !q?.cheapMaterials;
     for (const mesh of tg.meshes) if (mesh.userData.packed) mesh.userData.n = 0;
     let glowIdx = 0;
     const lampDirty = { mat: false, col: false };
@@ -1835,6 +1906,9 @@ export default function Train() {
           for (const m of v.procMeshes) pushSlot(m, v.mat, tok, v.ver);
           if (v.extrasMesh) pushSlot(v.extrasMesh, v.mat, tok, v.ver);
         }
+        if (strips && stripIdx < MAX_STRIPS && camD < STRIP_RANGE && !v.van && v.spec?.length && (stripAll || v.isPlayer) && !bridgeAt(centerS, 5)) {
+          setStrip(lamps.strips, stripIdx++, v.mat, v.spec.length, 9.6, TRACK.ballastTop - TRACK.railTop + 0.06);
+        }
         if (!near && inRange) packGear(v, tok);
       }
     }
@@ -1853,6 +1927,79 @@ export default function Train() {
       const coachSpec = lastVehicle.isRearCab ? lastVehicle.spec : COACH_TYPES[lastVehicle.type] || COACH_TYPES.lhb;
       const half = lastVehicle.isRearCab ? locoLength(lastVehicle.model) / 2 : coachSpec.length / 2;
       placeOnMain(rearEndGroup.current, d - (lastVehicle.offset + half), coachSpec);
+    }
+
+    // Place and smoothly animate Vande Bharat Trailer Car pantographs (rear TC raised in F/N, front TC in R)
+    if (vbPanto && vbTcFront) {
+      const anim = vbPantoAnim.current;
+      const frontTarget = game.train.direction === -1 || !vbTcRear ? 1 : 0;
+      const rearTarget = frontTarget === 1 ? 0 : 1;
+      const snap = !anim.ready || anim.frontCar !== vbTcFront || anim.rearCar !== vbTcRear;
+      if (snap) {
+        anim.ready = true;
+        anim.frontCar = vbTcFront;
+        anim.rearCar = vbTcRear;
+        anim.front = frontTarget;
+        anim.rear = rearTarget;
+        anim.lastFront = -1;
+        anim.lastRear = -1;
+      } else {
+        const prevFront = anim.front;
+        const prevRear = anim.rear;
+        anim.front = stepPantoLift(anim.front, frontTarget, delta);
+        anim.rear = stepPantoLift(anim.rear, rearTarget, delta);
+        if (frontTarget === 1 && prevFront < VB_PANTO_ARC_THRESHOLD && anim.front >= VB_PANTO_ARC_THRESHOLD) {
+          sceneRefs.pantoTouchObj = vbPantoFrontHeadRef.current;
+          sceneRefs.pantoTouchSeq = (sceneRefs.pantoTouchSeq ?? 0) + 1;
+        }
+        if (rearTarget === 1 && vbTcRear && prevRear < VB_PANTO_ARC_THRESHOLD && anim.rear >= VB_PANTO_ARC_THRESHOLD) {
+          sceneRefs.pantoTouchObj = vbPantoRearHeadRef.current;
+          sceneRefs.pantoTouchSeq = (sceneRefs.pantoTouchSeq ?? 0) + 1;
+        }
+      }
+
+      const rig = vbPanto.rig;
+      const poseOut = vbPantoPose.current;
+      const syncPanto = (grp, v, lower, upper, head, lift, lastLift) => {
+        if (!grp) return lastLift;
+        if (!v?.mat) {
+          grp.visible = false;
+          return lastLift;
+        }
+        grp.visible = true;
+        if (grp.userData.poseVer !== v.ver) {
+          grp.userData.poseVer = v.ver;
+          grp.matrix.fromArray(v.mat);
+          grp.matrixWorldNeedsUpdate = true;
+        }
+        if (Math.abs(lift - lastLift) > 1e-5) {
+          solveVbPantoRig(lift, rig, poseOut);
+          if (lower) lower.rotation.z = poseOut.lowerAngle;
+          if (upper) {
+            upper.position.set(poseOut.kneeX, poseOut.kneeY, 0);
+            upper.rotation.z = poseOut.upperAngle;
+          }
+          if (head) head.position.set(poseOut.headX, poseOut.headY, 0);
+          return lift;
+        }
+        return lastLift;
+      };
+
+      anim.lastFront = syncPanto(vbPantoFrontRef.current, vbTcFront, vbPantoFrontLowerRef.current, vbPantoFrontUpperRef.current, vbPantoFrontHeadRef.current, anim.front, anim.lastFront);
+      anim.lastRear = syncPanto(vbPantoRearRef.current, vbTcRear, vbPantoRearLowerRef.current, vbPantoRearUpperRef.current, vbPantoRearHeadRef.current, anim.rear, anim.lastRear);
+
+      // Only allow OHE contact sparks when the active pantograph is seated against the 5.50 m wire
+      if (frontTarget === 1 && anim.front >= VB_PANTO_ARC_THRESHOLD) sceneRefs.activePantoObj = vbPantoFrontHeadRef.current;
+      else if (rearTarget === 1 && vbTcRear && anim.rear >= VB_PANTO_ARC_THRESHOLD) sceneRefs.activePantoObj = vbPantoRearHeadRef.current;
+      else sceneRefs.activePantoObj = null;
+    } else if (sceneRefs.activePantoObj) {
+      sceneRefs.activePantoObj = null;
+    }
+
+    if (strips || lamps.strips.count) {
+      lamps.strips.count = stripIdx;
+      lamps.strips.visible = stripIdx > 0;
+      if (stripIdx > 0) lamps.strips.instanceMatrix.needsUpdate = true;
     }
 
     const nextGlowCount = lit ? glowIdx : 0;
@@ -1883,6 +2030,9 @@ export default function Train() {
     }
   }
 
+  // its own materials: clear non-glowing window glass at night + warm saloon lamps on walls/berths
+  const soloMats = useMemo(() => soloMaterials({ lit: !!soloModel }), [soloModel]);
+  useEffect(() => () => soloMats.dispose(), [soloMats]);
   // from inside the owner's model, the tinted glass reads lighter (as through the real windows)
   const insideGlass = useMemo(() => insideCoach?.parts.find((p) => p.material.transparent)?.material ?? null, [insideCoach]);
 
@@ -1900,7 +2050,7 @@ export default function Train() {
     const isDoor = mode === 'door' && isPlaying;
     if (doorGroup.current) doorGroup.current.visible = isDoor && !mv.door; // classic doorway frame
     if (soloCoachGroup.current) soloCoachGroup.current.visible = (isDoor && mv.door) || (isInterior && mv.interior);
-    updateAll(false);
+    updateAll(false, delta);
     updateBoardingDoors(delta, isPlaying, isCab);
     updateBoardingWalkers(state.clock.elapsedTime);
     // the door you stand in swings open when you get there (LHB and ICF inward; Vande Bharat slides)
@@ -1914,10 +2064,12 @@ export default function Train() {
       doorPivot.current.position.set(slide.along * (1 - (1 - along) ** 3), 0, slide.plug * (1 - (1 - plug) ** 2));
     } else if (doorPivot.current) doorPivot.current.rotation.y = MODEL_LAYOUTS[playerCoachType].swingDeg * (Math.PI / 180) * (1 - (1 - mv.doorOpen) ** 3);
     // from inside the owner's model, the tinted glass reads lighter (as through the real windows)
-    const glass = insideGlass;
-    if (glass) {
-      glass.userData.baseOpacity ??= glass.opacity;
-      glass.opacity = glass.userData.baseOpacity * (isInterior && mv.interior ? 0.45 : 1);
+    const soloAlpha = isInterior && mv.interior ? 0.45 : 1;
+    if (soloMats.glass.length) {
+      for (const gm of soloMats.glass) gm.opacity = (gm.userData.baseOpacity ?? gm.opacity) * soloAlpha;
+    } else if (insideGlass) {
+      insideGlass.userData.baseOpacity ??= insideGlass.opacity;
+      insideGlass.opacity = insideGlass.userData.baseOpacity * soloAlpha;
     }
     // retro-reflective X and LV board light up in headlights / station lights at night
     assets.reflectMat.emissiveIntensity = 0.12 + 0.55 * envState.lamps * envState.night;
@@ -1969,6 +2121,16 @@ export default function Train() {
     const flash = Math.sin(state.clock.getElapsedTime() * 7.85) > 0.15;
     if (tailLampRef.current) tailLampRef.current.material.emissiveIntensity = flash ? 3.5 : 0.05;
     const dark = envState.lamps;
+    const nfx = envState.nightFx ?? 0;
+    if (nfx > 0 && state.clock.elapsedTime - stationAt.current > 1) {
+      stationAt.current = state.clock.elapsedTime;
+      pickStation(game.renderDistance);
+    }
+    headBeam.on.value = game.headlight ? nfx * (1 + 0.6 * (envState.rain ?? 0)) : 0;
+    if (headBeam.on.value > 0 && light.current) {
+      headBeam.pos.value.setFromMatrixPosition(light.current.matrixWorld);
+      headBeam.dir.value.setFromMatrixPosition(lightTarget.matrixWorld).sub(headBeam.pos.value).normalize();
+    }
     // hand-driven glows: a material at zero intensity is skipped by the renderer altogether
     const tailI = flash ? 0.35 + 1.3 * dark : 0;
     lamps.tail.material.uniforms.uIntensity.value = tailI;
@@ -1981,6 +2143,7 @@ export default function Train() {
     // The beam is a scattering effect: strongest in fog/rain, subtle on clear nights
     const scatter = Math.min(1, envState.night * 0.45 + (1 - envState.sunVisible) * 0.8 * (0.35 + 0.65 * dark));
     lamps.beam.material.uniforms.uIntensity.value = hl * scatter * (isCab ? 0.35 : 0.6);
+    lamps.beam.material.uniforms.uFromLamp.value = isCab ? 0 : nfx;
     lamps.beam.visible = hl * scatter > 0.01;
   }, FRAME_PRIORITY_TRAIN);
 
@@ -2015,12 +2178,12 @@ export default function Train() {
 
   // Tag non-instanced player train shadow casters with layer 1 for `shadowMode === 'train'`
   useLayoutEffect(() => {
-    for (const g of [locoGroup.current, coachInteriorGroup.current, soloCoachGroup.current, rearEndGroup.current]) {
+    for (const g of [locoGroup.current, coachInteriorGroup.current, soloCoachGroup.current, rearEndGroup.current, vbPantoFrontRef.current, vbPantoRearRef.current]) {
       g?.traverse((o) => {
         if (o.isMesh && o.castShadow) o.layers.enable(1);
       });
     }
-  }, [playerLocoRes, locoShadowGeo, soloModel, passengers, modelPassengers, lastVehicleType]);
+  }, [playerLocoRes, locoShadowGeo, soloModel, passengers, modelPassengers, lastVehicleType, vbPanto]);
 
   const nLocoAll = counts.locos.length;
   const nLhb = counts.lhbCoaches.length;
@@ -2090,15 +2253,15 @@ export default function Train() {
         {soloModel && (
           <>
             {soloModel.inside.fixed.map((p, k) => (
-              <mesh key={`f${k}`} geometry={p.geometry} material={p.material} receiveShadow renderOrder={opaqueOrder(p.material, ORDER_INSIDE)} />
+              <mesh key={`f${k}`} geometry={p.geometry} material={soloMats.of(p.material)} receiveShadow renderOrder={opaqueOrder(p.material, ORDER_INSIDE)} />
             ))}
             {soloModel.interiorParts?.map((p, k) => (
-              <mesh key={`i${k}`} geometry={p.geometry} material={p.material} receiveShadow renderOrder={opaqueOrder(p.material, ORDER_INSIDE)} />
+              <mesh key={`i${k}`} geometry={p.geometry} material={soloMats.of(p.material)} receiveShadow renderOrder={opaqueOrder(p.material, ORDER_INSIDE)} />
             ))}
             <mesh geometry={soloModel.shadowOnly.geometry} material={soloModel.shadowOnly.material} castShadow />
             <group ref={doorPivot} position={soloModel.inside.hinge}>
               {soloModel.inside.door.map((p, k) => (
-                <mesh key={`d${k}`} geometry={p.geometry} material={p.material} position={soloModel.inside.hinge.map((v) => -v)} receiveShadow renderOrder={opaqueOrder(p.material, ORDER_INSIDE)} />
+                <mesh key={`d${k}`} geometry={p.geometry} material={soloMats.of(p.material, true)} position={soloModel.inside.hinge.map((v) => -v)} receiveShadow renderOrder={opaqueOrder(p.material, ORDER_INSIDE)} />
               ))}
             </group>
           </>
@@ -2124,6 +2287,27 @@ export default function Train() {
       </group>
 
       <primitive object={lamps.others} />
+      <primitive object={lamps.strips} />
+
+      {/* Vande Bharat Trailer Car articulated roof pantographs (TC1 car 2 + TC2 car 7; rear raised in F/N, front in R) */}
+      {vbPanto && (
+        <>
+          <group ref={vbPantoFrontRef} visible={false} matrixAutoUpdate={false}>
+            <mesh geometry={vbPanto.rig.base} material={vbPanto.mat} castShadow receiveShadow renderOrder={T} />
+            <mesh ref={vbPantoFrontLowerRef} position={[vbPanto.rig.pivotX, vbPanto.rig.pivotY, 0]} geometry={vbPanto.rig.lowerArm} material={vbPanto.mat} castShadow receiveShadow renderOrder={T} />
+            <mesh ref={vbPantoFrontUpperRef} geometry={vbPanto.rig.upperArm} material={vbPanto.mat} castShadow receiveShadow renderOrder={T} />
+            <mesh ref={vbPantoFrontHeadRef} userData={{ yawFlip: 1 }} geometry={vbPanto.rig.head} material={vbPanto.mat} castShadow receiveShadow renderOrder={T} />
+          </group>
+          <group ref={vbPantoRearRef} visible={false} matrixAutoUpdate={false}>
+            <group rotation={[0, Math.PI, 0]}>
+              <mesh geometry={vbPanto.rig.base} material={vbPanto.mat} castShadow receiveShadow renderOrder={T} />
+              <mesh ref={vbPantoRearLowerRef} position={[vbPanto.rig.pivotX, vbPanto.rig.pivotY, 0]} geometry={vbPanto.rig.lowerArm} material={vbPanto.mat} castShadow receiveShadow renderOrder={T} />
+              <mesh ref={vbPantoRearUpperRef} geometry={vbPanto.rig.upperArm} material={vbPanto.mat} castShadow receiveShadow renderOrder={T} />
+              <mesh ref={vbPantoRearHeadRef} userData={{ yawFlip: -1 }} geometry={vbPanto.rig.head} material={vbPanto.mat} castShadow receiveShadow renderOrder={T} />
+            </group>
+          </group>
+        </>
+      )}
 
       {/* Instanced meshes for all other locomotives (AI + parked): the GLB body (packed: near the
           camera only with preset locoModelLod) and the procedural body (before the GLB loads, or beyond) */}
@@ -2149,7 +2333,7 @@ export default function Train() {
           <instancedMesh
             key={`${variant}${g}${k}`}
             ref={register(`cv_${variant}${g}_${k}`, true)}
-            args={[p.geometry, p.material, n]}
+            args={[p.geometry, litAtStations(p.material), n]}
             castShadow={!parked && (g === '' || p.shadowOnly)}
             receiveShadow={!p.shadowOnly}
             renderOrder={opaqueOrder(p.material, T)}

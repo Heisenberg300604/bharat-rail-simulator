@@ -12,6 +12,7 @@
 //   client.dispose();
 import { buildRouteCacheKey, decodeCellFromDisk, encodeCellForDisk, smartRouteCache } from '../smartCache.js';
 import { isTauri, readDiskCacheBytes, writeDiskCacheBytes } from '../../../desktop/tauriBridge.js';
+import { loadRoutePackManifest, packHasKind, packMatchesRequest, readRoutePackChunk } from '../routePackLoader.js';
 
 function abortError(message = 'World generation request cancelled') {
   const err = new Error(message);
@@ -51,7 +52,13 @@ export function createWorldGenClient(options = {}) {
   let useFallback = forceSync;
   const cache = options.cache === false ? null : (options.cache ?? smartRouteCache);
   const useDiskCache = options.diskCache !== false && !!cache && isTauri();
+  const useRoutePacks = options.routePacks === true || (options.routePacks !== false && typeof window !== 'undefined' && typeof globalThis.fetch === 'function');
   let activeCacheKey = null;
+  let activeRouteId = null;
+  let activePackReady = false;
+  let activePackMeta = null;
+  let packMetaPromise = null;
+  const pendingPack = new Set(); // cancellable route-pack lookups
   let disposed = false;
   let nextId = 1;
   let epoch = 0;
@@ -260,12 +267,20 @@ export function createWorldGenClient(options = {}) {
   spawnWorker();
 
   function cancelAll(reason = 'Cancelled all requests') {
+    for (const entry of pendingPack) cancelEntry(entry, reason);
+    pendingPack.clear();
     for (const entry of inFlight.values()) cancelEntry(entry, reason);
     inFlight.clear();
     for (const entry of queued.splice(0)) cancelEntry(entry, reason);
   }
 
   function cancelCell(kind, cellIndex) {
+    for (const entry of [...pendingPack]) {
+      if (entry.kind === kind && entry.cellIndex === cellIndex) {
+        pendingPack.delete(entry);
+        cancelEntry(entry, `Cancelled ${kind} cell ${cellIndex}`);
+      }
+    }
     for (let i = queued.length - 1; i >= 0; i--) {
       const entry = queued[i];
       if (entry.kind === kind && entry.cellIndex === cellIndex) {
@@ -292,6 +307,22 @@ export function createWorldGenClient(options = {}) {
 
     const cleanDef = plainRouteDef(routeDef);
     activeCacheKey = cache ? buildRouteCacheKey(cleanDef, quality, settings) : null;
+    activeRouteId = typeof cleanDef === 'string' ? cleanDef : cleanDef?.id ?? null;
+    activePackReady = false;
+    activePackMeta = null;
+    packMetaPromise = null;
+    if (useRoutePacks && activeRouteId) {
+      const targetId = activeRouteId;
+      packMetaPromise = loadRoutePackManifest()
+        .then((manifest) => {
+          if (disposed || epoch !== initEpoch) return false;
+          const meta = manifest?.routes?.[targetId];
+          activePackMeta = meta ?? null;
+          activePackReady = packMatchesRequest(meta, quality, settings);
+          return activePackReady;
+        })
+        .catch(() => false);
+    }
     lastInit = { routeDef: cleanDef, quality, settings };
     const id = nextId++;
 
@@ -346,9 +377,9 @@ export function createWorldGenClient(options = {}) {
       flushQueue();
     };
 
-    if (useDiskCache && activeCacheKey) {
-      const rk = activeCacheKey;
-      return new Promise((resolve, reject) => {
+    const afterPackCheck = (resolve, reject) => {
+      if (useDiskCache && activeCacheKey) {
+        const rk = activeCacheKey;
         readDiskCacheBytes(rk, `${kind}_${cellIndex}`).then((raw) => {
           if (disposed || epoch !== currentEpoch) {
             reject(abortError('Superseded during disk cache lookup'));
@@ -368,10 +399,60 @@ export function createWorldGenClient(options = {}) {
           }
           dispatchGenerate(resolve, reject);
         });
+        return;
+      }
+      dispatchGenerate(resolve, reject);
+    };
+
+    if (useRoutePacks && activeRouteId && packMetaPromise) {
+      const rk = activeCacheKey;
+      const rid = activeRouteId;
+      return new Promise((resolve, reject) => {
+        const token = { id, kind, cellIndex, cancelled: false, reject };
+        pendingPack.add(token);
+        const doneResolve = (val) => {
+          pendingPack.delete(token);
+          if (!token.cancelled) resolve(val);
+        };
+        const doneReject = (err) => {
+          pendingPack.delete(token);
+          if (!token.cancelled) reject(err);
+        };
+        packMetaPromise
+          .then((canReadPack) => {
+            if (token.cancelled || disposed || epoch !== currentEpoch) {
+              doneReject(abortError('Superseded during route-pack lookup'));
+              return null;
+            }
+            if (!canReadPack || !activePackReady || !packHasKind(activePackMeta, kind)) {
+              pendingPack.delete(token);
+              afterPackCheck(resolve, reject);
+              return null;
+            }
+            return readRoutePackChunk(rid, kind, cellIndex).then((decoded) => {
+              if (token.cancelled || disposed || epoch !== currentEpoch) {
+                doneReject(abortError('Superseded during route-pack read'));
+                return;
+              }
+              if (decoded != null) {
+                if (rk) cache?.setCell(rk, kind, cellIndex, decoded);
+                doneResolve(decoded);
+                return;
+              }
+              pendingPack.delete(token);
+              afterPackCheck(resolve, reject);
+            });
+          })
+          .catch(() => {
+            if (!token.cancelled && !disposed && epoch === currentEpoch) {
+              pendingPack.delete(token);
+              afterPackCheck(resolve, reject);
+            }
+          });
       });
     }
 
-    return new Promise(dispatchGenerate);
+    return new Promise(afterPackCheck);
   }
 
   function dispose() {

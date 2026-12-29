@@ -2,12 +2,22 @@ import { useEffect, useState } from 'react';
 import appIcon from '../../src-tauri/icons/icon.png';
 import loadingBg from '../assets/loading-bg.webm';
 
+const LOADING_STEPS = [
+  'Laying 52 kg/m broad-gauge rails · पटरी बिछ रही है…',
+  'Energizing 25 kV AC catenary · 25 केवी ओवरहेड लाइन सक्रिय…',
+  'Coupling rake in the yard · यार्ड में कोच जोड़े जा रहे हैं…',
+  'Checking A9 air-brake pressure · ए9 ब्रेक प्रेशर की जांच…',
+  'Verifying MACLS signals · सिग्नलिंग की पुष्टि जारी…',
+  'Line clear — ready to depart · लाइन क्लियर, प्रस्थान हेतु तैयार!',
+];
+
 /**
  * `intro`: true on first app boot — plays 10s sequence: Logo zoom -> Game Name -> pre-baked 3D Track + Buildings video -> fade out.
  * `leaving`: loading & intro are done and the screen is fading off the new scene.
  */
 export default function LoadingScreen({ leaving = false, fadeMs = 1200, intro = false, onIntroReady }) {
   const [stage, setStage] = useState(intro ? 'logo' : 'track');
+  const [stepIdx, setStepIdx] = useState(0);
 
   useEffect(() => {
     if (!intro) return;
@@ -20,6 +30,12 @@ export default function LoadingScreen({ leaving = false, fadeMs = 1200, intro = 
       clearTimeout(tReady);
     };
   }, [intro, onIntroReady]);
+
+  useEffect(() => {
+    if (leaving) return undefined;
+    const id = setInterval(() => setStepIdx((i) => Math.min(LOADING_STEPS.length - 1, i + 1)), 1200);
+    return () => clearInterval(id);
+  }, [leaving]);
 
   const showTrack = stage === 'track';
   const showTitle = stage === 'title' || stage === 'track';
@@ -52,7 +68,7 @@ export default function LoadingScreen({ leaving = false, fadeMs = 1200, intro = 
 
       <div className={`loading-corner-spinner ${showTrack ? 'is-visible' : ''}`}>
         <span className="loading-spinner-ring" aria-hidden="true" />
-        <span>Loading</span>
+        <span>{LOADING_STEPS[stepIdx]}</span>
       </div>
     </div>
   );

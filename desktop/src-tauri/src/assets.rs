@@ -1,5 +1,5 @@
-//! The `brs` URI scheme: serves the game's models and audio from
-//! `<resource_dir>/assets/`. WebView2 sees it as `http://brs.localhost/...`.
+//! The `brs` URI scheme: serves the game's models, audio, and `.bin` route packs from
+//! `<resource_dir>/game_data/`. WebView2 sees it as `http://brs.localhost/...`.
 
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
@@ -128,6 +128,7 @@ pub fn content_type(path: &Path) -> &'static str {
         "wav" => "audio/wav",
         "ogg" => "audio/ogg",
         "json" => "application/json",
+        "bin" => "application/octet-stream",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
         "webp" => "image/webp",
@@ -341,6 +342,7 @@ mod tests {
         assert_eq!(content_type(Path::new("a/horn.FLAC")), "audio/flac");
         assert_eq!(content_type(Path::new("a/x.mp3")), "audio/mpeg");
         assert_eq!(content_type(Path::new("a/sounds.json")), "application/json");
+        assert_eq!(content_type(Path::new("a/ndls-gzb.bin")), "application/octet-stream");
         assert_eq!(content_type(Path::new("a/tex.webp")), "image/webp");
         assert_eq!(content_type(Path::new("a/unknown")), "application/octet-stream");
     }

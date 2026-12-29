@@ -153,6 +153,8 @@ export function computeEnvironment(timeKey, weatherKey, qualityFogFar = 1500, li
     // fog amount (adhesion, GR 9.02) and cloud cover (sky); fixed presets: fog is all or nothing, no clouds
     fog: dynamic ? w.fog : weatherKey === 'fog' ? 1 : 0,
     cloud: dynamic ? w.cloud : 0,
+    // Realistic night (env.nightFx): 0 by day/evening, 1 at full night (cleared on Classic/Ultra Low by Atmosphere)
+    nightFx: Math.min(1, Math.max(0, t.night * 2 - 1)),
   };
 }
 
@@ -196,7 +198,7 @@ export function blendEnvironment(target, k) {
     const d = Math.abs(c.r - target[key].r) + Math.abs(c.g - target[key].g) + Math.abs(c.b - target[key].b);
     if (d > 2e-3) moving = true;
   };
-  for (const key of ['sunIntensity', 'hemiIntensity', 'fogNear', 'fogFar', 'sunVisible', 'night', 'lamps', 'exposure', 'stars', 'envIntensity', 'rain', 'halo', 'fog', 'cloud'])
+  for (const key of ['sunIntensity', 'hemiIntensity', 'fogNear', 'fogFar', 'sunVisible', 'night', 'nightFx', 'lamps', 'exposure', 'stars', 'envIntensity', 'rain', 'halo', 'fog', 'cloud'])
     num(key);
   for (const key of ['sunColor', 'hemiSky', 'hemiGround', 'horizon', 'zenith', 'fogColor', 'sunGlow']) col(key);
   envState.sunDir.lerp(target.sunDir, k).normalize();

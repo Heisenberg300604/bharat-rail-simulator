@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNearTreeGeometries, buildOpaqueGrassClumpGeometry } from './models/plants.js';
+import { buildNearTreeGeometries, buildOpaqueGrassClumpGeometry, buildGrassCardClumpGeometry } from './models/plants.js';
 import { encodeHeight16, decodeHeight16, wrapRingRow, S_ROWS } from './corridorGrassMath.js';
 
 test('buildNearTreeGeometries: round, tall, palm have valid draw ranges, finite normals, and aCanopyDepth in [0, 1]', () => {
@@ -41,6 +41,22 @@ test('buildOpaqueGrassClumpGeometry: <= 32 triangles, finite positions/normals, 
   for (let i = 0; i < bladeT.length; i++) {
     assert.ok(bladeT[i] >= 0 && bladeT[i] <= 1, `aBladeT[${i}] in [0, 1]`);
   }
+  geo.dispose();
+});
+
+test('buildGrassCardClumpGeometry: 16 triangles, valid uv + finite normals, aBladeT in [0, 1]', () => {
+  const geo = buildGrassCardClumpGeometry(29);
+  assert.equal(geo.index.count / 3, 16, 'expected 4 curved cards × 4 tris = 16 tris');
+  const pos = geo.attributes.position.array;
+  const norm = geo.attributes.normal.array;
+  const uv = geo.attributes.uv.array;
+  const bladeT = geo.attributes.aBladeT.array;
+  for (let i = 0; i < pos.length; i++) {
+    assert.ok(Number.isFinite(pos[i]), `pos[${i}] finite`);
+    assert.ok(Number.isFinite(norm[i]), `norm[${i}] finite`);
+  }
+  for (let i = 0; i < uv.length; i++) assert.ok(uv[i] >= 0 && uv[i] <= 1, `uv[${i}] in [0, 1]`);
+  for (let i = 0; i < bladeT.length; i++) assert.ok(bladeT[i] >= 0 && bladeT[i] <= 1, `aBladeT[${i}] in [0, 1]`);
   geo.dispose();
 });
 

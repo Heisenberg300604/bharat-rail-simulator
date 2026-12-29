@@ -1,0 +1,7 @@
+vb-cab-orange.glb — Vande Bharat driving car, orange and grey (Bharat Rail Simulator)
+
+Original model made for this project in Blender 5.3 from Python generator scripts
+(incoming-models/vb-orange/, on top of vb-cab/ and vb-mid/). Photographs were studied by eye only; none is copied or shipped.
+No third-party geometry, textures or other assets. Same terms as the rest of the project.
+The lettering, lion badge and round emblem are generic drawings, and the number 260101 is fictional.
+Details: docs/ASSET_CREDITS.md, section "Orange Vande Bharat".

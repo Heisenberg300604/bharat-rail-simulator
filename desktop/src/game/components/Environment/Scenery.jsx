@@ -18,8 +18,8 @@ import ChunkedMeshes, { createMeshCells } from '../../world/ChunkedMeshes.jsx';
 import { SCENERY_CELL_M, paletteFor } from '../../world/sceneryGen.js';
 import { RICH_CELL, setRichPeopleCell, deleteRichPeopleCell, clearRichPeople } from '../../world/richScenery.js';
 import { kitGeometryFromRaw } from '../../world/kit.js';
-import { makeSceneryAtlas, makeKitMaterial, makeVolumetricTreeMaterial, volumetricSunDir, volumetricSunColor, kitGlow } from '../../world/sceneryAtlas.js';
-import { applyWindSway, buildNearTreeGeometries } from '../../world/models/plants.js';
+import { makeSceneryAtlas, makeKitMaterial, makeVolumetricTreeMaterial, volumetricSunDir, volumetricSunColor, kitGlow, kitNight, WINDOW_NIGHT } from '../../world/sceneryAtlas.js';
+import { applyWindSway, buildNearTreeGeometries, buildTreeImpostorGeometry } from '../../world/models/plants.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { createWorldStreamer } from '../../world/worldStreamer.js';
@@ -79,6 +79,7 @@ function makeBuildingMaterial(cheap = false) {
   const mat = litMaterial({ map, roughness: 0.95 }, cheap);
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uWindowGlow = windowGlow;
+    shader.uniforms.uKitNight = kitNight;
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -108,6 +109,8 @@ function makeBuildingMaterial(cheap = false) {
         '#include <common>',
         `#include <common>
         uniform float uWindowGlow;
+        uniform float uKitNight;
+        ${WINDOW_NIGHT}
         varying vec2 vWinUv;
         varying float vRoof;
         varying float vSeed;`,
@@ -122,7 +125,7 @@ function makeBuildingMaterial(cheap = false) {
           float h = fract(sin(dot(cellId + vSeed * 57.0, vec2(12.9898, 78.233))) * 43758.5453);
           float lit = step(0.55, h);
           vec3 warm = mix(vec3(1.0, 0.72, 0.38), vec3(0.8, 0.92, 1.0), step(0.82, h));
-          totalEmissiveRadiance += warm * inWin * lit * uWindowGlow * (1.0 - vRoof) * (0.7 + 0.6 * fract(h * 13.7));
+          totalEmissiveRadiance += mix(warm * (0.7 + 0.6 * fract(h * 13.7)), nightWindow(h, f), uKitNight) * inWin * lit * uWindowGlow * (1.0 - vRoof);
         }`,
       );
   };
@@ -246,6 +249,7 @@ export default function Scenery() {
       onEnvironmentChange((env) => {
         windowGlow.value = 1.4 * env.lamps * env.night;
         kitGlow.value = 1.4 * env.lamps * env.night;
+        kitNight.value = env.nightFx ?? 0;
         if (env.sunDir) volumetricSunDir.value.copy(env.sunDir);
         if (env.sunColor) volumetricSunColor.value.set(env.sunColor);
       }),
@@ -466,14 +470,32 @@ export default function Scenery() {
 
   const far = quality.sceneryDistance;
   const nearTreeMaxDist = Math.min(quality.detailDistance, 600);
+  const useLod2Impostor = !!quality.foliageLod2 && (quality.fogFar ?? 1500) <= 1000;
+  const impostorGeos = useMemo(() => {
+    if (!useLod2Impostor) return null;
+    return {
+      round: buildTreeImpostorGeometry(7.2, 5.8),
+      tall: buildTreeImpostorGeometry(11.0, 3.6),
+      palm: buildTreeImpostorGeometry(11.5, 5.0),
+    };
+  }, [useLod2Impostor]);
+  useEffect(
+    () => () => {
+      if (!impostorGeos) return;
+      impostorGeos.round.dispose();
+      impostorGeos.tall.dispose();
+      impostorGeos.palm.dispose();
+    },
+    [impostorGeos],
+  );
 
   return (
     <group>
       <StreamedInstances pool={pools.fields} geometry={assets.unitBox} material={rough.fieldMat} maxDistance={far} receiveShadow />
       <StreamedInstances pool={pools.ponds} geometry={assets.disc} material={assets.pondMat} maxDistance={far} />
-      <StreamedInstances pool={pools.roundTrees} geometry={assets.roundTree} material={rough.treeMat} maxDistance={far} />
-      <StreamedInstances pool={pools.tallTrees} geometry={assets.tallTree} material={rough.treeMat} maxDistance={far} />
-      <StreamedInstances pool={pools.palms} geometry={assets.palm} material={rough.treeMat} maxDistance={far} />
+      <StreamedInstances pool={pools.roundTrees} geometry={impostorGeos ? impostorGeos.round : assets.roundTree} material={rough.treeMat} maxDistance={far} />
+      <StreamedInstances pool={pools.tallTrees} geometry={impostorGeos ? impostorGeos.tall : assets.tallTree} material={rough.treeMat} maxDistance={far} />
+      <StreamedInstances pool={pools.palms} geometry={impostorGeos ? impostorGeos.palm : assets.palm} material={rough.treeMat} maxDistance={far} />
       <StreamedInstances pool={pools.rocks} geometry={assets.rock} material={rough.rockMat} maxDistance={far} />
       <StreamedInstances pool={pools.buildings} geometry={assets.unitBox} material={rough.buildingMat} maxDistance={far} />
       <StreamedInstances pool={pools.tanks} geometry={assets.tank} material={assets.tankMat} maxDistance={quality.detailDistance} />

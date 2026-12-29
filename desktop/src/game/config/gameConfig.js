@@ -158,6 +158,8 @@ export const LOCOMOTIVES = {
     livery: 'wdm3d',
     length: 18.65, // model scaled to the real 18,650 mm over buffers
     ownRunningGear: true, // the model has its own bogies and wheels
+    sound: 'diesel', // ALCO engine sound & smoke (simulation/dieselEngine.js)
+    exhaust: [-3.07, 4.32, 0], // top of the model's exhaust stack (vehicle frame)
     horn: null,
     // Co-Co, 117 t, 378.6 kN starting TE, 3,300 hp, 120 km/h, no dynamic brake modelled
     physics: { loco: { massT: 117, rotFactor: 1.15, axles: 6 }, startingTE_kN: 378.6, power_kW: 2460, regenMax_kN: 0, locoMaxKmh: 120, teRamp_kNps: 30 },
@@ -191,6 +193,19 @@ export const LOCOMOTIVES = {
     physics: { loco: { massT: 108, rotFactor: 1.08, axles: 16 }, startingTE_kN: 175, power_kW: 3360, regenMax_kN: 160, locoMaxKmh: 160, teRamp_kNps: 80 },
   },
 };
+// Orange (saffron-grey) Vande Bharat set: same figures, its own bodies (vb-cab-orange.glb / vb-mid-orange.glb)
+LOCOMOTIVES.vbOrange = {
+  ...LOCOMOTIVES.vb,
+  label: 'Vande Bharat (orange) · 8-car trainset',
+  model: 'vb-cab-orange.glb',
+  lamps: {
+    head: [9.85, 3.88, 0],
+    markers: [[10.97, 2.23, 1.11], [10.97, 2.23, -1.11]],
+    tails: [[11.14, 2.02, 1.05], [11.14, 2.02, -1.05]],
+  },
+  trainset: 'vandeBharatOrange',
+  livery: 'vandeBharatOrange',
+};
 
 /**
  * What the player's locomotive hauls (the "Coaches" picker). `massT` is per
@@ -218,6 +233,7 @@ export const CONSISTS = {
   // new, additive: the 8-car Vande Bharat set = `vb` (front driving car) + 6 chair cars + `rearCab` turned
   // round. massT 14.67: the 88 t of non-motor cars spread over the 6 middle cars (see LOCOMOTIVES.vb).
   vandeBharat: { label: 'Vande Bharat chair cars (white & blue)', type: 'vb', livery: 'vandeBharat', count: 6, massT: 14.67, passenger: true, loco: 'vb', rearCab: 'vb', isNew: true, noDoorView: true },
+  vandeBharatOrange: { label: 'Vande Bharat chair cars (orange & grey)', type: 'vb', livery: 'vandeBharatOrange', count: 6, massT: 14.67, passenger: true, loco: 'vbOrange', rearCab: 'vbOrange', isNew: true, noDoorView: true },
 };
 
 /**
@@ -484,6 +500,7 @@ export const COACH_MODELS = {
   // interiorFile: the saloon for the Coach/Door cameras (always on the model, whatever the `interior` setting), fetched
   // the first time one of those cameras is used with this rake (CDN budget); same frame as `file`
   'vb-white': { file: 'vb-mid.glb', treadDrop: 0.028, interiorFile: 'vb-mid-interior.glb' },
+  'vb-orange': { file: 'vb-mid-orange.glb', treadDrop: 0.028, interiorFile: 'vb-mid-interior.glb' },
 };
 // The GLB body (tens of thousands of triangles) is drawn only for coaches this close to the
 // camera; further away the procedural body (a few hundred) stands in. Every ICF in the world
@@ -524,6 +541,8 @@ export const COACH_DOORS = {
   vb: { xs: [10.73, -10.73], w: 1.01, y0: 1.15, y1: 3.4, z: 1.633, style: 'slide', plug: 0.065, along: 1.03 },
   // the Vande Bharat driving car: one passenger door per side, behind the cab (its rear end)
   vbCab: { xs: [-10.73], w: 1.01, y0: 1.15, y1: 3.4, z: 1.633, style: 'slide', plug: 0.065, along: 1.03, paint: '#0a2e7a' },
+  vbOrange: { xs: [10.73, -10.73], w: 1.01, y0: 1.15, y1: 3.32, z: 1.633, style: 'slide', plug: 0.065, along: 1.03 },
+  vbOrangeCab: { xs: [-10.73], w: 1.01, y0: 1.15, y1: 3.32, z: 1.633, style: 'slide', plug: 0.065, along: 1.03 },
 };
 
 export const LIVERIES = {
@@ -534,6 +553,7 @@ export const LIVERIES = {
   lhb: { paint: '#d8262b', paint2: '#b9bdc1' }, // standard red-grey LHB scheme
   lhbBlue: { paint: '#3a8ee2', paint2: '#bcc1c6' }, // sky blue over grey (Shatabdi/Gatimaan LHB chair cars; owner's photo 2026-11-21)
   vandeBharat: { paint: '#0a2e7a', paint2: '#eaecef' }, // Vande Bharat: royal blue bands on off-white (procedural stand-in)
+  vandeBharatOrange: { paint: '#ec6a1e', paint2: '#26282e' }, // orange set: orange on charcoal (stand-in)
   tejas: { paint: '#f6a326', paint2: '#ec7a1b' }, // golden orange (procedural stand-in beyond the LOD distance)
   duronto: { paint: '#9cbd3a', paint2: '#b9bcbe' }, // meadow green-yellow over a grey foot (stand-in)
   humsafar: { paint: '#27b2d3', paint2: '#ec9a35' }, // turquoise body, orange/yellow foot (procedural stand-in beyond the LOD distance)
@@ -640,8 +660,21 @@ export const QUALITY_PRESETS = {
     grassFadeStart: 0,
     grassFadeEnd: 0,
     grassSlipstream: false,
+    grassCards: false,
     envRebake: false,
     lruCells: 6,
+    csmCascades: 0,
+    csmMaxFar: 0,
+    foliageLod2: true,
+    dynamicProbe: 0,
+    planarWater: false,
+    ssr: 'off',
+    ssrSteps: 0,
+    volumetricSmoke: 'off',
+    heatHaze: 'off',
+    motionBlur: 'off',
+    motionBlurTaps: 0,
+    electricSparks: 'off',
   },
   low: {
     label: 'Low (integrated GPUs)',
@@ -683,8 +716,21 @@ export const QUALITY_PRESETS = {
     grassFadeStart: 0,
     grassFadeEnd: 0,
     grassSlipstream: false,
+    grassCards: false,
     envRebake: false,
     lruCells: 6,
+    csmCascades: 0,
+    csmMaxFar: 0,
+    foliageLod2: true,
+    dynamicProbe: 0,
+    planarWater: false,
+    ssr: 'off',
+    ssrSteps: 0,
+    volumetricSmoke: 'sprite',
+    heatHaze: 'off',
+    motionBlur: 'off',
+    motionBlurTaps: 0,
+    electricSparks: 'capped',
   },
   medium: {
     label: 'Medium',
@@ -726,8 +772,21 @@ export const QUALITY_PRESETS = {
     grassFadeStart: 45,
     grassFadeEnd: 70,
     grassSlipstream: false,
+    grassCards: false,
     envRebake: false,
     lruCells: 8,
+    csmCascades: 0,
+    csmMaxFar: 0,
+    foliageLod2: true,
+    dynamicProbe: 0,
+    planarWater: false,
+    ssr: 'off',
+    ssrSteps: 0,
+    volumetricSmoke: 'billboard',
+    heatHaze: 'off',
+    motionBlur: 'off',
+    motionBlurTaps: 0,
+    electricSparks: 'capped',
   },
   high: {
     label: 'High',
@@ -735,7 +794,7 @@ export const QUALITY_PRESETS = {
     minDpr: 0.8,
     antialias: true,
     shadows: true,
-    shadowMode: 'full',
+    shadowMode: 'csm',
     shadowMapSize: 2048,
     environment: true,
     fogFar: 2200,
@@ -765,10 +824,23 @@ export const QUALITY_PRESETS = {
     grassFadeStart: 60,
     grassFadeEnd: 95,
     grassSlipstream: true,
+    grassCards: true,
     envRebake: true,
     lruCells: 24,
     locoModelLod: 600,
     wagonModelLod: 200,
+    csmCascades: 2,
+    csmMaxFar: 220,
+    foliageLod2: true,
+    dynamicProbe: 128,
+    planarWater: false,
+    ssr: 'optin',
+    ssrSteps: 16,
+    volumetricSmoke: 'billboard',
+    heatHaze: 'optin',
+    motionBlur: 'optin',
+    motionBlurTaps: 8,
+    electricSparks: 'full',
   },
   ultra: {
     label: 'Ultra',
@@ -806,9 +878,22 @@ export const QUALITY_PRESETS = {
     grassFadeStart: 70,
     grassFadeEnd: 110,
     grassSlipstream: true,
+    grassCards: true,
     envRebake: true,
     lruCells: 32,
     locoModelLod: 800,
     wagonModelLod: 300,
+    csmCascades: 4,
+    csmMaxFar: 550,
+    foliageLod2: true,
+    dynamicProbe: 256,
+    planarWater: true,
+    ssr: 'on',
+    ssrSteps: 32,
+    volumetricSmoke: 'raymarch',
+    heatHaze: 'on',
+    motionBlur: 'on',
+    motionBlurTaps: 12,
+    electricSparks: 'full',
   },
 };

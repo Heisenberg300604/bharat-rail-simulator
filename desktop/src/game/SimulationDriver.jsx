@@ -18,7 +18,9 @@ import { failJourney, emergencyBrake } from './state/gameStore.js';
 import { difficultyFor } from './config/gameConfig.js';
 import { updateLesson, lessonById } from './simulation/driverSchool.js';
 import { markLessonDone } from './state/gameStore.js';
-import { stepTrain, createFixedStepper, maxTractiveEffort, adhesionMu, applyEmergency } from './simulation/trainSimulation.js';
+import { stepTrain, createFixedStepper, maxTractiveEffort, adhesionMu, applyEmergency, DIRECTION } from './simulation/trainSimulation.js';
+import { createDiesel, stepDiesel } from './simulation/dieselEngine.js';
+import { WELCOME_CODES } from './audio/announcementClips.js';
 import { updateKavach } from './simulation/kavach.js';
 import { updateVcd } from './simulation/vcd.js';
 import { kavachActive, richWorldOn } from './state/gameStore.js';
@@ -34,22 +36,31 @@ import { KID_SPOTS } from './components/People/Crowds.jsx';
 import { stepAiTrains, mainSpan } from './simulation/aiTraffic.js';
 import { stepTurnouts, stepDispatch, nearestTurnout, activeOffsetAt, syncLoopLimits } from './simulation/turnouts.js';
 import { audioEngine } from './audio/audioEngine.js';
-import { arrivalAnnouncement, speakAnnouncement } from './audio/announcements.js';
 import { origin as originStation, destination as destinationStation } from './state/gameStore.js';
 
 const HUD_INTERVAL = 0.1;
 
-/** D1: the station announces our train as it runs in to platform 1 (setting: spoken announcements). */
-function announceArrival(station) {
-  const st = game.settings;
-  if (!st.spokenAnnouncements || st.muted) return;
-  // heard from the platform: quieter inside the cab or a coach
-  const onTrain = game.cameraMode === 'cab' || game.cameraMode === 'interior';
-  speakAnnouncement(arrivalAnnouncement({ origin: originStation, destination: destinationStation, station }), {
-    volume: st.volume * (onTrain ? 0.55 : 0.95),
-    onStart: () => audioEngine.duckAnnouncement(true),
-    onEnd: () => audioEngine.duckAnnouncement(false),
-  });
+const ANNOUNCE_CTX = {};
+const WELCOMES = new Set(WELCOME_CODES);
+const DIESEL_INPUT = { lever: 0, cut: false, inGear: true };
+
+/** Situation fed to the Hindi station announcer (309 pre-recorded clips). */
+function announceContext(front, stn, freight) {
+  if (game.settings.ambience === 'off' || !game.settings.spokenAnnouncements || !stn) return null;
+  const c = ANNOUNCE_CTX;
+  const stop = stopsOf(JOURNEY)[game.journey.stopIndex];
+  const speed = Math.abs(game.train.speedMps);
+  c.code = stn.code;
+  c.welcome = WELCOMES.has(stn.code);
+  c.origin = originStation.code;
+  c.destination = destinationStation.code;
+  c.freight = freight;
+  c.loop = game.reception?.stationId === stn.id;
+  c.late = stop?.scheduled ? game.journey.elapsed - stop.scheduled : 0;
+  c.state = null;
+  if (stn.id === originStation.id) c.state = speed < 0.5 && front <= stn.platformEnd ? 'standing' : null;
+  else if (stop?.stationId === stn.id && front < stn.platformEnd) c.state = speed < 0.5 ? 'standing' : 'approach';
+  return c;
 }
 
 /**
@@ -732,13 +743,10 @@ export default function SimulationDriver() {
         game.stats.guardSignals++;
         sceneRefs.guardSignal = { s: front - formation.totalLength, until: performance.now() + 14000 };
       }
-      // D1: arrival announcement as the train runs in to each halt (and the destination)
-      const stops = stopsOf(JOURNEY);
-      const nextStop = stops[game.journey.stopIndex];
-      const stn = nextStop && STATIONS.find((x) => x.id === nextStop.stationId);
-      if (stn && !r.announced.has(stn.id) && train.speedMps > 1 && front > stn.platformStart - 300 && front < stn.platformEnd) {
-        r.announced.add(stn.id);
-        announceArrival(stn);
+      // Hindi clip announcer handles station arrivals when enabled (fallback to Web Speech only when clips are absent)
+      if (r.lastReset !== game.resetVersion) {
+        r.lastReset = game.resetVersion;
+        audioEngine.resetAnnouncements();
       }
       // village children shouting as the train goes by
       for (const ks of KID_SPOTS) {
@@ -809,6 +817,16 @@ export default function SimulationDriver() {
     } else if (!activeTurn) {
       turnoutRun.lastTurnoutAudioId = null;
     }
+    if (LOCOMOTIVES[game.settings.locomotive]?.sound === 'diesel') {
+      game.diesel ??= createDiesel();
+      DIESEL_INPUT.lever = train.throttle;
+      DIESEL_INPUT.cut = train.tractionCut;
+      DIESEL_INPUT.inGear = train.direction !== DIRECTION.NEUTRAL;
+      if (game.screen === 'playing') stepDiesel(game.diesel, DIESEL_INPUT, Math.min(delta, 0.1));
+    } else game.diesel = null;
+    a.diesel = game.diesel;
+    a.pathJoints = game.reception?.joints ?? null;
+    a.announce = announceContext(front, nearSt, consist.passenger === false);
     a.env = envState;
     a.ambienceMode = game.settings.ambience;
     a.spokenAnnouncements = !!game.settings.spokenAnnouncements;

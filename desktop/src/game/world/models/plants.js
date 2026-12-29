@@ -769,3 +769,100 @@ export function buildOpaqueGrassClumpGeometry(seed = 29) {
   geo.computeBoundingSphere();
   return geo;
 }
+
+/**
+ * LOD2 foliage billboard impostor (2 crossed vertical quads, 4 triangles total):
+ * lets distant forests stay lush on every tier (including ultraLow/low) in 1 draw call.
+ */
+export function buildTreeImpostorGeometry(height = 8.5, width = 6.2) {
+  const hw = width * 0.5;
+  const positions = new Float32Array([
+    -hw, 0, 0, hw, 0, 0, hw, height, 0, -hw, height, 0,
+    0, 0, -hw, 0, 0, hw, 0, height, hw, 0, height, -hw,
+  ]);
+  const normals = new Float32Array([
+    0, 0.45, 0.9, 0, 0.45, 0.9, 0, 0.75, 0.65, 0, 0.75, 0.65,
+    0.9, 0.45, 0, 0.9, 0.45, 0, 0.65, 0.75, 0, 0.65, 0.75, 0,
+  ]);
+  const uvs = new Float32Array([
+    0, 0, 1, 0, 1, 1, 0, 1,
+    0, 0, 1, 0, 1, 1, 0, 1,
+  ]);
+  const indices = new Uint16Array([
+    0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2,
+    4, 5, 6, 4, 6, 7, 4, 6, 5, 4, 7, 6,
+  ]);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(new THREE.BufferAttribute(indices, 1));
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+/**
+ * Option A procedural grass-card clump (4 curved crossed cards × 2 vertical segments =
+ * 16 triangles total — 7.5× cheaper than grass.glb's 120 tris). Carries `uv`, `aBladeT`
+ * (= uv.y for existing wind sway + slipstream), and upward-blended normals.
+ */
+export function buildGrassCardClumpGeometry(seed = 29) {
+  const rand = seededRandom(seed);
+  const pos = [];
+  const norm = [];
+  const uv = [];
+  const bladeT = [];
+  const idx = [];
+  const cards = 4;
+
+  for (let c = 0; c < cards; c++) {
+    const yaw = (c / cards) * Math.PI + (rand() - 0.5) * 0.24;
+    const tx = Math.cos(yaw);
+    const tz = Math.sin(yaw);
+    const px = -tz;
+    const pz = tx;
+    const width = 0.88 + rand() * 0.34;
+    const height = 0.52 + rand() * 0.26;
+    const hw = width * 0.5;
+    const ox = (rand() - 0.5) * 0.14;
+    const oz = (rand() - 0.5) * 0.14;
+    const cup = (rand() < 0.5 ? -1 : 1) * (0.06 + rand() * 0.08);
+    const lean = (rand() - 0.5) * 0.14;
+
+    const baseV = pos.length / 3;
+    const rows = [
+      { t: 0.0, scale: 0.86, bend: 0.0 },
+      { t: 0.52, scale: 1.0, bend: cup },
+      { t: 1.0, scale: 1.12, bend: cup * 1.9 + lean },
+    ];
+    for (const r of rows) {
+      const y = r.t * height;
+      const sx = ox + px * r.bend;
+      const sz = oz + pz * r.bend;
+      const w = hw * r.scale;
+      // Left vertex
+      pos.push(sx - tx * w, y, sz - tz * w);
+      norm.push(px * 0.22, 0.96, pz * 0.22);
+      uv.push(0, r.t);
+      bladeT.push(r.t);
+      // Right vertex
+      pos.push(sx + tx * w, y, sz + tz * w);
+      norm.push(px * 0.22, 0.96, pz * 0.22);
+      uv.push(1, r.t);
+      bladeT.push(r.t);
+    }
+
+    // 2 quads per card = 4 triangles
+    idx.push(baseV + 0, baseV + 1, baseV + 3, baseV + 0, baseV + 3, baseV + 2);
+    idx.push(baseV + 2, baseV + 3, baseV + 5, baseV + 2, baseV + 5, baseV + 4);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(norm, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('aBladeT', new THREE.Float32BufferAttribute(bladeT, 1));
+  geo.setIndex(idx);
+  geo.computeBoundingSphere();
+  return geo;
+}
