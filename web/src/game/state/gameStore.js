@@ -656,12 +656,111 @@ export function resetJourney() {
   game.journey = createJourney();
   game.aiTrains = initAiTrains();
   game.extraAi = initExtraAi();
+  game.aiTrains = initAiTrains();
+  game.extraAi = initExtraAi();
+  game.overtakeHold = null;
+
+  const isPriorityTrain = ['vandeBharat', 'vbOrange', 'rajdhaniPushPull', 'rajdhani'].includes(game.settings.coachLivery);
+  if (!isPriorityTrain && richWorldOn() && ROUTE.double) {
+    const upIdx = (ROUTE.extraLines ?? []).findIndex((x) => x.side === 'up' && x.to - x.from > 1600);
+    if (upIdx >= 0) {
+      const xl = ROUTE.extraLines[upIdx];
+      const loopLine = trackLines.find((l) => l.id === `extra-${upIdx}`) || trackLines.find((l) => l.extra && Math.abs(l.from - xl.from) < 5);
+      const holdStopS = Math.round(xl.to - 120);
+      const fan = 260;
+      const offsetAt = (s) => {
+        if (loopLine?.offsetAt) return loopLine.offsetAt(s);
+        const uIn = Math.min(1, Math.max(0, (s - (xl.from - fan)) / fan));
+        const uOut = Math.min(1, Math.max(0, (s - xl.to) / fan));
+        const smooth = (t) => t * t * (3 - 2 * t);
+        return 9.0 * (smooth(uIn) - smooth(uOut));
+      };
+      playerPath.diversions = [
+        ...(playerPath.diversions ?? []),
+        { from: xl.from - fan, to: xl.to + fan, offsetAt },
+      ];
+      game.runLimits = [
+        ...game.runLimits,
+        { from: xl.from - fan, to: xl.from + 40, kmh: 30, reason: 'Loop turnout', reception: true },
+        { from: xl.from + 40, to: xl.to - 40, kmh: 60, reason: 'Loop line hold', reception: true },
+        { from: xl.to - 40, to: xl.to + fan, kmh: 30, reason: 'Loop exit turnout', reception: true },
+      ];
+      game.overtakeHold = {
+        from: xl.from - fan,
+        holdS: holdStopS,
+        to: xl.to + fan,
+        cleared: false,
+      };
+      if (!game.signalling.up.some((s) => Math.abs(s.s - holdStopS) < 250)) {
+        game.signalling.up.push({
+          id: 9999,
+          s: holdStopS,
+          lat: 12.6,
+          rev: false,
+          kind: 'starter',
+          stationId: null,
+          name: 'Loop Starter · Priority Overtake',
+          stopIdx: -1,
+          final: false,
+          aspect: 'red',
+          held: false,
+          holdWait: 0,
+          waited: 0,
+          approachTime: 0,
+          spad: false,
+          failed: false,
+          failWait: 0,
+          failWaited: 0,
+          authorised: false,
+        });
+        game.signalling.up.sort((a, b) => a.s - b.s);
+      }
+      const useRajdhani = Math.random() < 0.5;
+      const priorityTrain = useRajdhani
+        ? {
+            id: 'priority-rajdhani-overtake',
+            line: upIdx,
+            dir: 1,
+            appear: 'start',
+            departAt: 15,
+            startFront: Math.max(120, Math.round(xl.from - 2400)),
+            stopFront: Math.round(Math.min(ROUTE.length - 500, xl.to + 3500)),
+            maxKmh: 150,
+            type: 'lhb',
+            livery: 'lhb',
+            loco: 'wap7',
+            coaches: 14,
+            vanish: true,
+          }
+        : {
+            id: 'priority-vb-overtake',
+            line: upIdx,
+            dir: 1,
+            appear: 'start',
+            departAt: 15,
+            startFront: Math.max(120, Math.round(xl.from - 2400)),
+            stopFront: Math.round(Math.min(ROUTE.length - 500, xl.to + 3500)),
+            maxKmh: 150,
+            type: 'vb',
+            livery: 'vandeBharat',
+            loco: 'vb',
+            coaches: 6,
+            vanish: true,
+          };
+      const extraDefs = [
+        ...(ROUTE.extraTraffic ?? []).filter((t) => t.line !== upIdx),
+        priorityTrain,
+      ];
+      game.extraAi = createAiTrains(extraDefs, lengthOfAiTrain);
+    }
+  }
+}
   game.renderDistance = game.train.routeDistance;
   game.toast = null;
   audioEngine.resetAnnouncements();
   audioEngine.setBuzzer(false, 'acp');
   game.resetVersion++;
-}
+
 
 export function startJourney() {
   audioEngine.init(); // must happen inside a click: browsers block audio until a user gesture

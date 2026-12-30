@@ -29,7 +29,7 @@ export const TRAIN = {
   teRamp_kNps: 50, // how fast actual effort follows the lever
   leverRate: 0.45, // TE/BE lever travel per second while W/S held
   // Regenerative (electric) braking on the same lever, fading below 10 km/h
-  regenMax_kN: 260,
+  regenMax_kN: 310,
   regenFadeBelowKmh: 10,
   // RDSO resistance (kgf per tonne, V in km/h)
   coachRes: [0.6855, 0.02112, 0.000082],
@@ -49,15 +49,15 @@ export const TRAIN = {
   bcEmergencyMax: 3.8,
   bcPerBpDrop: 2.14, // BC ≈ 2.14 × (5.0 − BP − 0.1)
   signalTau: 0.7, // brake signal propagation down the train (s)
-  bcApplyTau: 1.5,
+  bcApplyTau: 1.2,
   bcReleaseTau: 5,
-  decelAtEmergency: 0.7, // m/s² on level track at full emergency BC
+  decelAtEmergency: 0.85, // m/s² on level track at full emergency BC
   brakeHandleRate: 0.55, // A9 handle travel per second while Space/X held
   tractionCutBp: 4.75, // traction interlock: no power while BP below this
   // Limits
-  sectionalSpeedKmh: 110,
-  designMaxKmh: 140,
-  locoMaxKmh: 140, // traction cuts off above the loco's maximum service speed
+  sectionalSpeedKmh: 160,
+  designMaxKmh: 160,
+  locoMaxKmh: 180, // traction cuts off above the loco's maximum service speed
   directionChangeMaxSpeed: 0.1,
   stopSnapSpeed: 0.03,
 };
@@ -74,8 +74,28 @@ export const TRAIN = {
 // the box on their cab roof is NOT the headlight; WAP-4/WCAM-1 carry it on the roof. A GLB without `lamps`
 // gets a guess (measureLampAnchors).
 export const LOCOMOTIVES = {
+   wap7PushPull: {
+    label: 'WAP-7 Twin (Push-Pull) · 180 km/h',
+    model: 'wap7.glb',
+    lamps: {
+      head: [9.93, 2.29, 0],
+      markers: [[9.92, 2.16, 1.01], [9.92, 2.16, -1.01]],
+      tails: [[9.92, 2.33, 1.01], [9.92, 2.33, -1.01]],
+    },
+    horn: null,
+    couplerReach: 0.384,
+    trainset: 'rajdhaniPushPull',
+    physics: {
+      loco: { massT: 246, rotFactor: 1.15, axles: 16 }, // 2 × 123 t, 16 axles
+      startingTE_kN: 844, // 2 × 422 kN
+      power_kW: 9000,     // 2 × 4500 kW
+      regenMax_kN: 520,   // 2 × 260 kN
+      locoMaxKmh: 240,
+      teRamp_kNps: 80,
+    },
+  },
   wap7: {
-    label: 'WAP-7 · passenger',
+    label: 'WAP-7 · 140 km/h passenger',
     model: 'wap7.glb',
     lamps: {
       head: [9.93, 2.29, 0],
@@ -105,13 +125,13 @@ export const LOCOMOTIVES = {
   // to public/assets/models/locomotive/, remove `standIn` (the game no longer
   // probes for the file with a HEAD request).
   wap5: {
-    label: 'WAP-5 · 160 km/h',
+    label: 'WAP-5 · 180 km/h',
     model: 'wap5.glb',
-    standIn: true, // hidden from the pickers (unless the player opts in); remove when wap5.glb is added
+    // standIn: true, // hidden from the pickers (unless the player opts in); remove when wap5.glb is added
     livery: 'wap5',
     horn: null,
     // Bo-Bo, 78 t, 258 kN starting TE, 4,474 kW, 160 km/h, regen 160 kN
-    physics: { loco: { massT: 78, rotFactor: 1.15, axles: 4 }, startingTE_kN: 258, power_kW: 4474, regenMax_kN: 160, locoMaxKmh: 160, teRamp_kNps: 45 },
+    physics: { loco: { massT: 78, rotFactor: 1.15, axles: 12 }, startingTE_kN: 600, power_kW: 6500, regenMax_kN: 520, locoMaxKmh: 180, teRamp_kNps: 45 },
   },
   wap4: {
     label: 'WAP-4 · classic DC, no regen',
@@ -190,7 +210,7 @@ export const LOCOMOTIVES = {
     // as the "loco" (its mass is the adhesive weight; the 2 driving cars and 2 trailer cars are the
     // remaining 88 t, spread over the 6 middle cars in CONSISTS.vandeBharat). Starting TE and regen are
     // set for the sourced 0.8 m/s² acceleration and service deceleration [IRIMEE-SSB].
-    physics: { loco: { massT: 108, rotFactor: 1.08, axles: 16 }, startingTE_kN: 175, power_kW: 3360, regenMax_kN: 160, locoMaxKmh: 160, teRamp_kNps: 80 },
+    physics: { loco: { massT: 108, rotFactor: 1.08, axles: 16 }, startingTE_kN: 1520, power_kW: 8500, regenMax_kN: 560, locoMaxKmh: 260, teRamp_kNps: 80 },
   },
 };
 // The orange (saffron-grey) set: same train and figures, its own bodies (incoming-models/vb-orange/, layout measured on photos).
@@ -217,6 +237,16 @@ export const CONSISTS = {
   icfBlue: { label: 'Classic Blue ICF (Mail/Express)', type: 'icf', livery: 'icfBlue', count: 8, massT: 50, passenger: true, seats: true },
   red: { label: 'Red-grey LHB (standard)', type: 'lhb', livery: 'lhb', count: 8, massT: 50, passenger: true },
   // new, additive: the all-3AC Humsafar Express rake in its turquoise livery
+  rajdhaniPushPull: {
+    label: 'Rajdhani Express LHB (Twin WAP-7 Push-Pull)',
+    type: 'lhb',
+    livery: 'lhb',
+    count: 25,
+    massT: 50,
+    passenger: true,
+    loco: 'wap7PushPull',
+    rearCab: 'wap7',
+  },
   humsafar: { label: 'Humsafar Express LHB (3AC)', type: 'lhb', livery: 'humsafar', count: 8, massT: 50, passenger: true },
   // new, additive: blue-grey LHB chair cars, as on the Shatabdi and Gatimaan Expresses
   shatabdi: { label: 'Shatabdi Express LHB (blue chair cars)', type: 'lhb', livery: 'lhbBlue', count: 8, massT: 50, passenger: true },
