@@ -383,16 +383,32 @@ export function generateLeg(leg, hubs, corridor = {}, { links = null } = {}) {
     ...bridges.filter((b) => b.type === 'truss').map((b) => ({ from: b.from - 150, to: b.to + 150, kmh: Math.min(V, 100), reason: b.name ?? 'Bridge' })),
     { from: destPf[0] - 900, to: destPf[0], kmh: 60, reason: `${B.short ?? B.name} approach` },
     { from: destPf[0], to: L, kmh: 30, reason: `${B.short ?? B.name} platform` },
-  ];
-  const cuts = [...new Set([0, L, ...paints.flatMap((p) => [clamp(p.from, 0, L), clamp(p.to, 0, L)])])].sort((a, b) => a - b);
-  const speedLimits = [];
+  ].map((p) => ({ ...p, from: Math.round(p.from), to: Math.round(p.to) }));
+  const cuts = [...new Set([0, L, ...paints.flatMap((p) => [Math.round(clamp(p.from, 0, L)), Math.round(clamp(p.to, 0, L))])])].sort((a, b) => a - b);
+  const baseSpeedLimits = [];
   for (let i = 1; i < cuts.length; i++) {
     const mid = (cuts[i - 1] + cuts[i]) / 2;
     let lim = { kmh: V, reason: 'Sectional speed' };
     for (const p of paints) if (mid >= p.from && mid < p.to && p.kmh <= lim.kmh) lim = p;
-    const last = speedLimits[speedLimits.length - 1];
+    const last = baseSpeedLimits[baseSpeedLimits.length - 1];
     if (last && last.kmh === lim.kmh && last.reason === lim.reason) last.to = cuts[i];
-    else speedLimits.push({ from: cuts[i - 1], to: cuts[i], kmh: lim.kmh, reason: lim.reason });
+    else baseSpeedLimits.push({ from: cuts[i - 1], to: cuts[i], kmh: lim.kmh, reason: lim.reason });
+  }
+  const speedLimits = [];
+  for (const cur of baseSpeedLimits) {
+    let prev = speedLimits[speedLimits.length - 1];
+    while (prev && prev.kmh - cur.kmh > 40) {
+      const prevLen = prev.to - prev.from;
+      const stepLen = Math.min(prev.kmh - cur.kmh >= 60 ? 700 : 500, Math.max(0, prevLen - 250));
+      if (stepLen < 250) break;
+      const stepKmh = Math.round(((prev.kmh + cur.kmh) / 2) / 5) * 5;
+      const split = Math.round(prev.to - stepLen);
+      const end = prev.to;
+      prev.to = split;
+      prev = { from: split, to: end, kmh: stepKmh, reason: `${cur.reason} step-down` };
+      speedLimits.push(prev);
+    }
+    speedLimits.push(cur);
   }
 
   // ---- terrain: hills on ghats, ravines dip, forest rolls, river banks fall away

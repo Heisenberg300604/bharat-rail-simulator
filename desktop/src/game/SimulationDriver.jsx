@@ -642,6 +642,7 @@ export default function SimulationDriver() {
               const limits = syncLoopLimits(game.turnouts, game.runLimits ?? SPEED_LIMITS, disp.changed, train.routeDistance);
               if (limits) {
                 game.runLimits = limits;
+                game.runLimitsVersion = (game.runLimitsVersion ?? 0) + 1;
                 if (limits.some((l) => l.loop && l.from > train.routeDistance)) showToast('Points set for the loop line · 30 km/h over the turnout', 4500);
               }
               for (const d of disp.changed) {
@@ -656,6 +657,8 @@ export default function SimulationDriver() {
         if (game.aiTrains) {
           AI_OPTS.limits = SPEED_LIMITS;
           AI_OPTS.playerFront = train.routeDistance;
+          AI_OPTS.playerLength = formation.totalLength ?? 0;
+          AI_OPTS.playerOnMain = !(game.turnouts?.activeCount && Math.abs(activeOffsetAt(game.turnouts, train.routeDistance)) > 1.5);
           stepAiTrains(game.aiTrains, dt, game.journey.elapsed, AI_OPTS);
         }
         // MT2: trains on the extra running lines (their own lines: no signals or occupancy on ours)

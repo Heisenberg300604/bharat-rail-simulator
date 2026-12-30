@@ -1,0 +1,327 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1920 1080" width="1920" height="1080" font-family="Inter, &#39;Segoe UI&#39;, system-ui, -apple-system, sans-serif">
+  <defs>
+    <linearGradient id="bg-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#111622" />
+      <stop offset="55%" stop-color="#181F2E" />
+      <stop offset="100%" stop-color="#0C1018" />
+    </linearGradient>
+
+    <linearGradient id="hud-surface" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0D111A" stop-opacity="0.88" />
+      <stop offset="100%" stop-color="#07090F" stop-opacity="0.93" />
+    </linearGradient>
+
+    <radialGradient id="red-glow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#FF6B6B" stop-opacity="1" />
+      <stop offset="45%" stop-color="#EF4444" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#EF4444" stop-opacity="0" />
+    </radialGradient>
+
+    <filter id="glow-cyan" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <clipPath id="viewport-clip">
+      <rect x="0" y="0" width="1920" height="1080" />
+    </clipPath>
+
+    
+    <path id="hub-wedge" d="M 1790 948 L 1901.04 933.38 A 112 112 0 0 1 1901.04 962.62 Z" fill="#1B1F26" />
+
+    
+    <line id="tick-maj" x1="1974" y1="948" x2="2004" y2="948" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="butt" />
+    <line id="tick-med" x1="1984" y1="948" x2="2004" y2="948" stroke="#E2E8F0" stroke-width="2.4" stroke-linecap="butt" />
+    <line id="tick-min" x1="1992" y1="948" x2="2004" y2="948" stroke="#94A3B8" stroke-width="1.5" stroke-linecap="butt" />
+  </defs>
+
+  
+  <g id="viewport-backdrop">
+    <rect width="1920" height="1080" fill="url(#bg-sky)" />
+    <line x1="0" y1="490" x2="1920" y2="490" stroke="#253047" stroke-width="1" />
+    <line x1="960" y1="490" x2="660" y2="1080" stroke="#232E44" stroke-width="2" />
+    <line x1="960" y1="490" x2="1260" y2="1080" stroke="#232E44" stroke-width="2" />
+  </g>
+
+  
+  <g id="top-toast">
+    <rect x="730" y="24" width="460" height="38" rx="8" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+    <path d="M 730 32 Q 730 24 738 24 L 738 62 Q 730 62 730 54 Z" fill="#F59E0B" />
+    <text x="964" y="48" text-anchor="middle" fill="#F1F5F9" font-size="14" font-weight="500">Approaching Agra Cantt  ·  Stop at marker in 71 m</text>
+  </g>
+
+  
+  <g id="top-right-system">
+    <rect x="1814" y="24" width="38" height="38" rx="8" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+    <rect x="1825" y="34" width="16" height="12" rx="2" fill="none" stroke="#CBD5E1" stroke-width="1.6" />
+    <line x1="1825" y1="42" x2="1841" y2="42" stroke="#CBD5E1" stroke-width="1.4" />
+    <text x="1847" y="57" text-anchor="end" fill="#64748B" font-size="8" font-weight="700">H</text>
+
+    <rect x="1858" y="24" width="38" height="38" rx="8" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+    <rect x="1871" y="35" width="4" height="14" rx="1" fill="#E2E8F0" />
+    <rect x="1879" y="35" width="4" height="14" rx="1" fill="#E2E8F0" />
+    <text x="1891" y="57" text-anchor="end" fill="#64748B" font-size="7.5" font-weight="700">ESC</text>
+  </g>
+
+  
+  <g id="bottom-left-kavach">
+    <rect x="24" y="842" width="396" height="28" rx="6" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+    <circle cx="38" cy="856" r="3.5" fill="#22C55E" />
+    <text x="48" y="860" fill="#E2E8F0" font-size="11" font-weight="700" letter-spacing="0.5">KAVACH · FS</text>
+    <rect x="138" y="853" width="128" height="6" rx="3" fill="#1E293B" />
+    <rect x="138" y="853" width="90" height="6" rx="3" fill="#F59E0B" />
+    <text x="278" y="860" fill="#CBD5E1" font-size="11" font-weight="500">EoA 354 m</text>
+    <text x="408" y="860" text-anchor="end" fill="#4ADE80" font-size="11" font-weight="700">LIM 30</text>
+  </g>
+
+  
+  <g id="bottom-left-stop">
+    <rect x="24" y="878" width="286" height="178" rx="10" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+    <text x="167" y="901" text-anchor="middle" fill="#94A3B8" font-size="13" font-weight="500">Vande Bharat Express</text>
+    <text x="40" y="923" fill="#94A3B8" font-size="12" font-weight="500">22436</text>
+    <text x="167" y="923" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700" letter-spacing="0.5">12050</text>
+    <text x="294" y="923" text-anchor="end" fill="#94A3B8" font-size="12" font-weight="500">NDLS-AGC</text>
+    <line x1="38" y1="935" x2="296" y2="935" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+    <text x="40" y="957" fill="#94A3B8" font-size="12" font-weight="500">Next stop</text>
+    <rect x="224" y="943" width="70" height="18" rx="4" fill="#38BDF8" fill-opacity="0.14" stroke="#38BDF8" stroke-opacity="0.35" stroke-width="0.8" />
+    <text x="259" y="955.5" text-anchor="middle" fill="#38BDF8" font-size="10.5" font-weight="700">STOP 71 m</text>
+    <text x="40" y="986" fill="#FACC15" font-size="21" font-weight="700">Agra Cantt</text>
+    <text x="40" y="1012" fill="#FACC15" font-size="14" font-weight="700">17:00</text>
+    <text x="86" y="1012" fill="#F87171" font-size="13" font-weight="600">(+00:12)</text>
+    <text x="294" y="1012" text-anchor="end" fill="#E2E8F0" font-size="14" font-weight="600">299 m</text>
+    <text x="40" y="1041" fill="#FFFFFF" font-size="14" font-weight="700">Platform 1</text>
+    <rect x="234" y="1026" width="60" height="20" rx="4" fill="#22C55E" fill-opacity="0.16" stroke="#22C55E" stroke-opacity="0.4" stroke-width="0.8" />
+    <text x="264" y="1039.5" text-anchor="middle" fill="#4ADE80" font-size="10.5" font-weight="700">A9 REL</text>
+  </g>
+
+  
+  <g id="bottom-left-signal">
+    <rect x="318" y="878" width="102" height="178" rx="10" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+    <g opacity="0.28">
+      <line x1="378" y1="900" x2="399" y2="889" stroke="#475569" stroke-width="6" stroke-linecap="round" />
+      <circle cx="383" cy="897.5" r="2" fill="#CBD5E1" />
+      <circle cx="390" cy="894" r="2" fill="#CBD5E1" />
+      <circle cx="397" cy="890.5" r="2" fill="#CBD5E1" />
+    </g>
+    <rect x="352" y="894" width="34" height="96" rx="17" fill="#07090F" stroke="#334155" stroke-width="1.5" />
+    <circle cx="369" cy="912" r="7.5" fill="#262214" stroke="#3F3820" stroke-width="1" />
+    <circle cx="369" cy="932" r="7.5" fill="#11241B" stroke="#1E3D2E" stroke-width="1" />
+    <circle cx="369" cy="952" r="7.5" fill="#262214" stroke="#3F3820" stroke-width="1" />
+    <circle cx="369" cy="972" r="15" fill="url(#red-glow)" />
+    <circle cx="369" cy="972" r="7.5" fill="#EF4444" stroke="#FCA5A5" stroke-width="1" />
+    <text x="369" y="1020" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="700" letter-spacing="0.4">S-AGC</text>
+    <text x="369" y="1041" text-anchor="middle" fill="#CBD5E1" font-size="13" font-weight="500">354 m</text>
+  </g>
+
+  
+  <g id="bottom-center-clock">
+    <rect x="898" y="1018" width="124" height="38" rx="8" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+    <text x="960" y="1043" text-anchor="middle" fill="#FFFFFF" font-size="18" font-weight="700" font-family="&#39;JetBrains Mono&#39;, Consolas, monospace" letter-spacing="0.5">13:09:24</text>
+  </g>
+
+  
+  <g id="bottom-right-actions">
+    <rect x="1360" y="754" width="38" height="38" rx="8" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+    <path d="M 1374 767 C 1370 767 1368 770 1368 773 C 1368 776 1370 779 1374 779 L 1377 779 L 1377 767 Z" fill="none" stroke="#E2E8F0" stroke-width="1.6" />
+    <line x1="1380" y1="768" x2="1387" y2="766" stroke="#E2E8F0" stroke-width="1.5" stroke-linecap="round" />
+    <line x1="1380" y1="773" x2="1388" y2="773" stroke="#E2E8F0" stroke-width="1.5" stroke-linecap="round" />
+    <line x1="1380" y1="778" x2="1387" y2="780" stroke="#E2E8F0" stroke-width="1.5" stroke-linecap="round" />
+    <text x="1394" y="788" text-anchor="end" fill="#64748B" font-size="8" font-weight="700">L</text>
+
+    <rect x="1404" y="754" width="38" height="38" rx="8" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+    <rect x="1415" y="765" width="16" height="16" rx="2" fill="none" stroke="#94A3B8" stroke-width="1.6" />
+    <line x1="1423" y1="765" x2="1423" y2="781" stroke="#94A3B8" stroke-width="1.4" />
+    <path d="M 1419 773 L 1417 773 M 1427 773 L 1429 773" stroke="#94A3B8" stroke-width="1.6" stroke-linecap="round" />
+    <text x="1438" y="788" text-anchor="end" fill="#64748B" font-size="8" font-weight="700">K</text>
+
+    <rect x="1448" y="754" width="38" height="38" rx="8" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+    <path d="M 1458 771 L 1464 771 L 1472 766 L 1472 780 L 1464 775 L 1458 775 Z" fill="none" stroke="#E2E8F0" stroke-width="1.6" stroke-linejoin="round" />
+    <path d="M 1475 769 Q 1478 773 1475 777" fill="none" stroke="#E2E8F0" stroke-width="1.5" stroke-linecap="round" />
+    <text x="1482" y="788" text-anchor="end" fill="#64748B" font-size="8" font-weight="700">H</text>
+
+    <rect x="1492" y="754" width="38" height="38" rx="8" fill="#1E293B" fill-opacity="0.92" stroke="#FFFFFF" stroke-width="1.8" />
+    <path d="M 1511 763 L 1519 766.5 L 1519 773 C 1519 777.5 1515.5 780.5 1511 782.5 C 1506.5 780.5 1503 777.5 1503 773 L 1503 766.5 Z" fill="none" stroke="#FFFFFF" stroke-width="1.7" stroke-linejoin="round" />
+    <path d="M 1507.5 772.5 L 1510 775 L 1515 769.5" fill="none" stroke="#4ADE80" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="1526" y="788" text-anchor="end" fill="#CBD5E1" font-size="8" font-weight="700">B</text>
+
+    <rect x="1536" y="754" width="38" height="38" rx="8" fill="#2A1215" fill-opacity="0.9" stroke="#EF4444" stroke-opacity="0.55" stroke-width="1.2" />
+    <polygon points="1551,764 1559,764 1564,769 1564,777 1559,782 1551,782 1546,777 1546,769" fill="none" stroke="#F87171" stroke-width="1.6" />
+    <line x1="1555" y1="768.5" x2="1555" y2="774.5" stroke="#FCA5A5" stroke-width="1.8" stroke-linecap="round" />
+    <circle cx="1555" cy="778" r="1.1" fill="#FCA5A5" />
+    <text x="1570" y="788" text-anchor="end" fill="#F87171" font-size="8" font-weight="700">E</text>
+
+    <rect x="1360" y="798" width="38" height="38" rx="8" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+    <rect x="1369" y="811" width="20" height="13" rx="2.5" fill="none" stroke="#E2E8F0" stroke-width="1.6" />
+    <path d="M 1374 811 L 1376 808 L 1382 808 L 1384 811" fill="none" stroke="#E2E8F0" stroke-width="1.5" />
+    <circle cx="1379" cy="817.5" r="3" fill="none" stroke="#E2E8F0" stroke-width="1.5" />
+    <text x="1394" y="832" text-anchor="end" fill="#64748B" font-size="8" font-weight="700">C</text>
+
+    <rect x="1404" y="798" width="38" height="38" rx="8" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+    <polygon points="1414,810 1420,808 1426,810 1432,808 1432,822 1426,824 1420,822 1414,824" fill="none" stroke="#E2E8F0" stroke-width="1.5" stroke-linejoin="round" />
+    <line x1="1420" y1="808" x2="1420" y2="822" stroke="#E2E8F0" stroke-width="1.3" />
+    <line x1="1426" y1="810" x2="1426" y2="824" stroke="#E2E8F0" stroke-width="1.3" />
+    <text x="1438" y="832" text-anchor="end" fill="#64748B" font-size="8" font-weight="700">M</text>
+
+    <rect x="1448" y="798" width="38" height="38" rx="8" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+    <rect x="1458" y="808" width="18" height="17" rx="2" fill="none" stroke="#E2E8F0" stroke-width="1.5" />
+    <line x1="1462" y1="813" x2="1472" y2="813" stroke="#E2E8F0" stroke-width="1.4" stroke-linecap="round" />
+    <line x1="1462" y1="817" x2="1472" y2="817" stroke="#E2E8F0" stroke-width="1.4" stroke-linecap="round" />
+    <line x1="1462" y1="821" x2="1469" y2="821" stroke="#E2E8F0" stroke-width="1.4" stroke-linecap="round" />
+    <text x="1482" y="832" text-anchor="end" fill="#64748B" font-size="8" font-weight="700">T</text>
+
+    <rect x="1492" y="798" width="38" height="38" rx="8" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+    <line x1="1504" y1="808" x2="1518" y2="808" stroke="#E2E8F0" stroke-width="1.8" stroke-linecap="round" />
+    <polyline points="1511,808 1505,815 1516,821 1506,825" fill="none" stroke="#E2E8F0" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round" />
+    <text x="1526" y="832" text-anchor="end" fill="#64748B" font-size="8" font-weight="700">P</text>
+  </g>
+
+  
+  <g id="bottom-right-telemetry">
+    <rect x="1360" y="846" width="194" height="24" rx="6" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.1" stroke-width="1" />
+    <rect x="1364" y="850" width="14" height="16" rx="3" fill="#F59E0B" />
+    <text x="1371" y="861.5" text-anchor="middle" fill="#0A0D14" font-size="9.5" font-weight="800">F</text>
+    <rect x="1380" y="850" width="14" height="16" rx="3" fill="#1E293B" />
+    <text x="1387" y="861.5" text-anchor="middle" fill="#64748B" font-size="9.5" font-weight="700">N</text>
+    <rect x="1396" y="850" width="14" height="16" rx="3" fill="#1E293B" />
+    <text x="1403" y="861.5" text-anchor="middle" fill="#64748B" font-size="9.5" font-weight="700">R</text>
+    <line x1="1415" y1="851" x2="1415" y2="865" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="1" />
+    <text x="1422" y="861.5" fill="#4ADE80" font-size="9.5" font-weight="700" font-family="&#39;JetBrains Mono&#39;, Consolas, monospace">3kN</text>
+    <text x="1449" y="861.5" fill="#CBD5E1" font-size="9.5" font-weight="600" font-family="&#39;JetBrains Mono&#39;, Consolas, monospace">BP 5.0</text>
+    <text x="1502" y="861.5" fill="#94A3B8" font-size="9.5" font-weight="600" font-family="&#39;JetBrains Mono&#39;, Consolas, monospace">BC 0.0</text>
+  </g>
+
+  
+  <g id="bottom-right-controls">
+    <rect x="1360" y="878" width="194" height="178" rx="10" fill="url(#hud-surface)" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+
+    <rect x="1380" y="896" width="8" height="122" rx="4" fill="#1E293B" />
+    <rect x="1380" y="990" width="8" height="28" rx="4" fill="#38BDF8" />
+    <g stroke="#64748B" stroke-width="1.2">
+      <line x1="1373" y1="898" x2="1377" y2="898" />
+      <line x1="1373" y1="957" x2="1377" y2="957" />
+      <line x1="1373" y1="1016" x2="1377" y2="1016" />
+    </g>
+    <polygon points="1385,1029 1380,1037 1384,1037 1383,1044 1388,1035 1384,1035" fill="#4ADE80" />
+
+    <rect x="1406" y="896" width="8" height="122" rx="4" fill="#1E293B" />
+    <rect x="1406" y="972" width="8" height="46" rx="4" fill="#EF4444" />
+    <g stroke="#64748B" stroke-width="1.2">
+      <line x1="1399" y1="898" x2="1403" y2="898" />
+      <line x1="1399" y1="957" x2="1403" y2="957" />
+      <line x1="1399" y1="1016" x2="1403" y2="1016" />
+    </g>
+    <polygon points="1408,1031 1412,1031 1415,1034 1415,1038 1412,1041 1408,1041 1405,1038 1405,1034" fill="#EF4444" />
+
+    <line x1="1432" y1="890" x2="1432" y2="1044" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+
+    
+    <g id="terrain-incline-widget">
+      <text x="1544" y="893" text-anchor="end" fill="#F59E0B" font-size="9.5" font-weight="700" font-family="&#39;JetBrains Mono&#39;, Consolas, monospace">▲ 1:80</text>
+      <line x1="1448" y1="922" x2="1538" y2="922" stroke="#475569" stroke-width="1" stroke-dasharray="3 3" />
+      <g id="incline-train-icon" transform="rotate(-8 1493 919)">
+        <line x1="1456" y1="923.5" x2="1530" y2="923.5" stroke="#94A3B8" stroke-width="1.6" stroke-linecap="round" />
+        <path d="M 1462 910 L 1510 910 C 1518 910 1524 914 1526 919 L 1526 921 L 1462 921 Z" fill="#F8FAFC" />
+        <path d="M 1509 912 L 1518 912 C 1520.5 913.5 1522 915 1523 916.8 L 1509 916.8 Z" fill="#0B0F17" />
+        <rect x="1466" y="912.2" width="8" height="3.8" rx="0.8" fill="#0B0F17" />
+        <rect x="1477" y="912.2" width="8" height="3.8" rx="0.8" fill="#0B0F17" />
+        <rect x="1488" y="912.2" width="8" height="3.8" rx="0.8" fill="#0B0F17" />
+        <rect x="1499" y="912.2" width="7" height="3.8" rx="0.8" fill="#0B0F17" />
+        <line x1="1462" y1="919.2" x2="1524" y2="919.2" stroke="#F97316" stroke-width="1.4" />
+      </g>
+    </g>
+
+    <line x1="1444" y1="938" x2="1542" y2="938" stroke="#FFFFFF" stroke-opacity="0.12" stroke-width="1" />
+    <text x="1493" y="974" text-anchor="middle" fill="#FFFFFF" font-size="36" font-weight="800" letter-spacing="-0.5">29</text>
+    <text x="1493" y="989" text-anchor="middle" fill="#4ADE80" font-size="10.5" font-weight="700">→ 30</text>
+    <circle cx="1493" cy="1025" r="23" fill="#FFFFFF" stroke="#DC2626" stroke-width="5" />
+    <text x="1493" y="1032" text-anchor="middle" fill="#0A0A0A" font-size="20" font-weight="800">30</text>
+  </g>
+
+  
+  <g id="bottom-right-speedometer" clip-path="url(#viewport-clip)">
+    
+    <circle cx="1790" cy="948" r="216" fill="#07090D" fill-opacity="0.86" />
+
+    
+    <g id="dial-ticks-minor">
+      <use href="#tick-min" transform="rotate(147 1790 948)" />
+      <use href="#tick-min" transform="rotate(159 1790 948)" />
+      <use href="#tick-min" transform="rotate(171 1790 948)" />
+      <use href="#tick-min" transform="rotate(183 1790 948)" />
+      <use href="#tick-min" transform="rotate(195 1790 948)" />
+      <use href="#tick-min" transform="rotate(207 1790 948)" />
+      <use href="#tick-min" transform="rotate(219 1790 948)" />
+      <use href="#tick-min" transform="rotate(231 1790 948)" />
+      <use href="#tick-min" transform="rotate(243 1790 948)" />
+      <use href="#tick-min" transform="rotate(255 1790 948)" />
+      <use href="#tick-min" transform="rotate(267 1790 948)" />
+      <use href="#tick-min" transform="rotate(279 1790 948)" />
+      <use href="#tick-min" transform="rotate(291 1790 948)" />
+      <use href="#tick-min" transform="rotate(303 1790 948)" />
+    </g>
+
+    
+    <g id="dial-ticks-medium">
+      <use href="#tick-med" transform="rotate(153 1790 948)" />
+      <use href="#tick-med" transform="rotate(177 1790 948)" />
+      <use href="#tick-med" transform="rotate(201 1790 948)" />
+      <use href="#tick-med" transform="rotate(225 1790 948)" />
+      <use href="#tick-med" transform="rotate(249 1790 948)" />
+      <use href="#tick-med" transform="rotate(273 1790 948)" />
+      <use href="#tick-med" transform="rotate(297 1790 948)" />
+    </g>
+
+    
+    <g id="dial-ticks-major">
+      <use href="#tick-maj" transform="rotate(141 1790 948)" />
+      <use href="#tick-maj" transform="rotate(165 1790 948)" />
+      <use href="#tick-maj" transform="rotate(189 1790 948)" />
+      <use href="#tick-maj" transform="rotate(213 1790 948)" />
+      <use href="#tick-maj" transform="rotate(237 1790 948)" />
+      <use href="#tick-maj" transform="rotate(261 1790 948)" />
+      <use href="#tick-maj" transform="rotate(285 1790 948)" />
+      <use href="#tick-maj" transform="rotate(309 1790 948)" />
+    </g>
+
+    
+    <g fill="#FFFFFF" font-size="19" font-weight="700" text-anchor="middle" dominant-baseline="central">
+      <text x="1668.8" y="1046.2">0</text>
+      <text x="1639.3" y="988.4">20</text>
+      <text x="1635.9" y="923.6">40</text>
+      <text x="1659.1" y="863.0">60</text>
+      <text x="1705.0" y="817.1">80</text>
+      <text x="1765.6" y="793.9">100</text>
+      <text x="1830.4" y="797.3">120</text>
+      <text x="1888.2" y="826.8">140</text>
+    </g>
+
+    
+    <g id="dial-starburst-hub">
+      <circle cx="1790" cy="948" r="112" fill="#050608" />
+      <use href="#hub-wedge" transform="rotate(0 1790 948)" />
+      <use href="#hub-wedge" transform="rotate(30 1790 948)" />
+      <use href="#hub-wedge" transform="rotate(60 1790 948)" />
+      <use href="#hub-wedge" transform="rotate(90 1790 948)" />
+      <use href="#hub-wedge" transform="rotate(120 1790 948)" />
+      <use href="#hub-wedge" transform="rotate(150 1790 948)" />
+      <use href="#hub-wedge" transform="rotate(180 1790 948)" />
+      <use href="#hub-wedge" transform="rotate(210 1790 948)" />
+      <use href="#hub-wedge" transform="rotate(240 1790 948)" />
+      <use href="#hub-wedge" transform="rotate(270 1790 948)" />
+      <use href="#hub-wedge" transform="rotate(300 1790 948)" />
+      <use href="#hub-wedge" transform="rotate(330 1790 948)" />
+    </g>
+
+    
+    <circle cx="1576.1" cy="959.2" r="11" fill="url(#red-glow)" />
+    <circle cx="1576.1" cy="959.2" r="5" fill="#EF4444" stroke="#FCA5A5" stroke-width="1" />
+
+    
+    <g id="speed-needle" transform="rotate(175.8 1790 948)">
+      <rect x="1894" y="943.8" width="111" height="8.4" rx="1.5" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="2.4" filter="url(#glow-cyan)" />
+    </g>
+  </g>
+</svg>

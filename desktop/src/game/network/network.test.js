@@ -76,6 +76,30 @@ test('line speed: never above the cited maximum, and the game caps loco-hauled t
   }
 });
 
+test('speed limits: integer bounds, contiguous cover, and smooth step-downs (<= 40 km/h drop)', () => {
+  for (const { leg, corridor } of legs) {
+    for (const l of [leg, orientLeg(leg, leg.to)]) {
+      const r = buildRoute(generateLeg(l, NETWORK.hubs, corridor, { links: hubLinks(NETWORK) }));
+      const lim = r.speedLimits;
+      assert.equal(lim[0].from, 0, `${r.id}: starts at 0`);
+      assert.equal(lim.at(-1).to, r.length, `${r.id}: ends at route length`);
+      for (let i = 0; i < lim.length; i++) {
+        assert.ok(Number.isInteger(lim[i].from) && Number.isInteger(lim[i].to), `${r.id}[${i}]: non-integer bounds ${lim[i].from}..${lim[i].to}`);
+        assert.ok(lim[i].to > lim[i].from, `${r.id}[${i}]: empty/reversed span`);
+        if (i > 0) {
+          assert.equal(lim[i].from, lim[i - 1].to, `${r.id}[${i}]: gap or overlap`);
+          assert.ok(lim[i - 1].kmh - lim[i].kmh <= 40, `${r.id}[${i}]: steep drop ${lim[i - 1].kmh} -> ${lim[i].kmh} (${lim[i].reason})`);
+        }
+      }
+    }
+  }
+  // Explicitly verify CSMT → PUNE steps cleanly into both Bhor Ghat and Pune Jn approach
+  const { leg, corridor } = findLeg(NETWORK, 'CSMT', 'PUNE');
+  const r = generateLeg(leg, NETWORK.hubs, corridor, { links: hubLinks(NETWORK) });
+  const profile = r.speedLimits.map((x) => x.kmh);
+  assert.deepEqual(profile, [30, 75, 130, 95, 60, 130, 95, 60, 30]);
+});
+
 test('ghats climb steeply but never beyond 1 in 37; plains legs stay gentle', () => {
   for (const { leg, corridor } of legs) {
     const r = buildRoute(generateLeg(leg, NETWORK.hubs, corridor));

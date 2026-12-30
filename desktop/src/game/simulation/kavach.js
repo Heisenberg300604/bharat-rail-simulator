@@ -68,6 +68,8 @@ const SCR = {
   lineLimitKmh: 0,
   limitPermitted: 0, // permitted speed from the line/restriction limits
   eoaPermitted: Infinity, // permitted speed from the end of authority
+  bestP: Infinity,
+  bestDist: Infinity,
   hasTarget: false,
   target: { distance: 0, kmh: 0, label: null, name: null },
 };
@@ -78,12 +80,19 @@ function considerTarget(distance, kmh, label, name) {
   const cfg = s.cfg;
   if (distance > cfg.range || distance < 0 || kmh >= s.lineLimitKmh) return;
   const p = curveSpeed(distance, kmh, s.speedMps, cfg);
+  const effectiveP = Math.max(kmh, p);
   const t = s.target;
-  if (!s.hasTarget || kmh < t.kmh || p < Math.min(s.limitPermitted, s.eoaPermitted)) {
+  if (
+    !s.hasTarget ||
+    effectiveP < s.bestP ||
+    (effectiveP === s.bestP && (distance < s.bestDist || (distance === s.bestDist && kmh < t.kmh)))
+  ) {
     t.distance = distance;
     t.kmh = kmh;
     t.label = label;
     t.name = name;
+    s.bestP = effectiveP;
+    s.bestDist = distance;
     s.hasTarget = true;
   }
   if (label === 'EoA') s.eoaPermitted = Math.min(s.eoaPermitted, Math.max(kmh, p));
@@ -100,6 +109,8 @@ export function updateKavach(k, ctx, cfg = KAVACH) {
   s.lineLimitKmh = ctx.lineLimitKmh;
   s.limitPermitted = ctx.lineLimitKmh;
   s.eoaPermitted = Infinity;
+  s.bestP = Infinity;
+  s.bestDist = Infinity;
   s.hasTarget = false;
   const limits = ctx.limitsAhead ?? NO_LIMITS;
   for (let i = 0; i < limits.length; i++) considerTarget(limits[i].distance, limits[i].kmh, 'PSR', limits[i].label);

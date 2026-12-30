@@ -317,7 +317,7 @@ export function drawCab(g, v) {
   g.fillRect(kx0 + 8, ky0 + 8, kx1 - kx0 - 16, ky1 - ky0 - 26);
   if (v.kavach.on) {
     const k = v.kavach;
-    const col = k.state === 'normal' ? '#e8e8e8' : k.state === 'warn' ? '#ffd21c' : '#ff4a3a';
+    const col = k.state === 'normal' ? '#e8e8e8' : k.state === 'warning' ? '#ffd21c' : '#ff4a3a';
     const dcx = kx0 + 52, dcy = ky0 + 64, r = 40;
     g.strokeStyle = '#3a4a62';
     g.lineWidth = 7;

@@ -1,5 +1,7 @@
-// Crisp geometric SVG icons for menus, custom selects, and driving HUD controls.
-// Every decorative icon carries aria-hidden="true" so assistive tech reads only button labels.
+// Crisp pixel-aligned geometric SVG icons for menus, selects, and driving HUD.
+// HUD action/system icons use an exact 20x20 viewBox rendered at 20x20 CSS px
+// (1:1 scale, integer coordinates, geometricPrecision) so strokes stay razor-sharp
+// at every DPI and window size. Decorative icons carry aria-hidden="true".
 export function IconPlay({ size = 18 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -37,8 +39,8 @@ export function IconCheck({ size = 14 }) {
 
 export function IconClose({ size = 16 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="square" aria-hidden="true">
-      <path d="M6 6l12 12M18 6L6 18" />
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <path d="M4 4l8 8M12 4l-8 8" />
     </svg>
   );
 }
@@ -51,56 +53,60 @@ export function IconBack({ size = 16 }) {
   );
 }
 
-export function IconHeadlight({ size = 18 }) {
+export function IconHeadlight({ size = 20 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="square" aria-hidden="true">
-      <path d="M4 7h6a6 6 0 0 1 0 10H4V7Z" />
-      <path d="M14 9l7-2M14 12h7M14 15l7 2" />
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <path d="M3 5.5h4.5a4.5 4.5 0 0 1 0 9H3z" />
+      <path d="M14 6.5l4-1.5M14 10h4M14 13.5l4 1.5" />
     </svg>
   );
 }
 
-export function IconCabLight({ size = 18 }) {
+export function IconCabLight({ size = 20 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="square" aria-hidden="true">
-      <path d="M9 18h6M10 21h4M8 14a5 5 0 1 1 8 0l-1 2H9l-1-2Z" />
-      <path d="M12 2v2M4 10H2M22 10h-2" />
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <path d="M10 4.5a4 4 0 0 0-2.5 7.1V13.5h5v-1.9A4 4 0 0 0 10 4.5z" />
+      <path d="M7.5 16h5M8.5 18h3M10 1.5v1.3M3 9.5H1.7M18.3 9.5H17" />
     </svg>
   );
 }
 
-export function IconHorn({ size = 18 }) {
+export function IconHorn({ size = 20 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="square" aria-hidden="true">
-      <path d="M3 13h4l8-5v10l-8-5H3v0Z" />
-      <path d="M18 9.5a5 5 0 0 1 0 7M20.5 7a8.5 8.5 0 0 1 0 12" />
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <path d="M2.5 7.5h3.2L11 4v12l-5.3-3.5H2.5z" />
+      <path d="M14 7.5a3.8 3.8 0 0 1 0 5M16.5 5.2a7 7 0 0 1 0 9.6" />
     </svg>
   );
 }
 
-export function IconSand({ size = 18 }) {
+export function IconSand({ size = 20 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="square" aria-hidden="true">
-      <path d="M5 19h14M8 5h8l-2 6h-4L8 5Z" />
-      <path d="M10 14v2M14 14v2M12 16v2" />
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <path d="M5.5 3.5h9l-2.5 5.5h-4z" />
+      <path d="M4 16.5h12" />
+      <circle cx="8" cy="12" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="12" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="10" cy="14" r="0.9" fill="currentColor" stroke="none" />
     </svg>
   );
 }
 
-export function IconEmergency({ size = 18 }) {
+export function IconEmergency({ size = 20 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="square" aria-hidden="true">
-      <polygon points="8,3 16,3 21,8 21,16 16,21 8,21 3,16 3,8" />
-      <path d="M12 8v5M12 16.5v.5" />
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <polygon points="7,2.5 13,2.5 17.5,7 17.5,13 13,17.5 7,17.5 2.5,13 2.5,7" />
+      <path d="M10 6.5v4.5" />
+      <circle cx="10" cy="13.8" r="1" fill="currentColor" stroke="none" />
     </svg>
   );
 }
 
-export function IconCamera({ size = 18 }) {
+export function IconCamera({ size = 20 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="square" aria-hidden="true">
-      <path d="M3 7h4l2-2h6l2 2h4v12H3V7Z" />
-      <circle cx="12" cy="13" r="3.5" />
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <path d="M2.5 6.5h3.2L7 4.5h6l1.3 2h3.2v9h-15z" />
+      <circle cx="10" cy="11" r="2.8" />
     </svg>
   );
 }
@@ -115,30 +121,30 @@ export function IconRoute({ size = 18 }) {
   );
 }
 
-export function IconHudToggle({ size = 18 }) {
+export function IconHudToggle({ size = 20 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="square" aria-hidden="true">
-      <rect x="3" y="4" width="18" height="16" />
-      <path d="M3 14h18M9 4v16" />
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+      <path d="M2.5 11.5h15M8 4v12" />
     </svg>
   );
 }
 
-export function IconPhoto({ size = 18 }) {
+export function IconPhoto({ size = 20 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="square" aria-hidden="true">
-      <rect x="3" y="5" width="18" height="14" />
-      <path d="m7 15 4-4 3 3 3-2 2 3" />
-      <circle cx="8.5" cy="9.5" r="1" fill="currentColor" />
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+      <path d="M5 13.5l3.5-3.5 2.5 2.5 2.5-2 2 3" />
+      <circle cx="6.5" cy="7.5" r="1" fill="currentColor" stroke="none" />
     </svg>
   );
 }
 
-export function IconPause({ size = 18 }) {
+export function IconPause({ size = 20 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <rect x="6" y="5" width="4" height="14" />
-      <rect x="14" y="5" width="4" height="14" />
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="currentColor" shapeRendering="geometricPrecision" aria-hidden="true">
+      <rect x="5" y="4" width="3.5" height="12" rx="1" />
+      <rect x="11.5" y="4" width="3.5" height="12" rx="1" />
     </svg>
   );
 }
@@ -156,8 +162,8 @@ export function IconTrain({ size = 18 }) {
 
 export function IconPower({ size = 14 }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-      <path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z" />
+    <svg width={size} height={size} viewBox="0 0 14 14" fill="currentColor" shapeRendering="geometricPrecision" aria-hidden="true">
+      <path d="M8.1 1 2.8 7.9h3.9L5.9 13l5.3-6.9H7.3L8.1 1Z" />
     </svg>
   );
 }
@@ -214,6 +220,32 @@ export function IconHelp({ size = 18 }) {
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="square" aria-hidden="true">
       <rect x="3" y="3" width="18" height="18" />
       <path d="M9.5 9a2.5 2.5 0 0 1 5 0c0 1.8-2.5 2-2.5 4M12 17v.5" />
+    </svg>
+  );
+}
+
+export function IconMapFold({ size = 20 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <polygon points="2.5,5 7.5,3.5 12.5,5 17.5,3.5 17.5,15 12.5,16.5 7.5,15 2.5,16.5" />
+      <path d="M7.5 3.5V15M12.5 5v11.5" />
+    </svg>
+  );
+}
+
+export function IconStationMap({ size = 20 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <path d="M4 16.5L7.5 3.5h5L16 16.5" />
+      <path d="M10 5.5v2M10 10v2M10 14.5v2" />
+    </svg>
+  );
+}
+
+export function IconStopOctagon({ size = 14 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 14 14" fill="currentColor" shapeRendering="geometricPrecision" aria-hidden="true">
+      <polygon points="4.2,1 9.8,1 13,4.2 13,9.8 9.8,13 4.2,13 1,9.8 1,4.2" />
     </svg>
   );
 }

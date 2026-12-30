@@ -13,6 +13,9 @@
 
 export const DIRECTION = { FORWARD: 1, NEUTRAL: 0, REVERSE: -1 };
 export const DIRECTION_LABEL = { 1: 'Forward', 0: 'Neutral', '-1': 'Reverse' };
+export const NEXT_LIMIT_RANGE_M = 2000;
+
+import { curveSpeed } from './kavach.js';
 
 const G = 9.81;
 const KGF_PER_T_TO_KN_PER_T = G / 1000; // 1 kgf/t = 0.00981 kN/t
@@ -385,10 +388,54 @@ export function speedLimitFor(limits, rear, front) {
   return limit;
 }
 
-/** Next lower restriction ahead of the front, for HUD warnings. */
-export function nextSpeedLimit(limits, front, currentLimit) {
-  for (const l of limits) if (l.from > front && l.kmh < currentLimit) return { kmh: l.kmh, distance: l.from - front, reason: l.reason };
-  return null;
+/** Short HUD tag for a speed limit reason string. */
+export function speedLimitTag(reason = '') {
+  if (/caution order|p-way|tsr|derail/i.test(reason)) return 'TSR';
+  if (/loop/i.test(reason)) return 'LOOP';
+  if (/ghat|incline/i.test(reason)) return 'GHAT';
+  if (/bridge|setu/i.test(reason)) return 'BRDG';
+  if (/yard/i.test(reason)) return 'YARD';
+  if (/approach|outer/i.test(reason)) return 'APPR';
+  if (/platform|station/i.test(reason)) return 'PLAT';
+  return 'ZONE';
+}
+
+/** Most urgent lower restriction ahead of the front within `range`, for HUD warnings. */
+export function nextSpeedLimit(limits, front, currentLimit, speedMps = 0, range = NEXT_LIMIT_RANGE_M) {
+  let best = null;
+  let bestCurveKmh = Infinity;
+  let bestEffective = Infinity;
+  for (const l of limits) {
+    const distance = l.from - front;
+    if (distance <= 0 || distance > range || l.kmh >= currentLimit) continue;
+    const curveKmh = curveSpeed(distance, l.kmh, speedMps);
+    const effective = Math.max(l.kmh, curveKmh);
+    const isBetter =
+      !best ||
+      effective < bestEffective ||
+      (effective === bestEffective && (distance < best.distance || (distance === best.distance && l.kmh < best.kmh)));
+    if (isBetter) {
+      best = { kmh: l.kmh, distance, reason: l.reason ?? '' };
+      bestCurveKmh = curveKmh;
+      bestEffective = effective;
+    }
+  }
+  if (!best) return null;
+  const speedKmh = speedMps * 3.6;
+  const requiredKmh = Math.max(best.kmh, bestCurveKmh);
+  let urgency = 'info';
+  if (speedKmh > requiredKmh || (best.distance <= 300 && speedKmh > best.kmh + 1)) urgency = 'brake';
+  else if (speedKmh > best.kmh + 1 && (speedKmh >= requiredKmh - 10 || best.distance <= 1000)) urgency = 'caution';
+  const fillRatio = Math.min(1, Math.max(0.04, 1 - best.distance / range));
+  return {
+    kmh: best.kmh,
+    distance: best.distance,
+    reason: best.reason,
+    tag: speedLimitTag(best.reason),
+    urgency,
+    fillRatio,
+    curveKmh: Math.round(bestCurveKmh),
+  };
 }
 
 /**

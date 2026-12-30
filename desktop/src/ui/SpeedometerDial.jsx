@@ -1,172 +1,159 @@
-// High-craft radial SVG speedometer dial inspired by 5.png:
-// - Floating dark circular bezel with 5.png-style 12-sector subtle center dial
-// - Crisp calibrated major/minor ticks, bold numerals, speed-limit danger arc,
-//   limit rim marker, electric-cyan progress arc, and GPU-composited needle.
+// Edge-cropped oversized radial speedometer dial matching HUD overhaul.svg:
+// - Dark translucent dial face with 12-wedge starburst inner hub
+// - Calibrated major/medium/minor ticks + crisp numerals along 141° → 309° arc
+// - Glowing red rim marker at current speed limit (and optional cyan target bug)
+// - GPU-composited white/cyan needle layer (zero SVG blur filters, zero repaint stalls).
 import { memo, useId, useMemo } from 'react';
 
-const START_DEG = -135; // 0 km/h angle (0 deg = 12 o'clock)
-const SWEEP_DEG = 270;
-const CX = 100;
-const CY = 100;
-const R_ARC = 82;
+const VIEW = 432;
+const CX = 216;
+const CY = 216;
+const R_FACE = 216;
+const R_HUB = 112;
+const R_TICK_OUT = 214;
+const R_LABEL = 156;
+// Standard SVG angles (0° = 3 o'clock, clockwise): 141° (bottom-left) → 309° (top-right).
+const START_DEG = 141;
+const SWEEP_DEG = 168;
 
-function polar(cx, cy, r, angleDeg) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+function polar(r, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return [CX + r * Math.cos(rad), CY + r * Math.sin(rad)];
 }
 
-function arcPath(cx, cy, r, a0, a1) {
-  const [x0, y0] = polar(cx, cy, r, a0);
-  const [x1, y1] = polar(cx, cy, r, a1);
-  const large = Math.abs(a1 - a0) > 180 ? 1 : 0;
-  return `M ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 ${large} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}`;
+function wedgePath(r, halfDeg) {
+  const [x0, y0] = polar(r, -halfDeg);
+  const [x1, y1] = polar(r, halfDeg);
+  return `M ${CX} ${CY} L ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
 }
 
-function sectorPath(cx, cy, r, a0, a1) {
-  const [x0, y0] = polar(cx, cy, r, a0);
-  const [x1, y1] = polar(cx, cy, r, a1);
-  return `M ${cx} ${cy} L ${x0.toFixed(2)} ${y0.toFixed(2)} A ${r} ${r} 0 0 1 ${x1.toFixed(2)} ${y1.toFixed(2)} Z`;
+const HUB_WEDGE_D = wedgePath(R_HUB, 7.5);
+const HUB_ANGLES = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330];
+
+function angleForSpeed(speed, dialMax) {
+  const ratio = Math.max(0, Math.min(1, speed / Math.max(1, dialMax)));
+  return START_DEG + ratio * SWEEP_DEG;
 }
 
-const TOTAL_ARC_LEN = (SWEEP_DEG / 360) * 2 * Math.PI * R_ARC;
-const TRACK_D = arcPath(CX, CY, R_ARC, START_DEG, START_DEG + SWEEP_DEG);
-const SECTOR_PATHS = [];
-for (let i = 0; i < 12; i++) {
-  if (i % 2 === 0) SECTOR_PATHS.push(sectorPath(CX, CY, 44, i * 30, (i + 1) * 30));
-}
+// Static dial face, starburst hub, ticks and numerals. Re-renders only when dialMax changes.
+const DialBackdrop = memo(function DialBackdrop({ uid, dialMax }) {
+  const ticks = useMemo(() => {
+    const list = [];
+    for (let v = 0; v <= dialMax; v += 5) {
+      const deg = angleForSpeed(v, dialMax);
+      const major = v % 20 === 0;
+      const mid = !major && v % 10 === 0;
+      const rIn = major ? 184 : mid ? 194 : 202;
+      const [x1, y1] = polar(rIn, deg);
+      const [x2, y2] = polar(R_TICK_OUT, deg);
+      const [lx, ly] = polar(R_LABEL, deg);
+      list.push({ v, major, mid, x1, y1, x2, y2, lx, ly });
+    }
+    return list;
+  }, [dialMax]);
 
-function limitDegFor(dialMax, speedLimit) {
-  return START_DEG + (Math.min(dialMax, speedLimit) / dialMax) * SWEEP_DEG;
-}
-
-// Static face: bezel, hub sectors, track and the speed-limit danger arc. It depends only on
-// the dial range and the limit, so React skips it on every speed update.
-const DialFace = memo(function DialFace({ uid, dialMax, speedLimit }) {
-  const limitDeg = limitDegFor(dialMax, speedLimit);
   return (
     <>
       <defs>
-        <radialGradient id={`${uid}-bg`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#121720" stopOpacity="0.96" />
-          <stop offset="78%" stopColor="#0d1118" stopOpacity="0.92" />
-          <stop offset="100%" stopColor="#090c11" stopOpacity="0.88" />
+        <radialGradient id={`${uid}-limit-glow`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#FF6B6B" stopOpacity="1" />
+          <stop offset="45%" stopColor="#EF4444" stopOpacity="0.85" />
+          <stop offset="100%" stopColor="#EF4444" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${uid}-next-limit-glow`} cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#FDE047" stopOpacity="1" />
+          <stop offset="48%" stopColor="#F59E0B" stopOpacity="0.8" />
+          <stop offset="100%" stopColor="#F59E0B" stopOpacity="0" />
         </radialGradient>
       </defs>
 
-      {/* Circular dial base */}
-      <circle cx={CX} cy={CY} r="94" fill={`url(#${uid}-bg)`} className="dial__face" />
-      <circle cx={CX} cy={CY} r="93" className="dial__rim" />
+      <circle cx={CX} cy={CY} r={R_FACE} className="dial__face" />
+      <circle cx={CX} cy={CY} r={R_FACE - 0.8} className="dial__rim" />
 
-      {/* Subtle 5.png radial hub segments */}
-      <circle cx={CX} cy={CY} r="44" className="dial__center-disc" />
-      {SECTOR_PATHS.map((d, i) => (
-        <path key={i} d={d} className="dial__sector" />
-      ))}
-
-      {/* Track arc and speed-limit danger arc */}
-      <path d={TRACK_D} className="dial__track" />
-      {speedLimit < dialMax && <path d={arcPath(CX, CY, R_ARC, limitDeg, START_DEG + SWEEP_DEG)} className="dial__danger" />}
-    </>
-  );
-});
-
-// Live speed arc. It sits between the face and the scale so paint order matches the single-SVG original.
-function DialSpeedArc({ activeLen }) {
-  return (
-    <path
-      d={TRACK_D}
-      className="dial__fill"
-      strokeDasharray={TOTAL_ARC_LEN}
-      strokeDashoffset={TOTAL_ARC_LEN - activeLen}
-    />
-  );
-}
-
-// Static scale: calibrated ticks, numerals, speed-limit notch and unit label.
-const DialScale = memo(function DialScale({ dialMax, speedLimit }) {
-  const ticks = useMemo(() => {
-    const tList = [];
-    for (let v = 0; v <= dialMax; v += 5) {
-      const deg = START_DEG + (v / dialMax) * SWEEP_DEG;
-      const major = v % 20 === 0;
-      const mid = !major && v % 10 === 0;
-      const rIn = major ? 72 : mid ? 76 : 79;
-      const [x1, y1] = polar(CX, CY, rIn, deg);
-      const [x2, y2] = polar(CX, CY, 85, deg);
-      const [lx, ly] = polar(CX, CY, 58, deg);
-      tList.push({ v, major, mid, x1, y1, x2, y2, lx, ly });
-    }
-    return tList;
-  }, [dialMax]);
-
-  const limitDeg = limitDegFor(dialMax, speedLimit);
-  const limitOuter = polar(CX, CY, 89, limitDeg);
-  const limitInner = polar(CX, CY, 71, limitDeg);
-
-  return (
-    <>
       {ticks.map((t) => (
         <g key={t.v}>
           <line
-            x1={t.x1}
-            y1={t.y1}
-            x2={t.x2}
-            y2={t.y2}
+            x1={t.x1.toFixed(1)}
+            y1={t.y1.toFixed(1)}
+            x2={t.x2.toFixed(1)}
+            y2={t.y2.toFixed(1)}
             className={t.major ? 'dial__tick dial__tick--major' : t.mid ? 'dial__tick dial__tick--mid' : 'dial__tick'}
           />
           {t.major && (
-            <text x={t.lx} y={t.ly + 4} textAnchor="middle" className="dial__label num">
+            <text x={t.lx.toFixed(1)} y={t.ly.toFixed(1)} textAnchor="middle" dominantBaseline="central" className="dial__label num">
               {t.v}
             </text>
           )}
         </g>
       ))}
 
-      {/* Speed limit rim notch */}
-      {Number.isFinite(speedLimit) && speedLimit <= dialMax && (
-        <line x1={limitInner[0]} y1={limitInner[1]} x2={limitOuter[0]} y2={limitOuter[1]} className="dial__limit-pin" />
-      )}
-
-      <text x={CX} y={CY + 66} textAnchor="middle" className="dial__unit">
-        KM/H
-      </text>
+      <g className="dial__hub-group">
+        <circle cx={CX} cy={CY} r={R_HUB} className="dial__hub-base" />
+        {HUB_ANGLES.map((a) => (
+          <path key={a} d={HUB_WEDGE_D} className="dial__hub-wedge" transform={`rotate(${a} ${CX} ${CY})`} />
+        ))}
+      </g>
     </>
   );
 });
 
-// Live needle on its own HTML layer: rotating it (and its transition) runs on the
-// compositor. Rotating an SVG <g> instead repaints the whole dial every frame.
+// Compositor-only rotating needle layer: avoids repainting the dial on every snapshot.
 const DialNeedle = memo(function DialNeedle({ needleDeg }) {
   return (
-    <div className="dial__needle-layer" style={{ transform: `rotate(${needleDeg.toFixed(1)}deg)` }}>
-      <svg viewBox="0 0 200 200" className="dial__svg">
-        <polygon points={`${CX - 3.4},${CY + 16} ${CX + 3.4},${CY + 16} ${CX + 1.1},${CY - 82} ${CX - 1.1},${CY - 82}`} className="dial__needle" />
-        <polygon points={`${CX - 1.2},${CY - 12} ${CX + 1.2},${CY - 12} ${CX + 0.5},${CY - 80} ${CX - 0.5},${CY - 80}`} className="dial__needle-core" />
-        {/* Center cap (round, so rotating it with the needle changes nothing) */}
-        <circle cx={CX} cy={CY} r="10" className="dial__hub" />
-        <circle cx={CX} cy={CY} r="4" className="dial__hub-core" />
+    <div className="dial__needle-layer" style={{ transform: `rotate(${needleDeg.toFixed(2)}deg)` }}>
+      <svg viewBox={`0 0 ${VIEW} ${VIEW}`} className="dial__svg">
+        <rect x={CX + 104} y={CY - 5.8} width="111" height="11.6" rx="2.5" className="dial__needle-halo" />
+        <rect x={CX + 104} y={CY - 4.2} width="111" height="8.4" rx="1.5" className="dial__needle" />
       </svg>
     </div>
   );
 });
 
-export default memo(function SpeedometerDial({ speedKmh, speedLimit, targetSpeedKmh = 0, targetSpeedMode = false, maxKmh = 160, overspeed = false }) {
-  const uid = useId();
-  const dialMax = Math.max(120, Math.ceil(Math.max(maxKmh, speedLimit + 20) / 20) * 20);
-  const clampedSpeed = Math.max(0, Math.min(dialMax, speedKmh));
-  const needleDeg = START_DEG + (clampedSpeed / dialMax) * SWEEP_DEG;
-  const activeLen = (clampedSpeed / dialMax) * TOTAL_ARC_LEN;
-  const targetDeg = limitDegFor(dialMax, Math.max(0, targetSpeedKmh));
-  const [txTip, tyTip] = polar(CX, CY, 74, targetDeg);
-  const [txL, tyL] = polar(CX, CY, 88, targetDeg - 3.5);
-  const [txR, tyR] = polar(CX, CY, 88, targetDeg + 3.5);
+export default memo(function SpeedometerDial({
+  speedKmh,
+  speedLimit,
+  nextLimit = null,
+  targetSpeedKmh = 0,
+  targetSpeedMode = false,
+  maxKmh = 140,
+  overspeed = false,
+}) {
+  const uid = useId().replace(/:/g, '');
+  const dialMax = Math.max(120, Math.ceil(Math.max(maxKmh, Number.isFinite(speedLimit) ? speedLimit : 0) / 20) * 20);
+  const needleDeg = angleForSpeed(speedKmh, dialMax);
+  const hasLimit = Number.isFinite(speedLimit) && speedLimit >= 0 && speedLimit <= dialMax;
+  const [limX, limY] = hasLimit ? polar(R_TICK_OUT, angleForSpeed(speedLimit, dialMax)) : [0, 0];
+  const hasNextLimit =
+    nextLimit &&
+    Number.isFinite(nextLimit.kmh) &&
+    nextLimit.kmh >= 0 &&
+    nextLimit.kmh <= dialMax &&
+    nextLimit.kmh !== speedLimit;
+  const [nLimX, nLimY] = hasNextLimit ? polar(R_TICK_OUT, angleForSpeed(nextLimit.kmh, dialMax)) : [0, 0];
+  const targetDeg = angleForSpeed(targetSpeedKmh, dialMax);
+  const [txTip, tyTip] = polar(R_TICK_OUT - 12, targetDeg);
+  const [txL, tyL] = polar(R_TICK_OUT + 1, targetDeg - 2.1);
+  const [txR, tyR] = polar(R_TICK_OUT + 1, targetDeg + 2.1);
 
   return (
     <div className={`dial ${overspeed ? 'is-over' : ''}`} aria-hidden="true">
-      <svg viewBox="0 0 200 200" className="dial__svg">
-        <DialFace uid={uid} dialMax={dialMax} speedLimit={speedLimit} />
-        <DialSpeedArc activeLen={activeLen} />
-        <DialScale dialMax={dialMax} speedLimit={speedLimit} />
+      <svg viewBox={`0 0 ${VIEW} ${VIEW}`} className="dial__svg">
+        <DialBackdrop uid={uid} dialMax={dialMax} />
+        {hasNextLimit && (
+          <g>
+            <circle cx={nLimX.toFixed(1)} cy={nLimY.toFixed(1)} r="10.5" fill={`url(#${uid}-next-limit-glow)`} />
+            <polygon
+              points={`${nLimX.toFixed(1)},${(nLimY - 5.5).toFixed(1)} ${(nLimX + 5.5).toFixed(1)},${nLimY.toFixed(1)} ${nLimX.toFixed(1)},${(nLimY + 5.5).toFixed(1)} ${(nLimX - 5.5).toFixed(1)},${nLimY.toFixed(1)}`}
+              className="dial__next-limit-dot"
+            />
+          </g>
+        )}
+        {hasLimit && (
+          <g>
+            <circle cx={limX.toFixed(1)} cy={limY.toFixed(1)} r="11" fill={`url(#${uid}-limit-glow)`} />
+            <circle cx={limX.toFixed(1)} cy={limY.toFixed(1)} r="5" className="dial__limit-dot" />
+          </g>
+        )}
         {targetSpeedMode && (
           <polygon
             points={`${txTip.toFixed(1)},${tyTip.toFixed(1)} ${txL.toFixed(1)},${tyL.toFixed(1)} ${txR.toFixed(1)},${tyR.toFixed(1)}`}
