@@ -64,40 +64,229 @@ function applyFarRepeat(farMat, size) {
   }
 }
 
-/** Water: MeshStandardMaterial, so its Fresnel reflection comes from the Standard BRDF and the environment map. */
+/** Water: MeshStandardMaterial keeping native shadows/CSM/fog/logdepthbuf, with custom ocean optics. */
 const waterTime = { value: 0 };
+const waterEnvUniforms = {
+  uSunDir: { value: new THREE.Vector3(0.55, 0.78, 0.3).normalize() },
+  uSunColor: { value: new THREE.Color('#fff0d4') },
+  uHorizon: { value: new THREE.Color('#d9dccf') },
+  uZenith: { value: new THREE.Color('#6a9bd0') },
+  uRain: { value: 0 },
+  uNight: { value: 0 },
+  uSunVis: { value: 1 },
+};
+
+function syncWaterEnv(env) {
+  waterEnvUniforms.uSunDir.value.copy(env.sunDir);
+  waterEnvUniforms.uSunColor.value.copy(env.sunColor);
+  waterEnvUniforms.uHorizon.value.copy(env.horizon);
+  waterEnvUniforms.uZenith.value.copy(env.zenith);
+  waterEnvUniforms.uRain.value = env.rain ?? 0;
+  waterEnvUniforms.uNight.value = env.night ?? 0;
+  waterEnvUniforms.uSunVis.value = env.sunVisible ?? 1;
+}
+
 /**
- * Water: MeshStandardMaterial, so its Fresnel reflection comes from the Standard BRDF and the
- * environment map. rich (pbr presets): three more wave octaves in the normal, so the surface
- * breaks up at a distance instead of showing a few slow sines.
+ * Water: MeshStandardMaterial patched via onBeforeCompile so bridge/train shadows, CSM,
+ * reversed/logarithmic depth and fog stay intact, while the surface renders deep/shallow
+ * marine tint, directional multi-octave wave normals, distance-faded ripples, balanced Fresnel
+ * reflecting the mid/upper sky (so morning haze doesn't turn the sea flat beige), crisp sun
+ * glitter and restrained whitecap foam.
  */
 function makeWaterMaterial(color, rich = false) {
-  const m = new THREE.MeshStandardMaterial({ color, roughness: 0.14, metalness: 0.05, transparent: true, opacity: 0.93, envMapIntensity: 1.2 });
-  m.customProgramCacheKey = () => (rich ? 'brs-water-rich' : 'brs-water');
+  const m = new THREE.MeshStandardMaterial({
+    color,
+    roughness: 0.22,
+    metalness: 0.0,
+    transparent: false,
+    envMapIntensity: 0.15,
+  });
+  m.customProgramCacheKey = () => (rich ? 'brs-water-v2-rich' : 'brs-water-v2');
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = waterTime;
+    Object.assign(sh.uniforms, waterEnvUniforms);
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-    const octaves = rich
+    const detailOctaves = rich
       ? `
-          wn.x += sin(q.x * 1.37 + t * 3.1) * 0.012 + sin((q.x + q.y * 1.7) * 2.3 - t * 4.0) * 0.008 + sin(q.y * 4.1 + t * 5.3) * 0.005;
-          wn.z += cos(q.y * 1.13 - t * 2.7) * 0.012 + sin((q.x * 0.8 - q.y) * 2.9 + t * 3.3) * 0.008 + cos(q.x * 3.9 - t * 4.6) * 0.005;`
-      : '';
+          slope += wGrad(p2 * 0.42 + vec2(-t * 0.28, t * 0.21)) * (0.042 * dNear);
+          slope += wGrad(p3 * 0.92 + vec2(t * 0.34, -t * 0.26)) * (0.032 * dNear);
+          slope += wGrad(p4 * 1.95 + vec2(-t * 0.42, -t * 0.31)) * (0.022 * dClose);
+          slope += wGrad(p5 * 3.80 + vec2(t * 0.55, t * 0.39)) * (0.015 * dClose);`
+      : `
+          slope += wGrad(p2 * 0.42 + vec2(-t * 0.28, t * 0.21)) * (0.034 * dNear);`;
     sh.fragmentShader = sh.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nvarying vec3 vWPos;')
+      .replace(
+        '#include <common>',
+        `#include <common>
+        uniform float uTime;
+        uniform vec3 uSunDir;
+        uniform vec3 uSunColor;
+        uniform vec3 uHorizon;
+        uniform vec3 uZenith;
+        uniform float uRain;
+        uniform float uNight;
+        uniform float uSunVis;
+        varying vec3 vWPos;
+
+        float wHash(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+        // Smooth quintic value noise returning (value, d/dx, d/dy) — zero parallel sine banding.
+        vec3 wNoised(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+          vec2 du = 30.0 * f * f * (f * (f - 2.0) + 1.0);
+          float a = wHash(i);
+          float b = wHash(i + vec2(1.0, 0.0));
+          float c = wHash(i + vec2(0.0, 1.0));
+          float d = wHash(i + vec2(1.0, 1.0));
+          float k0 = a;
+          float k1 = b - a;
+          float k2 = c - a;
+          float k3 = a - b - c + d;
+          return vec3(
+            k0 + k1 * u.x + k2 * u.y + k3 * u.x * u.y,
+            du.x * (k1 + k3 * u.y),
+            du.y * (k2 + k3 * u.x)
+          );
+        }
+        vec2 wGrad(vec2 p) {
+          return wNoised(p).yz;
+        }`,
+      )
       .replace(
         '#include <normal_fragment_maps>',
         `#include <normal_fragment_maps>
+        float wDist = length(cameraPosition - vWPos);
+        float dFar = 1.0 - smoothstep(220.0, 1900.0, wDist);
+        float dNear = 1.0 - smoothstep(70.0, 680.0, wDist);
+        float dClose = 1.0 - smoothstep(20.0, 210.0, wDist);
+        float t = uTime;
+        float chop = 1.0 + uRain * 0.5;
+        vec2 q = vWPos.xz;
+
+        // Domain-warped, non-orthogonal rotated coordinate frames break up any tiling or stripes.
+        const mat2 r1 = mat2(0.80, -0.60, 0.60, 0.80);
+        const mat2 r2 = mat2(-0.54, 0.84, -0.84, -0.54);
+        const mat2 r3 = mat2(0.92, 0.39, -0.39, 0.92);
+        vec2 warp = vec2(
+          wNoised(q * 0.028 + vec2(t * 0.06, -t * 0.04)).x,
+          wNoised(r1 * q * 0.031 + vec2(-t * 0.05, t * 0.07)).x
+        ) - 0.5;
+        vec2 qw = q + warp * 14.0;
+
+        vec2 p1 = r1 * qw;
+        vec2 p2 = r2 * qw;
+        vec2 p3 = r3 * q;
+        vec2 p4 = r1 * (r3 * q);
+        vec2 p5 = r2 * (r1 * q);
+
+        // Layered organic ocean swells & cross-chop (no repeating linear bands).
+        vec2 slope = vec2(0.0);
+        vec3 sBroad = wNoised(p1 * 0.055 + vec2(t * 0.14, t * 0.08));
+        slope += sBroad.yz * 0.085;
+        slope += wGrad(p2 * 0.115 + vec2(-t * 0.18, t * 0.11)) * (0.072 * (0.45 + 0.55 * dFar));
+        slope += wGrad(p3 * 0.23 + vec2(t * 0.22, -t * 0.17)) * (0.056 * (0.35 + 0.65 * dFar));${detailOctaves}
+        // Subtle directional swell lift rotated back consistently into world XZ.
+        slope = r1 * (slope * vec2(1.18, 0.86));
+
+        if (uRain > 0.05 && dClose > 0.01) {
+          vec2 cell = floor(q * 0.85);
+          vec2 local = fract(q * 0.85) - 0.5;
+          float phase = fract(t * 1.4 + wHash(cell) * 7.3);
+          float r = length(local);
+          float ring = sin((r - phase * 0.48) * 52.0) * exp(-abs(r - phase * 0.48) * 18.0) * (1.0 - phase);
+          slope += normalize(local + 1e-4) * ring * 0.13 * uRain * dClose;
+        }
+
+        // Broad patch variation for realistic deeper currents vs lighter turquoise shallows.
+        float swellN = sBroad.x;
+        float patchN = wNoised(q * 0.0065 + vec2(-t * 0.015, t * 0.012)).x * 0.65 + wNoised(r2 * q * 0.014).x * 0.35;
+        // Calm-to-moderate wind modulation across patches so glassy streaks appear naturally.
+        float calmMask = 0.62 + 0.72 * smoothstep(0.25, 0.82, wNoised(r2 * q * 0.011 + vec2(t * 0.025, 0.0)).x);
+        slope *= calmMask * chop * mix(0.65, 1.0, dFar);
+        vec3 wNorm = normalize(vec3(-slope.x, 1.0, -slope.y));
+        normal = normalize((viewMatrix * vec4(wNorm, 0.0)).xyz);`,
+      )
+      .replace(
+        '#include <lights_fragment_end>',
+        `#include <lights_fragment_end>
         {
-          vec2 q = vWPos.xz;
-          float t = uTime;
-          vec3 wn = vec3(
-            sin(q.x * 0.21 + t * 1.3) * 0.05 + sin(q.y * 0.37 - t * 0.9) * 0.035 + sin((q.x - q.y) * 0.9 + t * 2.1) * 0.02,
-            1.0,
-            cos(q.y * 0.18 + t) * 0.05 + sin((q.x + q.y) * 0.5 + t * 1.7) * 0.03);${octaves}
-          normal = normalize((viewMatrix * vec4(normalize(wn), 0.0)).xyz);
+          vec3 V = normalize(cameraPosition - vWPos);
+          vec3 N = wNorm;
+          vec3 L = normalize(uSunDir);
+          vec3 R = reflect(-V, N);
+          float ndv = clamp(dot(N, V), 0.0, 1.0);
+          float slopeMag = length(slope);
+
+          // Richer deep marine sapphire-teal vs natural coastal turquoise (restrained saturation).
+          vec3 baseCol = diffuseColor.rgb;
+          vec3 deepCol = mix(baseCol * vec3(0.16, 0.34, 0.54), vec3(0.012, 0.048, 0.095), 0.52);
+          vec3 shallowCol = mix(baseCol * vec3(0.62, 0.96, 1.02), vec3(0.045, 0.23, 0.29), 0.42);
+          vec3 bodyCol = mix(deepCol, shallowCol, clamp(0.15 + 0.62 * patchN + 0.16 * swellN, 0.0, 1.0));
+          bodyCol *= mix(1.0, 0.68, uRain * 0.85);
+
+          // Subtle subsurface scattering on sunlit wave faces (no bright neon bands).
+          float backLit = pow(max(dot(V, -L + N * 0.5), 1e-4), 3.2);
+          float crest = smoothstep(0.08, 0.24, slopeMag);
+          float dayLit = (1.0 - uNight * 0.85) * (0.35 + 0.65 * uSunVis);
+          vec3 sssCol = shallowCol * uSunColor * (backLit * 0.30 + crest * 0.08) * dayLit;
+
+          // Smooth sky reflection biased gently upward so grazing sea stays rich coastal blue.
+          float rUp = clamp(R.y * 1.65 + 0.18 + (1.0 - ndv) * 0.16, 0.0, 1.0);
+          vec3 skyTint = mix(uHorizon, uZenith, smoothstep(0.0, 0.58, rUp));
+          skyTint = mix(skyTint, skyTint * vec3(0.70, 0.86, 1.08), (1.0 - uNight) * (1.0 - uRain * 0.5) * 0.62);
+
+          // Balanced Fresnel so ocean shows crisp reflections without washing into flat beige/white.
+          float fres = 0.04 + 0.50 * pow(max(1.0 - ndv, 1e-4), 4.0);
+          fres *= mix(1.0, 0.82, uRain * 0.5);
+
+          // Crisp shimmering sun/moon glitter across organic micro-facets.
+          vec3 H = normalize(L + V);
+          float ndh = max(dot(N, H), 1e-4);
+          float sunMask = smoothstep(-0.04, 0.06, L.y) * (0.18 + 0.82 * uSunVis);
+          float glint = (pow(ndh, 520.0) * 3.2 + pow(ndh, 64.0) * 0.16) * sunMask;
+          vec3 specCol = uSunColor * glint * mix(1.0, 0.45, uNight);
+
+          // Preserve bridge/train shadow reception on the water surface.
+          float litLuma = dot(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse, vec3(0.299, 0.587, 0.114));
+          float shad = clamp(mix(0.58, 1.06, litLuma * 1.35), 0.52, 1.06);
+          float nightScale = mix(1.0, 0.14, uNight);
+
+          // Very delicate organic seafoam flecks (zero repeating stripes).
+          float f1 = wNoised(p3 * 0.45 + vec2(t * 0.24, -t * 0.16)).x;
+          float f2 = wNoised(p4 * 1.6 - vec2(t * 0.31, t * 0.19)).x;
+          float foam = smoothstep(0.145, 0.24, slopeMag) * smoothstep(0.56, 0.86, f1 * 0.6 + f2 * 0.4) * (0.28 + 0.35 * uRain) * dFar;
+          vec3 foamCol = mix(vec3(0.84, 0.90, 0.94), uSunColor * 0.9, 0.18) * nightScale;
+
+          vec3 waterCol = mix(bodyCol * (0.46 + 0.54 * shad) * nightScale + sssCol, skyTint, fres);
+          waterCol += specCol * (0.35 + 0.65 * fres) * (0.45 + 0.55 * shad);
+          waterCol = mix(waterCol, foamCol, clamp(foam, 0.0, 0.34));
+
+          reflectedLight.directDiffuse = waterCol;
+          reflectedLight.indirectDiffuse = vec3(0.0);
+          reflectedLight.directSpecular = vec3(0.0);
+          reflectedLight.indirectSpecular = vec3(0.0);
         }`,
+      )
+      .replace(
+        '#include <fog_fragment>',
+        `#ifdef USE_FOG
+          // Per-pixel radial fog distance: water planes are 1x1 quads spanning kilometres, so
+          // vertex-interpolated vFogDepth collapses the whole sea into solid fog color.
+          float wFogDepth = length(cameraPosition - vWPos);
+          #ifdef FOG_EXP2
+            float fogFactor = 1.0 - exp( - fogDensity * fogDensity * wFogDepth * wFogDepth );
+          #else
+            float fogFactor = smoothstep( fogNear, fogFar, wFogDepth );
+          #endif
+          gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );
+        #endif`,
       );
   };
   return m;
@@ -283,12 +472,13 @@ export default function Terrain() {
     for (const wm of st.waterMeshes) wm.material = mats.water;
   }, [mats, quality.shadowMode]);
 
-  // Rain darkens the soil a little (wet look) without any extra shader work.
+  // Rain darkens the soil a little (wet look) and updates water sky/sun uniforms without extra work.
   useEffect(
     () =>
       onEnvironmentChange((env) => {
         mats.ground.color.setScalar(1 - env.rain * 0.28);
         mats.far.color.copy(colors.farColor).multiplyScalar(1 - env.rain * 0.28);
+        syncWaterEnv(env);
       }),
     [mats, colors],
   );
@@ -410,6 +600,7 @@ export default function Terrain() {
             const waterGeos = buildWater(farData.bounds);
             const waterMeshes = waterGeos.map((wgeo) => {
               const wm = new THREE.Mesh(wgeo, matsRef.current.water);
+              wm.receiveShadow = true;
               wm.renderOrder = 1;
               wm.matrixAutoUpdate = false;
               farGroupRef.current?.add(wm);
