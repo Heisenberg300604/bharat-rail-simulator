@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createRoute, vehiclePose, computeFormation } from './routeMath.js';
-import { createTrainState, stepTrain, cycleDirection, createFixedStepper, applyEmergency, speedLimitFor, DIRECTION } from './trainSimulation.js';
+import { createTrainState, stepTrain, cycleDirection, createFixedStepper, applyEmergency, speedLimitFor, nextSpeedLimit, NEXT_LIMIT_RANGE_M, speedLimitTag, DIRECTION } from './trainSimulation.js';
 import { createJourney, updateJourney, JOURNEY_STATE } from './journeyManager.js';
 import { createAiTrains, stepAiTrains } from './aiTraffic.js';
 import { TRAIN, ROUTE_SEGMENTS, JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, LEVEL_CROSSING, FIXED_TIMESTEP, SPEED_LIMITS, trainConfigFor, CONSISTS, LIVERIES, COACH_MODELS, firstCoachGap } from '../config/gameConfig.js';
@@ -195,6 +195,61 @@ test('train stops at the end of track', () => {
 test('speed limit applies until the rear of the train clears it', () => {
   assert.equal(speedLimitFor(SPEED_LIMITS, 800, 1013), 30);
   assert.equal(speedLimitFor(SPEED_LIMITS, 950, 1163), 110);
+});
+
+test('nextSpeedLimit returns null beyond 2000 m and populates fields/tag/fillRatio inside range', () => {
+  const limits = [{ from: 2500, to: 3000, kmh: 60, reason: 'Bridge girder repair' }];
+  assert.equal(NEXT_LIMIT_RANGE_M, 2000);
+  assert.equal(nextSpeedLimit(limits, 400, 110, 20), null);
+
+  const res = nextSpeedLimit(limits, 1500, 110, 10);
+  assert.ok(res);
+  assert.equal(res.kmh, 60);
+  assert.equal(res.distance, 1000);
+  assert.equal(res.reason, 'Bridge girder repair');
+  assert.equal(res.tag, 'BRDG');
+  assert.equal(res.fillRatio, 0.5);
+  assert.equal(typeof res.curveKmh, 'number');
+  assert.equal(speedLimitTag('Caution Order TSR'), 'TSR');
+  assert.equal(speedLimitTag('Loop line entry'), 'LOOP');
+  assert.equal(speedLimitTag('Bhor Ghat incline'), 'GHAT');
+  assert.equal(speedLimitTag('Yard throat'), 'YARD');
+  assert.equal(speedLimitTag('Outer approach'), 'APPR');
+  assert.equal(speedLimitTag('Platform 3'), 'PLAT');
+  assert.equal(speedLimitTag('Regular curve'), 'ZONE');
+});
+
+test('nextSpeedLimit picks the most urgent restriction (steeper drop behind higher, or closer urgent over farther)', () => {
+  // Steeper drop just past a brief higher restriction
+  const steeperBehind = [
+    { from: 1200, to: 1300, kmh: 90, reason: 'Approach' },
+    { from: 1500, to: 2000, kmh: 30, reason: 'P-way TSR' },
+  ];
+  const pickedSteep = nextSpeedLimit(steeperBehind, 1000, 110, 100 / 3.6);
+  assert.equal(pickedSteep.kmh, 30);
+  assert.equal(pickedSteep.distance, 500);
+  assert.equal(pickedSteep.tag, 'TSR');
+
+  // Closer urgent 80 km/h beats farther non-urgent 60 km/h
+  const closerUrgent = [
+    { from: 1300, to: 1500, kmh: 80, reason: 'Platform' },
+    { from: 2900, to: 3200, kmh: 60, reason: 'Bridge' },
+  ];
+  const pickedClose = nextSpeedLimit(closerUrgent, 1000, 110, 100 / 3.6);
+  assert.equal(pickedClose.kmh, 80);
+  assert.equal(pickedClose.distance, 300);
+  assert.equal(pickedClose.tag, 'PLAT');
+});
+
+test('nextSpeedLimit urgency escalates info -> caution -> brake', () => {
+  const limits = [{ from: 1500, to: 2000, kmh: 60, reason: 'Bridge' }];
+  // 500 m ahead, 60 km/h limit:
+  // At 50 km/h (below 60): info
+  assert.equal(nextSpeedLimit(limits, 1000, 110, 50 / 3.6).urgency, 'info');
+  // At 80 km/h (above 61 and within 1000 m, below curveKmh): caution
+  assert.equal(nextSpeedLimit(limits, 1000, 110, 80 / 3.6).urgency, 'caution');
+  // At 120 km/h (above curveKmh): brake
+  assert.equal(nextSpeedLimit(limits, 1000, 110, 120 / 3.6).urgency, 'brake');
 });
 
 test('fixed stepper caps huge frame delays', () => {
@@ -551,4 +606,36 @@ test('MT3: a train ahead on the player\'s line holds the signal behind it at red
   updateSignalling(st, ctx);
   assert.notEqual(at(2000), ASPECT.RED);
   assert.notEqual(at(1000), ASPECT.YELLOW);
+});
+
+test('AI overtake never spawns on single-line routes, waits for player rear to clear, and respects headway on UP main', async () => {
+  const { createExpressOvertakeDef, createAiTrains, stepAiTrains } = await import('./aiTraffic.js');
+  const single = { double: false, length: 12000, stations: [{ id: 'a' }, { id: 'b', layout: { tracks: [{}] } }, { id: 'c' }], journey: { startDistance: 390, bufferStop: 11960 } };
+  assert.equal(createExpressOvertakeDef(single), null, 'single-line routes must not spawn an UP overtake train');
+
+  const dbl = { ...single, double: true };
+  const def = createExpressOvertakeDef(dbl);
+  assert.ok(def, 'double-line route with loop station still supports overtake');
+  const [tr] = createAiTrains([def], () => 213);
+  const limits = [{ from: 0, to: 12000, kmh: 130 }];
+
+  // Long 16-coach train (404 m): front is 700 (> startFront + 350), but rear is 296 (only 46 m clear)
+  stepAiTrains([tr], 0.1, 30, { limits, playerFront: 700, playerLength: 404, playerOnMain: true });
+  assert.equal(tr.state, 'waiting', 'must wait until player rear clears startFront + 350');
+
+  stepAiTrains([tr], 0.1, 30, { limits, playerFront: 1050, playerLength: 404, playerOnMain: true });
+  assert.equal(tr.state, 'running', 'starts once player rear is > 350 m ahead');
+
+  // Approaching a stopped player still on UP main from outside braking distance: must brake down instead of passing through
+  tr.front = 600;
+  tr.speed = 30;
+  for (let i = 0; i < 2400; i++) {
+    stepAiTrains([tr], 1 / 60, 40 + i / 60, { limits, playerFront: 2000, playerLength: 404, playerOnMain: true });
+  }
+  assert.ok(tr.front < 2000 - 404, `express must stay behind player rear (${tr.front.toFixed(1)} vs ${2000 - 404})`);
+
+  // An appear:'start' UP train overlapping player span must stay waiting
+  const [ahead] = createAiTrains([{ id: 'u', dir: 1, appear: 'start', departAt: 0, startFront: 1200, stopFront: 5000, maxKmh: 60 }], () => 350);
+  stepAiTrains([ahead], 0.1, 0, { limits, playerFront: 1000, playerLength: 213, playerOnMain: true });
+  assert.equal(ahead.state, 'waiting', 'must not activate UP train on top of player');
 });

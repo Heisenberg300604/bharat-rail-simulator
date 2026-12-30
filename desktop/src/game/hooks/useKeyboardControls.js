@@ -21,6 +21,9 @@ import {
   cycleDroneMode,
   toggleDroneLook,
   toggleCameraPicker,
+  toggleHud,
+  toggleRouteMap,
+  toggleStationMap,
   requestPlatformAction,
 } from '../state/gameStore.js';
 import { photoKeys } from '../components/Cameras/photoInput.js';
@@ -58,8 +61,10 @@ const PRESS_KEYS = {
   Digit8: () => setCamera('bird'),
   Digit9: () => setCamera('chase'),
   Tab: toggleCameraPicker,
+  KeyU: toggleHud,
+  KeyM: toggleRouteMap,
   KeyG: cycleDroneMode, // drone only
-  KeyT: () => toggleDroneLook(), // drone only
+  KeyT: () => (game.cameraMode === 'drone' ? toggleDroneLook() : toggleStationMap()),
 };
 
 /** True while the drone is flying: W A S D Q Z, Page Up/Down and Shift steer it. */
@@ -99,6 +104,8 @@ export function useKeyboardControls() {
         if (hasOpenCustomSelect) return;
         if (game.screen === 'title') return;
         if (game.cameraPicker && game.screen === 'playing') toggleCameraPicker(false);
+        else if (game.routeMapOpen && game.screen === 'playing') toggleRouteMap(false);
+        else if (game.stationMapOpen && game.screen === 'playing') toggleStationMap(false);
         else if (game.screen === 'confirmRestart') cancelRestart();
         else togglePause();
         e.preventDefault();

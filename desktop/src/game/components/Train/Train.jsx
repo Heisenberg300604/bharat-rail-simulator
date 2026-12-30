@@ -1822,7 +1822,11 @@ export default function Train() {
         dist = tr.front;
       } else if (v.isAi) {
         const aiTrain = game.aiTrains?.[v.aiIndex];
-        const front = aiTrain ? aiTrain.front : AI_TRAINS[v.aiIndex]?.startFront ?? 0;
+        if (!aiTrain || aiTrain.state === 'waiting' || aiTrain.state === 'gone') {
+          hideVehicle(v);
+          continue;
+        }
+        const front = aiTrain.front;
         centerS = v.aiDir === 1 ? front - v.offsetFromFront : front + v.offsetFromFront;
         dist = front;
       } else if (v.dynamic) {

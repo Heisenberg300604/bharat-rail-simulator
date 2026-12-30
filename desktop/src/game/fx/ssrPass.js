@@ -59,19 +59,30 @@ export function createSsrPass({ steps = 16, reversed = true, maxDistance = 120, 
           return;
         }
 
-        // Reconstruct view-space normal from depth derivatives (zero extra MRT geometry pass needed if fallback).
+        // Reconstruct view-space normal from depth derivatives (guard against degenerate zero cross products -> NaN in bloom).
         vec2 texel = 1.0 / max(uResolution, vec2(1.0));
         vec3 px = viewPosFromDepth(vUv + vec2(texel.x, 0.0), texture2D(tDepth, vUv + vec2(texel.x, 0.0)).r) - p;
         vec3 py = viewPosFromDepth(vUv + vec2(0.0, texel.y), texture2D(tDepth, vUv + vec2(0.0, texel.y)).r) - p;
-        vec3 n = normalize(cross(px, py));
+        vec3 nRaw = cross(px, py);
+        float nLen = length(nRaw);
+        if (!(nLen > 1e-6)) {
+          gl_FragColor = base;
+          return;
+        }
+        vec3 n = nRaw / nLen;
         if (dot(n, -p) < 0.0) n = -n;
 
         // Concentrate SSR on horizontal wet/glossy surfaces (rails, platforms, water, puddles) & grazing view angles.
         float glossMask = smoothstep(0.55, 0.92, abs(n.y)) * mix(0.65, 1.0, uRain);
-        vec3 vDir = normalize(p);
-        float fresnel = pow(1.0 - clamp(dot(-vDir, n), 0.0, 1.0), 3.0);
+        float pLen = length(p);
+        if (!(pLen > 1e-5)) {
+          gl_FragColor = base;
+          return;
+        }
+        vec3 vDir = p / pLen;
+        float fresnel = pow(max(1.0 - clamp(dot(-vDir, n), 0.0, 1.0), 1e-4), 3.0);
         float weight = glossMask * fresnel * uStrength;
-        if (weight < 0.01) {
+        if (!(weight >= 0.01)) {
           gl_FragColor = base;
           return;
         }

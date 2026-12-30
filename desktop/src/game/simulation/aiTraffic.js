@@ -39,7 +39,7 @@ export function createAiTrains(defs, lengthOf) {
  * dispatch can hold the player to let the express overtake.
  */
 export function createExpressOvertakeDef(route) {
-  if (!route?.stations || route.stations.length < 3 || route.length < 6000) return null;
+  if (!route?.double || !route?.stations || route.stations.length < 3 || route.length < 6000) return null;
   const hasLoop = route.stations.slice(1, -1).some((st) => (st.layout?.tracks?.length ?? 0) > 0);
   if (!hasLoop) return null;
   return {
@@ -65,18 +65,21 @@ export function createExpressOvertakeDef(route) {
  * @param t       seconds since the journey started
  * @param ctx     { limits, playerFront }
  */
-export function stepAiTrains(trains, dt, t, { limits, playerFront }) {
+export function stepAiTrains(trains, dt, t, { limits, playerFront, playerLength = 0, playerOnMain = true }) {
+  const playerRear = playerFront - playerLength;
   for (const tr of trains) {
     const dir = tr.dir === 1 ? 1 : -1;
     if (tr.state === 'waiting') {
       if (tr.priority === 'express' && dir === 1) {
-        // the overtaking express follows the player out (createExpressOvertakeDef)
-        if (t >= tr.departAt && playerFront > tr.startFront + 350) tr.state = 'running';
+        // Only spawn once the player's rear is well clear of the express starting position.
+        if (t >= tr.departAt && playerRear > tr.startFront + 350) tr.state = 'running';
         continue;
       }
-      // Only appear while the player is far away (out of sight), or at once when asked to.
+      // Only appear while the player is far away (out of sight), or at once when asked to
+      // (still never spawn directly on top of the player on the UP main).
+      const overlapsPlayer = dir > 0 && tr.startFront >= playerRear - 50 && tr.startFront - tr.length <= playerFront + 50;
       const away = dir < 0 ? playerFront < tr.startFront - 2500 : Math.abs(playerFront - tr.startFront) > 2500;
-      if (t >= tr.departAt && (away || tr.appear === 'start')) tr.state = 'running';
+      if (t >= tr.departAt && !overlapsPlayer && (away || tr.appear === 'start')) tr.state = 'running';
       continue;
     }
     if (tr.state === 'arrived' && tr.vanish && Math.abs(playerFront - tr.front) > 2500) tr.state = 'gone';
@@ -86,6 +89,10 @@ export function stepAiTrains(trains, dt, t, { limits, playerFront }) {
       let target = Math.min(tr.maxKmh, speedLimitFor(limits, rear, tr.front)) / 3.6;
       const toStop = tr.stopFront - tr.front;
       target = Math.min(target, Math.sqrt(2 * PLAN * Math.max(0, toStop)) + (toStop > 1 ? 0.3 : 0));
+      // Keep safe headway behind the player if they are still on the UP main.
+      if (playerOnMain && playerRear > tr.front && playerRear - tr.front < 1800) {
+        target = Math.min(target, Math.sqrt(2 * PLAN * Math.max(0, playerRear - tr.front - 140)));
+      }
       if (tr.speed < target) tr.speed = Math.min(target, tr.speed + ACCEL * dt);
       else tr.speed = Math.max(target, tr.speed - BRAKE * dt);
       tr.front += tr.speed * dt;

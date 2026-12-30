@@ -6,6 +6,7 @@
 // immediately for menu/screen changes.
 import { useSyncExternalStore } from 'react';
 import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, EXTRA_TRAFFIC, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, playerConsist, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
+import { resolveTrainIdentity } from '../config/trainNumbers.js';
 import { createRunStats, summarizeRunStats } from '../simulation/runStats.js';
 import { createRecords } from './records.js';
 import { storage, flushStorage } from './storage.js';
@@ -285,6 +286,9 @@ export const game = {
   cameraMode: 'cab', // CAMERA_ORDER (cab, interior, door, rear, orbit, trackside) + EXTRA_CAMERAS (drone, chase)
   drone: createDrone(), // the drone camera's state (components/Cameras/drone.js); moved by CameraRig
   cameraPicker: false, // the camera picker panel is open
+  hudHidden: false, // U toggles driving HUD visibility
+  routeMapOpen: false, // M toggles route spine / line map drawer
+  stationMapOpen: false, // T toggles next station approach map drawer
   headlight: true,
   cabLight: false,
   cabControls: { ZPT: true, BLDJ: true, BLCP: true, BLHO: true, ZBAN: false, ZTEL: true, BPPB: false, BPCS: false }, // the cab's ceiling lamp (K) — for night running
@@ -303,6 +307,7 @@ export const game = {
   assignedPlatforms: {}, // stationId -> assigned platform # from Platform Request
   incidents: createIncidentState(), // this run's incidents (simulation/incidents.js)
   runLimits: SPEED_LIMITS, // the route's speed limits + this run's caution order
+  runLimitsVersion: 0, // bumps whenever runLimits is replaced (resetJourney / dynamic loops)
   runRecord: null, // what the finished run changed in the personal records
   lesson: null, // driver school: { id, step, done } while a lesson is running
   pendingLesson: null, // lesson to start once the Delhi route has loaded
@@ -368,6 +373,7 @@ const lastShared = {
   drone: null,
   held: null,
   reqPfs: null,
+  trainIdentity: null,
 };
 
 /**
@@ -487,7 +493,19 @@ function buildSnapshot() {
     game.signalling?.up.find((x) => x.kind === 'home' && x.stopIdx >= 0 && x.s > t.routeDistance + 0.5 && x.s - t.routeDistance <= 2600) ?? null;
   const reqFreePfs = reqHomeSig ? freePlatformsForSignal(reqHomeSig, []) : null;
   const limit = currentSpeedLimit(t);
+  const activeTrip = ROUTE.meta?.network && trips.trip?.legs?.[trips.trip.index]?.id === ROUTE.id ? trips.trip : null;
   return {
+    trainIdentity: shared(
+      'trainIdentity',
+      resolveTrainIdentity({
+        route: ROUTE,
+        locomotive: game.settings.locomotive,
+        coachLivery: game.settings.coachLivery,
+        originCode: origin?.code ?? null,
+        destCode: destination?.code ?? null,
+        trip: activeTrip,
+      }),
+    ),
     lever: t.lever,
     targetSpeedKmh: t.targetSpeedKmh ?? 0,
     targetSpeedMode: game.settings.drivingMode !== 'manual',
@@ -499,7 +517,7 @@ function buildSnapshot() {
     emergency: t.emergency,
     tractionCut: t.tractionCut && t.lever > 0,
     speedLimit: limit,
-    nextLimit: shared('nextLimit', nextSpeedLimit(limitsByStart(), t.routeDistance, limit)),
+    nextLimit: shared('nextLimit', nextSpeedLimit(limitsByStart(), t.routeDistance, limit, t.speedMps)),
     incident: shared('incident', incidentSnapshot()),
     stoppingDistance: estimateStoppingDistance(t, game.trainCfg),
     screen: game.screen,
@@ -546,6 +564,9 @@ function buildSnapshot() {
     elapsed: game.journey.elapsed,
     cameraMode: game.cameraMode,
     cameraPicker: game.cameraPicker && game.screen === 'playing',
+    hudHidden: !!game.hudHidden,
+    routeMapOpen: game.routeMapOpen && game.screen === 'playing',
+    stationMapOpen: game.stationMapOpen && game.screen === 'playing',
     drone: shared(
       'drone',
       game.cameraMode === 'drone'
@@ -567,6 +588,7 @@ function buildSnapshot() {
     renderScale: game.renderScale,
     resetVersion: game.resetVersion,
     incidentsVersion: game.incidentsVersion ?? 0,
+    runLimitsVersion: game.runLimitsVersion ?? 0,
     // L2: coarse weather state, so slow consumers (reflections) refresh only on real changes
     weatherBand: game.settings.weather === 'changing' && game.weatherRun ? weatherBand(game.weatherRun.live) : '',
   };
@@ -730,6 +752,8 @@ export function endLesson() {
 export function resetJourney() {
   game.drone.ready = false; // the drone starts again from the camera on the next frame
   game.drone.follow = null;
+  game.routeMapOpen = false;
+  game.stationMapOpen = false;
   game.trainCfg = trainCfgWithBanker(game.settings.locomotive, game.settings.coachLivery);
   game.banker = bankerFor(game.trainCfg, game.settings.coachLivery);
   game.newBest = false;
@@ -759,6 +783,7 @@ export function resetJourney() {
   });
   if (game.incidents.failedSignal) failSignal(game.signalling, game.incidents.failedSignal.s, game.incidents.failedSignal.waitS);
   game.runLimits = runSpeedLimits(SPEED_LIMITS, game.incidents);
+  game.runLimitsVersion = (game.runLimitsVersion ?? 0) + 1;
   game.incidentsVersion = (game.incidentsVersion ?? 0) + 1;
   game.kavach = createKavach();
   game.vcd = createVcd();
@@ -1037,6 +1062,24 @@ export function toggleCameraPicker(open) {
   const next = typeof open === 'boolean' ? open : !game.cameraPicker;
   if (next && game.screen !== 'playing') return;
   game.cameraPicker = next;
+  publish();
+}
+export function toggleHud(hidden) {
+  game.hudHidden = typeof hidden === 'boolean' ? hidden : !game.hudHidden;
+  publish();
+}
+export function toggleRouteMap(open) {
+  const next = typeof open === 'boolean' ? open : !game.routeMapOpen;
+  if (next && game.screen !== 'playing') return;
+  game.routeMapOpen = next;
+  if (next) game.stationMapOpen = false;
+  publish();
+}
+export function toggleStationMap(open) {
+  const next = typeof open === 'boolean' ? open : !game.stationMapOpen;
+  if (next && game.screen !== 'playing') return;
+  game.stationMapOpen = next;
+  if (next) game.routeMapOpen = false;
   publish();
 }
 /** Cameras the picker offers now (no coach views on a freight train). */

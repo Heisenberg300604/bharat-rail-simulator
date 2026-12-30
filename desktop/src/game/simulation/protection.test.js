@@ -88,6 +88,47 @@ test('Kavach trips (emergency) 30 m past a red signal', () => {
   assert.equal(k.emergency, true);
 });
 
+test('Kavach keeps closer urgent 80 km/h PSR as k.target over distant 60 km/h PSR regardless of order', () => {
+  const k1 = createKavach();
+  updateKavach(k1, {
+    speedMps: 90 / 3.6,
+    lineLimitKmh: 110,
+    limitsAhead: [
+      { distance: 300, kmh: 80, label: 'Near' },
+      { distance: 1900, kmh: 60, label: 'Far' },
+    ],
+  });
+  assert.equal(k1.target.kmh, 80);
+  assert.equal(k1.target.distance, 300);
+  assert.equal(k1.target.label, 'PSR');
+
+  const k2 = createKavach();
+  updateKavach(k2, {
+    speedMps: 90 / 3.6,
+    lineLimitKmh: 110,
+    limitsAhead: [
+      { distance: 1900, kmh: 60, label: 'Far' },
+      { distance: 300, kmh: 80, label: 'Near' },
+    ],
+  });
+  assert.equal(k2.target.kmh, 80);
+  assert.equal(k2.target.distance, 300);
+  assert.equal(k2.target.label, 'PSR');
+});
+
+test('Kavach keeps closer urgent 80 km/h PSR as k.target over distant red signal EoA at 1900 m', () => {
+  const k = createKavach();
+  updateKavach(k, {
+    speedMps: 90 / 3.6,
+    lineLimitKmh: 110,
+    limitsAhead: [{ distance: 300, kmh: 80, label: 'Near' }],
+    redAhead: { distance: 1900, name: 'Distant' },
+  });
+  assert.equal(k.target.kmh, 80);
+  assert.equal(k.target.distance, 300);
+  assert.equal(k.target.label, 'PSR');
+});
+
 // ---------------------------------------------------------------- VCD
 test('VCD: 60 s without acting → 8 s warning → penalty; acting resets it', () => {
   const v = createVcd();
