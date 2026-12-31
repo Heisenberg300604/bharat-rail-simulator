@@ -39,13 +39,6 @@ export default function Modal({ title, subtitle, onClose, children, wide = false
       if (!unmountingRef.current && !dialog.open) onClose();
     };
 
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape' && document.querySelector('[data-custom-select-open="true"]')) {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-
     const isOutside = (e) => {
       const r = dialog.getBoundingClientRect();
       return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
@@ -66,7 +59,6 @@ export default function Modal({ title, subtitle, onClose, children, wide = false
 
     dialog.addEventListener('cancel', onCancel);
     dialog.addEventListener('close', onNativeClose);
-    dialog.addEventListener('keydown', onKeyDown, true);
     dialog.addEventListener('pointerdown', onPointerDown);
     if (!closedBySupported) {
       dialog.addEventListener('pointerup', onPointerUp);
@@ -75,7 +67,6 @@ export default function Modal({ title, subtitle, onClose, children, wide = false
       unmountingRef.current = true;
       dialog.removeEventListener('cancel', onCancel);
       dialog.removeEventListener('close', onNativeClose);
-      dialog.removeEventListener('keydown', onKeyDown, true);
       dialog.removeEventListener('pointerdown', onPointerDown);
       if (!closedBySupported) {
         dialog.removeEventListener('pointerup', onPointerUp);
