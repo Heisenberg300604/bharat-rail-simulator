@@ -62,6 +62,10 @@ Severity: 🔴 blocks growth · 🟠 limits growth · 🟡 polish.
 | W12 | **The performance budget has drifted.** Measured draw calls are 62–281 against the 46–88 recorded; triangles reach 4.2 M. Nobody noticed because an M4 absorbs it. | §3.1 | 🟠 |
 | W13 | **A licence dependency**: the wayside station building is used with the author's permission under the Sketchfab Standard licence, not CC. | ASSET_CREDITS | 🟡: keep the permission in writing; the procedural fallback already exists |
 
+**Keyboard regression check: settings dropdowns (2026-12-31).** Open Settings, focus the Horn dropdown, and press Enter. Press Escape once: the list should close, Horn should regain focus, and Settings should stay open. Press Escape again: Settings should close. Neither press should change the selected horn.
+
+At `4d5af63`, both presses left the list open and focus on the listbox in a Chrome component test, with and without native popover support. The web and desktop copies of `Modal.jsx` and `CustomSelect.jsx` are identical at this revision. The dialog's capture listener stops Escape before the listbox can dismiss itself. This check does not cover audio playback or the packaged desktop app.
+
 ### 1.3 Where it sits against the field
 
 | | Bharat Rail Sim | Highbrow Indian Train Sim | MSTS/Open Rails IR | Train Sim World 6 | Derail Valley |
