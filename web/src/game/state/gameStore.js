@@ -480,6 +480,7 @@ function buildSnapshot() {
     elapsed: game.journey.elapsed,
     trafficLevel: game.trafficLevel,
     departureId: game.departure?.lineId ?? null, // FB7: which loop this run starts on (Signals.jsx moves the starter beside it)
+    receptionId: game.reception?.lineId ?? null, // MT4: which loop this run arrives on (TrackMachines avoids it)
     departureSlid: !!game.departure?.slid, // V2: TrackRoute draws the slid crossover only on such a run
     wrongLineId: game.wrongLine ? `${game.resetVersion}:${game.wrongLine.fromId}` : null, // FB12: TrackRoute draws its crossovers, Train.jsx the failed train
     flasher: !!game.wrongLine?.flasher, // FB12: HUD pill
