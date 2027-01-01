@@ -430,9 +430,8 @@ export function buildCabMoving() {
       const ang = tr.emergency ? 0.38 : -2.12 + 2.05 * Math.max(0, Math.min(1, tr.brakeHandle)); // canvas zone angle
       a9.rotation.y = -ang; // lever built along +z; canvas angle a ↦ cab direction (x, z) = (−sin a, cos a)
       horn.rotation.x = c.horn ? 0.3 : 0;
-      // wipers sweep while it rains, and park when it stops
-      const raining = c.env.rain > 0.15;
-      if (raining || Math.abs(Math.sin(st.wipe)) > 0.02) st.wipe += dt * (Math.PI / 0.75);
+      // wipers sweep only when manually enabled, and park when turned off
+      if (c.wipers || Math.abs(Math.sin(st.wipe)) > 0.02) st.wipe += dt * (Math.PI / 0.75);
       const w = -1.25 + 1.15 * (0.5 - 0.5 * Math.cos(st.wipe));
       wipers.forEach((wp, i) => (wp.arm.rotation.x = i ? w : -w));
       // air flow: how fast the brake pipe is recharging (feeds the indicator and LSAF)

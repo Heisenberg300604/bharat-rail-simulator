@@ -200,6 +200,7 @@ export default function CorridorGrass() {
     uRootColor: { value: new THREE.Color(biomeFor(ROUTE).ground.grass) },
     uTipColor: { value: new THREE.Color(biomeFor(ROUTE).ground.grass).offsetHSL(0.01, 0.04, 0.14) },
     uDryColor: { value: new THREE.Color('#b6a55b') },
+    uRainWetness: { value: 0 },
   });
 
   useEffect(() => {
@@ -218,7 +219,9 @@ export default function CorridorGrass() {
     _baseTip.set(baseHex).offsetHSL(0.01, 0.04, 0.14);
     _baseDry.set('#b6a55b');
     return onEnvironmentChange((env) => {
-      const rainDark = 1 - (env.rain ?? 0) * 0.22;
+      const wetness = Math.max(0, Math.min(1, env.rain ?? 0));
+      const rainDark = 1 - wetness * 0.22;
+      uniformsRef.current.uRainWetness.value = wetness;
       uniformsRef.current.uRootColor.value.copy(_baseRoot).multiplyScalar(rainDark);
       uniformsRef.current.uTipColor.value.copy(_baseTip).multiplyScalar(rainDark);
       uniformsRef.current.uDryColor.value.copy(_baseDry).multiplyScalar(rainDark);
@@ -359,6 +362,7 @@ export default function CorridorGrass() {
           uniform vec3 uRootColor;
           uniform vec3 uTipColor;
           uniform vec3 uDryColor;
+          uniform float uRainWetness;
           varying float vBladeT;
           varying float vDryness;`,
         )
@@ -366,12 +370,17 @@ export default function CorridorGrass() {
           '#include <color_fragment>',
           tintTextured
             ? `#include <color_fragment>
-          diffuseColor.rgb *= mix(0.84, 1.12, pow(vBladeT, 0.7)) * mix(vec3(1.0), vec3(1.06, 1.0, 0.86), vDryness * 0.35);`
+          float gAoT = mix(0.55, 1.0, vBladeT);
+          diffuseColor.rgb *= mix(0.84, 1.12, pow(vBladeT, 0.7)) * mix(vec3(1.0), vec3(1.06, 1.0, 0.86), vDryness * 0.35) * gAoT;`
             : cardMap
               ? `#include <color_fragment>
-          diffuseColor.rgb *= mix(uRootColor, mix(uTipColor, uDryColor, vDryness), pow(vBladeT, 0.72));`
+          float gAoC = mix(0.45, 1.0, vBladeT);
+          diffuseColor.rgb *= mix(uRootColor, mix(uTipColor, uDryColor, vDryness), pow(vBladeT, 0.72)) * gAoC + vec3(0.18, 0.22, 0.06) * vBladeT * vBladeT * 0.12;`
               : `#include <color_fragment>
-          diffuseColor.rgb = mix(uRootColor, mix(uTipColor, uDryColor, vDryness), pow(vBladeT, 0.72));`,
+          float gAo = mix(0.45, 1.0, vBladeT);
+          vec3 gBase = mix(uRootColor, uDryColor, vDryness * 0.5) * mix(1.0, 0.80, uRainWetness);
+          vec3 gTip = mix(uTipColor, uDryColor, vDryness);
+          diffuseColor.rgb = mix(gBase, gTip, pow(vBladeT, 0.72)) * gAo + vec3(0.18, 0.22, 0.06) * vBladeT * vBladeT * 0.15;`,
         );
     };
     return m;

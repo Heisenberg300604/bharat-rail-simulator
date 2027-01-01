@@ -39,12 +39,11 @@ export default function PhotoMode() {
       </button>
     );
   return (
-    <div className="photo-bar" role="toolbar" aria-label="Photo mode">
-      <div className="photo-bar__row">
-        <strong>Photo mode</strong>
-        <span className="photo-bar__keys">Drag: orbit · Wheel: zoom · W A S D: move · Q / E: down / up · Shift: faster · Esc: back to driving</span>
+    <div className="photo-dock-wrap">
+      <div className="photo-bar__keys">
+        Drag: Orbit · Scroll: Zoom · WASD: Move · Q/E: Height · Shift: Faster · Esc: Exit
       </div>
-      <div className="photo-bar__row">
+      <div className="photo-bar ui-glass" role="toolbar" aria-label="Photo mode">
         <EnvironmentPicker settings={settings} />
         <label className="photo-bar__fov" htmlFor="photo-fov">
           <span>Lens</span>
@@ -53,13 +52,13 @@ export default function PhotoMode() {
         </label>
         <div className="photo-bar__buttons">
           <button type="button" className="btn btn--primary" onClick={takePhoto}>
-            Take photo
+            Capture
           </button>
           <button type="button" className="btn" onClick={() => setHidden(true)}>
-            Hide bar
+            Hide
           </button>
           <button type="button" className="btn" onClick={exitPhotoMode}>
-            Back to driving
+            Exit
           </button>
         </div>
       </div>

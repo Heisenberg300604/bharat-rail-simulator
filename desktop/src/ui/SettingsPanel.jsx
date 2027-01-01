@@ -8,8 +8,9 @@ import { HORN_INDEX_URL } from '../game/audio/audioManifest.js';
 import { audioEngine } from '../game/audio/audioEngine.js';
 import CustomSelect from './CustomSelect.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
-import { isFullscreen, isTauri, setFullscreen, getAppVersion, checkForGameUpdate, installGameUpdate } from '../desktop/tauriBridge.js';
+import { isFullscreen, isTauri, setFullscreen, getAppVersion, checkForGameUpdate, installGameUpdate, openExternalUrl } from '../desktop/tauriBridge.js';
 import RakeLengthStepper from './RakeLengthStepper.jsx';
+import ControlsTable from './ControlsTable.jsx';
 
 let hornListCache = null;
 function engineHornList() {
@@ -134,6 +135,12 @@ export default function SettingsPanel({ settings, inRun = false }) {
         </button>
         <button type="button" role="tab" aria-selected={tab === 'audio'} className={`detail-tabs__btn ${tab === 'audio' ? 'is-active' : ''}`} onClick={() => setTab('audio')}>
           Audio &amp; Voice
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'controls'} className={`detail-tabs__btn ${tab === 'controls' ? 'is-active' : ''}`} onClick={() => setTab('controls')}>
+          Controls
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'guide'} className={`detail-tabs__btn ${tab === 'guide' ? 'is-active' : ''}`} onClick={() => setTab('guide')}>
+          Guide &amp; Credits
         </button>
       </div>
 
@@ -470,6 +477,40 @@ export default function SettingsPanel({ settings, inRun = false }) {
               checked={!!settings.spokenAnnouncements}
               onChange={(spokenAnnouncements) => updateSettings({ spokenAnnouncements })}
             />
+          </div>
+        </div>
+      )}
+
+      {tab === 'controls' && (
+        <div className="settings-pane">
+          <ControlsTable />
+        </div>
+      )}
+
+      {tab === 'guide' && (
+        <div className="settings-pane settings-guide">
+          <ol className="howto">
+            <li><span className="howto__n">1</span><div><strong>Release the brakes</strong><p>Hold X until BP recharges to 5.0 kg/cm². Traction is cut below 4.75.</p></div></li>
+            <li><span className="howto__n">2</span><div><strong>Power up</strong><p>Hold W to notch up TE/BE lever. S notches down into regenerative braking.</p></div></li>
+            <li><span className="howto__n">3</span><div><strong>Manual lights &amp; wipers</strong><p>Headlight (L), cab light (K), and wipers (I) start OFF — toggle as needed.</p></div></li>
+            <li><span className="howto__n">4</span><div><strong>Respect limits &amp; stops</strong><p>Keep under the speed sign until the last coach clears it; stop inside the green zone.</p></div></li>
+          </ol>
+          <div className="settings-guide__credits">
+            <span>Created by Nibedan Pati</span>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => openExternalUrl('https://nibedanpati.com')}
+            >
+              nibedanpati.com ↗
+            </button>
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={() => openExternalUrl('https://buymeacoffee.com/heisenberg300604')}
+            >
+              Support ↗
+            </button>
           </div>
         </div>
       )}

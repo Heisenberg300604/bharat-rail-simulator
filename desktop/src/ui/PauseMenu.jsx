@@ -28,15 +28,16 @@ export default memo(function PauseMenu() {
 
   return (
     <div className="overlay">
-      <div className="panel panel--menu" role="dialog" aria-modal="true" aria-labelledby="pause-title" style={{ '--panel-accent': ROUTE.meta.accent ?? '#f2a93b' }}>
-        <div className="panel__head">
+      <div className="panel panel--menu ui-glass" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+        <div className="panel__head pause-head">
           <div>
-            <p className="eyebrow">{netTrip && netTrip.legs.length > 1 ? `Connecting Trip · Leg ${netTrip.index + 1} of ${netTrip.legs.length}` : 'Simulation Paused'}</p>
+            <p className="eyebrow">{netTrip && netTrip.legs.length > 1 ? `Leg ${netTrip.index + 1} of ${netTrip.legs.length}` : 'PAUSED'}</p>
             <h2 id="pause-title">{ROUTE.meta.shortName}</h2>
             <p className="pause-route">
-              {netTitle ?? ROUTE.meta.name} <small>{netTrip ? `· ${formatClock(netTrip.clockMin)}` : 'Switch routes from the title screen'}</small>
+              {netTitle ?? ROUTE.meta.name} {netTrip ? <small>· {formatClock(netTrip.clockMin)}</small> : null}
             </p>
           </div>
+          <kbd className="pause-esc">ESC</kbd>
         </div>
 
         <div className="menu-buttons menu-buttons--grid">
@@ -60,18 +61,24 @@ export default memo(function PauseMenu() {
             Controls
           </button>
           <button type="button" className="btn" onClick={enterPhotoMode}>
-            Photo mode (P)
+            Photo Mode (P)
           </button>
           <button type="button" className="btn" onClick={requestRestart}>
-            Restart run
+            Restart Run
           </button>
-          <button type="button" className="btn menu-buttons__wide" onClick={returnToTitle}>
-            Title screen
+        </div>
+
+        <div className="pause-footer">
+          <button type="button" className="pause-footer__link" onClick={returnToTitle}>
+            Title Screen
           </button>
           {isTauri() && (
-            <button type="button" className="btn menu-buttons__wide" onClick={quitApp}>
-              Quit to desktop
-            </button>
+            <>
+              <span className="pause-footer__sep" aria-hidden="true">·</span>
+              <button type="button" className="pause-footer__link is-danger" onClick={quitApp}>
+                Quit to Desktop
+              </button>
+            </>
           )}
         </div>
       </div>

@@ -97,6 +97,9 @@ function makeSkyMaterial() {
         p *= 17.0;
         return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
       }
+      float ign(vec2 p) {
+        return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+      }
       float vnoise(vec2 p) {
         vec2 i = floor(p);
         vec2 f = fract(p);
@@ -146,23 +149,22 @@ function makeSkyMaterial() {
           disc = mix(disc, moon + pow(sun, 900.0) * 0.12, fx);
         }
         col += sunColor * (disc + pow(sun, 10.0) * 0.16 * (1.0 - night * 0.7)) * sunVisible * (1.0 - cl);
-        // stars: hashed directions on a fine grid, gently twinkling
+        // stars: smooth radial discs on a fine grid (no binary step shimmer)
         if (stars > 0.0 && d.y > 0.0) {
-          vec3 g = d * 420.0;
+          vec3 g = d * 360.0;
           vec3 cell = floor(g);
           float r = hash(cell);
-          // a small round point inside the cell, not the whole (square) cell
           vec3 off = vec3(hash(cell + 3.1), hash(cell + 7.7), hash(cell + 1.3)) * 0.5 + 0.25;
-          float pt = 1.0 - smoothstep(0.06, 0.2, length(fract(g) - off));
-          float star = step(0.993, r) * pt * smoothstep(0.0, 0.25, d.y);
+          float pt = 1.0 - smoothstep(0.04, 0.24, length(fract(g) - off));
+          float star = smoothstep(0.991, 0.997, r) * pt * smoothstep(0.0, 0.25, d.y);
           star *= mix(1.0, smoothstep(0.35, 0.9, sunVisible) * smoothstep(0.03, 0.4, d.y) * (1.0 - 9.0 * city.r), fx);
-          float tw = 0.65 + 0.35 * sin(time * (1.5 + r * 4.0) + r * 40.0);
-          col += vec3(0.85, 0.9, 1.0) * star * tw * stars * (0.6 + 1.6 * fract(r * 91.7)) * (1.0 - cl);
+          float tw = 0.72 + 0.28 * sin(time * (1.2 + r * 3.0) + r * 40.0);
+          col += vec3(0.86, 0.91, 1.0) * star * tw * stars * (0.65 + 1.45 * fract(r * 91.7)) * (1.0 - cl);
         }
         col += vec3(0.75, 0.8, 1.0) * flash; // lightning
         gl_FragColor = vec4(col, 1.0);
-        gl_FragColor.rgb += (hash(vec3(gl_FragCoord.xy, 1.0)) - 0.5) * fx * 2.0 / 255.0; // fine dither reduces dark banding
         #include <colorspace_fragment>
+        gl_FragColor.rgb += (ign(gl_FragCoord.xy) - 0.5) / 255.0; // static 1-LSB IGN anti-banding dither
       }`,
   });
 }
@@ -526,7 +528,7 @@ export function Lighting({ shadows, shadowMapSize, shadowMode, csmCascades = 4, 
       maxFar,
       mode: 'practical',
       shadowMapSize,
-      shadowBias: 0.00003,
+      shadowBias: -0.00025,
       lightNear: 1,
       lightFar: maxFar + 220,
       lightMargin: 150,
@@ -535,7 +537,7 @@ export function Lighting({ shadows, shadowMapSize, shadowMode, csmCascades = 4, 
     });
     for (let i = 0; i < csm.lights.length; i++) {
       const l = csm.lights[i];
-      l.shadow.normalBias = 0.05;
+      l.shadow.normalBias = 0.08;
       l.color.copy(envState.sunColor);
       // Far cascades skip micro-props placed on layer 2 while near cascades keep full detail.
       l.shadow.camera.layers.set(0);
@@ -672,8 +674,8 @@ export function Lighting({ shadows, shadowMapSize, shadowMode, csmCascades = 4, 
         castShadow={castShadow && !isCsm}
         shadow-camera-near={30}
         shadow-camera-far={440}
-        shadow-bias={0.00003}
-        shadow-normalBias={0.05}
+        shadow-bias={-0.00025}
+        shadow-normalBias={0.08}
       />
       <primitive object={target} />
     </>

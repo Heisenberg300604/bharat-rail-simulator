@@ -289,9 +289,10 @@ export const game = {
   hudHidden: false, // U toggles driving HUD visibility
   routeMapOpen: false, // M toggles route spine / line map drawer
   stationMapOpen: false, // T toggles next station approach map drawer
-  headlight: true,
+  headlight: false,
   cabLight: false,
-  cabControls: { ZPT: true, BLDJ: true, BLCP: true, BLHO: true, ZBAN: false, ZTEL: true, BPPB: false, BPCS: false }, // the cab's ceiling lamp (K) — for night running
+  wipers: false,
+  cabControls: { ZPT: true, BLDJ: true, BLCP: true, BLHO: false, ZBAN: false, ZTEL: false, BPPB: false, BPCS: false }, // lights & wipers off by default
   settings: initialSettings,
   toast: null, // { text, until }
   fps: 0,
@@ -554,6 +555,8 @@ function buildSnapshot() {
     vcd: shared('vcd', { phase: game.vcd.phase, left: vcdSecondsLeft(game.vcd) }),
     adhesionOn: difficultyFor(game.settings.difficulty).adhesion,
     slipping: !!t.slipping,
+    slipPct: t.slipPct ?? 0,
+    adhesionMu: t.adhesionMu ?? 0,
     sanding: !!game.input.sand,
     stoppingHud: difficultyFor(game.settings.difficulty).stoppingHud,
     signal: shared('signal', game.signalling ? publicSignal(findNextSignal(game.signalling, t.routeDistance)) : null),
@@ -575,6 +578,7 @@ function buildSnapshot() {
     ),
     headlight: game.headlight,
     cabLight: game.cabLight,
+    wipers: game.wipers,
     horn: game.input.horn,
     held: shared('held', {
       up: !!game.input.leverUp,
@@ -1109,6 +1113,13 @@ export function toggleHeadlight() {
   }
   audioEngine.playClick('switch');
   showToast(game.headlight ? 'Headlight on' : 'Headlight off', 1200);
+  publish();
+}
+
+export function toggleWipers() {
+  game.wipers = !game.wipers;
+  audioEngine.playClick('switch');
+  showToast(game.wipers ? 'Wipers on' : 'Wipers off', 1200);
   publish();
 }
 

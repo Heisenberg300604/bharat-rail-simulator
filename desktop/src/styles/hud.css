@@ -1377,7 +1377,7 @@
   width: 100%;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
+  align-items: center;
   gap: 0;
 }
 
@@ -1399,8 +1399,65 @@
 
 .hud-incline__svg {
   width: 96px;
-  height: 30px;
+  height: 28px;
   display: block;
+}
+
+.hud-incline__metrics {
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+}
+
+.hud-incline__metric {
+  padding: 1px 4px;
+  border-radius: 4px;
+  font-family: var(--hud-mono);
+  font-size: 8.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: #cbd5e1;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+}
+
+.hud-incline__unit {
+  opacity: 0.65;
+  font-weight: 600;
+}
+
+.hud-incline__metric.is-traction {
+  color: #38bdf8;
+  background: rgba(14, 165, 233, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+.hud-incline__metric.is-regen {
+  color: #34d399;
+  background: rgba(16, 185, 129, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.hud-incline__metric.is-sand {
+  color: #fcd34d;
+  background: rgba(245, 158, 11, 0.2);
+  border-color: rgba(251, 191, 36, 0.6);
+}
+
+.hud-incline__metric.is-slip {
+  color: #fef2f2;
+  background: rgba(220, 38, 38, 0.85);
+  border-color: #f87171;
+  animation: hud-slip-pulse 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes hud-slip-pulse {
+  from { opacity: 1; }
+  to { opacity: 0.55; }
 }
 
 .hud-controls__hrule {

@@ -606,9 +606,66 @@ function syncComposerSize(gl, f, width, height) {
 }
 
 /**
+ * Native-resolution final composite pass (post-tonemap, post-sRGB):
+ * suppresses grain in dark night sky and applies static 1-LSB IGN anti-banding dither.
+ */
+function createFinalDitherPass() {
+  const mat = new THREE.ShaderMaterial({
+    depthTest: false,
+    depthWrite: false,
+    uniforms: {
+      tDiffuse: { value: null },
+      uTime: { value: 0 },
+      uGrainStrength: { value: 0.008 },
+    },
+    vertexShader: /* glsl */ `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D tDiffuse;
+      uniform float uTime;
+      uniform float uGrainStrength;
+      varying vec2 vUv;
+      float ign(vec2 p) {
+        return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+      }
+      void main() {
+        vec4 color = texture2D(tDiffuse, vUv);
+        float luma = dot(color.rgb, vec3(0.2126, 0.7152, 0.0722));
+        color.rgb += (ign(gl_FragCoord.xy + fract(uTime) * 60.0) - 0.5) * uGrainStrength * smoothstep(0.04, 0.25, luma);
+        color.rgb += (ign(gl_FragCoord.xy) - 0.5) / 255.0; // Static anti-banding
+        gl_FragColor = color;
+      }`,
+  });
+  const quad = new FullScreenQuad(mat);
+  class FinalDitherPass extends Pass {
+    constructor() {
+      super();
+      this.needsSwap = true;
+    }
+    setTime(t) {
+      mat.uniforms.uTime.value = t;
+    }
+    render(renderer, writeBuffer, readBuffer) {
+      mat.uniforms.tDiffuse.value = readBuffer.texture;
+      renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+      quad.render(renderer);
+    }
+    dispose() {
+      quad.dispose();
+      mat.dispose();
+    }
+  }
+  return new FinalDitherPass();
+}
+
+/**
  * Post-processing (presets with postFx): isolated `sceneRt` (with FloatType DepthTexture)
  * + depth-free composer ping-pong buffers -> optional SSR + bloom + optional HeatHaze +
- * optional MotionBlur + SMAA + OutputPass (zero framebuffer-texture feedback loops).
+ * optional MotionBlur + SMAA + OutputPass + FinalDitherPass.
  */
 function PostFX({ quality, ssrSetting, heatHazeSetting, motionBlurSetting }) {
   const gl = useThree((s) => s.gl);
@@ -649,6 +706,7 @@ function PostFX({ quality, ssrSetting, heatHazeSetting, motionBlurSetting }) {
     const blur = blurTaps > 0 ? createMotionBlurPass({ taps: blurTaps, reversed: useFloatDepth }) : null;
     const smaa = new SMAAPass();
     const output = new OutputPass();
+    const dither = createFinalDitherPass();
 
     comp.addPass(capture);
     if (ssr) {
@@ -667,11 +725,12 @@ function PostFX({ quality, ssrSetting, heatHazeSetting, motionBlurSetting }) {
     }
     comp.addPass(smaa);
     comp.addPass(output);
+    comp.addPass(dither);
     comp._pixelRatio = pr;
     comp._width = width;
     comp._height = height;
     for (let i = 0; i < comp.passes.length; i++) comp.passes[i].setSize(ew, eh);
-    const state = { comp, sceneRt, capture, ssr, bloom, heat, blur, smaa, output, useFloatDepth, pr, w: width, h: height, warmed: false, pendingKey: `${pr}|${width}|${height}`, pendingAt: 0, lastSyncAt: performance.now() };
+    const state = { comp, sceneRt, capture, ssr, bloom, heat, blur, smaa, output, dither, useFloatDepth, pr, w: width, h: height, warmed: false, pendingKey: `${pr}|${width}|${height}`, pendingAt: 0, lastSyncAt: performance.now() };
     fx.current = state;
     sceneRefs.postFxWarmup = () => {
       const f = fx.current;
@@ -681,7 +740,8 @@ function PostFX({ quality, ssrSetting, heatHazeSetting, motionBlurSetting }) {
       f.lastSyncAt = performance.now();
       f.pendingKey = `${f.pr}|${f.w}|${f.h}`;
       gl.compile(scene, camera);
-      f.comp.render();
+      if (f.dither) f.dither.setTime(state.clock.elapsedTime);
+    f.comp.render();
     };
     return () => {
       if (sceneRefs.postFxWarmup) sceneRefs.postFxWarmup = null;
@@ -695,6 +755,7 @@ function PostFX({ quality, ssrSetting, heatHazeSetting, motionBlurSetting }) {
       blur?.dispose();
       smaa.dispose();
       output.dispose();
+      dither.dispose();
     };
   }, [gl, scene, camera, ssrEnabled, heatEnabled, blurTaps, quality.ssrSteps]);
 
@@ -745,6 +806,7 @@ function PostFX({ quality, ssrSetting, heatHazeSetting, motionBlurSetting }) {
         reversedDepth: !!state.gl.capabilities?.reversedDepthBuffer,
       });
     }
+    if (f.dither) f.dither.setTime(state.clock.elapsedTime);
     f.comp.render();
   }, 1);
   return null;

@@ -62,6 +62,16 @@ export function IconHeadlight({ size = 20 }) {
   );
 }
 
+export function IconWiper({ size = 20 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
+      <path d="M3 13.5A9 9 0 0 1 17 13.5" />
+      <path d="M10 15L14.2 6.8" />
+      <circle cx="10" cy="15.2" r="1.2" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 export function IconCabLight({ size = 20 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" shapeRendering="geometricPrecision" aria-hidden="true">
