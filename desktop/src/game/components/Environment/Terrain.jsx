@@ -16,7 +16,8 @@ import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { useQuality } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { CELL_ROWS } from '../../world/terrainGen.js';
-import { createWorldStreamer } from '../../world/worldStreamer.js';
+import { createWorldStreamer, GeometryPool } from '../../world/worldStreamer.js';
+import { createFractalNoiseLut } from '../../world/shaders/fractalLut.js';
 
 /** Water surfaces: the sea (one big plane) and a strip for every river under a bridge. */
 function buildWater(bounds) {
@@ -41,9 +42,41 @@ function buildWater(bounds) {
   return out;
 }
 
-/** Wrap typed-array output of terrainGen into BufferGeometry (no copy). */
-function wrapGeometry(a) {
-  const g = new THREE.BufferGeometry();
+/** Wrap typed-array output of terrainGen into BufferGeometry (reusing pooled geometry when available). */
+function wrapGeometry(a, pool = null, sig = null) {
+  let g = pool && sig ? pool.acquire(sig) : null;
+  if (g) {
+    const posAttr = g.getAttribute('position');
+    const normAttr = g.getAttribute('normal');
+    const uvAttr = g.getAttribute('uv');
+    const idxAttr = g.getIndex();
+    const colAttr = a.color ? g.getAttribute('color') : null;
+    if (
+      posAttr && posAttr.array.length >= a.position.length &&
+      normAttr && normAttr.array.length >= a.normal.length &&
+      uvAttr && uvAttr.array.length >= a.uv.length &&
+      idxAttr && idxAttr.array.length >= a.index.length &&
+      (!a.color || (colAttr && colAttr.array.length >= a.color.length))
+    ) {
+      posAttr.array.set(a.position);
+      posAttr.needsUpdate = true;
+      normAttr.array.set(a.normal);
+      normAttr.needsUpdate = true;
+      uvAttr.array.set(a.uv);
+      uvAttr.needsUpdate = true;
+      if (a.color && colAttr) {
+        colAttr.array.set(a.color);
+        colAttr.needsUpdate = true;
+      }
+      idxAttr.array.set(a.index);
+      idxAttr.needsUpdate = true;
+      g.setDrawRange(0, a.index.length);
+      g.computeBoundingSphere();
+      return g;
+    }
+    g.dispose();
+  }
+  g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(a.position, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(a.normal, 3));
   if (a.color) g.setAttribute('color', new THREE.BufferAttribute(a.color, 3));
@@ -298,17 +331,18 @@ function makeWaterMaterial(color, rich = false) {
  * Chains any existing onBeforeCompile / customProgramCacheKey (e.g. wet sheen)
  * and keeps all logdepthbuf and fog chunks intact.
  */
-function patchTerrainMaterial(mat, { isFar, rockColor, cutColor }) {
+function patchTerrainMaterial(mat, { isFar, rockColor, cutColor, fractalLut }) {
   const hasCompile = Object.prototype.hasOwnProperty.call(mat, 'onBeforeCompile');
   const prevCompile = mat.onBeforeCompile;
   const hasKey = Object.prototype.hasOwnProperty.call(mat, 'customProgramCacheKey');
   const prevKey = mat.customProgramCacheKey;
-  const tag = isFar ? 'terrain-far-2s' : 'terrain-near-2s';
+  const tag = isFar ? 'terrain-far-2s-lut' : 'terrain-near-2s-lut';
   mat.customProgramCacheKey = () => (hasKey ? `${prevKey.call(mat)}|${tag}` : tag);
   mat.onBeforeCompile = (shader, renderer) => {
     if (hasCompile) prevCompile.call(mat, shader, renderer);
     shader.uniforms.uRockColor = { value: rockColor };
     shader.uniforms.uCutColor = { value: cutColor };
+    shader.uniforms.uFractalLut = { value: fractalLut };
     shader.vertexShader = shader.vertexShader
       .replace(
         '#include <common>',
@@ -328,6 +362,7 @@ function patchTerrainMaterial(mat, { isFar, rockColor, cutColor }) {
         `#include <common>
         uniform vec3 uRockColor;
         uniform vec3 uCutColor;
+        uniform sampler2D uFractalLut;
         varying vec3 vGroundPos;
         varying vec3 vGroundNorm;`,
       )
@@ -335,11 +370,12 @@ function patchTerrainMaterial(mat, { isFar, rockColor, cutColor }) {
         '#include <map_fragment>',
         `float gLuma = 0.7;
         #ifdef USE_MAP
-          vec2 gMacroUv = (mat2(0.8, -0.6, 0.6, 0.8) * vMapUv) * 0.17 + vec2(0.37, 0.71);
+          vec4 gLut = texture2D( uFractalLut, vGroundPos.xz * 0.0045 );
+          vec2 gMacroUv = (mat2(0.8, -0.6, 0.6, 0.8) * vMapUv) * 0.17 + vec2(0.37, 0.71) + gLut.rg * 0.12;
           vec4 gDetail = texture2D( map, vMapUv * 1.45 );
           vec4 gMacro = texture2D( map, gMacroUv );
           vec4 sampledDiffuseColor = mix( gMacro, gDetail, 0.58 );
-          float gPatch = 0.86 + 0.20 * texture2D( map, vMapUv * 0.043 + vec2(0.19, 0.53) ).g;
+          float gPatch = mix(0.84, 1.12, gLut.r * 0.65 + gLut.b * 0.35);
           sampledDiffuseColor.rgb *= gPatch;
           gLuma = dot(sampledDiffuseColor.rgb, vec3(0.299, 0.587, 0.114));
           #ifdef DECODE_VIDEO_TEXTURE
@@ -398,6 +434,9 @@ export default function Terrain() {
   }, []);
 
   const boundsSizeRef = useRef(0);
+  const fractalLut = useMemo(() => createFractalNoiseLut(256), []);
+  useEffect(() => () => fractalLut.dispose(), [fractalLut]);
+
   const mats = useMemo(() => {
     const tex = makeNoiseTexture({ base: '#d9d9d0', speckles: ['#bfc4a6', '#e8e2c9', '#a9b38a', '#cfc7a3', '#9aa37c'], density: 2.5, seed: 11 });
     tex.repeat.set(1, 1);
@@ -437,15 +476,15 @@ export default function Terrain() {
       { pbr: rich, wet },
     );
     if (detailBlend) {
-      patchTerrainMaterial(ground, { isFar: false, rockColor: colors.rockColor, cutColor: colors.cutColor });
-      patchTerrainMaterial(far, { isFar: true, rockColor: colors.rockColor, cutColor: colors.cutColor });
+      patchTerrainMaterial(ground, { isFar: false, rockColor: colors.rockColor, cutColor: colors.cutColor, fractalLut });
+      patchTerrainMaterial(far, { isFar: true, rockColor: colors.rockColor, cutColor: colors.cutColor, fractalLut });
     }
     return {
       ground,
       far,
       water: makeWaterMaterial(colors.waterColor, rich), // stays Standard: its look is specular
     };
-  }, [colors, cheap, rich, wet, detailBlend]);
+  }, [colors, cheap, rich, wet, detailBlend, fractalLut]);
 
   const matsRef = useRef(mats);
   matsRef.current = mats;
@@ -551,9 +590,11 @@ export default function Terrain() {
         }
 
         const cfg = streamingConfig(qualityRef.current);
+        const geoPool = new GeometryPool(48);
         streamer = createWorldStreamer({
           cellRanges,
           ...cfg,
+          uploadBudgetMs: 2.5,
           jumpThresholdM: 150,
           onRequest(cellIndex, reqToken, distance) {
             client
@@ -571,17 +612,19 @@ export default function Terrain() {
             client.cancelCell('terrain', cellIndex);
           },
           onUpload(_cellIndex, data) {
-            const geo = wrapGeometry(data);
+            const sig = `terrain:${data.position.length}:${data.index.length}:${data.color ? 1 : 0}`;
+            const geo = wrapGeometry(data, geoPool, sig);
             const mesh = new THREE.Mesh(geo, matsRef.current.ground);
             mesh.receiveShadow = true;
             mesh.matrixAutoUpdate = false;
             cellsGroupRef.current?.add(mesh);
-            return { mesh, geo };
+            return { mesh, geo, sig };
           },
           onEvict(_cellIndex, res) {
             if (!res) return;
             cellsGroupRef.current?.remove(res.mesh);
-            res.geo.dispose();
+            if (res.sig) geoPool.release(res.sig, res.geo);
+            else res.geo.dispose();
           },
         });
         stateRef.current.streamer = streamer;

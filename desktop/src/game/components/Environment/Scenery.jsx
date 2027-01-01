@@ -19,7 +19,8 @@ import { SCENERY_CELL_M, paletteFor } from '../../world/sceneryGen.js';
 import { RICH_CELL, setRichPeopleCell, deleteRichPeopleCell, clearRichPeople } from '../../world/richScenery.js';
 import { kitGeometryFromRaw } from '../../world/kit.js';
 import { makeSceneryAtlas, makeKitMaterial, makeVolumetricTreeMaterial, volumetricSunDir, volumetricSunColor, kitGlow, kitNight, WINDOW_NIGHT } from '../../world/sceneryAtlas.js';
-import { applyWindSway, buildNearTreeGeometries, buildTreeImpostorGeometry } from '../../world/models/plants.js';
+import { applyWindSway, buildNearTreeGeometries, buildTreeImpostorGeometry, swayTime } from '../../world/models/plants.js';
+import { applyTreeWindHook } from '../../world/shaders/foliageWind.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { createWorldStreamer } from '../../world/worldStreamer.js';
@@ -179,7 +180,7 @@ export default function Scenery() {
 
   const rough = useMemo(() => {
     const treeMat = litMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }, cheap);
-    if (windSway) applyWindSway(treeMat, { amp: 0.12, height: 7 });
+    if (windSway) applyTreeWindHook(treeMat, swayTime);
     return {
       treeMat,
       rockMat: litMaterial({ roughness: 1, flatShading: true }, cheap),
@@ -360,6 +361,7 @@ export default function Scenery() {
           maxCell: info.sceneryMaxCell,
           cellLengthM: SCENERY_CELL_M,
           ...cfg,
+          uploadBudgetMs: 2.5,
           jumpThresholdM: 150,
           onRequest(cellIndex, reqToken, distance) {
             client
@@ -399,6 +401,7 @@ export default function Scenery() {
             maxCell: info.richMaxCell,
             cellLengthM: RICH_CELL,
             ...cfg,
+            uploadBudgetMs: 2.5,
             jumpThresholdM: 150,
             onRequest(cellIndex, reqToken, distance) {
               client

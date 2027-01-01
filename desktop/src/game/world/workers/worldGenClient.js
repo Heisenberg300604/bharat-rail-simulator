@@ -49,6 +49,15 @@ export function createWorldGenClient(options = {}) {
   const forceSync = !!options.forceSync;
 
   let worker = null;
+  let pool = []; // priority-lane pool when running multiple real Web Workers (index 0 = fast lane)
+  const poolBusy = new Map(); // worker -> in-flight count
+  const desiredPoolSize =
+    options.poolSize ??
+    (options.workerFactory
+      ? 1
+      : typeof navigator !== 'undefined'
+        ? Math.max(2, Math.min(4, (navigator.hardwareConcurrency || 4) - 1))
+        : 1);
   let useFallback = forceSync;
   const cache = options.cache === false ? null : (options.cache ?? smartRouteCache);
   const useDiskCache = options.diskCache !== false && !!cache && isTauri();
@@ -114,14 +123,33 @@ export function createWorldGenClient(options = {}) {
     return bestIdx;
   }
 
+  function pickPoolWorker(priority) {
+    if (pool.length <= 1) return worker;
+    // Reserve pool[0] exclusively for high-priority track/near-terrain jobs (priority >= 3).
+    const candidates = priority >= 3 ? pool : pool.slice(1);
+    let best = candidates[0];
+    let bestLoad = poolBusy.get(best) ?? 0;
+    for (let i = 1; i < candidates.length; i++) {
+      const load = poolBusy.get(candidates[i]) ?? 0;
+      if (load < bestLoad) {
+        best = candidates[i];
+        bestLoad = load;
+      }
+    }
+    return best;
+  }
+
   function flushQueue() {
     if (disposed || useFallback || !worker) return;
     while (inFlight.size < maxInFlight && queued.length > 0) {
       const idx = pickNextQueuedIndex();
       const [entry] = queued.splice(idx, 1);
       if (entry.cancelled || entry.epoch !== epoch) continue;
+      const target = pickPoolWorker(entry.priority);
+      entry.workerRef = target;
+      poolBusy.set(target, (poolBusy.get(target) ?? 0) + 1);
       inFlight.set(entry.id, entry);
-      worker.postMessage({ id: entry.id, type: 'cell', kind: entry.kind, cellIndex: entry.cellIndex });
+      target.postMessage({ id: entry.id, type: 'cell', kind: entry.kind, cellIndex: entry.cellIndex });
     }
   }
 
@@ -168,11 +196,15 @@ export function createWorldGenClient(options = {}) {
     if (useFallback) return syncInitPromise ?? Promise.resolve(null);
     useFallback = true;
     if (worker) {
-      try {
-        worker.terminate?.();
-      } catch {
-        // ignore terminate failure
+      for (const w of pool.length > 0 ? pool : [worker]) {
+        try {
+          w.terminate?.();
+        } catch {
+          // ignore terminate failure
+        }
       }
+      pool = [];
+      poolBusy.clear();
       worker = null;
     }
 
@@ -219,16 +251,30 @@ export function createWorldGenClient(options = {}) {
     if (!msg || typeof msg !== 'object') return;
     if (msg.type === 'ready' || (msg.type === 'error' && pendingInit.has(msg.id))) {
       const p = pendingInit.get(msg.id);
-      pendingInit.delete(msg.id);
-      if (!p || p.epoch !== epoch) return;
-      if (msg.type === 'error') p.reject(new Error(msg.error));
-      else p.resolve(msg);
+      if (!p || p.epoch !== epoch) {
+        pendingInit.delete(msg.id);
+        return;
+      }
+      if (msg.type === 'error') {
+        pendingInit.delete(msg.id);
+        p.reject(new Error(msg.error));
+        return;
+      }
+      p.remaining = (p.remaining ?? 1) - 1;
+      if (p.remaining <= 0) {
+        pendingInit.delete(msg.id);
+        p.resolve(msg);
+      }
       return;
     }
 
     const entry = inFlight.get(msg.id);
     if (entry) {
       inFlight.delete(msg.id);
+      if (entry.workerRef) {
+        const prev = poolBusy.get(entry.workerRef) ?? 1;
+        poolBusy.set(entry.workerRef, Math.max(0, prev - 1));
+      }
       if (!entry.cancelled && entry.epoch === epoch && !disposed) {
         if (msg.type === 'error') entry.reject(new Error(msg.error));
         else {
@@ -248,17 +294,34 @@ export function createWorldGenClient(options = {}) {
       return;
     }
     try {
-      worker = options.workerFactory
-        ? options.workerFactory()
-        : new Worker(new URL('./worldGen.worker.js', import.meta.url), { type: 'module' });
-      worker.onmessage = onWorkerMessage;
-      worker.onerror = (err) => {
-        activateFallback(err?.message || 'Worker runtime error');
-      };
-      worker.onmessageerror = () => {
-        activateFallback('Worker message error');
-      };
+      const count = Math.max(1, desiredPoolSize | 0);
+      pool = [];
+      poolBusy.clear();
+      for (let i = 0; i < count; i++) {
+        const w = options.workerFactory
+          ? options.workerFactory()
+          : new Worker(new URL('./worldGen.worker.js', import.meta.url), { type: 'module' });
+        w.onmessage = onWorkerMessage;
+        w.onerror = (err) => {
+          activateFallback(err?.message || 'Worker runtime error');
+        };
+        w.onmessageerror = () => {
+          activateFallback('Worker message error');
+        };
+        pool.push(w);
+        poolBusy.set(w, 0);
+      }
+      worker = pool[0];
     } catch {
+      for (const w of pool) {
+        try {
+          w.terminate?.();
+        } catch {
+          // ignore
+        }
+      }
+      pool = [];
+      poolBusy.clear();
       worker = null;
       useFallback = true;
     }
@@ -340,9 +403,12 @@ export function createWorldGenClient(options = {}) {
     }
 
     return new Promise((resolve, reject) => {
-      pendingInit.set(id, { resolve, reject, epoch: initEpoch });
+      const targets = pool.length > 0 ? pool : [worker];
+      pendingInit.set(id, { resolve, reject, epoch: initEpoch, remaining: targets.length });
       try {
-        worker.postMessage({ id, type: 'init', ...lastInit });
+        for (const w of targets) {
+          w.postMessage({ id, type: 'init', ...lastInit });
+        }
       } catch (err) {
         pendingInit.delete(id);
         activateFallback(err?.message).then(
@@ -463,16 +529,20 @@ export function createWorldGenClient(options = {}) {
     for (const [, p] of pendingInit) p.reject(abortError('Client disposed'));
     pendingInit.clear();
     if (worker) {
-      try {
-        worker.postMessage({ id: nextId++, type: 'dispose' });
-      } catch {
-        // ignore postMessage during dispose
+      for (const w of pool.length > 0 ? pool : [worker]) {
+        try {
+          w.postMessage({ id: nextId++, type: 'dispose' });
+        } catch {
+          // ignore postMessage during dispose
+        }
+        try {
+          w.terminate?.();
+        } catch {
+          // ignore terminate failure
+        }
       }
-      try {
-        worker.terminate?.();
-      } catch {
-        // ignore terminate failure
-      }
+      pool = [];
+      poolBusy.clear();
       worker = null;
     }
     if (workerMod && syncState) {
