@@ -3,13 +3,12 @@
 // All lines are merged into a few meshes, so the whole railway costs only a
 // handful of draw calls no matter how many tracks there are.
 import { useEffect, useMemo, useState } from 'react';
-import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { TRACK, JOURNEY, STATIONS, LEVEL_CROSSINGS, DOUBLE_LINE } from '../../config/gameConfig.js';
 import { tunnelAt, bridgeAt } from '../../routes/activeRoute.js';
 import { buildRibbonGeometry, mergeGeometries, seededRandom } from '../../world/geometry.js';
 import { makeBallastTexture, makeRichBallastTexture } from '../../world/textures.js';
-import { lines, mainLine, branchLines, extraLines, crossoverLines } from '../../world/trackLayout.js';
+import { lines, mainLine, branchLines, extraLines, crossoverLines, haltLoopLines, wrongLineLines, departureSlidLine } from '../../world/trackLayout.js';
 import { DOWN_LINE_OFFSET } from '../../routes/stationLayouts.js';
 import { terrain } from '../../world/terrain.js';
 import ChunkedInstances from '../../world/ChunkedInstances.jsx';
@@ -173,91 +172,46 @@ const wireProfile = (y) => [
 ];
 
 /** Station zones (platforms + yard) where OHE portal frames span every track. */
-export function stationZones() {
+export function stationZones(haltLoops = false) {
   return STATIONS.map((st) => {
     const yard = lines.filter((l) => l.id.startsWith(`${st.id}-`));
     const lats = st.layout.platforms.flatMap((pf) => pf.lat);
+    // FB9: a halt loop behind platform 2 widens the portal frames over it (drawn only with Routing: Varied)
+    const loop = haltLoops ? haltLoopLines.find((l) => l.haltLoop?.stationId === st.id)?.haltLoop : null;
     return {
-      from: Math.max(0, Math.min(st.platformStart - 30, ...yard.map((l) => l.from))),
-      to: Math.max(st.platformEnd + 30, ...yard.map((l) => l.to)),
-      farLat: Math.min(...lats, DOUBLE_LINE ? -5.3 : 0) - 1.5,
+      from: Math.max(0, Math.min(st.platformStart - 30, ...yard.map((l) => l.from), loop ? loop.t0 - 10 : Infinity)),
+      to: Math.max(st.platformEnd + 30, ...yard.map((l) => l.to), loop ? loop.m1 + 10 : -Infinity),
+      farLat: Math.min(...lats, DOUBLE_LINE ? -5.3 : 0, loop ? loop.lat - 1 : 0) - 1.5,
       nearLat: Math.max(...lats) + 0.8,
     };
   });
 }
 
+/** FB9: are the halt loops drawn? With Rich scenery and Routing: Varied, or while this run uses one. */
+export function useHaltLoopsDrawn(rich) {
+  const varied = useGameValue((s) => s.settings.departure) === 'varied';
+  const runLoop = useGameValue((s) => s.haltLoopId);
+  return rich && haltLoopLines.length > 0 && (varied || !!runLoop);
+}
+
 // MT1: the extra running lines exist only with Rich scenery (Classic keeps the double line exactly). A
 // crossover the player's train is routed over (game.reception, planned with Rich scenery) stays drawn if the
 // world drops to Classic mid-run, so the train never runs on missing track.
-const drawnLines = (rich) => (rich ? [...lines, ...extraLines, ...crossoverLines] : game.reception ? [...lines, ...crossoverLines] : lines);
+// FB12: this run's wrong-line crossovers, with either scenery (`wl`: snapshot wrongLineId, so the meshes rebuild per run)
+// V2: the slid departure crossover only on a run that leaves over it (`slid`: snapshot departureSlid; departures need Rich scenery)
+const drawnLines = (rich, loops = false, wl = null, slid = false) => [
+  ...(rich ? [...lines, ...extraLines, ...crossoverLines, ...(loops ? haltLoopLines : [])] : game.reception ? [...lines, ...crossoverLines] : lines),
+  ...(wl ? wrongLineLines : []),
+  ...(rich && slid && departureSlidLine ? [departureSlidLine] : []),
+];
 
 export default function TrackRoute() {
   const quality = useQuality();
   // Rich scenery (default) gets the T1 ballast; Classic and Ultra Low keep the original exactly
   const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
-  function TurnoutBlades({ rich }) {
-  const bladeRefs = useRef([]);
-  const switches = useMemo(() => {
-    const out = [];
-    const p = {};
-    const candidates = [
-      ...(rich ? extraLines.map((l) => ({ s: l.from + 4, line: l, dir: 1, id: l.id })) : []),
-      ...crossoverLines.map((l) => ({ s: l.from + 4, line: l, dir: 1, id: l.id })),
-      ...crossoverLines.map((l) => ({ s: l.to - 4, line: l, dir: -1, id: l.id })),
-    ];
-    for (const c of candidates) {
-      if (c.s <= 5 || c.s >= mainLine.length - 5) continue;
-      mainLine.sample(c.s, p);
-      out.push({
-        id: c.id,
-        s: c.s,
-        dir: c.dir,
-        x: p.x,
-        y: TRACK.railTop - 0.015 + p.y,
-        z: p.z,
-        yaw: -p.heading,
-      });
-    }
-    return out;
-  }, [rich]);
-
-  useFrame((_, delta) => {
-    const step = Math.min(delta, 0.1) * 3.5;
-    switches.forEach((sw, idx) => {
-      const grp = bladeRefs.current[idx];
-      if (!grp) return;
-      const rec = game.reception;
-      const active = !!rec && Math.abs(rec.xFrom - sw.s) < 900 && game.train.routeDistance < rec.xTo + 120;
-      const target = active ? 0.045 * sw.dir : 0;
-      grp.userData.throw ??= 0;
-      grp.userData.throw += (target - grp.userData.throw) * Math.min(1, step * 4);
-      grp.rotation.y = grp.userData.throw;
-    });
-  });
-
-  if (!switches.length) return null;
-  return (
-    <group>
-      {switches.map((sw, i) => (
-        <group
-          key={`${sw.id}-${sw.s}-${i}`}
-          ref={(el) => (bladeRefs.current[i] = el)}
-          position={[sw.x, sw.y, sw.z]}
-          rotation={[0, sw.yaw, 0]}
-        >
-          <mesh position={[1.8 * sw.dir, 0, half - 0.07]}>
-            <boxGeometry args={[3.6, 0.06, 0.035]} />
-            <meshStandardMaterial color="#c8c4be" metalness={0.85} roughness={0.25} />
-          </mesh>
-          <mesh position={[1.8 * sw.dir, 0, -(half - 0.07)]}>
-            <boxGeometry args={[3.6, 0.06, 0.035]} />
-            <meshStandardMaterial color="#c8c4be" metalness={0.85} roughness={0.25} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
+  const loops = useHaltLoopsDrawn(rich); // FB9
+  const wl = useGameValue((s) => s.wrongLineId); // FB12
+  const slid = useGameValue((s) => s.departureSlid); // V2
 
   const meshes = useMemo(() => {
     const tintRand = seededRandom(23);
@@ -265,7 +219,7 @@ export default function TrackRoute() {
     const rails = [];
     const heads = [];
     const wires = [];
-    for (const line of drawnLines(rich)) {
+    for (const line of drawnLines(rich, loops, wl, slid)) {
       const isMain = line === mainLine;
       const opts = { from: line.from, to: line.to };
       const top = isMain ? TRACK.ballastTop : TRACK.ballastTop - 0.03;
@@ -297,7 +251,7 @@ export default function TrackRoute() {
       heads: mergeGeometries(heads),
       wires: mergeGeometries(wires),
     };
-  }, [rich]);
+  }, [rich, loops, wl, slid]);
 
   // rough, non-metal surfaces: Lambert on presets with cheapMaterials (litMaterial.js), rebuilt on a preset switch
   const cheap = cheapFor(quality);
@@ -331,7 +285,7 @@ export default function TrackRoute() {
   const spill = useMemo(() => {
     if (!rich) return null;
     const items = [];
-    const zones = stationZones();
+    const zones = stationZones(loops);
     const rand = seededRandom(41);
     const p = {};
     const sides = [
@@ -355,7 +309,7 @@ export default function TrackRoute() {
       }
     }
     return items;
-  }, [rich]);
+  }, [rich, loops]);
   const spillGeo = useMemo(() => (rich ? makeSpillPatch(TRACK.ballastTop) : null), [rich]);
   useEffect(() => () => spillGeo?.dispose(), [spillGeo]);
 
@@ -387,16 +341,17 @@ export default function TrackRoute() {
   const sleepers = useMemo(() => {
     const items = [];
     const p = {};
-    for (const line of drawnLines(rich)) {
+    for (const line of drawnLines(rich, loops, wl, slid)) {
       for (let s = line.from + 0.4; s < line.to; s += TRACK.sleeperSpacing) {
         line.sample(s, p);
         // MT4 crossover: where it still lies over a main line, that line's sleepers carry it
         if (line.crossover && (Math.abs(p.offset) < 2 || Math.abs(p.offset - DOWN_LINE_OFFSET) < 2)) continue;
+        if (line.haltLoop && Math.abs(p.offset - DOWN_LINE_OFFSET) < 2) continue; // FB9: where the loop still lies over the down main
         items.push({ x: p.x, y: TRACK.sleeperTop - 0.1 + p.y, z: p.z, yaw: -p.heading });
       }
     }
     return items;
-  }, [rich]);
+  }, [rich, loops, wl, slid]);
 
   // OHE steel: single cantilever masts on open line, portal frames over station
   // yards, nothing inside tunnels (the wire hangs from the roof there)
@@ -404,7 +359,7 @@ export default function TrackRoute() {
     const items = []; // portal frames (always boxes)
     const cant = []; // open-line cantilevers as three boxes each (Classic, and until the model loads)
     const masts = []; // the same masts as one model instance each (yaw: cantilever towards the track)
-    const zones = stationZones();
+    const zones = stationZones(loops);
     const p = {};
     const at = (s, lat, y, sx, sy, sz) => {
       mainLine.sample(s, p);
@@ -486,7 +441,7 @@ export default function TrackRoute() {
       }
     }
     return { portals: items, all: [...items, ...cant], masts };
-  }, [rich]);
+  }, [rich, loops]);
 
   // Rich scenery: the Blender cantilever mast replaces the three boxes once it has loaded
   const [mastModel, setMastModel] = useState(null);
@@ -548,7 +503,6 @@ export default function TrackRoute() {
       {useMastModel &&
         mastModel.map((part) => <ChunkedInstances key={part.name} items={ohe.masts} geometry={part.geometry} material={part.material} cellSize={600} maxDistance={quality.sceneryDistance} />)}
       <ChunkedInstances items={buffers} geometry={materials.unitBox} material={materials.buffer} />
-      
     </group>
   );
 }

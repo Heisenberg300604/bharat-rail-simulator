@@ -1,0 +1,500 @@
+{
+"PNVL": {
+"item": "http://www.wikidata.org/entity/Q7131981",
+"en": "Panvel railway station",
+"hi": "पन्वेल",
+"code": "PNVL",
+"mr": "पनवेल रेल्वे स्थानक",
+"coord": "Point(73.121756 18.990919)"
+},
+"MAO": {
+"item": "http://www.wikidata.org/entity/Q12444973",
+"en": "Madgaon Junction railway station",
+"hi": "मडगांव रेलवे स्टेशन",
+"code": "MAO",
+"mr": "मडगांव रेल्वे स्थानक",
+"coord": "Point(73.970724 15.267911)"
+},
+"KKW": {
+"item": "http://www.wikidata.org/entity/Q13116238",
+"en": "Kankavli railway station",
+"hi": "कणकवली रेलवे स्टेशन",
+"code": "KKW",
+"mr": "कणकवली रेल्वे स्थानक",
+"coord": "Point(73.7198709 16.2587773)"
+},
+"NGTN": {
+"item": "http://www.wikidata.org/entity/Q15260779",
+"en": "Nagothane railway station",
+"hi": "नागोठने रेलवे स्टेशन",
+"code": "NGTN",
+"mr": "नागोठणे रेल्वे स्थानक",
+"coord": "Point(73.140769 18.539932)"
+},
+"PEN": {
+"item": "http://www.wikidata.org/entity/Q15265857",
+"en": "Pen railway station",
+"hi": "पेन रेलवे स्टेशन",
+"code": "PEN",
+"mr": "पेण रेल्वे स्थानक",
+"coord": "Point(73.086797851 18.735604455)"
+},
+"ROHA": {
+"item": "http://www.wikidata.org/entity/Q15272988",
+"en": "Roha railway station",
+"hi": "रोहा रेलवे स्टेशन",
+"code": "ROHA",
+"mr": "रोहा रेल्वे स्थानक",
+"coord": "Point(73.12357712 18.44649043)"
+},
+"MAJN": {
+"item": "http://www.wikidata.org/entity/Q16894563",
+"en": "Mangaluru Junction railway station",
+"hi": "मंगलोर जंक्शन रेलवे स्टेशन",
+"code": "MAJN",
+"coord": "Point(74.88006 12.866193)",
+"kn": "ಮಂಗಳೂರು ಜಂಕ್ಷನ್ ರೈಲು ನಿಲ್ದಾಣ"
+},
+"CHI": {
+"item": "http://www.wikidata.org/entity/Q19805686",
+"en": "Chiplun railway station",
+"hi": "चिपलून रेलवे स्टेशन",
+"code": "CHI",
+"mr": "चिपळूण रेल्वे स्थानक",
+"coord": "Point(73.522429 17.5425074)"
+},
+"RN": {
+"item": "http://www.wikidata.org/entity/Q19983994",
+"en": "Ratnagiri railway station",
+"hi": "रतनागिरि रेलवे स्टेशन",
+"code": "RN",
+"mr": "रत्नागिरी रेल्वे स्थानक",
+"coord": "Point(73.356938 17.002793)"
+},
+"KHED": {
+"item": "http://www.wikidata.org/entity/Q21040760",
+"en": "Khed railway station",
+"hi": "खेड रेलवे स्टेशन",
+"code": "KHED",
+"mr": "खेड रेल्वे स्थानक",
+"coord": "Point(73.408815 17.712059)"
+},
+"ANO": {
+"item": "http://www.wikidata.org/entity/Q21040782",
+"en": "Anjani railway station",
+"hi": "अंजनी रेलवे स्टेशन",
+"code": "ANO",
+"mr": "अंजणी रेल्वे स्थानक",
+"coord": "Point(73.399308 17.620605)"
+},
+"KOL": {
+"item": "http://www.wikidata.org/entity/Q21040795",
+"en": "Kolad railway station",
+"hi": "कोलाड रेलवे स्टेशन",
+"code": "KOL",
+"mr": "कोलाड रेल्वे स्थानक",
+"coord": "Point(73.223871 18.392294)"
+},
+"INP": {
+"item": "http://www.wikidata.org/entity/Q21040863",
+"en": "Indapur railway station",
+"hi": "इन्दापुर रेलवे स्टेशन",
+"code": "INP",
+"mr": "इंदापूर रेल्वे स्थानक",
+"coord": "Point(73.24465 18.297688)"
+},
+"MNI": {
+"item": "http://www.wikidata.org/entity/Q21040914",
+"en": "Mangaon railway station",
+"hi": "मानगांव रेलवे स्टेशन",
+"code": "MNI",
+"mr": "माणगाव रेल्वे स्थानक",
+"coord": "Point(73.275679 18.247286)"
+},
+"VEER": {
+"item": "http://www.wikidata.org/entity/Q21040918",
+"en": "Veer railway station",
+"hi": "वीर रेलवे स्टेशन",
+"code": "VEER",
+"mr": "वीर रेल्वे स्थानक",
+"coord": "Point(73.330077006 18.113401793)"
+},
+"SAPE": {
+"item": "http://www.wikidata.org/entity/Q21040920",
+"en": "Sape Wamane railway station",
+"hi": "सापे वामने रेलवे स्टेशन",
+"code": "SAPE",
+"mr": "सापे वामणे रेल्वे स्थानक",
+"coord": "Point(73.3716 18.0582)"
+},
+"KFD": {
+"item": "http://www.wikidata.org/entity/Q21040922",
+"en": "Karanjadi railway station",
+"hi": "करंजाडी रेलवे स्टेशन",
+"code": "KFD",
+"mr": "करंजाडी रेल्वे स्थानक",
+"coord": "Point(73.404252 17.998115)"
+},
+"VINH": {
+"item": "http://www.wikidata.org/entity/Q21040923",
+"en": "Vinhere railway station",
+"hi": "विन्हेरे रेलवे स्टेशन",
+"code": "VINH",
+"mr": "विन्हेरे रेल्वे स्थानक",
+"coord": "Point(73.383691 17.9148589)"
+},
+"KMAH": {
+"item": "http://www.wikidata.org/entity/Q21040926",
+"en": "Kamathe railway station",
+"hi": "कामथे रेलवे स्टेशन",
+"code": "KMAH",
+"mr": "कामठे रेल्वे स्थानक",
+"coord": "Point(73.515552 17.477292)"
+},
+"AVRD": {
+"item": "http://www.wikidata.org/entity/Q21040955",
+"en": "Aravali railway station",
+"hi": "अरावली रोड रेलवे स्टेशन",
+"code": "AVRD",
+"mr": "आरवली रोड रेल्वे स्थानक",
+"coord": "Point(73.53816 17.316531)"
+},
+"SGR": {
+"item": "http://www.wikidata.org/entity/Q21040956",
+"en": "Sangameshwar railway station",
+"hi": "संगमेश्र्वर रेलवे स्टेशन",
+"code": "SGR",
+"mr": "संगमेश्वर रोड रेल्वे स्थानक",
+"coord": "Point(73.546234 17.201999)"
+},
+"UKC": {
+"item": "http://www.wikidata.org/entity/Q21040957",
+"en": "Ukshi railway station",
+"hi": "उक्शी रेलवे स्टेशन",
+"code": "UKC",
+"mr": "उक्शी रेल्वे स्थानक",
+"coord": "Point(73.455942288 17.12975972)"
+},
+"BOKE": {
+"item": "http://www.wikidata.org/entity/Q21040958",
+"en": "Bhoke railway station",
+"hi": "भोके रेलवे स्टेशन",
+"code": "BOKE",
+"mr": "भोके रेल्वे स्थानक",
+"coord": "Point(73.3810615 17.0490546)"
+},
+"ADVI": {
+"item": "http://www.wikidata.org/entity/Q21040970",
+"en": "Adavali railway station",
+"hi": "आडवली रेलवे स्टेशन",
+"code": "ADVI",
+"mr": "आडवली रेल्वे स्थानक",
+"coord": "Point(73.5929 16.9216)"
+},
+"RAJP": {
+"item": "http://www.wikidata.org/entity/Q21040974",
+"en": "Rajapur Road railway station",
+"hi": "राजापुर रोड़ रेलवे स्टेशन",
+"code": "RAJP",
+"mr": "राजापूर रोड रेल्वे स्थानक",
+"coord": "Point(73.626565 16.635175)"
+},
+"VBW": {
+"item": "http://www.wikidata.org/entity/Q21040978",
+"en": "Vaibhavwadi Road railway station",
+"hi": "वैभववाडी रोड़ रेलवे स्टेशन",
+"code": "VBW",
+"mr": "वैभववाडी रोड रेल्वे स्थानक",
+"coord": "Point(73.707645 16.512013)"
+},
+"BKJ": {
+"item": "http://www.wikidata.org/entity/Q25549196",
+"en": "Barkur railway station",
+"hi": "बारकुर रेलवे स्टेशन",
+"code": "BKJ",
+"coord": "Point(74.7596804 13.4774588)"
+},
+"BTJL": {
+"item": "http://www.wikidata.org/entity/Q25549324",
+"en": "Bhatkal railway station",
+"hi": "भटकल रेलवे स्टेशन",
+"code": "BTJL",
+"coord": "Point(74.5657 13.9894)"
+},
+"BIJR": {
+"item": "http://www.wikidata.org/entity/Q25549410",
+"en": "Bijoor railway station",
+"hi": "बिजूर रेलवे स्टेशन",
+"code": "BIJR",
+"coord": "Point(74.6420535 13.8221962)"
+},
+"KRMI": {
+"item": "http://www.wikidata.org/entity/Q25573786",
+"en": "Karmali railway station",
+"hi": "करमली रेलवे स्टेशन",
+"code": "KRMI",
+"coord": "Point(73.9246644 15.4902129)",
+"mr": "करमळी रेलवे स्टेशन"
+},
+"HAA": {
+"item": "http://www.wikidata.org/entity/Q25573802",
+"en": "Harwada railway station",
+"hi": "हारवार रेलवे स्टेशन",
+"code": "HAA",
+"coord": "Point(74.259657 14.740762)"
+},
+"GOK": {
+"item": "http://www.wikidata.org/entity/Q25573811",
+"en": "Gokarna Road railway station",
+"hi": "गोकर्ण रोड़ रेलवे स्टेशन",
+"code": "GOK",
+"coord": "Point(74.367197 14.582791)",
+"mr": "गोकर्ण रोड रेल्वे स्थानक"
+},
+"ANKL": {
+"item": "http://www.wikidata.org/entity/Q25573812",
+"en": "Ankola railway station",
+"hi": "अंकोला रेलवे स्टेशन",
+"code": "ANKL",
+"coord": "Point(74.332936 14.645347)"
+},
+"HNA": {
+"item": "http://www.wikidata.org/entity/Q25573813",
+"en": "Honnavar railway station",
+"hi": "होन्नावर रेलवे स्टेशन",
+"code": "HNA",
+"coord": "Point(74.433196 14.316931)"
+},
+"KT": {
+"item": "http://www.wikidata.org/entity/Q25573814",
+"en": "Kumta railway station",
+"hi": "कुमटा रेलवे स्टेशन",
+"code": "KT",
+"coord": "Point(74.420652 14.436871)"
+},
+"MRDW": {
+"item": "http://www.wikidata.org/entity/Q25573824",
+"en": "Murdeshwar railway station",
+"hi": "मुरुदेश्र्वर रेलवे स्टेशन",
+"code": "MRDW",
+"coord": "Point(74.505247 14.100277)"
+},
+"CTTP": {
+"item": "http://www.wikidata.org/entity/Q25573827",
+"en": "Chitrapur railway station",
+"hi": "चित्रापुर हाल्ट रेलवे स्टेशन",
+"code": "CTTP",
+"coord": "Point(74.536566 14.036148)"
+},
+"BYNR": {
+"item": "http://www.wikidata.org/entity/Q25573828",
+"en": "Mookambika Road Byndoor railway station",
+"hi": "मुकांबिका रोड़ बैन्दुर रेलवे स्टेशन",
+"code": "BYNR",
+"coord": "Point(74.63279 13.87259)"
+},
+"SHMI": {
+"item": "http://www.wikidata.org/entity/Q25573829",
+"en": "Shiroor railway station",
+"hi": "शिरूर रेलवे स्टेशन",
+"code": "SHMI",
+"coord": "Point(74.594 13.9309)"
+},
+"SEN": {
+"item": "http://www.wikidata.org/entity/Q25573844",
+"en": "Senapura railway station",
+"hi": "सेनापुरा रेलवे स्टेशन",
+"code": "SEN",
+"coord": "Point(74.684011948 13.717680182)"
+},
+"KUDA": {
+"item": "http://www.wikidata.org/entity/Q25573848",
+"en": "Kundapura railway station",
+"hi": "कुन्दापुरा रेलवे स्टेशन",
+"code": "KUDA",
+"coord": "Point(74.728366 13.612909)"
+},
+"INJ": {
+"item": "http://www.wikidata.org/entity/Q25573859",
+"en": "Innanje railway station",
+"hi": "इन्नंजे रेलवे स्टेशन",
+"code": "INJ",
+"coord": "Point(74.761219567 13.255586429)"
+},
+"PDD": {
+"item": "http://www.wikidata.org/entity/Q25573864",
+"en": "Padubidri railway station",
+"hi": "पडुबिद्रि रेलवे स्टेशन",
+"code": "PDD",
+"coord": "Point(74.768165 13.197027)"
+},
+"NAND": {
+"item": "http://www.wikidata.org/entity/Q25573866",
+"en": "Nandikoor railway station",
+"hi": "नंदिकूर रेलवे स्टेशन",
+"code": "NAND",
+"coord": "Point(74.806474 13.133125)"
+},
+"MULK": {
+"item": "http://www.wikidata.org/entity/Q25573871",
+"en": "Mulki railway station",
+"hi": "मुल्की रेलवे स्टेशन",
+"code": "MULK",
+"coord": "Point(74.804962 13.068517)"
+},
+"SL": {
+"item": "http://www.wikidata.org/entity/Q25573877",
+"en": "Surathkal railway station",
+"hi": "सुरतकल रेलवे स्टेशन",
+"code": "SL",
+"coord": "Point(74.806177 12.989191)"
+},
+"VEN": {
+"item": "http://www.wikidata.org/entity/Q25574160",
+"en": "Verna railway station",
+"hi": "वेरणा रेलवे स्टेशन",
+"code": "VEN",
+"coord": "Point(73.912519 15.353587)"
+},
+"AT": {
+"item": "http://www.wikidata.org/entity/Q25574165",
+"en": "Asnoti railway station",
+"hi": "अस्नोटी रेलवे स्टेशन",
+"code": "AT",
+"coord": "Point(74.147683 14.876286)"
+},
+"MANK": {
+"item": "http://www.wikidata.org/entity/Q25574174",
+"en": "Manki railway station",
+"hi": "मंकि रेलवे स्टेशन",
+"code": "MANK",
+"coord": "Point(74.493236158 14.174438879)"
+},
+"LOL": {
+"item": "http://www.wikidata.org/entity/Q27048830",
+"en": "Loliem railway station",
+"hi": "लोलयं रेलवे स्टेशन",
+"code": "LOL",
+"coord": "Point(74.08778 14.939155)"
+},
+"MRJN": {
+"item": "http://www.wikidata.org/entity/Q140089125",
+"en": "Mirjan railway station",
+"code": "MRJN",
+"coord": "Point(74.425018 14.500487)"
+},
+"SWV": {
+"item": "http://www.wikidata.org/entity/Q24807831",
+"en": "Sawantwadi Road railway station",
+"hi": "सावंतवाड़ी रोड़ रेलवे स्टेशन",
+"code": "SWV",
+"mr": "सावंतवाडी रेल्वे स्थानक",
+"coord": "Point(73.785308 15.866512)"
+},
+"PERN": {
+"item": "http://www.wikidata.org/entity/Q24807835",
+"en": "Pernem railway station",
+"hi": "पेडणे रेलवे स्टेशन",
+"code": "PERN",
+"coord": "Point(73.816537 15.707894)"
+},
+"THVM": {
+"item": "http://www.wikidata.org/entity/Q24885669",
+"en": "Tivim Railway Station",
+"hi": "तिविम रेलवे स्टेशन",
+"code": "THVM",
+"mr": "थिविम रेल्वे स्थानक",
+"coord": "Point(73.876104 15.62955)"
+},
+"GNO": {
+"item": "http://www.wikidata.org/entity/Q24929032",
+"en": "Goregaon Road railway station",
+"hi": "गोरेगांव रोड़ रेलवे स्टेशन",
+"code": "GNO",
+"mr": "गोरेगाव रोड रेल्वे स्थानक",
+"coord": "Point(73.30253 18.162498)"
+},
+"DWV": {
+"item": "http://www.wikidata.org/entity/Q24929043",
+"en": "Diwankhavati railway station",
+"hi": "दिवाणखवटी रेलवे स्टेशन",
+"code": "DWV",
+"mr": "दिवाणखवटी रेल्वे स्थानक",
+"coord": "Point(73.418174 17.855413)"
+},
+"SVX": {
+"item": "http://www.wikidata.org/entity/Q24929044",
+"en": "Sawarda railway station",
+"hi": "सावर्डा रेलवे स्टेशन",
+"code": "SVX",
+"mr": "सावर्डे रेल्वे स्थानक",
+"coord": "Point(73.515528 17.405007)"
+},
+"SNDD": {
+"item": "http://www.wikidata.org/entity/Q24944629",
+"en": "Sindhudurg railway station",
+"hi": "सिंधूदुर्ग रेलवे स्टेशन",
+"code": "SNDD",
+"mr": "सिंधुदुर्ग रेल्वे स्थानक",
+"coord": "Point(73.67934 16.111322)"
+},
+"KUDL": {
+"item": "http://www.wikidata.org/entity/Q24944719",
+"en": "Kudal railway station",
+"hi": "कुडाल रेलवे स्टेशन",
+"code": "KUDL",
+"mr": "कुडाळ रेल्वे स्थानक",
+"coord": "Point(73.67813 16.017651)"
+},
+"ZARP": {
+"item": "http://www.wikidata.org/entity/Q24944726",
+"en": "Zarap railway station",
+"hi": "झाराप रेलवे स्टेशन",
+"code": "ZARP",
+"mr": "झाराप रेल्वे स्थानक",
+"coord": "Point(73.734105 15.94768)"
+},
+"MADR": {
+"item": "http://www.wikidata.org/entity/Q24944727",
+"en": "Madure railway station",
+"hi": "मडुरे रेलवे स्टेशन",
+"code": "MADR",
+"mr": "मादुरे रेल्वे स्थानक",
+"coord": "Point(73.812815 15.8039089)"
+},
+"TOK": {
+"item": "http://www.wikidata.org/entity/Q24945212",
+"en": "Thokur railway station",
+"hi": "तोकुर रेलवे स्टेशन",
+"code": "TOK",
+"coord": "Point(74.829167 12.963579)"
+},
+"KAWR": {
+"item": "http://www.wikidata.org/entity/Q24948095",
+"en": "Karwar railway station",
+"hi": "कारवार रेलवे स्टेशन",
+"code": "KAWR",
+"coord": "Point(74.183139 14.821387)"
+},
+"UD": {
+"item": "http://www.wikidata.org/entity/Q24948101",
+"en": "Udupi railway station",
+"hi": "उडुपि रेलवे स्टेशन",
+"code": "UD",
+"coord": "Point(74.771733 13.336341)"
+},
+"CNO": {
+"item": "http://www.wikidata.org/entity/Q24948269",
+"en": "Canacona railway station",
+"hi": "काणकोण रेलवे स्टेशन",
+"code": "CNO",
+"coord": "Point(74.039454 15.006906)"
+},
+"BLLI": {
+"item": "http://www.wikidata.org/entity/Q25549105",
+"en": "Balli railway station",
+"hi": "बाल्ली रेलवे स्टेशन",
+"code": "BLLI",
+"coord": "Point(74.0209756 15.1517258)"
+}
+}

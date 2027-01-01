@@ -404,13 +404,9 @@ export function buildCabMoving() {
       horn.rotation.x = c.horn ? 0.3 : 0;
       // wipers sweep while it rains, and park when it stops
       const raining = c.env.rain > 0.15;
-      const wipeSpeed = (Math.PI / 0.75) * (0.8 + Math.min(1.2, c.env.rain ?? 0));
       if (raining || Math.abs(Math.sin(st.wipe)) > 0.02) st.wipe += dt * (Math.PI / 0.75);
       const w = -1.25 + 1.15 * (0.5 - 0.5 * Math.cos(st.wipe));
       wipers.forEach((wp, i) => (wp.arm.rotation.x = i ? w : -w));
-      //  wipers.forEach((wp, i) => (wp.arm.rotation.x = i ? w : -w));
-      // subtle high-speed cab lamp vibration at 150 km/h
-      lamp.position.z = -0.2 + Math.sin(st.t * 18) * 0.002 * Math.min(1, st.speed / 150);
       // air flow: how fast the brake pipe is recharging (feeds the indicator and LSAF)
       if (st.lastBp !== null && dt > 0) {
         const rise = (tr.bp - st.lastBp) / dt;

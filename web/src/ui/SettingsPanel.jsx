@@ -10,6 +10,7 @@ import { audioEngine } from '../game/audio/audioEngine.js';
 import CustomSelect from './CustomSelect.jsx';
 import EnvironmentPicker from './EnvironmentPicker.jsx';
 import RakeLengthStepper, { RAKE_MIX_OPTIONS } from './RakeLengthStepper.jsx';
+import { GAME_DATES } from '../game/world/skyPlace.js';
 
 let hornListCache = null;
 function engineHornList() {
@@ -97,12 +98,37 @@ export default function SettingsPanel({ settings, inRun = false }) {
     ],
     [settings.difficulty],
   );
+  const dayCycleOpts = useMemo(
+    () => [
+      { value: 'off', label: 'Off', sub: 'The chosen lighting stays all run' },
+      { value: 'real', label: 'Real time', sub: 'The light follows the clock' },
+      { value: 'fast', label: 'Fast (10×)', sub: 'See dusk or dawn come within one run' },
+    ],
+    [],
+  );
+  const departureOpts = useMemo(
+    () => [
+      { value: 'pf1', label: 'As before', sub: 'Platform 1, and the main line all the way' },
+      { value: 'varied', label: 'Varied', sub: 'Other platforms, and the slow line where there is one' },
+    ],
+    [],
+  );
+  const dateOpts = useMemo(() => Object.entries(GAME_DATES).map(([value, d]) => ({ value, label: d.label })), []);
+  const trafficOpts = useMemo(
+    () => [
+      { value: 'light', label: 'Light', sub: "The route's own trains" },
+      { value: 'busy', label: 'Busy', sub: 'A train about every 4 minutes' },
+      { value: 'real', label: 'Trunk line', sub: 'About every 2½ minutes, half goods' },
+    ],
+    [],
+  );
   const incidentOpts = useMemo(
     () => [
       { value: 'off', label: 'Off' },
       { value: 'occasional', label: 'Occasional', sub: 'About one run in two' },
       { value: 'always', label: 'Every run (practice)' },
       { value: 'derailment', label: 'Derailment site beside the line (practice)' },
+      { value: 'wrongLine', label: 'Wrong-line working: up line blocked (double lines)' }, // FB12
     ],
     [],
   );
@@ -222,6 +248,33 @@ export default function SettingsPanel({ settings, inRun = false }) {
         <span className="setting__label">Incidents</span>
         <CustomSelect ariaLabel="Incidents" value={settings.incidents ?? 'off'} options={incidentOpts} onChange={(incidents) => updateSettings({ incidents })} />
       </div>
+      <div className="setting">
+        <span className="setting__label">Day and night</span>
+        <CustomSelect ariaLabel="Day and night" value={settings.dayCycle ?? 'off'} options={dayCycleOpts} onChange={(dayCycle) => updateSettings({ dayCycle })} />
+      </div>
+      {(settings.dayCycle ?? 'off') !== 'off' && (
+        <div className="setting">
+          <span className="setting__label">Date</span>
+          <CustomSelect ariaLabel="Date" value={settings.gameDate ?? 'today'} options={dateOpts} onChange={(gameDate) => updateSettings({ gameDate })} />
+        </div>
+      )}
+      <p className="modal__note">
+        Day and night: the run starts at the chosen lighting&rsquo;s time and the sun moves on from there, through dusk into night or from dawn into morning. Sunrise and sunset are the real ones for the route&rsquo;s place on that date, so a winter evening in Howrah gets dark before one in Mumbai. Fast runs the sky ten times quicker than the railway clock.
+      </p>
+      <div className="setting">
+        <span className="setting__label">Routing</span>
+        <CustomSelect ariaLabel="Routing" value={settings.departure ?? 'pf1'} options={departureOpts} onChange={(departure) => updateSettings({ departure })} />
+      </div>
+      <p className="modal__note">
+        Routing: with Varied, a run may start beside platform 3 or 4 (5 or 6 at big stations) when that loop is free, and on a stretch with four lines a signal may send you onto the slow line, where an express overtakes you on the main. A route indicator shows each diversion, with 30 km/h over the points. Needs Rich scenery; applies from the next run.
+      </p>
+      <div className="setting">
+        <span className="setting__label">Traffic</span>
+        <CustomSelect ariaLabel="Traffic" value={settings.traffic ?? 'light'} options={trafficOpts} onChange={(traffic) => updateSettings({ traffic })} />
+      </div>
+      <p className="modal__note">
+        Traffic: more trains on the other line of a double line, running behind each other. Busy and Trunk line squeeze a day&rsquo;s traffic into your run, so they show more trains than real timing would. Changed during a run, it starts on the next run. Low graphics allow up to Busy, Ultra Low only Light.
+      </p>
       <p className="modal__note">
         Incidents: a caution order for track work, an automatic signal failed at danger (GR 9.02), or the alarm chain pulled. &ldquo;Derailment site&rdquo; puts a relief crane beside your line under a 30 km/h caution order.
       </p>
@@ -239,6 +292,10 @@ export default function SettingsPanel({ settings, inRun = false }) {
       <label className="setting setting--check" htmlFor="set-spoken">
         <input id="set-spoken" type="checkbox" checked={settings.announcements !== 'off'} onChange={(e) => updateSettings({ announcements: e.target.checked ? 'on' : 'off' })} />
         <span>Station announcements in Hindi (&ldquo;Yatrigan kripya dhyan dein…&rdquo;)</span>
+      </label>
+      <label className="setting setting--check" htmlFor="set-clock">
+        <input id="set-clock" type="checkbox" checked={settings.clockDisplay === 'time'} onChange={(e) => updateSettings({ clockDisplay: e.target.checked ? 'time' : 'stopwatch' })} />
+        <span>Railway clock: show the time of day (24-hour) instead of the time since departure</span>
       </label>
       <label className="setting setting--check" htmlFor="set-fps">
         <input id="set-fps" type="checkbox" checked={settings.showFps} onChange={(e) => updateSettings({ showFps: e.target.checked })} />

@@ -5,6 +5,7 @@
 import { createRoute } from '../simulation/routeMath.js';
 import { STATION_LAYOUTS, STATION_STYLES, DOWN_LINE_OFFSET, EXTRA_UP_OFFSET, EXTRA_DOWN_OFFSET } from './stationLayouts.js';
 import { computeTimetable } from './timetable.js';
+import { planTraffic, planMeets } from '../simulation/trafficGraph.js';
 
 export const YARD_TRANSITION = 260; // metres over which yard tracks fan out
 export const STOP_ZONE_HALF = 30;
@@ -67,6 +68,18 @@ export function buildRoute(def) {
   const speedLimits = def.speedLimits;
   const sectionalKmh = Math.max(...speedLimits.map((l) => l.kmh));
 
+  // `haltAt: [station ids]` makes a down train call at those stations' down-side platform (platform 2)
+  const withHalts = (t) =>
+    t.haltAt
+      ? {
+          ...t,
+          halts: t.haltAt
+            .map((id) => def.stations.find((x) => x.id === id))
+            .filter(Boolean)
+            .map((x) => ({ front: x.platformStart + 12, dwell: t.dwell ?? 30, station: x.id })),
+        }
+      : t;
+
   const route = {
     id: def.id,
     meta: {
@@ -87,21 +100,8 @@ export function buildRoute(def) {
     speedLimits,
     road: def.road ?? null,
     levelCrossings: def.levelCrossings ?? [],
-    // single line: opposing trains wait in loops (parked). `haltAt: [station ids]`
-    // makes a down train call at those stations' down-side platform (platform 2)
-    aiTrains: double
-      ? (def.aiTrains ?? []).map((t) =>
-          t.haltAt
-            ? {
-                ...t,
-                halts: t.haltAt
-                  .map((id) => def.stations.find((x) => x.id === id))
-                  .filter(Boolean)
-                  .map((x) => ({ front: x.platformStart + 12, dwell: t.dwell ?? 30, station: x.id })),
-              }
-            : t,
-        )
-      : [],
+    // single line: opposing trains wait in loops (parked)
+    aiTrains: double ? (def.aiTrains ?? []).map(withHalts) : [],
     parkedTrains: def.parkedTrains ?? [],
     // MT1: extra running lines (3rd/4th line) on stretches of a double line, drawn with Rich scenery only.
     // { side: 'up' | 'down', from, to }: fully diverged from `from` to `to`; the turnouts lie outside that.
@@ -121,6 +121,24 @@ export function buildRoute(def) {
   route.railJoints = buildRailJoints(route, def.railJoints);
   route.timetable = computeTimetable(route, { maxKmh: Math.min(sectionalKmh, 120) });
   route.timetable.forEach((row, i) => (stops[i].scheduled = row.arrive));
+  // FB3: extra down trains for the 'busy' / 'real' traffic settings, kept apart from aiTrains (the default 'light' runs
+  // only aiTrains; the mobile golden data reads aiTrains)
+  // FB4: plus one train per halt that can stand at its down platform as the player runs in (meet)
+  route.plannedTraffic = double
+    ? [
+        ...planTraffic({
+          id: def.id,
+          length,
+          stations,
+          V: Math.min(sectionalKmh, 130),
+          runSeconds: route.timetable[route.timetable.length - 1]?.arrive ?? 900,
+          startDistance: journey.startDistance,
+        }),
+        ...planMeets({ id: def.id, stations, stops, V: Math.min(sectionalKmh, 130) }),
+      ]
+        .map(withHalts)
+        .map((t) => (t.halts ? { ...t, halts: t.halts.filter((h) => h.front < t.startFront) } : t)) // one already running: only halts ahead of it
+    : [];
   return route;
 }
 

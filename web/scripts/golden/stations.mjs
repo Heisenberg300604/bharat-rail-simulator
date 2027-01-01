@@ -9,7 +9,7 @@
 // real Bharat Network routes. ModelBuilder.add is wrapped, so every shape the web adds is seen after its
 // transform: geometry type, material key, colour, bounding box, vertex count. Written to
 // ../shared/golden-tests/stations.json (copy to mobile/Assets/Tests/EditMode/TestData/):
-//   per station: platforms (x/z extents, top), canopy spans, FOB deck, building (facade) footprint, every sign
+//   per station: platforms (x/z extents, top), canopy pieces, FOB deck and look, building (facade) footprint, every sign
 //   quad (atlas key, size, position, facing), the text lines on the name board, the atlas rects, the lamp
 //   positions (sums) and, per geometry type + material, count / vertices / sums of the box centres and sizes /
 //   sum of colours — for the realistic station (the default) and for the classic one.
@@ -39,6 +39,7 @@ globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext:
 const THREE = await import('three');
 const { ModelBuilder } = await import('../../src/game/world/modelBuilder.js');
 const { buildRealStation, buildStation, PLATFORM_TOP, CANOPY_H, FOB_DECK } = await import('../../src/game/world/stationBuild.js');
+const { fobLook } = await import('../../src/game/world/stationFob.js');
 const { buildSignAtlas } = await import('../../src/game/world/stationSigns.js');
 const { boardNames, amenitiesFor } = await import('../../src/game/routes/stationRules.js');
 const { getRouteDef } = await import('../../src/game/routes/index.js');
@@ -143,15 +144,20 @@ function recordStation(routeId, station) {
   // platforms: the body box of each (first 'platform' box per platform: colour #b9b1a4, from the ground)
   const bodies = prims.filter((p) => p.mat === 'platform' && p.color === 0xb9b1a4 && near(p.min[1], 0));
   const roofs = prims.filter((p) => p.mat === 'roof' && p.type === 'BoxGeometry' && near(p.min[1], CANOPY_H) && near(p.max[1], CANOPY_H + 0.18));
-  if (bodies.length !== station.layout.platforms.length || roofs.length !== bodies.length) throw new Error(`platform count at ${station.id}`);
+  if (bodies.length !== station.layout.platforms.length || roofs.length < bodies.length) throw new Error(`platform count at ${station.id}`);
+  // a platform roof is cut where a bridge stair climbs through it: the pieces of each platform, in order
+  const canopies = roofs.map((p) => ({ x0: r4(p.min[0]), x1: r4(p.max[0]), z0: r4(p.min[2]), z1: r4(p.max[2]), y: r4(p.min[1]) }));
   const platforms = bodies.map((p, i) => ({
     id: station.layout.platforms[i].id,
     x0: r4(p.min[0]), x1: r4(p.max[0]), z0: r4(p.min[2]), z1: r4(p.max[2]), top: r4(p.max[1] + 0.05),
-    canopyX0: r4(roofs[i].min[0]), canopyX1: r4(roofs[i].max[0]), canopyZ0: r4(roofs[i].min[2]), canopyZ1: r4(roofs[i].max[2]), canopyY: r4(roofs[i].min[1]),
   }));
-  // FOB deck: the #c9c2b4 box at FOB_DECK (4 m wide)
-  const deck = prims.find((p) => p.color === 0xc9c2b4 && near(p.min[1], FOB_DECK) && near(p.max[1], FOB_DECK + 0.4) && near(p.max[0] - p.min[0], 4));
-  const fob = deck ? { present: true, x: r4((deck.min[0] + deck.max[0]) / 2), z0: r4(deck.min[2]), z1: r4(deck.max[2]), deckY: r4(deck.min[1]) } : { present: false, x: 0, z0: 0, z1: 0, deckY: 0 };
+  // foot-over-bridge (stationFob.js): its deck slab is the first body box whose top is FOB_DECK, 0.15 m thick, in the deck colour of a look
+  const DECKS = { 0xb9b4a9: 'panel', 0xa9a69e: 'truss', 0xaeaaa1: 'girder' };
+  const deck = prims.find((p) => p.mat === 'body' && DECKS[p.color] && near(p.max[1], FOB_DECK) && near(p.min[1], FOB_DECK - 0.15));
+  const fob = deck
+    ? { present: true, look: DECKS[deck.color], x: r4((deck.min[0] + deck.max[0]) / 2), width: r4(deck.max[0] - deck.min[0]), z0: r4(deck.min[2]), z1: r4(deck.max[2]), deckY: r4(deck.max[1]) }
+    : { present: false, look: '', x: 0, width: 0, z0: 0, z1: 0, deckY: 0 };
+  if (deck && fobLook(station.style) !== fob.look) throw new Error(`bridge look at ${station.id}`);
   // building: the first facade shape is the main block (signature / grand / office / hut); all facade shapes = footprint incl. sheds
   const facade = prims.filter((p) => p.mat === 'facade');
   const main = facade[0];
@@ -179,12 +185,12 @@ function recordStation(routeId, station) {
     route: routeId, id: station.id, code: station.code, length: L,
     category: station.category ?? '', signature: station.signature ?? '', layoutId: station.layoutId,
     canopyMaxFinite: Number.isFinite(am.canopyMax), benchEvery: am.benchEvery,
-    platforms, fob, building,
+    platforms, canopies, fob, building,
     boardLines, discRegional: three ? station.regional : '', food: station.food ? [station.food.hi, station.food.en.toUpperCase()] : [],
     atlasW: AW, atlasH: AH, rects, signs,
     clockTower: !!real.clockTower,
     shapes: prims.length, groups: groupsOf(prims), lights: lightsOf(real.lights),
-    floorBlocks: real.floor.blocks.length, seats: real.floor.seats.length, stalls: real.floor.stalls.length,
+    floorBlocks: real.floor.blocks.length, floorSums: [0, 1, 2, 3].map((k) => r4(real.floor.blocks.reduce((n, q) => n + q[k], 0))), seats: real.floor.seats.length, stalls: real.floor.stalls.length,
     classicShapes: classicPrims.length, classicGroups: groupsOf(classicPrims), classicLights: lightsOf(classic.lights),
   };
 }
@@ -205,6 +211,8 @@ const out = {
   platformTop: PLATFORM_TOP, canopyH: CANOPY_H, fobDeck: FOB_DECK,
   routes: ROUTES, stations,
 };
+const looks = new Set(stations.map((s) => s.fob.look));
+if (!['panel', 'truss', 'girder', ''].every((l) => looks.has(l))) throw new Error('not every bridge look is covered');
 const file = join(sharedOut, 'stations.json');
 writeFileSync(file, JSON.stringify(out));
 console.log(`stations.json: ${stations.length} stations on ${ROUTES.length} routes, ${(JSON.stringify(out).length / 1e6).toFixed(2)} MB`);

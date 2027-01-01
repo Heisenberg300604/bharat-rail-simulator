@@ -62,7 +62,11 @@ export default function Guard() {
     const onPlatform = STATIONS.some((st) => s > st.platformStart && s < st.platformEnd);
     // MT4: received on a loop: the platform beside that track
     const rec = game.reception;
-    const lat = rec && s > rec.xTo ? rec.lat + rec.side * LAT : LAT;
+    const dep = game.departure; // FB7: leaving from a loop: the platform beside it at the starting station
+    const hl = game.haltLoop; // FB9: standing in a halt's loop: the platform beside the loop
+    const cx = game.crossing?.playerLoop ? game.crossing : null; // FB11: in a single-line crossing loop: platform 2, on its right
+    const lat =
+      rec && s > rec.xTo ? rec.lat + rec.side * LAT : dep && s < dep.xFrom ? dep.lat + dep.side * LAT : hl && s > hl.t1 && s < hl.m0 ? hl.lat + hl.side * LAT : cx && s > cx.a1 && s < cx.b0 ? cx.lat - LAT : LAT;
     const y = onPlatform ? p.y + PLATFORM_TOP : terrain.groundY(s, lat);
     g.position.set(p.x + p.lx * lat, y, p.z + p.lz * lat);
     // face the front of the train, so the driver (looking back) sees the signal

@@ -42,6 +42,7 @@
 //    pressure (IRFCA). GAME ASSUMPTIONS: the vent rate (in trainSimulation)
 //    and 120 s for the crew to find the coach and reset it.
 import { speedLimitFor } from './trainSimulation.js';
+import { summarizeWrongLine } from './wrongLine.js';
 
 export const INCIDENT_RULES = {
   tsrKmh: 30,
@@ -62,7 +63,7 @@ export const INCIDENT_RULES = {
   derailLat: 9, // loop centre-line, left of the up line (outside the OHE masts at 3.6 m)
 };
 
-export const INCIDENT_MODES = ['off', 'occasional', 'always', 'derailment'];
+export const INCIDENT_MODES = ['off', 'occasional', 'always', 'derailment', 'wrongLine']; // FB12 'wrongLine': planned in gameStore (simulation/wrongLine.js)
 
 /**
  * Site for the derailment scenario; null when the route has no room.
@@ -152,6 +153,7 @@ export function planIncidents(route, { seed = 1, mode = 'off', passenger = true,
   if (!INCIDENT_MODES.includes(mode) || mode === 'off') return st;
   const rand = seeded(seed);
   const R = INCIDENT_RULES;
+  if (mode === 'wrongLine') return st; // FB12: the working itself is planned with the track (gameStore planWrongLineRun)
   if (mode === 'derailment') {
     const d = planDerailment(route, rand, blocked, siteOk);
     if (d) {
@@ -198,7 +200,7 @@ export function planIncidents(route, { seed = 1, mode = 'off', passenger = true,
 }
 
 export function createIncidentState() {
-  return { tsr: null, boards: [], failedSignal: null, acp: null, restriction: null, derailment: null };
+  return { tsr: null, boards: [], failedSignal: null, acp: null, restriction: null, derailment: null, wrongLine: null };
 }
 
 /** The route's speed restrictions plus this run's caution order. */
@@ -290,5 +292,7 @@ export function summarizeIncidents(st) {
   if (st.acp && st.acp.phase !== 'pending') {
     out.push({ kind: 'acp', title: `Alarm chain pulled · coach ${st.acp.coach}`, ok: st.acp.phase === 'done', note: st.acp.codeSounded ? "stopped, whistled 'o o --'" : 'stopped (no whistle code)' });
   }
+  const wl = summarizeWrongLine(st.wrongLine);
+  if (wl) out.push(wl);
   return out;
 }

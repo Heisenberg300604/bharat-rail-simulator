@@ -22,6 +22,8 @@ import {
   cycleDroneMode,
   toggleDroneLook,
   toggleCameraPicker,
+  toggleTimetable,
+  toggleFlasher,
 } from '../state/gameStore.js';
 import { photoKeys } from '../components/Cameras/photoInput.js';
 import { droneKeys, releaseDroneKeys } from '../components/Cameras/droneInput.js';
@@ -57,6 +59,8 @@ const PRESS_KEYS = {
   Digit8: () => setCamera('bird'),
   Digit9: () => setCamera('chase'),
   Tab: toggleCameraPicker,
+  KeyJ: () => toggleTimetable(), // FB2 timetable card
+  KeyI: () => toggleFlasher(), // FB12 flasher light (wrong-line working)
   KeyG: cycleDroneMode, // drone only
   KeyT: () => toggleDroneLook(), // drone only
 };
@@ -98,6 +102,7 @@ export function useKeyboardControls() {
         if (hasOpenCustomSelect) return;
         if (game.screen === 'title') return;
         if (game.cameraPicker && game.screen === 'playing') toggleCameraPicker(false);
+        else if (game.timetableOpen && game.screen === 'playing') toggleTimetable(false);
         else if (game.screen === 'confirmRestart') cancelRestart();
         else togglePause();
         e.preventDefault();

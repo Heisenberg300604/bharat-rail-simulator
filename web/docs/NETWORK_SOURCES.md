@@ -210,13 +210,41 @@ Every fact in `src/game/network/indiaNetwork.js` cites one of these by id (`<cor
 - **odisha:O14** — [Wikipedia - Kharagpur-Puri line (2 tracks, up to 130 km/h)](https://en.wikipedia.org/wiki/Kharagpur%E2%80%93Puri_line)
 - **odisha:O15** — [Wikipedia - Asansol-Gaya section (130 km/h, Gurpa-Gujhandi ghat)](https://en.wikipedia.org/wiki/Asansol%E2%80%93Gaya_section)
 
+## Konkan Railway (`konkan`)
+
+- **konkan:K1** — [Wikipedia: Konkan Railway zone (max 120 km/h; single line except Roha–Veer and Majorda–Madgaon)](https://en.wikipedia.org/wiki/Konkan_Railway_zone)
+- **konkan:K2** — [Wikipedia: Konkan Railway route diagram template — physical km from Roha, tunnels, rivers](https://en.wikipedia.org/wiki/Template:Konkan_Railway_RDT)
+- **konkan:K3** — [Konkan Railway: Salient Features (738.941 km; 91 tunnels; Karbude 6.5 km; Sharavathi bridge 2065.8 m; Panval viaduct)](https://konkanrailway.com/salient_features)
+- **konkan:K4** — [KRCL press note, 31 Aug 2021: Roha–Veer double line completed](https://konkanrailway.com/en/node/4230)
+- **konkan:K5** — [KRCL: electrification of the entire route completed March 2022](https://konkanrailway.com/en/node/5198)
+- **konkan:K6** — [PIB Mumbai, 27 Mar 2026: Panvel–Roha doubling commissioned](https://www.pib.gov.in/PressReleasePage.aspx?PRID=2246192)
+- **konkan:K7** — [PIB Goa, 11 Nov 2020: Madgaon–Majorda (about 7 km) doubled](https://pib.gov.in/PressReleasePage.aspx?PRID=1672050)
+- **konkan:K8** — [Wikipedia: Vasai Road–Roha line (2 tracks, electrified, 100 km/h)](https://en.wikipedia.org/wiki/Vasai_Road%E2%80%93Roha_line)
+- **konkan:K9** — [confirmtkt schedule 10103 Mandovi Express (CSMT–Panvel 69 km)](https://www.confirmtkt.com/train-schedule/10103)
+- **konkan:K10** — [confirmtkt schedule 50103 Diva–Ratnagiri passenger (Diva 0, Panvel 25, Pen 60, Nagothane 87, Roha 100)](https://www.confirmtkt.com/train-schedule/50103)
+- **konkan:K11** — [confirmtkt schedule 56641 Madgaon–Mangaluru Central passenger (Mangaluru Jn 313 km from Madgaon)](https://www.confirmtkt.com/train-schedule/56641)
+- **konkan:K12** — [Shirish Patel & Associates (archived 2008): Panval Nadi Viaduct, 424 m](https://web.archive.org/web/20080222044727/http://spacpl.com/bridges/panval.htm)
+- **konkan:K13** — [Wikipedia: Roha railway station (elev 6.613 m; 3 platforms)](https://en.wikipedia.org/wiki/Roha_railway_station)
+- **konkan:K14** — [Wikipedia: Ratnagiri railway station (elev 125 m; 3 platforms)](https://en.wikipedia.org/wiki/Ratnagiri_railway_station)
+- **konkan:K15** — [Wikipedia: Madgaon Junction railway station (elev 8.852 m; 6 platforms)](https://en.wikipedia.org/wiki/Madgaon_Junction_railway_station)
+- **konkan:K16** — [Wikipedia: Mangalore Junction railway station (elev 24 m; 3 platforms)](https://en.wikipedia.org/wiki/Mangalore_Junction_railway_station)
+- **konkan:K17** — [Wikipedia: Bhatkal railway station (2 platforms; elevation 15 m there, 21 m on IndiaRailInfo, so not used)](https://en.wikipedia.org/wiki/Bhatkal_railway_station)
+- **konkan:S_WD** — [Wikidata: station items by Indian Railways station code (P5696) — names and coordinates](https://query.wikidata.org/)
+
 ## Station facts (`hub.station`, hub categories)
 
 Platform counts, NSG categories (where the network research had none), signature stations, loco sheds and station food come from [station-data/stations.json](station-data/stations.json), each with its own URLs (STATION_REALISM_PLAN.md S0). Where both sources grade a hub, the network research is kept. The Hindi dish names on food stalls are the game's wording.
 
+## Station coordinates (`hub.lat`, `hub.lon`)
+
+FB6 (docs/FEEDBACK_PLAN_2026-12.md): station coordinates for sunrise/sunset. Fetched 2026-12-24 from Wikidata: the item whose 'Indian Railways station code' (P5696) is the code, its 'coordinate location' (P625). Jhansi (VGLJ) is listed on Wikidata under its former code JHS. Rounded to 5 decimals (about 1 m). The Konkan Railway hubs (ROHA, RN, MAO, BTJL, MAJN) were added 2026-12-25 the same way. Data: [network-data/coords.json](network-data/coords.json).
+
+- **coords:C1** — [Wikidata Query Service: P5696 (Indian Railways station code) → P625 (coordinate location)](https://query.wikidata.org/)
+- **coords:C2** — [Wikidata property P5696, Indian Railways station code](https://www.wikidata.org/wiki/Property:P5696)
+
 ## Game assumptions in the data
 
-- Station heights not published (no infobox elevation): BPL ≈ 500 m, GDR ≈ 20 m, PRYJ ≈ 98 m, CSMT ≈ 10 m, TATA ≈ 135 m — approximate city heights, so gradients go the right way.
+- Station heights not published (no infobox elevation): BPL ≈ 500 m, GDR ≈ 20 m, PRYJ ≈ 98 m, CSMT ≈ 10 m, TATA ≈ 135 m, BTJL ≈ 20 m — approximate city heights, so gradients go the right way.
 - Feature positions marked `kmApprox`: placed between the two stations the source names.
 - `terrain` per leg (the look: plains, ravines, forest…) is a game choice from the sources' descriptions.
 - Line speed in the game is capped at 130 km/h for loco-hauled trains (`GAME_MAX_KMH`); 160 km/h sections are for Gatimaan / Vande Bharat sets.

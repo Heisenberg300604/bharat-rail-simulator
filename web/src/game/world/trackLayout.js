@@ -8,7 +8,8 @@ import { route, onRouteChange } from '../routes/activeRoute.js';
 import { yardTrackSpans, junctionBranchSpans, branchOffset, YARD_TRANSITION } from '../routes/buildRoute.js';
 import { terrain } from './terrain.js';
 import { DOWN_LINE_OFFSET, EXTRA_UP_OFFSET, EXTRA_DOWN_OFFSET } from '../routes/stationLayouts.js';
-import { crossoverSpan, crossoverOffset, crossoverAvoid } from '../simulation/reception.js';
+import { crossoverSpan, crossoverOffset, crossoverAvoid, departureAvoid, departureCrossoverSpan, departureOffset, departureSlideAvoid, slidDepartureSpan } from '../simulation/reception.js';
+import { haltLoopSites, loopOffset, entryOffset, exitOffset } from '../simulation/haltLoop.js';
 
 const smoothstep = (a, b, x) => {
   const t = Math.min(Math.max((x - a) / (b - a), 0), 1);
@@ -110,7 +111,44 @@ function buildCrossovers(r) {
     line.crossover = { stationId: st.id, ...span };
     out.push(line);
   }
+  // FB7: the starting station's exit crossover (down main → up main) beyond its last down-side loop turnout
+  const origin = r.stations[0];
+  const mine = yardTrackSpans(r).filter((sp) => sp.station === origin && sp.track.offset < 0 && sp.atStart);
+  const dep = mine.length ? departureCrossoverSpan(Math.max(...mine.map((m) => m.fanEnd)), departureAvoid(r, EXTRA_LINE.fan)) : null;
+  if (dep && !(r.stations[1] && dep.to > r.stations[1].platformStart - 1500)) {
+    const line = createLine(`xo-dep-${origin.id}`, departureOffset(dep, DOWN_LINE_OFFSET), dep.from - 2, dep.to + 2, r.geometry);
+    line.crossover = { stationId: origin.id, departure: true, ...dep };
+    out.push(line);
+  }
+  // V2: where the usual spot is blocked, the crossover slid further out; kept out of crossoverLines and drawn only on a run that
+  // leaves over it (TrackRoute, snapshot departureSlid), because without that run its first automatic signal stands short of it
+  departureSlidLine = null;
+  const slid = mine.length && !dep ? slidDepartureSpan(Math.max(...mine.map((m) => m.fanEnd)), departureSlideAvoid(r, EXTRA_LINE.fan)) : null;
+  if (slid) {
+    departureSlidLine = createLine(`xo-dep-${origin.id}`, departureOffset(slid, DOWN_LINE_OFFSET), slid.from - 2, slid.to + 2, r.geometry);
+    departureSlidLine.crossover = { stationId: origin.id, departure: true, ...slid };
+  }
   return out;
+}
+
+/**
+ * FB9: the halts with room for a loop behind platform 2 (simulation/haltLoop.js), and their tracks: the loop and the two
+ * crossovers. Drawn only with Routing: Varied and Rich scenery (TrackRoute); kept out of `lines`.
+ */
+function buildHaltLoops(r) {
+  const groundDev = terrain ? (s, lat) => terrain.groundY(s, lat) - r.geometry.heightAt(s) : null; // terrain is rebuilt before this (imported first)
+  const sites = haltLoopSites({ double: !!r.double, stations: r.stations, signals: r.signals ?? [], avoid: crossoverAvoid(r), extraLines: r.extraLines ?? [], downOffset: DOWN_LINE_OFFSET, groundDev });
+  const out = [];
+  for (const site of sites) {
+    const loop = createLine(`hl-${site.stationId}`, loopOffset(site, DOWN_LINE_OFFSET), site.t0 - 2, site.m1 + 2, r.geometry);
+    loop.haltLoop = site;
+    const xin = createLine(`hl-in-${site.stationId}`, entryOffset(site, DOWN_LINE_OFFSET), site.entry.from - 2, site.entry.to + 2, r.geometry);
+    xin.crossover = { stationId: site.stationId, halt: true, ...site.entry };
+    const xout = createLine(`hl-out-${site.stationId}`, exitOffset(site, DOWN_LINE_OFFSET), site.exit.from - 2, site.exit.to + 2, r.geometry);
+    xout.crossover = { stationId: site.stationId, halt: true, ...site.exit };
+    out.push(loop, xin, xout);
+  }
+  return { sites, lines: out };
 }
 
 /** Lateral offsets of the extra lines that exist at route distance s (any part of them, fans included). */
@@ -125,8 +163,13 @@ export let lines = [];
 export let extraLines = [];
 /** MT4 crossovers up main → down main before stations with down-side loops (Rich only, not in `lines`). */
 export let crossoverLines = [];
+/** V2: the origin's departure crossover slid further out (or null); drawn only on a run that uses it. */
+export let departureSlidLine = null;
 /** Junction branch lines only (scenery keeps clear of them: placement.inStationYard). */
 export let branchLines = [];
+/** FB9 halt loops: the sites (same every run) and their lines (loop + 2 crossovers each; drawn only with Routing: Varied). */
+export let haltSites = [];
+export let haltLoopLines = [];
 export let mainLine = null;
 export let downLine = null; // null on single-line routes
 
@@ -142,6 +185,30 @@ export function playerOffsetAt(s) {
   return 0;
 }
 export let playerLine = null;
+/** FB11: the path of the train coming the other way on a single line (the main, or through the crossing station's loop). */
+export const opposingPath = { diversions: [] };
+export function opposingOffsetAt(s) {
+  for (const d of opposingPath.diversions) if (s >= d.from && s <= d.to) return d.offsetAt(s);
+  return 0;
+}
+export let opposingLine = null;
+/** FB12: this run's two wrong-line crossovers (up → down beyond the first station, down → up at the far one), or empty. */
+export let wrongLineLines = [];
+let routeGeom = null;
+export function setWrongLineTrack(plan) {
+  wrongLineLines = [];
+  if (!plan || !routeGeom) return;
+  const d = DOWN_LINE_OFFSET;
+  const smooth = (a, b, s) => {
+    const x = Math.min(1, Math.max(0, (s - a) / (b - a)));
+    return x * x * (3 - 2 * x);
+  };
+  const out = createLine(`wl-out-${plan.fromId}`, (s) => d * smooth(plan.xA.from, plan.xA.to, s), plan.xA.from - 2, plan.xA.to + 2, routeGeom);
+  out.crossover = { stationId: plan.fromId, wrongLine: true, ...plan.xA };
+  const back = createLine(`wl-in-${plan.toId}`, (s) => d * (1 - smooth(plan.xB.from, plan.xB.to, s)), plan.xB.from - 2, plan.xB.to + 2, routeGeom);
+  back.crossover = { stationId: plan.toId, wrongLine: true, ...plan.xB };
+  wrongLineLines = [out, back];
+}
 
 onRouteChange((r) => {
   lines = buildLines(r);
@@ -150,6 +217,11 @@ onRouteChange((r) => {
   branchLines = lines.filter((l) => l.branch);
   extraLines = buildExtraLines(r);
   crossoverLines = buildCrossovers(r);
+  ({ sites: haltSites, lines: haltLoopLines } = buildHaltLoops(r));
   playerPath.diversions = [];
   playerLine = createLine('player', playerOffsetAt, 0, r.geometry.length, r.geometry);
+  opposingPath.diversions = [];
+  opposingLine = createLine('opposing', opposingOffsetAt, 0, r.geometry.length, r.geometry);
+  routeGeom = r.geometry;
+  wrongLineLines = [];
 });

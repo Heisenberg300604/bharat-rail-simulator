@@ -1,7 +1,7 @@
 // Driving HUD (5.png-inspired layout with linked keyboard/pointer controls,
 // high-craft SVG signal lenses, calibrated vertical gauges, and radial dial).
 // Reads the ~10 Hz snapshot; zero backdrop-filter blur; GPU-only transforms.
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
 import {
   acknowledgeVcd,
   cycleDirection,
@@ -14,6 +14,7 @@ import {
   toggleCabLight,
   toggleCamera,
   toggleCameraPicker,
+  toggleTimetable,
   toggleHeadlight,
   togglePause,
   trips,
@@ -21,9 +22,11 @@ import {
 } from '../game/state/gameStore.js';
 import { JOURNEY, LOCOMOTIVES, ROUTE, TRAIN } from '../game/config/gameConfig.js';
 import { NETWORK } from '../game/network/indiaNetwork.js';
+import { formatRailClock } from '../game/simulation/railClock.js';
 import CameraPicker from './CameraPicker.jsx';
 import SpeedometerDial from './SpeedometerDial.jsx';
 import RouteSpine from './RouteSpine.jsx';
+import TimetableCard from './TimetableCard.jsx';
 import {
   IconBrake,
   IconCabLight,
@@ -518,6 +521,12 @@ const DIRS = [
 export default function HUD({ s }) {
   const [compactHud, setCompactHud] = useState(false);
   const [spineOpen, setSpineOpen] = useState(false);
+  // FB2: with the railway clock on, due times are booked clock times from the run's timetable
+  const clockMode = s.settings.clockDisplay === 'time' && !!s.timetable;
+  const spineDue = useMemo(
+    () => (clockMode ? s.timetable.rows.slice(1).map((r) => (r.arrive == null ? null : formatRailClock(s.clockStart + r.arrive))) : null),
+    [clockMode, s.timetable, s.clockStart],
+  );
 
   const remaining = s.remaining;
   const overshoot = remaining < 0;
@@ -528,7 +537,8 @@ export default function HUD({ s }) {
   const overspeed = s.speedKmh > limit + 1;
   const tooLate = s.stoppingHud && s.speedKmh > 5 && remaining > 0 && s.stoppingDistance > remaining && s.dwell === null;
   const next = s.nextStop;
-  const late = next?.scheduled ? s.elapsed - next.scheduled : 0;
+  const nextRow = clockMode ? s.timetable.rows[s.stopIndex + 1] : null;
+  const late = clockMode ? (nextRow?.arrive != null ? s.clockPlayed - nextRow.arrive : 0) : next?.scheduled ? s.elapsed - next.scheduled : 0;
   const hintMsg = s.toast || incidentHint(s.incident) || s.hint;
 
   const leverPct = Math.round(s.lever * 100);
@@ -582,6 +592,7 @@ export default function HUD({ s }) {
             trainDistanceM={JOURNEY.startDistance + s.progress * (JOURNEY.stopMarker - JOURNEY.startDistance)}
             accent={ROUTE.meta.accent ?? '#f2a93b'}
             compact
+            dueLabels={spineDue}
             nextLegLabel={nextDriveLeg ? `Next ${nextDriveLeg.to}` : null}
           />
           {netTrip && netTrip.legs.length > 1 && (
@@ -676,10 +687,17 @@ export default function HUD({ s }) {
               </div>
               <div className="hud-service__station-row">
                 <strong>{next?.final ? destination.name : next?.name ?? destination.name}</strong>
-                {next?.scheduled && s.journeyState !== 'ready' && (
-                  <span className={`hud-service__due num ${late > 30 ? 'is-late' : 'is-ontime'}`}>
-                    {formatClock(next.scheduled)} {late > 30 ? `(+${formatClock(late)})` : ''}
-                  </span>
+                {(clockMode ? nextRow?.arrive != null : next?.scheduled && s.journeyState !== 'ready') && (
+                  <button
+                    type="button"
+                    className={`hud-service__due hud-service__due--button num ${late > 30 ? 'is-late' : 'is-ontime'}`}
+                    title="Timetable (J)"
+                    aria-label="Due time: open timetable (J)"
+                    aria-expanded={s.timetableOpen}
+                    onClick={() => toggleTimetable()}
+                  >
+                    {clockMode ? formatRailClock(s.clockStart + nextRow.arrive).slice(0, 5) : formatClock(next.scheduled)} {late > 30 ? `(+${formatClock(late)})` : ''}
+                  </button>
                 )}
               </div>
               <div className="hud-service__route-line num">
@@ -777,9 +795,18 @@ export default function HUD({ s }) {
         )}
 
         <div className="hud-clock-pill num">
-          <span>{formatClock(s.elapsed)}</span>
+          {s.settings.clockDisplay === 'time' && s.clock != null ? (
+            <span title={`Railway time (IST) · ${formatClock(s.elapsed)} since departure`}>{formatRailClock(s.clock)}</span>
+          ) : (
+            <span>{formatClock(s.elapsed)}</span>
+          )}
           {s.settings.showFps && <span className="hud-clock-pill__fps">{s.fps} FPS</span>}
         </div>
+        {s.wrongLineId && (
+          <div className={`hud-clock-pill hud-flasher-pill${s.flasher ? ' is-on' : ''}`} title="Flasher light (I): on while running on the wrong line">
+            Flasher {s.flasher ? 'on' : 'off'} · <kbd>I</kbd>
+          </div>
+        )}
       </div>
 
       {/* Bottom-right: Key-linked Icon Toolbar + Vertical Gauges + Speed/Limit + Radial Dial */}
@@ -1037,6 +1064,7 @@ export default function HUD({ s }) {
           </div>
 
           {s.cameraPicker && <CameraPicker current={s.cameraMode} coachSeat={s.coachSeat} />}
+          {s.timetableOpen && s.timetable && <TimetableCard timetable={s.timetable} start={s.clockStart} played={s.clockPlayed} stopIndex={s.stopIndex} />}
         </div>
 
         <div className="hud-br__dial">

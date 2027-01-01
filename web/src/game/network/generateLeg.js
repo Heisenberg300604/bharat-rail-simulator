@@ -19,7 +19,7 @@ export const CONDENSE = 10;
 export const MIN_LEG_M = 14000;
 export const MAX_LEG_M = 28000;
 /** Loco-hauled line speed used in the game (WAP-7); 160 km/h is only for Gatimaan/Vande Bharat sets. */
-export const GAME_MAX_KMH = 160;
+export const GAME_MAX_KMH = 130;
 
 const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -73,6 +73,7 @@ const STATE_STYLE = {
   Karnataka: 'deccan',
   'Tamil Nadu': 'chennai',
   Chhattisgarh: 'agra',
+  Goa: 'konkan',
 };
 
 /** Crowd multiplier from IR's station category (NSG1 = busiest). */
@@ -454,53 +455,7 @@ export function generateLeg(leg, hubs, corridor = {}, { links = null } = {}) {
   }
 
   // MT1–MT3: 3rd/4th running lines on open stretches of double-line legs, and their trains (own random stream)
-    // MT1–MT3: 3rd/4th running lines on open stretches of double-line legs, and their trains (own random stream)
   const extra = double ? planExtraLines({ L, V, stations, bridges, tunnels, zones, rand: rngFor(`${id}:mt`) }) : { extraLines: [], extraTraffic: [] };
-  if (double && extra.extraLines?.length) {
-    const firstLine = extra.extraLines[0];
-    const spanLen = firstLine.to - firstLine.from;
-    if (spanLen > 1200) {
-      extra.extraTraffic = [
-        ...(extra.extraTraffic ?? []),
-        {
-          id: 'parallel-goods-overtake',
-          line: 0,
-          dir: 1,
-          appear: 'start',
-          departAt: 10,
-          startFront: Math.round(firstLine.from + 450),
-          stopFront: Math.round(firstLine.to - 250),
-          maxKmh: 55,
-          type: 'boxn',
-          livery: 'boxn',
-          loco: 'wag9',
-          coaches: 24,
-          vanish: true,
-        },
-      ];
-    }
-    if (extra.extraLines.length > 1) {
-      const secondLine = extra.extraLines[1];
-      if (secondLine.to - secondLine.from > 1500) {
-        extra.extraTraffic.push({
-          id: 'parallel-priority-overtake',
-          line: 1,
-          dir: 1,
-          appear: 'start',
-          departAt: 95,
-          startFront: Math.round(secondLine.from + 250),
-          stopFront: Math.round(secondLine.to - 250),
-          maxKmh: V,
-          type: 'vb',
-          livery: 'vandeBharat',
-          loco: 'vb',
-          coaches: 6,
-          vanish: true,
-        });
-      }
-    }
-  }
-
 
   const features = [...(double ? [] : ['Single line']), ...ghats.map((g) => g.name ?? 'Ghat'), ...bridges.filter((b) => b.name).map((b) => b.name), ...(tunnels.length ? [`${tunnels.length} tunnel${tunnels.length > 1 ? 's' : ''}`] : [])];
   return {

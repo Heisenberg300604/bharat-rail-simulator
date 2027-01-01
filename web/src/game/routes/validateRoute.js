@@ -81,8 +81,9 @@ export function validateRoute(r) {
   for (const pt of r.parkedTrains) if (!lineIds.has(pt.line)) err(`parked train on unknown line ${pt.line}`);
 
   // AI trains run on the down main towards s = 0
-  for (const ai of r.aiTrains) {
+  for (const ai of [...r.aiTrains, ...(r.plannedTraffic ?? [])]) {
     if (!(ai.startFront <= j.bufferStop + 10 && ai.stopFront > 0 && ai.stopFront < ai.startFront)) err(`AI train ${ai.id}: bad start/stop`);
+    for (const h of ai.halts ?? []) if (!(h.front > ai.stopFront && h.front < ai.startFront)) err(`AI train ${ai.id}: halt ${h.station} outside its run`);
   }
   return errors;
 }

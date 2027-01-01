@@ -24,6 +24,7 @@ const people = await import('../../src/game/world/models/people.js');
 const { amenitiesFor } = await import('../../src/game/routes/stationRules.js');
 const { platformSpan } = await import('../../src/game/routes/stationLayouts.js');
 const { buildRealStation, PLATFORM_TOP } = await import('../../src/game/world/stationBuild.js');
+const { crossingGates } = await import('../../src/game/world/roadLayout.js');
 const { buildSignAtlas } = await import('../../src/game/world/stationSigns.js');
 
 const src = readFileSync(join(here, '..', '..', 'src', 'game', 'components', 'People', 'Crowds.jsx'), 'utf8');
@@ -46,14 +47,26 @@ const row = (p, script) => {
   };
 };
 const out = { platformTop: PLATFORM_TOP, stations: [], trackside: [] };
+/** The functions of Crowds.jsx, bound to the active route's live data. */
+function crowds() {
+  const deps = {
+    ...people, seededRandom, amenitiesFor, platformSpan, PLATFORM_TOP, mainLine: layout.mainLine, extraLines: layout.extraLines, crossingGates, terrain: ground.terrain,
+    STATIONS: active.STATIONS, DOWN_LINE_OFFSET: cfg.DOWN_LINE_OFFSET, DOUBLE_LINE: active.DOUBLE_LINE, LEVEL_CROSSINGS: active.LEVEL_CROSSINGS, TUNNELS: active.TUNNELS, BRIDGES: active.BRIDGES,
+  };
+  return new Function(...Object.keys(deps), code)(...Object.values(deps));
+}
+/** `crossings`: route distances of level crossings added for the test (no exported leg has one). */
+function addTrackside(id, rich, crossings) {
+  const { tracksidePeople, KID_SPOTS } = crowds();
+  for (const density of DENSITIES) {
+    const list = tracksidePeople(density, rich);
+    out.trackside.push({ route: id, density, rich, crossings, kidSpots: [...KID_SPOTS], people: list.map((p) => row(p, active.STATIONS[0]?.regionalScript)) });
+  }
+}
 for (const id of ROUTES) {
   active.setActiveRoute(id);
   const S = active.STATIONS;
-  const deps = {
-    ...people, seededRandom, amenitiesFor, platformSpan, PLATFORM_TOP, mainLine: layout.mainLine, terrain: ground.terrain,
-    STATIONS: S, DOWN_LINE_OFFSET: cfg.DOWN_LINE_OFFSET, DOUBLE_LINE: active.DOUBLE_LINE, LEVEL_CROSSINGS: active.LEVEL_CROSSINGS, TUNNELS: active.TUNNELS, BRIDGES: active.BRIDGES,
-  };
-  const { stationPeopleV2, tracksidePeople, KID_SPOTS } = new Function(...Object.keys(deps), code)(...Object.values(deps));
+  const { stationPeopleV2 } = crowds();
   S.forEach((st, i) => {
     const floor = buildRealStation(st, buildSignAtlas(st), { modelBuilding: false }).floor;
     for (const density of DENSITIES) {
@@ -61,10 +74,14 @@ for (const id of ROUTES) {
       out.stations.push({ route: id, station: st.id, index: i, density, people: list.map((p) => row(p, st.regionalScript)) });
     }
   });
-  for (const density of DENSITIES) {
-    const list = tracksidePeople(density);
-    out.trackside.push({ route: id, density, kidSpots: [...KID_SPOTS], people: list.map((p) => row(p, S[0]?.regionalScript)) });
-  }
+  addTrackside(id, true, []);
 }
+// people waiting at level crossings, one with two tracks and one with four (the built route is changed, then made active again)
+const LC_ROUTE = 'net-ndls-agc', LC_AT = [6240, 15100];
+active.setActiveRoute(LC_ROUTE);
+active.LEVEL_CROSSINGS.push(...LC_AT.map((s, i) => ({ id: `LC-${i}`, s, closeAhead: 650, whistleBoard: 600 })));
+active.setActiveRoute(ROUTES[1]);
+active.setActiveRoute(LC_ROUTE);
+for (const rich of [true, false]) addTrackside(LC_ROUTE, rich, LC_AT);
 writeFileSync(join(outDir, 'crowd.json'), JSON.stringify(out));
 console.log(`crowd.json: ${out.stations.length} station crowds (${out.stations.map((s) => s.people.length).join(' ')}), ${out.trackside.map((t) => t.people.length).join(' ')} beside the line`);

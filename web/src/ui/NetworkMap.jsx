@@ -32,6 +32,7 @@ const CORRIDOR_SHORT = {
   southwest: 'Mumbai–Bengaluru–MAS',
   nagpur: 'Mumbai–Howrah',
   odisha: 'Odisha Rajdhani',
+  konkan: 'Konkan Railway',
 };
 
 function clampViewBox(vb) {

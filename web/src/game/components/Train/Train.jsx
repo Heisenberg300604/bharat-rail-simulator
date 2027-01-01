@@ -10,7 +10,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { game, formation, useGameValue, useQuality, setLocoModelAvailable, kavachActive, richWorldOn } from '../../state/gameStore.js';
+import { game, formation, useGameValue, useQuality, setLocoModelAvailable, kavachActive, richWorldOn, aiTrainDefs } from '../../state/gameStore.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { COACH_DOORS, vanAt, vanTurned, acAt } from '../../config/gameConfig.js';
 import { doorPose, planWalkers, walkerPose, alongPlatform, WALK } from '../../simulation/boarding.js';
@@ -18,7 +18,8 @@ import { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, MODEL_LOAD_RAD
 import { neededModelKeys, modelLoadRadius } from '../../state/modelNeeds.js';
 import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { vehiclePose } from '../../simulation/routeMath.js';
-import { lines, mainLine, downLine, extraLines, playerLine } from '../../world/trackLayout.js';
+import { lines, mainLine, downLine, extraLines, playerLine, haltLoopLines, opposingLine } from '../../world/trackLayout.js';
+import { OVERTAKER } from '../../simulation/slowLine.js';
 import { buildLocomotive, buildBogieFrame, buildWheelset, buildCoachExtras, buildRearEndIndicators, tailLampPosition, buildWagonProxy } from '../../world/models/trainModels.js';
 import { getCoachVariants, coachVariantKey, vanModelParts, vanDecals } from '../../world/models/coaches.js';
 import { acLettering, numberedGeometry } from '../../world/models/acLettering.js';
@@ -177,7 +178,7 @@ function nearNow() {
   return {
     playerS: game.train.routeDistance,
     radius: modelLoadRadius(game.screen, MODEL_LOAD_RADIUS_M),
-    aiFrontOf: (i) => game.aiTrains?.[i]?.front ?? AI_TRAINS[i]?.startFront,
+    aiFrontOf: (i) => (game.aiTrains?.[i]?.state === 'off' ? null : game.aiTrains?.[i]?.front ?? AI_TRAINS[i]?.startFront),
   };
 }
 
@@ -250,7 +251,7 @@ function endVan(type, livery, i, count, reverse, mix) {
  * 2. Stationary parked trains at station platforms
  * 3. Dynamic AI trains operating on the DOWN main line
  */
-function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(coachSetting).count, mix = 'mixed') {
+function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(coachSetting).count, mix = 'mixed', aiDefs = AI_TRAINS, crossing = null, failedTrain = false, freedParked = null) {
   const list = [];
   const consist = { ...consistFor(coachSetting), count }; // count: the player's chosen rake length (rakeCount)
   const playerType = consist.type;
@@ -303,6 +304,8 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(
 
   // 2. Parked trains at station yards
   for (const pt of PARKED_TRAINS) {
+    if (crossing && pt.crossing) continue; // FB11: the train in the crossing loop runs this time
+    if (freedParked && pt.line === freedParked && pt.coaches > 0) continue; // V5: the player leaves from this loop this run
     const line = lines.find((l) => l.id === pt.line);
     if (!line) continue;
     let back = 0;
@@ -329,9 +332,10 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(
     if (ptType === 'boxn') list.push({ kind: 'glb', isVan: true, type: 'bvzi', line, centerS: pt.frontS - back - gap - COACH_TYPES.bvzi.length / 2, reverseHeading: false });
   }
 
-  // 3. AI Trains on the DOWN main line (running towards the route start)
-  if (!downLine) return list;
-  AI_TRAINS.forEach((def, aiIdx) => {
+  // 3. AI Trains on the DOWN main line (running towards the route start); FB3 adds the planned trains of the
+  // traffic level (`planned`: hidden while waiting or gone; a trainset gets its rear driving car)
+  const addAi = (def, aiIdx, aiLine) => {
+    const planned = !!def.planned;
     const ct = COACH_TYPES[def.type] || COACH_TYPES.lhb;
     const gap = ct.gap ?? 0.5;
     const L = locoLength(def.loco ?? 'wap7');
@@ -340,12 +344,13 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(
     list.push({
       kind: 'locomotive',
       type: 'locomotive',
-      line: downLine,
+      line: aiLine,
       dynamic: true,
       isAi: true,
       aiIndex: aiIdx,
+      planned,
       offsetFromFront: L / 2,
-      livery: 'wap7',
+      livery: planned ? (LOCOMOTIVES[def.loco ?? 'wap7']?.livery ?? 'wap7') : 'wap7',
       model: def.loco ?? 'wap7',
       reverseHeading: true,
     });
@@ -356,18 +361,30 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(
       list.push({
         kind: 'coach',
         type: def.type,
-        line: downLine,
+        line: aiLine,
         dynamic: true,
         isAi: true,
         aiIndex: aiIdx,
+        planned,
         offsetFromFront: back + ct.length / 2,
         livery: def.livery,
         ...endVan(def.type, def.livery, i, def.coaches, true),
       });
       back += ct.length;
     }
-    if (def.type === 'boxn') list.push({ kind: 'glb', isVan: true, type: 'bvzi', line: downLine, dynamic: true, isAi: true, aiIndex: aiIdx, offsetFromFront: back + gap + COACH_TYPES.bvzi.length / 2, reverseHeading: true });
-  });
+    if (def.type === 'boxn') list.push({ kind: 'glb', isVan: true, type: 'bvzi', line: aiLine, dynamic: true, isAi: true, aiIndex: aiIdx, planned, offsetFromFront: back + gap + COACH_TYPES.bvzi.length / 2, reverseHeading: true });
+    if (def.rearCab) {
+      const RL = locoLength(def.rearCab);
+      back += firstCoachGap(def.rearCab, def.type);
+      list.push({ kind: 'locomotive', type: 'locomotive', line: aiLine, dynamic: true, isAi: true, aiIndex: aiIdx, planned, offsetFromFront: back + RL / 2, livery: LOCOMOTIVES[def.rearCab]?.livery ?? 'wap7', model: def.rearCab, reverseHeading: false });
+    }
+  };
+  // FB11: on a single line, this run's train coming the other way (on the main, or through the crossing loop)
+  if (!downLine) {
+    if (crossing) addAi(crossing.def, crossing.aiIndex, opposingLine);
+    return list;
+  }
+  aiDefs.forEach((def, aiIdx) => addAi(def, aiIdx, downLine));
 
   // 4. MT2: AI trains on the extra running lines, either direction (drawn with Rich scenery only;
   // hidden while waiting/gone). `centerS` is only where modelNeeds looks for them.
@@ -389,6 +406,24 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(
     }
     if (def.type === 'boxn') list.push({ ...common, kind: 'glb', isVan: true, type: 'bvzi', offsetFromFront: back + gap + COACH_TYPES.bvzi.length / 2 });
   });
+
+  // 5. FB8: the express that overtakes a player sent onto an up slow line (game.extraAi[EXTRA_TRAFFIC.length], on the up
+  // main; hidden unless this run has one). Only on routes with an up slow line.
+  if (extraLines.some((l) => l.extra?.side === 'up') || haltLoopLines.length || failedTrain) { // + FB10: the express that overtakes at a halt loop; FB12: the failed train
+    const def = OVERTAKER;
+    const xi = EXTRA_TRAFFIC.length;
+    const ct = COACH_TYPES[def.type] || COACH_TYPES.lhb;
+    const gap = ct.gap ?? 0.5;
+    const L = locoLength(def.loco);
+    const common = { line: mainLine, dynamic: true, isExtra: true, aiIndex: xi, centerS: 0, reverseHeading: false };
+    list.push({ ...common, kind: 'locomotive', type: 'locomotive', offsetFromFront: L / 2, livery: 'wap7', model: def.loco });
+    let back = L;
+    for (let i = 0; i < def.coaches; i++) {
+      back += i === 0 ? firstCoachGap(def.loco, def.type) : gap;
+      list.push({ ...common, kind: 'coach', type: def.type, offsetFromFront: back + ct.length / 2, livery: def.livery, ...endVan(def.type, def.livery, i, def.coaches, false) });
+      back += ct.length;
+    }
+  }
 
   return list;
 }
@@ -528,7 +563,11 @@ export default function Train() {
   qualityRef.current = quality;
   const rakeN = useGameValue((s) => rakeCount(s.settings.coachLivery, s.settings)); // coaches/wagons chosen in Settings
   const icfRake = useGameValue((s) => s.settings.icfRake); // blue ICF: mixed | all sleeper | all AC (RAKE_MIXES)
-  const vehicles = useMemo(() => buildVehicleList(coachLivery, playerLoco, rakeN, icfRake), [coachLivery, playerLoco, rakeN, icfRake, routeId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const trafficLevel = useGameValue((s) => s.trafficLevel) ?? 'light'; // FB3: the level game.aiTrains was made for
+  const crossingId = useGameValue((s) => s.crossingId); // FB11: this run's opposing train on a single line
+  const freedParked = useGameValue((s) => s.freedParked); // V5: this run's parked rake left out at the origin
+  const wrongLineId = useGameValue((s) => s.wrongLineId); // FB12: the failed train on the up line
+  const vehicles = useMemo(() => buildVehicleList(coachLivery, playerLoco, rakeN, icfRake, aiTrainDefs(trafficLevel), game.crossing ? { def: game.aiTrains[game.crossing.aiIndex], aiIndex: game.crossing.aiIndex } : null, !!wrongLineId, game.departure?.freedParked ?? null), [coachLivery, playerLoco, rakeN, icfRake, routeId, trafficLevel, crossingId, !!wrongLineId, freedParked]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const assets = useMemo(() => {
     const loco = buildLocomotive();
@@ -725,6 +764,9 @@ export default function Train() {
   // each model's glows sit on its own lamp housings (LOCOMOTIVES[id].lamps); without them, a guess on its nose
   const anchors = useMemo(() => Object.fromEntries(Object.entries(glbModels).map(([id, m]) => [id, LOCOMOTIVES[id]?.lamps ?? measureLampAnchors(m.parts)])), [glbModels]);
   const playerAnchors = anchors[playerLoco] ?? DEFAULT_ANCHORS;
+  const anchorsRef = useRef(playerAnchors); // FB12: the flasher re-sizes the marker glows per frame
+  anchorsRef.current = playerAnchors;
+  const flasherRef = useRef('off');
   useLayoutEffect(() => {
     const [hx, hy, hz] = playerAnchors.head;
     setGlow(lamps.head, 0, hx, hy, hz, 2.2, '#fff6e0');
@@ -1432,7 +1474,12 @@ export default function Train() {
     if (v.kind === 'locomotive') for (const m of v.procMeshes ?? []) writeSlot(m, v.modelIndex, ZERO, -1, 0);
   }
 
+  let poseRun = -1; // FB7: the run the cached poses belong to (a new run may start on another track at the same spot)
   function poseVehicle(v, centerS, dist) {
+    if (poseRun !== game.resetVersion) {
+      poseRun = game.resetVersion;
+      for (const w of vehicles) w.cS = NaN;
+    }
     if (centerS === v.cS && dist === v.cD) return;
     v.cS = centerS;
     v.cD = dist;
@@ -1546,13 +1593,36 @@ export default function Train() {
     // beyond the far plane (+ the longest vehicle and a margin for shadows) a vehicle takes no packed slot
     const farM = camera.far + 60;
     const richOn = richWorldOn(); // MT2: extra-line trains only with Rich scenery
+    // FB3: on a busy line only the 2 AI trains nearest the camera get their detailed models (the rest procedural)
+    const capDetail = game.trafficLevel !== 'light';
+    let near1 = -1;
+    let near2 = -1;
+    if (capDetail && game.aiTrains) {
+      let d1 = Infinity;
+      let d2 = Infinity;
+      const camS = game.cameraMode === 'drone' && Number.isFinite(game.drone?.s) ? game.drone.s : d;
+      for (let i = 0; i < game.aiTrains.length; i++) {
+        const tr = game.aiTrains[i];
+        if (tr.state !== 'running' && tr.state !== 'arrived') continue;
+        const dd = Math.abs(tr.front + tr.length / 2 - camS);
+        if (dd < d1) {
+          d2 = d1;
+          near2 = near1;
+          d1 = dd;
+          near1 = i;
+        } else if (dd < d2) {
+          d2 = dd;
+          near2 = i;
+        }
+      }
+    }
 
     for (const v of vehicles) {
       let centerS;
       let dist;
       if (v.isExtra) {
         const tr = game.extraAi?.[v.aiIndex];
-        if (!tr || !richOn || tr.state === 'waiting' || tr.state === 'gone') {
+        if (!tr || (!richOn && !tr.failed) || tr.state === 'waiting' || tr.state === 'gone' || tr.state === 'off') { // FB12: the failed train with any scenery
           hideVehicle(v);
           continue;
         }
@@ -1560,6 +1630,10 @@ export default function Train() {
         dist = tr.front;
       } else if (v.isAi) {
         const aiTrain = game.aiTrains?.[v.aiIndex];
+        if (v.planned && (!aiTrain || aiTrain.state === 'waiting' || aiTrain.state === 'gone' || aiTrain.state === 'off')) {
+          hideVehicle(v);
+          continue;
+        }
         const front = aiTrain ? aiTrain.front : AI_TRAINS[v.aiIndex]?.startFront ?? 0;
         centerS = front + v.offsetFromFront;
         dist = front;
@@ -1574,6 +1648,7 @@ export default function Train() {
       const camD = cam.distanceTo(v.pos);
       const inRange = camD < farM;
       const tok = v.uid * 16; // slot owner id: +0 body, +1/+2 bogies, +3… wheelsets
+      const farOnly = capDetail && v.isAi && v.aiIndex !== near1 && v.aiIndex !== near2; // FB3 detail cap
 
       if (v.kind === 'locomotive') {
         if (v.isPlayer) {
@@ -1591,7 +1666,7 @@ export default function Train() {
         }
         // GLB near the camera (preset locoModelLod; +10 m to switch back, no flicker), procedural beyond
         // a trainset's rear driving car is the player's own train: always its model, like the front one
-        const near = !!v.glbMeshes?.length && (v.isRearCab || locoLodM == null || camD < locoLodM + (v.lodNear ? 10 : 0));
+        const near = !!v.glbMeshes?.length && !farOnly && (v.isRearCab || locoLodM == null || camD < locoLodM + (v.lodNear ? 10 : 0));
         v.lodNear = near;
         if (near && inRange) for (const m of v.glbMeshes) pushSlot(m, v.mat, tok, v.ver);
         for (const m of v.procMeshes) {
@@ -1606,7 +1681,7 @@ export default function Train() {
       } else if (v.kind === 'glb') {
         // licensed wagon/van model (own bogies), instanced per part; preset wagonModelLod: only near
         // the camera, the procedural stand-in (+ freight bogies) beyond and until it loads
-        const near = !!v.glbMeshes?.length && (wagonLodM == null || camD < wagonLodM + (v.lodNear ? 10 : 0));
+        const near = !!v.glbMeshes?.length && !farOnly && (wagonLodM == null || camD < wagonLodM + (v.lodNear ? 10 : 0));
         v.lodNear = near;
         if (near && inRange) for (const m of v.glbMeshes) pushSlot(m, v.mat, tok, v.ver);
         if (v.procMeshes.length && !near && inRange) {
@@ -1624,7 +1699,7 @@ export default function Train() {
           // coach, unless the owner's model is shown inside (setting interior: 'model')
           const saloon = v.isPlayer && v === viewCoach && game.cameraMode === 'interior' && !mv.interior;
           const solo = v === soloV;
-          near = !saloon && (solo || camD < lodLimit(v));
+          near = !saloon && (solo || (!farOnly && camD < lodLimit(v)));
           v.lodNear = near;
           if (solo) {
             const g = soloCoachGroup.current;
@@ -1709,34 +1784,6 @@ export default function Train() {
     if (soloCoachGroup.current) soloCoachGroup.current.visible = (isDoor && mv.door) || (isInterior && mv.interior);
     if (isInterior || isDoor) spinFans(state.clock.elapsedTime);
     updateAll(false);
-        // High-speed suspension: bogie hunting oscillation, bridge rumble & turnout roll
-    const lg = locoGroup.current;
-    if (lg && isPlaying) {
-      const speedKmh = Math.abs(game.train.speedMps) * 3.6;
-      const spdRatio = Math.min(1.2, speedKmh / 150);
-      const runFactor = spdRatio * spdRatio;
-      const t = state.clock.elapsedTime;
-      const onBridge = bridgeAt(game.renderDistance - 10) ? 1.6 : 1.0;
-
-      const huntZ = Math.sin(t * 7.2) * 0.012 * runFactor * onBridge;
-      const bounceY = Math.abs(Math.sin(t * 14.5)) * 0.008 * runFactor * onBridge;
-      const rollX = Math.sin(t * 5.8) * 0.007 * runFactor * onBridge;
-
-      let turnoutRoll = 0;
-      for (const jS of game.reception?.joints ?? []) {
-        const dist = Math.abs(game.renderDistance - jS);
-        if (dist < 18 && speedKmh > 5) {
-          turnoutRoll += Math.sin((1 - dist / 18) * Math.PI) * 0.022 * Math.min(1, speedKmh / 60);
-        }
-      }
-
-      lg.position.y += bounceY;
-      lg.translateZ(huntZ);
-      lg.rotation.x = rollX + turnoutRoll;
-    } else if (lg) {
-      lg.rotation.x = 0;
-    }
-
     updateBoardingDoors(delta, isPlaying, isCab);
     updateBoardingWalkers(state.clock.elapsedTime);
     // the door you stand in swings open when you get there (LHB and ICF inward; Vande Bharat slides)
@@ -1826,7 +1873,23 @@ export default function Train() {
     lamps.tail.material.uniforms.uIntensity.value = tailI;
     lamps.tail.material.visible = tailI > 0.001;
     const hl = game.headlight ? 1 : 0;
-    const headI = hl * (0.25 + 1.4 * dark);
+    let headI = hl * (0.25 + 1.4 * dark);
+    // FB12: the flasher light on the wrong line blinks the two marker lamps (how it looks is a game assumption), about once a
+    // second, even with the headlight off; the glow sizes change only when the phase does
+    const wlf = !!game.wrongLine?.flasher && !game.wrongLine.done;
+    const fOn = wlf && Math.sin(state.clock.getElapsedTime() * 6.28) > 0;
+    const fKey = wlf ? `${fOn}:${hl}` : 'off';
+    if (flasherRef.current !== fKey) {
+      const a = anchorsRef.current;
+      setGlow(lamps.head, 0, ...a.head, wlf && !hl ? 0 : 2.2);
+      for (let i = 0; i < 2; i++) {
+        const mk = a.markers[i];
+        setGlow(lamps.head, i + 1, ...(mk ?? a.head), mk ? (wlf ? (fOn ? 0.95 : 0) : 0.8) : 0);
+      }
+      lamps.head.instanceMatrix.needsUpdate = true;
+      flasherRef.current = fKey;
+    }
+    if (wlf) headI = 0.25 + 1.4 * dark;
     lamps.head.material.uniforms.uIntensity.value = headI;
     lamps.head.material.visible = headI > 0.001;
     lamps.head.visible = !isCab;
