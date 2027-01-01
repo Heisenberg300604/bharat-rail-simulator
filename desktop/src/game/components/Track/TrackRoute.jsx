@@ -19,6 +19,7 @@ import { sceneRefs } from '../../state/sceneRefs.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { PIECE_M } from '../../world/trackGen.js';
 import { createWorldStreamer } from '../../world/worldStreamer.js';
+import { SLEEPER_LOD_BANDS } from '../../world/shaders/trackSplineShader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { loadMergedModel } from '../../world/models/loadGlbModel.js';
 import { trackLoad } from '../../state/loadSettle.js';
@@ -306,6 +307,7 @@ if (uBeamOn > 0.0) {
           minS: 0,
           maxS: info.length,
           ...cfg,
+          uploadBudgetMs: 2.5,
           jumpThresholdM: 150,
           onRequest(pieceIndex, reqToken, distance) {
             client

@@ -23,8 +23,15 @@ use crate::store::AssetRoot;
 
 pub const BRSP_MAGIC: &[u8; 4] = b"BRSP";
 pub const BRSP_VERSION: u16 = 1;
+pub const BRSP_VERSION_V2: u16 = 2;
 pub const HEADER_BYTES: usize = 64;
 pub const TOC_ENTRY_BYTES: usize = 40;
+pub const PACK_FLAG_DEFLATE_RAW: u16 = 1;
+pub const PACK_FLAG_GPU_READY: u16 = 2;
+pub const PACK_FLAG_FRACTAL_LUT: u16 = 4;
+pub const ENTRY_FLAG_DEFLATE_RAW: u8 = 1;
+pub const ENTRY_FLAG_QUANTIZED: u8 = 2;
+pub const ENTRY_FLAG_INSTANCED_TRANSFORMS: u8 = 4;
 const MAX_OPEN_PACKS: usize = 8;
 const MAX_CHUNK_BYTES: u32 = 32 * 1024 * 1024;
 
@@ -81,15 +88,32 @@ impl Default for RoutePackCache {
     }
 }
 
-/// Pure-Rust IEEE 802.3 CRC32 (matches Node `zlib.crc32` and JS table).
+const CRC32_TABLE: [u32; 256] = {
+    let mut table = [0u32; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut crc = i as u32;
+        let mut j = 0;
+        while j < 8 {
+            if (crc & 1) != 0 {
+                crc = (crc >> 1) ^ 0xEDB8_8320;
+            } else {
+                crc >>= 1;
+            }
+            j += 1;
+        }
+        table[i] = crc;
+        i += 1;
+    }
+    table
+};
+
+/// Pure-Rust IEEE 802.3 CRC32 using a compile-time lookup table (matches Node `zlib.crc32` and JS table).
 pub fn crc32_ieee(bytes: &[u8]) -> u32 {
     let mut crc: u32 = 0xFFFF_FFFF;
     for &b in bytes {
-        crc ^= b as u32;
-        for _ in 0..8 {
-            let mask = (crc & 1).wrapping_neg();
-            crc = (crc >> 1) ^ (0xEDB8_8320 & mask);
-        }
+        let idx = ((crc ^ (b as u32)) & 0xFF) as usize;
+        crc = (crc >> 8) ^ CRC32_TABLE[idx];
     }
     !crc
 }
@@ -135,7 +159,7 @@ pub fn parse_header(buf: &[u8]) -> Result<PackHeader, &'static str> {
         return Err("invalid BRSP magic");
     }
     let version = read_u16(buf, 4);
-    if version != BRSP_VERSION {
+    if version != BRSP_VERSION && version != BRSP_VERSION_V2 {
         return Err("unsupported BRSP version");
     }
     let flags = read_u16(buf, 6);
@@ -311,13 +335,18 @@ pub fn parse_chunk_path(raw: &str) -> Option<(String, u8, i32)> {
 }
 
 fn cors_builder(status: StatusCode) -> tauri::http::response::Builder {
-    Response::builder()
+    let builder = Response::builder()
         .status(status)
         .header("Access-Control-Allow-Origin", "*")
         .header(
             "Access-Control-Expose-Headers",
             "Content-Length, Content-Range, Accept-Ranges, X-BRS-Flags, X-BRS-Raw-Bytes",
-        )
+        );
+    if status == StatusCode::OK || status == StatusCode::PARTIAL_CONTENT {
+        builder.header("Cache-Control", "public, max-age=31536000, immutable")
+    } else {
+        builder
+    }
 }
 
 pub fn serve_chunk(

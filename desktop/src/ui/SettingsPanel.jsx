@@ -150,6 +150,60 @@ export default function SettingsPanel({ settings, inRun = false }) {
 
             <div className="scard">
               <div className="scard__head">
+                <span className="scard__label">Render Scale</span>
+                <span className="scard__hint">Viewport resolution scale</span>
+              </div>
+              <CustomSelect
+                ariaLabel="Render scale"
+                value={String(settings.renderScale ?? 1)}
+                options={[
+                  { value: '0.5', label: '50%' },
+                  { value: '0.75', label: '75%' },
+                  { value: '0.85', label: '85%' },
+                  { value: '1', label: '100%' },
+                ]}
+                onChange={(v) => updateSettings({ renderScale: Number(v) })}
+              />
+            </div>
+
+            <div className="scard">
+              <div className="scard__head">
+                <span className="scard__label">Shadow Quality</span>
+                <span className="scard__hint">Shadow map resolution</span>
+              </div>
+              <CustomSelect
+                ariaLabel="Shadow quality"
+                value={String(settings.shadowQuality ?? '2048')}
+                options={[
+                  { value: 'off', label: 'Off' },
+                  { value: '1024', label: '1024' },
+                  { value: '2048', label: '2048' },
+                  { value: '4096', label: '4096' },
+                ]}
+                onChange={(shadowQuality) => updateSettings({ shadowQuality })}
+              />
+            </div>
+
+            <div className="scard">
+              <div className="scard__head">
+                <span className="scard__label">Draw Distance</span>
+                <span className="scard__hint">Streaming radius</span>
+              </div>
+              <CustomSelect
+                ariaLabel="Draw distance"
+                value={settings.drawDistance ?? 'medium'}
+                options={[
+                  { value: 'near', label: 'Near' },
+                  { value: 'medium', label: 'Medium' },
+                  { value: 'far', label: 'Far' },
+                  { value: 'ultra', label: 'Ultra' },
+                ]}
+                onChange={(drawDistance) => updateSettings({ drawDistance })}
+              />
+            </div>
+
+            <div className="scard">
+              <div className="scard__head">
                 <span className="scard__label">Field of View</span>
                 <span className="scard__hint num">{settings.fov}°</span>
               </div>
@@ -215,45 +269,39 @@ export default function SettingsPanel({ settings, inRun = false }) {
               checked={(settings.autoQuality ?? 'on') === 'on'}
               onChange={(on) => updateSettings({ autoQuality: on ? 'on' : 'off' })}
             />
-            {settings.quality === 'high' && (
-              <ToggleRow
-                id="set-postfx"
-                label="Post-processing (Bloom & SMAA)"
-                hint="Heavier on GPU; Ultra always enables it"
-                checked={settings.postFx === 'on'}
-                onChange={(on) => updateSettings({ postFx: on ? 'on' : 'off' })}
-              />
-            )}
-            {(settings.quality === 'high' || settings.quality === 'ultra') && (
-              <>
-                <ToggleRow
-                  id="set-ssr"
-                  label="Screen-space reflections"
-                  hint="Wet rails, monsoon platforms, water"
-                  checked={settings.quality === 'ultra' ? settings.ssr !== 'off' : settings.ssr === 'on'}
-                  onChange={(on) => updateSettings({ ssr: on ? 'on' : 'off' })}
-                />
-                <ToggleRow
-                  id="set-heathaze"
-                  label="Heat haze distortion"
-                  hint="Diesel exhaust & summer rail mirage"
-                  checked={(settings.heatHaze ?? 'on') === 'on'}
-                  onChange={(on) => updateSettings({ heatHaze: on ? 'on' : 'off' })}
-                />
-                <PillGroup
-                  label="Motion Blur"
-                  hint="Cab gauges stay sharp"
-                  value={settings.motionBlur ?? 'off'}
-                  options={[
-                    { value: 'off', label: 'Off' },
-                    { value: 'low', label: 'Low' },
-                    { value: 'medium', label: 'Med' },
-                    { value: 'high', label: 'High' },
-                  ]}
-                  onChange={(motionBlur) => updateSettings({ motionBlur })}
-                />
-              </>
-            )}
+            <ToggleRow
+              id="set-postfx"
+              label="Post-processing (Bloom & SMAA)"
+              hint="Half-res bloom & anti-aliasing"
+              checked={settings.quality === 'ultra' ? settings.postFx !== 'off' : settings.postFx === 'on'}
+              onChange={(on) => updateSettings({ postFx: on ? 'on' : 'off' })}
+            />
+            <ToggleRow
+              id="set-ssr"
+              label="Screen-space reflections"
+              hint="Wet rails, monsoon platforms, water"
+              checked={settings.quality === 'ultra' ? settings.ssr !== 'off' : settings.ssr === 'on'}
+              onChange={(on) => updateSettings({ ssr: on ? 'on' : 'off' })}
+            />
+            <ToggleRow
+              id="set-heathaze"
+              label="Heat haze distortion"
+              hint="Diesel exhaust & summer rail mirage"
+              checked={(settings.heatHaze ?? 'on') === 'on'}
+              onChange={(on) => updateSettings({ heatHaze: on ? 'on' : 'off' })}
+            />
+            <PillGroup
+              label="Motion Blur"
+              hint="Cab gauges stay sharp"
+              value={settings.motionBlur ?? 'off'}
+              options={[
+                { value: 'off', label: 'Off' },
+                { value: 'low', label: 'Low' },
+                { value: 'medium', label: 'Med' },
+                { value: 'high', label: 'High' },
+              ]}
+              onChange={(motionBlur) => updateSettings({ motionBlur })}
+            />
             {settings.quality !== 'ultraLow' && (
               <ToggleRow
                 id="set-smoke"

@@ -114,6 +114,7 @@ export function createWorldStreamer(options = {}) {
   let backMargin = Math.max(0, options.backMargin ?? 600);
   let aheadMargin = Math.max(0, options.aheadMargin ?? 1500);
   let uploadBudget = Math.max(0, options.uploadBudget ?? 2);
+  let uploadBudgetMs = Math.max(0, options.uploadBudgetMs ?? 0);
   let jumpThresholdM = Math.max(0, options.jumpThresholdM ?? 150);
 
   const { cells, order, minCell: loCell, maxCell: hiCell } = buildCells({
@@ -321,10 +322,18 @@ export function createWorldStreamer(options = {}) {
       }
     }
 
-    // 5. Upload up to `uploadBudget` ready cells in active window (closest first).
+    // 5. Upload up to `uploadBudget` ready cells in active window (closest first),
+    //    optionally capped by `uploadBudgetMs` wall-clock frame budget.
     const budget = stepOpts?.uploadBudget != null ? Math.max(0, stepOpts.uploadBudget) : uploadBudget;
+    const budgetMs = stepOpts?.uploadBudgetMs != null ? Math.max(0, stepOpts.uploadBudgetMs) : uploadBudgetMs;
+    const uploadStartMs = budgetMs > 0 ? (typeof performance !== 'undefined' ? performance.now() : Date.now()) : 0;
     let uploadsLeft = budget;
+    let uploadedThisTick = 0;
     for (let i = 0; i < activeCells.length && uploadsLeft > 0; i++) {
+      if (budgetMs > 0 && uploadedThisTick > 0) {
+        const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        if (nowMs - uploadStartMs >= budgetMs) break;
+      }
       const idx = activeCells[i];
       const cell = cells.get(idx);
       if (cell.state !== CELL_STATE.READY) continue;
@@ -340,6 +349,7 @@ export function createWorldStreamer(options = {}) {
       stats.totalUploads++;
       (uploaded ??= []).push(idx);
       uploadsLeft--;
+      uploadedThisTick++;
     }
 
     // 6. Re-check LRU cap in case uploads pushed resident count above cap
@@ -445,6 +455,7 @@ export function createWorldStreamer(options = {}) {
     if (next.backMargin != null) backMargin = Math.max(0, next.backMargin);
     if (next.aheadMargin != null) aheadMargin = Math.max(0, next.aheadMargin);
     if (next.uploadBudget != null) uploadBudget = Math.max(0, next.uploadBudget);
+    if (next.uploadBudgetMs != null) uploadBudgetMs = Math.max(0, next.uploadBudgetMs);
     if (next.jumpThresholdM != null) jumpThresholdM = Math.max(0, next.jumpThresholdM);
     configDirty = true;
   }
@@ -526,4 +537,47 @@ export function createWorldStreamer(options = {}) {
       return disposed;
     },
   };
+}
+
+// Time-budgeted GPU upload flush (ms instead of fixed cell count).
+// Always runs at least one upload so streaming progresses even during a slow frame.
+export function flushReadyUploads(readyQueue, uploadCell, budgetMs = 2.5) {
+  const start = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  let uploaded = 0;
+
+  while (readyQueue.length > 0) {
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (uploaded > 0 && now - start >= budgetMs) break;
+    uploadCell(readyQueue.shift());
+    uploaded++;
+  }
+
+  return uploaded;
+}
+
+// Reuses BufferGeometry instances keyed by vertex attribute signature.
+export class GeometryPool {
+  constructor(maxPerBucket = 64) {
+    this.buckets = new Map();
+    this.maxPerBucket = maxPerBucket;
+  }
+
+  acquire(signature) {
+    const list = this.buckets.get(signature);
+    return list && list.length > 0 ? list.pop() : null;
+  }
+
+  release(signature, geometry) {
+    let list = this.buckets.get(signature);
+    if (!list) {
+      list = [];
+      this.buckets.set(signature, list);
+    }
+    if (list.length >= this.maxPerBucket) {
+      geometry.dispose();
+      return;
+    }
+    geometry.setDrawRange(0, 0);
+    list.push(geometry);
+  }
 }

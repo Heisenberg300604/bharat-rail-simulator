@@ -21,6 +21,7 @@ import { createSsrPass } from './fx/ssrPass.js';
 import { createHeatHazePass } from './fx/heatHazePass.js';
 import { createMotionBlurPass } from './fx/motionBlurPass.js';
 import { heatHazeStrengthFor, motionBlurStrengthFor, motionBlurTapsFor, shouldEnableHeatHaze, shouldEnableSsr } from './fx/fxLogic.js';
+import { applyRenderScale, resetRenderScissor } from './fx/renderScale.js';
 import { envState } from './world/environment.js';
 import SimulationDriver from './SimulationDriver.jsx';
 import TrackRoute from './components/Track/TrackRoute.jsx';
@@ -517,7 +518,7 @@ function makeComposerColorTarget(w, h) {
  * Renders (scene, camera) once into an isolated `sceneRt` (which owns the FloatType
  * DepthTexture) and copies color into the composer's depth-free writeBuffer.
  */
-function createSceneCapturePass(scene, camera, sceneRt) {
+function createSceneCapturePass(scene, camera, sceneRt, needsDepthCopy = true) {
   const copyMat = new THREE.ShaderMaterial({
     depthTest: false,
     depthWrite: false,
@@ -541,6 +542,7 @@ function createSceneCapturePass(scene, camera, sceneRt) {
     constructor() {
       super();
       this.sceneRt = sceneRt;
+      this.needsDepthCopy = needsDepthCopy;
       this.needsSwap = true;
     }
     setTarget(nextRt) {
@@ -549,13 +551,22 @@ function createSceneCapturePass(scene, camera, sceneRt) {
     render(renderer, writeBuffer) {
       const prevAutoClear = renderer.autoClear;
       renderer.autoClear = true;
-      renderer.setRenderTarget(this.sceneRt);
+      const scale = Math.min(1, Math.max(0.5, Number(game.settings.renderScale ?? 1) || 1));
+      const target = this.needsDepthCopy ? this.sceneRt : (this.renderToScreen ? null : writeBuffer);
+      if (target && scale < 0.999) {
+        applyRenderScale(renderer, target, null, target.width, target.height, scale);
+      } else {
+        renderer.setRenderTarget(target);
+      }
       renderer.render(scene, camera);
+      if (target && scale < 0.999) resetRenderScissor(renderer);
       renderer.autoClear = prevAutoClear;
 
-      copyMat.uniforms.tDiffuse.value = this.sceneRt.texture;
-      renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
-      quad.render(renderer);
+      if (this.needsDepthCopy) {
+        copyMat.uniforms.tDiffuse.value = this.sceneRt.texture;
+        renderer.setRenderTarget(this.renderToScreen ? null : writeBuffer);
+        quad.render(renderer);
+      }
     }
     dispose() {
       quad.dispose();
@@ -585,7 +596,13 @@ function syncComposerSize(gl, f, width, height) {
   f.comp._pixelRatio = pr;
   f.comp._width = width;
   f.comp._height = height;
-  for (let i = 0; i < f.comp.passes.length; i++) f.comp.passes[i].setSize(ew, eh);
+  const hw = Math.max(1, Math.round(ew / 2));
+  const hh = Math.max(1, Math.round(eh / 2));
+  for (let i = 0; i < f.comp.passes.length; i++) {
+    const pass = f.comp.passes[i];
+    if (pass === f.bloom) pass.setSize(hw, hh);
+    else pass.setSize(ew, eh);
+  }
 }
 
 /**
@@ -619,9 +636,15 @@ function PostFX({ quality, ssrSetting, heatHazeSetting, motionBlurSetting }) {
     const useFloatDepth = !!gl.capabilities.reversedDepthBuffer;
     const sceneRt = makeComposerTarget(gl, ew, eh);
     const comp = new EffectComposer(gl, makeComposerColorTarget(ew, eh));
-    const capture = createSceneCapturePass(scene, camera, sceneRt);
+    const needsDepthCopy = ssrEnabled || heatEnabled || blurTaps > 0;
+    const capture = createSceneCapturePass(scene, camera, sceneRt, needsDepthCopy);
     const ssr = ssrEnabled ? createSsrPass({ steps: quality.ssrSteps ?? 16, reversed: useFloatDepth }) : null;
-    const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.35, 0.5, 0.92);
+    const bloom = new UnrealBloomPass(
+      new THREE.Vector2(Math.max(1, Math.round(ew / 2)), Math.max(1, Math.round(eh / 2))),
+      0.35,
+      0.5,
+      0.92,
+    );
     const heat = heatEnabled ? createHeatHazePass({ reversed: useFloatDepth }) : null;
     const blur = blurTaps > 0 ? createMotionBlurPass({ taps: blurTaps, reversed: useFloatDepth }) : null;
     const smaa = new SMAAPass();
@@ -657,6 +680,7 @@ function PostFX({ quality, ssrSetting, heatHazeSetting, motionBlurSetting }) {
       syncComposerSize(gl, f, sizeRef.current.width, sizeRef.current.height);
       f.lastSyncAt = performance.now();
       f.pendingKey = `${f.pr}|${f.w}|${f.h}`;
+      gl.compile(scene, camera);
       f.comp.render();
     };
     return () => {
@@ -816,9 +840,10 @@ function AdaptiveResolution({ min, max, down = 48, up = 57, preset, routeId, pos
   useFrame((_, delta) => {
     const s = st.current;
     if (game.screen !== 'playing' && game.screen !== 'title') return;
+    // Fixed render scale: no mid-game setDpr / EffectComposer target reallocation stalls.
     s.time += Math.min(delta, 0.25);
     s.frames++;
-    if (delta > 0.25) s.longFrame = true; // tab switch, alert, debugger: not the game being slow
+    if (delta > 0.25) s.longFrame = true;
     if (s.time < 0.5) return;
     const fps = s.frames / s.time;
     const windowTime = s.time;
@@ -826,40 +851,15 @@ function AdaptiveResolution({ min, max, down = 48, up = 57, preset, routeId, pos
     s.time = 0;
     s.frames = 0;
     s.longFrame = false;
-    let next = s.dpr;
-    if (postOn) {
-      if (fps < down && s.dpr > min) {
-        next = Math.max(min, Math.round((s.dpr - 0.25) * 4) / 4);
-        s.good = 0;
-      } else if (fps > up) {
-        if (++s.good >= 10 && s.dpr < max) {
-          next = Math.min(max, Math.round((s.dpr + 0.25) * 4) / 4);
-          s.good = 0;
-        }
-      } else s.good = 0;
-    } else if (fps < down && s.dpr > min) {
-      next = Math.max(min, s.dpr - (fps < 30 ? 0.3 : fps < 40 ? 0.2 : 0.1));
-      s.good = 0;
-    } else if (fps > up) {
-      if (++s.good >= 6 && s.dpr < max) {
-        next = Math.min(max, s.dpr + 0.1);
-        s.good = 0;
-      }
-    } else s.good = 0;
-    if (next !== s.dpr) {
-      s.dpr = Math.round(next * 100) / 100;
-      setDpr(s.dpr);
-      game.renderScale = s.dpr;
-    }
 
     // automatic quality fallback: driving only
     if (game.screen !== 'playing' || longFrame) return;
     s.warm += windowTime;
     s.since += windowTime;
-    s.slow = s.warm >= FALLBACK.warmUp && fps < down && s.dpr <= min + 0.001 ? s.slow + windowTime : 0;
+    s.slow = s.warm >= FALLBACK.warmUp && fps < down ? s.slow + windowTime : 0;
     if (s.slow >= FALLBACK.slowFor && s.warm >= FALLBACK.warmUp && s.since >= FALLBACK.cooldown && game.settings.autoQuality !== 'off') {
       s.slow = 0;
-      s.since = 0; // also when already at the lowest preset: don't ask again every half second
+      s.since = 0;
       lowerQualityAuto();
     }
   });

@@ -68,3 +68,24 @@ test('BRSP v1 encodes quantized terrain + deflate-raw and round-trips within 1 c
   const mDecoded = decodeChunkEnvelope(mRaw);
   assert.ok(mDecoded.ids instanceof Set && mDecoded.ids.has('b'));
 });
+
+
+test('parseRoutePackHeader accepts both BRSP v1 and v2 headers', () => {
+  const buf = new Uint8Array(64);
+  buf[0] = 0x42; // 'B'
+  buf[1] = 0x52; // 'R'
+  buf[2] = 0x53; // 'S'
+  buf[3] = 0x50; // 'P'
+  const view = new DataView(buf.buffer);
+  view.setUint16(4, 2, true); // BRSP_VERSION_V2
+  view.setUint16(6, 7, true); // flags
+  view.setBigUint64(8, 0x0102030405060708n, true);
+  view.setFloat32(16, 12345.0, true);
+  view.setBigUint64(24, 64n, true);
+  view.setUint32(32, 0, true);
+  view.setUint32(36, 0, true);
+
+  const parsed = parseRoutePackHeader(buf);
+  assert.equal(parsed.version, 2);
+  assert.equal(parsed.flags, 7);
+});

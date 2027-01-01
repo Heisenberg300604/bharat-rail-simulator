@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CELL_STATE, createWorldStreamer } from './worldStreamer.js';
+import { CELL_STATE, GeometryPool, createWorldStreamer, flushReadyUploads } from './worldStreamer.js';
 
 test('worldStreamer: initial window requests nearest cells and waits for uploadBudget before initialWindowReady()', () => {
   const requested = [];
@@ -341,5 +341,53 @@ test('worldStreamer: markError recovers requested cell and configure() updates m
   const r2 = streamer.update(100);
   assert.deepEqual(r2.uploaded, [0]);
   assert.deepEqual(r2.requested, [1, 2]);
+});
+
+test('flushReadyUploads: always uploads at least one item and respects budget', () => {
+  const done = [];
+  const queue = ['a', 'b', 'c'];
+  const count = flushReadyUploads(queue, (x) => done.push(x), 0);
+  assert.equal(count, 1);
+  assert.deepEqual(done, ['a']);
+  assert.deepEqual(queue, ['b', 'c']);
+});
+
+test('GeometryPool: reuses released geometry and disposes past maxPerBucket', () => {
+  const pool = new GeometryPool(1);
+  let disposed = 0;
+  const g1 = { drawRange: [0, 10], setDrawRange(a, b) { this.drawRange = [a, b]; }, dispose() { disposed++; } };
+  const g2 = { drawRange: [0, 5], setDrawRange(a, b) { this.drawRange = [a, b]; }, dispose() { disposed++; } };
+
+  pool.release('terrain:1', g1);
+  assert.deepEqual(g1.drawRange, [0, 0]);
+  pool.release('terrain:1', g2);
+  assert.equal(disposed, 1);
+  assert.equal(pool.acquire('terrain:1'), g1);
+  assert.equal(pool.acquire('terrain:1'), null);
+});
+
+test('worldStreamer: uploadBudgetMs accepts millisecond gating in configure & update', () => {
+  const uploaded = [];
+  const streamer = createWorldStreamer({
+    cellCount: 4,
+    cellLengthM: 500,
+    minS: 0,
+    maxS: 2000,
+    lruCells: 4,
+    backMargin: 0,
+    aheadMargin: 2000,
+    uploadBudget: 4,
+    uploadBudgetMs: 100,
+    onUpload: (idx) => {
+      uploaded.push(idx);
+      return idx;
+    },
+  });
+
+  streamer.update(0);
+  for (let i = 0; i < 4; i++) streamer.markReady(i, i);
+  const res = streamer.update(0);
+  assert.equal(res.uploaded.length, 4);
+  assert.deepEqual(uploaded, [0, 1, 2, 3]);
 });
 
