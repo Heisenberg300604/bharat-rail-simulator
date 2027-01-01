@@ -2,7 +2,7 @@
 // Opaque 3D blade clumps instanced across a 180 m × 90 m sliding ring-buffer
 // corridor around the active camera, with 16-bit terrain height, exclusion
 // masks, distance sinking, biome tinting, and train slipstream bending.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { DOUBLE_LINE, ROUTE } from '../../config/gameConfig.js';
@@ -17,6 +17,7 @@ import { createPlacement } from '../../world/placement.js';
 import { seededRandom } from '../../world/cellSeed.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { buildOpaqueGrassClumpGeometry, buildGrassCardClumpGeometry, swayTime } from '../../world/models/plants.js';
+import { loadFoliageAsset, shrubTypeForBiome } from '../../world/models/proceduralFoliage.js';
 import { makeGrassCardTexture } from '../../world/textures.js';
 import {
   S_ROWS,
@@ -51,7 +52,36 @@ export default function CorridorGrass() {
   );
   const elev = useMemo(() => corridorElevationBounds(routeGeometry), []);
 
-  // Static InstancedBufferGeometry + deterministic clump scatter
+  // Load Blender-exported flowering shrub GLB for the active biome (grass stays original).
+  const biomeId = ROUTE.scenery?.biome ?? 'plains';
+  const [glbAssets, setGlbAssets] = useState(null);
+  useEffect(() => {
+    if (clumpCount <= 0) {
+      setGlbAssets(null);
+      return undefined;
+    }
+    let cancelled = false;
+    let loadedShrub = null;
+    loadFoliageAsset(shrubTypeForBiome(biomeId))
+      .then((s) => {
+        if (cancelled) {
+          s.dispose();
+          return;
+        }
+        loadedShrub = s;
+        setGlbAssets({ shrub: s });
+      })
+      .catch((err) => {
+        console.warn('Procedural shrub GLB unavailable; skipping embankment shrubs.', err);
+      });
+    return () => {
+      cancelled = true;
+      loadedShrub?.dispose();
+      setGlbAssets(null);
+    };
+  }, [clumpCount > 0, biomeId]);
+
+  // Static InstancedBufferGeometry + deterministic clump scatter (original grass)
   const instGeo = useMemo(() => {
     if (clumpCount <= 0) return null;
     const base = useCards ? buildGrassCardClumpGeometry(29) : buildOpaqueGrassClumpGeometry(29);
@@ -85,6 +115,38 @@ export default function CorridorGrass() {
     base.dispose();
     return geo;
   }, [clumpCount, useCards]);
+
+  const shrubCount = glbAssets?.shrub && clumpCount > 0 ? Math.max(48, Math.round(clumpCount * 0.045)) : 0;
+  const shrubInstGeo = useMemo(() => {
+    if (shrubCount <= 0 || !glbAssets?.shrub) return null;
+    const base = glbAssets.shrub.geometry.clone();
+    const geo = new THREE.InstancedBufferGeometry();
+    geo.index = base.index;
+    geo.attributes.position = base.attributes.position;
+    geo.attributes.normal = base.attributes.normal;
+    if (base.attributes.uv) geo.attributes.uv = base.attributes.uv;
+    geo.attributes.aBladeT = base.attributes.aBladeT;
+    geo.instanceCount = shrubCount;
+
+    const rand = seededRandom(173);
+    const arr = new Float32Array(shrubCount * 4);
+    const ballMin = DOUBLE_LINE ? -11.5 : -6.2;
+    const ballMax = 6.2;
+    for (let i = 0; i < shrubCount; i++) {
+      const uS = rand();
+      const side = rand() < 0.5 ? -1 : 1;
+      let lat = side * (6.5 + rand() * 28.0);
+      if (lat > ballMin && lat < ballMax) lat = side < 0 ? ballMin - 0.5 : ballMax + 0.5;
+      arr[i * 4] = uS;
+      arr[i * 4 + 1] = lat;
+      arr[i * 4 + 2] = rand() * Math.PI * 2;
+      arr[i * 4 + 3] = 0.78 + rand() * 0.58;
+    }
+    geo.setAttribute('aClump', new THREE.InstancedBufferAttribute(arr, 4));
+    base.dispose();
+    return geo;
+  }, [shrubCount, glbAssets]);
+  useEffect(() => () => shrubInstGeo?.dispose(), [shrubInstGeo]);
 
   useEffect(() => () => instGeo?.dispose(), [instGeo]);
 
@@ -163,11 +225,10 @@ export default function CorridorGrass() {
     });
   }, []);
 
-  const mat = useMemo(() => {
-    const cardMap = useCards ? makeGrassCardTexture(256) : null;
+  const buildRingMaterial = (cardMap, keyTag, tintTextured) => {
     const m = litMaterial(
       {
-        roughness: 0.9,
+        roughness: 0.88,
         metalness: 0,
         side: THREE.DoubleSide,
         ...(cardMap ? { map: cardMap, alphaTest: 0.42 } : {}),
@@ -181,7 +242,7 @@ export default function CorridorGrass() {
     const prevCompile = m.onBeforeCompile;
     const hasPrevKey = Object.prototype.hasOwnProperty.call(m, 'customProgramCacheKey');
     const prevKey = m.customProgramCacheKey;
-    const gKey = `corridor-grass:${cheap ? 1 : 0}:${slipstream ? 1 : 0}:${useCards ? 1 : 0}`;
+    const gKey = `corridor-foliage:${keyTag}:${cheap ? 1 : 0}:${slipstream ? 1 : 0}:${cardMap ? 1 : 0}`;
     m.customProgramCacheKey = () => (hasPrevKey ? `${prevKey.call(m)}|${gKey}` : gKey);
 
     m.onBeforeCompile = (shader, renderer) => {
@@ -303,15 +364,32 @@ export default function CorridorGrass() {
         )
         .replace(
           '#include <color_fragment>',
-          useCards
+          tintTextured
             ? `#include <color_fragment>
+          diffuseColor.rgb *= mix(0.84, 1.12, pow(vBladeT, 0.7)) * mix(vec3(1.0), vec3(1.06, 1.0, 0.86), vDryness * 0.35);`
+            : cardMap
+              ? `#include <color_fragment>
           diffuseColor.rgb *= mix(uRootColor, mix(uTipColor, uDryColor, vDryness), pow(vBladeT, 0.72));`
-            : `#include <color_fragment>
+              : `#include <color_fragment>
           diffuseColor.rgb = mix(uRootColor, mix(uTipColor, uDryColor, vDryness), pow(vBladeT, 0.72));`,
         );
     };
     return m;
+  };
+
+  const mat = useMemo(() => {
+    const cardMap = useCards ? makeGrassCardTexture(256) : null;
+    return buildRingMaterial(cardMap, 'proc-grass', false);
   }, [cheap, slipstream, useCards]);
+
+  const shrubMat = useMemo(() => {
+    if (!glbAssets?.shrub) return null;
+    return buildRingMaterial(glbAssets.shrub.map, 'glb-shrub', true);
+  }, [cheap, slipstream, glbAssets]);
+  useEffect(() => () => shrubMat?.dispose(), [shrubMat]);
+  useEffect(() => {
+    if (quality.shadowMode === 'csm' && shrubMat) sceneRefs.setupCsmMaterial?.(shrubMat);
+  }, [quality.shadowMode, shrubMat]);
 
   useEffect(() => {
     if (quality.shadowMode === 'csm') sceneRefs.setupCsmMaterial?.(mat);
@@ -429,14 +507,26 @@ export default function CorridorGrass() {
   if (!instGeo) return null;
 
   return (
-    <mesh
-      ref={meshRef}
-      geometry={instGeo}
-      material={mat}
-      castShadow={false}
-      receiveShadow
-      frustumCulled={false}
-      renderOrder={0}
-    />
+    <group>
+      <mesh
+        ref={meshRef}
+        geometry={instGeo}
+        material={mat}
+        castShadow={false}
+        receiveShadow
+        frustumCulled={false}
+        renderOrder={0}
+      />
+      {shrubInstGeo && shrubMat && (
+        <mesh
+          geometry={shrubInstGeo}
+          material={shrubMat}
+          castShadow={false}
+          receiveShadow
+          frustumCulled={false}
+          renderOrder={0}
+        />
+      )}
+    </group>
   );
 }

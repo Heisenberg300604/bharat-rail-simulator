@@ -27,6 +27,7 @@ export const AUDIO_FILES = {
   station: audioUrl('station-new-delhi.mp3'),
   announcement: audioUrl('announcement-india.mp3'),
   passby: audioUrl('train-passby-india.mp3'),
+  interiorRide: audioUrl('train_ride_inside-19373.mp3'),
   // ambience (see ambience/CREDITS.md)
   birds: audioUrl('ambience/day-birds.mp3'),
   insects: audioUrl('ambience/night-insects.mp3'),
@@ -81,10 +82,11 @@ export const ON_DEMAND = {
   road: ['traffic', 'honk1', 'honk2', 'honk3', 'honk4', 'honk5', 'honk6', 'lcBell'],
   kids: ['kids'],
   aiPass: ['passby'],
+  interiorRide: ['interiorRide'],
 };
 
 /** Files that are loops (get a seamless crossfaded loop built at load time). */
-export const LOOPED = new Set(['birds', 'insects', 'rain', 'rainRoof', 'traffic', 'lcBell', 'stationBusy1', 'stationBusy2', 'station', 'wind', 'buzzer']);
+export const LOOPED = new Set(['birds', 'insects', 'rain', 'rainRoof', 'traffic', 'lcBell', 'stationBusy1', 'stationBusy2', 'station', 'wind', 'buzzer', 'interiorRide']);
 
 export const MIX = {
   master: 1.0,
@@ -103,7 +105,8 @@ export const MIX = {
   brakeHiss: 0.1,
   announcement: 0.75,
   passby: 1.0,
-  aiRoll: 0.55, // D4: the opposing train's rolling noise (Doppler-shifted moving source)
+  interiorRide: 0.42,
+  aiRoll: 0.65, // D4: the opposing train's rolling noise (Doppler-shifted moving stereo source)
   diesel: 0.9, // ALCO diesel engine at full load
   hum: 0.05,
   blower: 0.22,

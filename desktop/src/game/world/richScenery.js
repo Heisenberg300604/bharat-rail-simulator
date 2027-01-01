@@ -317,6 +317,18 @@ export function generateRichSceneryCell(ctx, cellIndex) {
     if (!within(s, ws / 2, margin)) return null;
     if (s < -250 || s > L + 250) return null;
     if (Math.abs(lat) - dl / 2 < trackClear) return null;
+    // Keep clear of extra / down running lines as well as the main line (lat = 0).
+    if (ctx.extraLines && ctx.extraLines.length > 0) {
+      const halfDl = dl / 2;
+      const halfWs = ws / 2;
+      for (let i = 0; i < ctx.extraLines.length; i++) {
+        const line = ctx.extraLines[i];
+        if (s + halfWs > line.from - 10 && s - halfWs < line.to + 10) {
+          const lineLat = line.offsetAt(s);
+          if (Math.abs(lat - lineLat) - halfDl < Math.max(trackClear - 3.0, 6.2)) return null;
+        }
+      }
+    }
     const nearEdge = lat - Math.sign(lat) * (dl / 2);
     if (inStationYard(s, lat) || inStationYard(s, nearEdge) || inStationYard(s - ws / 2, nearEdge) || inStationYard(s + ws / 2, nearEdge)) return null;
     if (onBridgeOrPortal(s, lat) || onBridgeOrPortal(s, nearEdge)) return null;
@@ -840,32 +852,12 @@ export function generateRichSceneryCell(ctx, cellIndex) {
     farKit.place(pos.x, t.y, pos.z, t.yaw ?? rand() * 6.28);
     PLANTS[safeKind](farKit, rand, scale);
   };
-  for (let i = 0; i < cellClassic.roundTrees.length; i++) {
-    const t = cellClassic.roundTrees[i];
-    const r = rand();
-    let acc = 0;
-    for (const [kind, share] of Object.entries(tm.round)) {
-      acc += share;
-      if (r < acc) {
-        convert('roundTrees', i, t, kind);
-        break;
-      }
-    }
-  }
+  // Classic round/tall/palm trees stay in Scenery.jsx's GPU procedural tree pools
+  // (only banana in Bengal swaps to the dedicated banana plant model).
   for (let i = 0; i < cellClassic.palms.length; i++) {
     const t = cellClassic.palms[i];
-    if (t.short) {
-      if (biomeKey === 'bengal') convert('palms', i, t, 'banana'); // the squashed "banana-like" palms become real bananas
-      continue;
-    }
-    const r = rand();
-    let acc = 0;
-    for (const [kind, share] of Object.entries(tm.palm)) {
-      acc += share;
-      if (r < acc) {
-        convert('palms', i, t, kind);
-        break;
-      }
+    if (t.short && biomeKey === 'bengal') {
+      convert('palms', i, t, 'banana');
     }
   }
   // clumps of areca / palmyra / bamboo / scrub along the line
