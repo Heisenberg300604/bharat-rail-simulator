@@ -23,6 +23,7 @@ mkdirSync(join(shared, 'golden-tests'), { recursive: true });
 mkdirSync(join(shared, 'models'), { recursive: true });
 
 let texts = null; // lines written while recording
+let keepAll = false; // record every canvas, not only the vans' own
 function context(canvas) {
   let t = { dy: 0, k: 1 };
   const stack = [];
@@ -35,7 +36,7 @@ function context(canvas) {
     restore: () => { t = stack.pop() ?? t; },
     setTransform: (a, b, c, d, e, f) => { t = { k: a, dy: f }; },
     translate: (x, y) => { t.dy += y; },
-    fillText: (str, x, y, max) => canvas.width === 3072 && texts?.push(/* the van's own canvas, not the livery art */ { str, x, y: y * t.k + t.dy, size: parseFloat(/([\d.]+)px/.exec(own.font)[1]), align: own.textAlign ?? 'center', max: max ?? 0, color: own.fillStyle, deva: /Devanagari/.test(own.font.slice(0, 40)) }),
+    fillText: (str, x, y, max) => (canvas.width === 3072 || keepAll) && texts?.push(/* the van's own canvas, not the livery art */ { str, x, y: y * t.k + t.dy, size: parseFloat(/([\d.]+)px/.exec(own.font)[1]), align: own.textAlign ?? 'center', max: max ?? 0, color: own.fillStyle, deva: /Devanagari/.test(own.font.slice(0, 40)) }),
   };
   return new Proxy(own, { get: (o, k) => (k in o ? o[k] : () => {}), set: (o, k, v) => ((o[k] = v), true) });
 }
@@ -75,9 +76,11 @@ function summary(geos) {
   }
   return { tris, area: r5(area), r: r5(rgb[0] / area), g: r5(rgb[1] / area), b: r5(rgb[2] / area), min: box.min.toArray().map(r5), max: box.max.toArray().map(r5) };
 }
+/** One entry per triangle corner, through the index. */
+const corners = (g, name) => { const a = g.attributes[name]; return Array.from({ length: g.index.count }, (_, i) => g.index.getX(i)).flatMap((i) => Array.from({ length: a.itemSize }, (_, k) => r5(a.getComponent(i, k)))); };
 const flat = (attr) => Array.from(attr.array, r5);
 
-const out = { _generated: 'web/scripts/golden/vans.mjs', letterings: [], far: [], rearEnds: [], lamps: [] };
+const out = { _generated: 'web/scripts/golden/vans.mjs', letterings: [], acLetterings: [], acFar: [], far: [], rearEnds: [], lamps: [] };
 const keys = ['lhb-eog', 'lhb-slr', 'lhb-eog-humsafar', 'lhb-eog-tejas', 'lhb-eog-duronto', 'icf-blue-slr', 'icf-brick-slr', 'icf-utkrisht-slr'];
 for (const key of keys) {
   if (COACH_MODELS[key]?.vanBody) {
@@ -89,6 +92,23 @@ for (const key of keys) {
   texts = [];
   const [side, body] = getCoachVariants()[key];
   out.far.push({ key, texts, positions: flat(side.geometry.attributes.position), uvs: flat(side.geometry.attributes.uv), body: summary([body.geometry]) });
+}
+// the AC coaches' lettering (acLettering.js): quads of coach number 1 and how far the plate's uv moves for the others
+const { acLettering, numberedGeometry } = await import('../../src/game/world/models/acLettering.js');
+for (const key of ['icf-blue-ac3', 'icf-blue-ac2']) {
+  texts = [];
+  keepAll = true;
+  const d = acLettering(key);
+  keepAll = false;
+  const g = d.geometry;
+  const img = d.material.map.image;
+  out.acLetterings.push({ key, width: img.width, height: img.height, texts, positions: corners(g, 'position'), uvs: corners(g, 'uv') });
+}
+// far bodies of the AC coaches and the Vande Bharats
+texts = null;
+for (const key of ['icf-blue', 'icf-blue-ac3', 'icf-blue-ac2', 'vb-white', 'vb-orange']) {
+  const [side, ...rest] = getCoachVariants()[key]; // the textured sides first, then one part per material
+  out.acFar.push({ key, positions: flat(side.geometry.attributes.position), uvs: flat(side.geometry.attributes.uv), colors: [...new Set(rest.flatMap((p) => { const c = p.geometry.attributes.color; return Array.from({ length: c.count }, (_, i) => hex(c.getX(i), c.getY(i), c.getZ(i))); }))] });
 }
 texts = null;
 for (const type of ['lhb-eog', 'lhb-slr', 'icf-slr']) out.rearEnds.push({ type, lamp: tailLampPosition(type), all: summary(Object.values(buildRearEndIndicators(type))) });

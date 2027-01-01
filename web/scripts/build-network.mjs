@@ -24,6 +24,7 @@ const CORRIDORS = [
   { id: 'southwest', name: 'Mumbai–Chennai line and Chennai–Bengaluru', color: '#9b5de5' },
   { id: 'nagpur', name: 'Mumbai–Howrah line via Nagpur', color: '#22b8b0' },
   { id: 'odisha', name: 'Delhi–Bhubaneswar Rajdhani route', color: '#e8b923' },
+  { id: 'konkan', name: 'Konkan Railway', color: '#d94f9a' },
 ];
 // Terrain kind per leg: a GAME CHOICE from the researched terrain notes (generateLeg TERRAIN_KINDS)
 const TERRAIN = {
@@ -34,9 +35,10 @@ const TERRAIN = {
   'CSMT-PUNE': 'forest', 'PUNE-SUR': 'scrub', 'SUR-WADI': 'scrub', 'WADI-GTL': 'plateau', 'GTL-RU': 'plateau', 'RU-MAS': 'coast', 'MAS-KPD': 'coast', 'KPD-JTJ': 'plateau', 'JTJ-BWT': 'plateau', 'BWT-SBC': 'plateau',
   'CSMT-KYN': 'coast', 'KYN-IGP': 'forest', 'IGP-MMR': 'scrub', 'MMR-BSL': 'blacksoil', 'BSL-NGP': 'blacksoil', 'NGP-R': 'plains', 'R-BSP': 'plains', 'BSP-JSG': 'forest', 'JSG-TATA': 'forest', 'TATA-KGP': 'bengal',
   'GAYA-GMO': 'forest', 'GMO-ADRA': 'scrub', 'ADRA-HIJ': 'bengal', 'HIJ-BLS': 'odisha',
+  'CSMT-ROHA': 'coast', 'ROHA-RN': 'forest', 'RN-MAO': 'forest', 'MAO-BTJL': 'coast', 'BTJL-MAJN': 'coast',
 };
 // No published station elevation: approximate CITY elevation, a labelled game assumption (keeps gradients the right way round)
-const ASSUMED_ELEVATION = { BPL: 500, GDR: 20, PRYJ: 98, CSMT: 10, TATA: 135 };
+const ASSUMED_ELEVATION = { BPL: 500, GDR: 20, PRYJ: 98, CSMT: 10, TATA: 135, BTJL: 20 };
 // Feature positions not published: placed between the stations its name/notes give (approximate, kmApprox)
 const FEATURE_KM = {
   Karmanasa: 803, 'Gurpa-Gujhandi ghat tunnels': 1046, Baitarani: 328, Brahmani: 355, Birupa: 380, Mahanadi: 408, Kathajodi: 415, Kuakhai: 432,
@@ -182,6 +184,13 @@ for (const [code, h] of Object.entries(hubs)) {
 }
 for (const [code, z] of Object.entries(ASSUMED_ELEVATION)) if (hubs[code] && hubs[code].elevationM == null) Object.assign(hubs[code], { elevationM: z, elevationAssumed: true });
 for (const code of TERMINUS) if (hubs[code]) hubs[code].terminus = true;
+// FB6: station coordinates (Wikidata P5696 → P625), for sunrise and sunset
+const COORDS = JSON.parse(readFileSync(DIR + 'coords.json', 'utf8'));
+for (const [code, h] of Object.entries(hubs)) {
+  const c = COORDS.stations[code];
+  if (!c) throw new Error(`coords.json has no coordinates for hub ${code}`);
+  Object.assign(h, { lat: c.lat, lon: c.lon });
+}
 for (const code of METRO) if (hubs[code]) hubs[code].metro = true;
 
 const js = `// Bharat Network data (docs/NETWORK_PLAN.md, phase N0) — GENERATED from the
@@ -193,7 +202,7 @@ const js = `// Bharat Network data (docs/NETWORK_PLAN.md, phase N0) — GENERATE
 // ghats and tunnels with approximate positions (kmApprox: placed between the stations
 // the source names). Hindi / regional names are Wikidata / Wikipedia labels, not checked
 // against station boards. elevationAssumed: no published station height, approximate
-// city height used (game assumption). terrain: the leg's look in the game (game choice).
+// city height used (game assumption). lat/lon: station coordinates from Wikidata (docs/network-data/coords.json). terrain: the leg's look in the game (game choice).
 // Leg station/feature km are measured from the leg's first hub.
 export const NETWORK = ${JSON.stringify({ defaultTrip: ['NDLS', 'MAS'], hubs, corridors }, null, 1).replace(/\n\s*/g, (m) => (m.length > 6 ? ' ' : m))};
 `;
@@ -205,6 +214,7 @@ for (const c of CORRIDORS) {
   md += '\n';
 }
 md += `## Station facts (\`hub.station\`, hub categories)\n\nPlatform counts, NSG categories (where the network research had none), signature stations, loco sheds and station food come from [station-data/stations.json](station-data/stations.json), each with its own URLs (STATION_REALISM_PLAN.md S0). Where both sources grade a hub, the network research is kept. The Hindi dish names on food stalls are the game's wording.\n\n`;
+md += `## Station coordinates (\`hub.lat\`, \`hub.lon\`)\n\n${COORDS.about} Data: [network-data/coords.json](network-data/coords.json).\n\n${COORDS.sources.map((s) => `- **coords:${s.id}** — [${s.title}](${s.url})`).join('\n')}\n\n`;
 md += `## Game assumptions in the data\n\n- Station heights not published (no infobox elevation): ${Object.entries(ASSUMED_ELEVATION).map(([k, v]) => `${k} ≈ ${v} m`).join(', ')} — approximate city heights, so gradients go the right way.\n- Feature positions marked \`kmApprox\`: placed between the two stations the source names.\n- \`terrain\` per leg (the look: plains, ravines, forest…) is a game choice from the sources' descriptions.\n- Line speed in the game is capped at 130 km/h for loco-hauled trains (\`GAME_MAX_KMH\`); 160 km/h sections are for Gatimaan / Vande Bharat sets.\n`;
 writeFileSync(WEB + 'docs/NETWORK_SOURCES.md', md);
 console.log(Object.keys(hubs).length, 'hubs', corridors.reduce((n, c) => n + c.legs.length, 0), 'legs', sources.length, 'sources');

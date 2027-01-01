@@ -7,7 +7,7 @@
 // ghats and tunnels with approximate positions (kmApprox: placed between the stations
 // the source names). Hindi / regional names are Wikidata / Wikipedia labels, not checked
 // against station boards. elevationAssumed: no published station height, approximate
-// city height used (game assumption). terrain: the leg's look in the game (game choice).
+// city height used (game assumption). lat/lon: station coordinates from Wikidata (docs/network-data/coords.json). terrain: the leg's look in the game (game choice).
 // Leg station/feature km are measured from the leg's first hub.
 export const NETWORK = {
  "defaultTrip": [
@@ -38,6 +38,8 @@ export const NETWORK = {
      "en": "Aloo Chaat"
     }
    },
+   "lat": 28.64231,
+   "lon": 77.22,
    "metro": true
   },
   "AGC": {
@@ -58,7 +60,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 6
-   }
+   },
+   "lat": 27.15799,
+   "lon": 77.99015
   },
   "VGLJ": {
    "code": "VGLJ",
@@ -84,7 +88,9 @@ export const NETWORK = {
     ],
     "shedSize": "big",
     "longestPfM": 770
-   }
+   },
+   "lat": 25.44358,
+   "lon": 78.55299
   },
   "BPL": {
    "code": "BPL",
@@ -105,7 +111,9 @@ export const NETWORK = {
    "station": {
     "platforms": 6
    },
-   "elevationAssumed": true
+   "elevationAssumed": true,
+   "lat": 23.26688,
+   "lon": 77.41314
   },
   "ET": {
    "code": "ET",
@@ -130,7 +138,9 @@ export const NETWORK = {
      "diesel"
     ],
     "shedSize": "normal"
-   }
+   },
+   "lat": 22.608,
+   "lon": 77.767
   },
   "NGP": {
    "code": "NGP",
@@ -162,7 +172,9 @@ export const NETWORK = {
      "hi": "तर्री समोसा",
      "en": "Tarri Samosa"
     }
-   }
+   },
+   "lat": 21.1534,
+   "lon": 79.0889
   },
   "BPQ": {
    "code": "BPQ",
@@ -186,7 +198,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 5
-   }
+   },
+   "lat": 19.84902,
+   "lon": 79.34859
   },
   "KZJ": {
    "code": "KZJ",
@@ -214,7 +228,9 @@ export const NETWORK = {
      "electric"
     ],
     "shedSize": "normal"
-   }
+   },
+   "lat": 17.97421,
+   "lon": 79.51103
   },
   "BZA": {
    "code": "BZA",
@@ -249,7 +265,9 @@ export const NETWORK = {
      "hi": "दाल वड़ा · इडली",
      "en": "Dal Vada · Idli"
     }
-   }
+   },
+   "lat": 16.51826,
+   "lon": 80.61865
   },
   "GDR": {
    "code": "GDR",
@@ -274,7 +292,9 @@ export const NETWORK = {
    "station": {
     "platforms": 5
    },
-   "elevationAssumed": true
+   "elevationAssumed": true,
+   "lat": 14.14823,
+   "lon": 79.84512
   },
   "MAS": {
    "code": "MAS",
@@ -309,6 +329,8 @@ export const NETWORK = {
     "longestPfM": 600
    },
    "terminus": true,
+   "lat": 13.08476,
+   "lon": 80.27486,
    "metro": true
   },
   "CNB": {
@@ -331,7 +353,9 @@ export const NETWORK = {
      "electric"
     ],
     "shedSize": "normal"
-   }
+   },
+   "lat": 26.45424,
+   "lon": 80.35097
   },
   "PRYJ": {
    "code": "PRYJ",
@@ -358,7 +382,9 @@ export const NETWORK = {
      "en": "Tamatar Chaat"
     }
    },
-   "elevationAssumed": true
+   "elevationAssumed": true,
+   "lat": 25.44624,
+   "lon": 81.82882
   },
   "DDU": {
    "code": "DDU",
@@ -381,7 +407,9 @@ export const NETWORK = {
      "diesel"
     ],
     "shedSize": "big"
-   }
+   },
+   "lat": 25.27815,
+   "lon": 83.11925
   },
   "GAYA": {
    "code": "GAYA",
@@ -399,7 +427,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 11
-   }
+   },
+   "lat": 24.80398,
+   "lon": 84.99929
   },
   "DHN": {
    "code": "DHN",
@@ -417,7 +447,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 9
-   }
+   },
+   "lat": 23.79097,
+   "lon": 86.42896
   },
   "ASN": {
    "code": "ASN",
@@ -443,7 +475,9 @@ export const NETWORK = {
      "electric"
     ],
     "shedSize": "big"
-   }
+   },
+   "lat": 23.69131,
+   "lon": 86.97479
   },
   "HWH": {
    "code": "HWH",
@@ -477,6 +511,8 @@ export const NETWORK = {
     "longestPfM": 961
    },
    "terminus": true,
+   "lat": 22.58287,
+   "lon": 88.34281,
    "metro": true
   },
   "KGP": {
@@ -510,7 +546,9 @@ export const NETWORK = {
      "en": "Aloo Dum"
     },
     "longestPfM": 1072.5
-   }
+   },
+   "lat": 22.3399,
+   "lon": 87.3249
   },
   "BLS": {
    "code": "BLS",
@@ -532,7 +570,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 4
-   }
+   },
+   "lat": 21.50052,
+   "lon": 86.91958
   },
   "CTC": {
    "code": "CTC",
@@ -554,7 +594,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 5
-   }
+   },
+   "lat": 20.46659,
+   "lon": 85.90156
   },
   "BBS": {
    "code": "BBS",
@@ -577,6 +619,8 @@ export const NETWORK = {
    "station": {
     "platforms": 6
    },
+   "lat": 20.26539,
+   "lon": 85.8426,
    "metro": true
   },
   "VSKP": {
@@ -604,7 +648,9 @@ export const NETWORK = {
      "electric"
     ],
     "shedSize": "big"
-   }
+   },
+   "lat": 17.72159,
+   "lon": 83.28951
   },
   "KOTA": {
    "code": "KOTA",
@@ -623,7 +669,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 6
-   }
+   },
+   "lat": 25.22355,
+   "lon": 75.8805
   },
   "RTM": {
    "code": "RTM",
@@ -650,7 +698,9 @@ export const NETWORK = {
      "hi": "पोहा जलेबी",
      "en": "Poha Jalebi"
     }
-   }
+   },
+   "lat": 23.34038,
+   "lon": 75.05083
   },
   "BRC": {
    "code": "BRC",
@@ -677,7 +727,9 @@ export const NETWORK = {
      "electric"
     ],
     "shedSize": "normal"
-   }
+   },
+   "lat": 22.31076,
+   "lon": 73.18107
   },
   "ST": {
    "code": "ST",
@@ -701,7 +753,9 @@ export const NETWORK = {
    "station": {
     "platforms": 4,
     "signature": "surat"
-   }
+   },
+   "lat": 21.20657,
+   "lon": 72.84079
   },
   "MMCT": {
    "code": "MMCT",
@@ -731,6 +785,8 @@ export const NETWORK = {
     }
    },
    "terminus": true,
+   "lat": 18.97067,
+   "lon": 72.81938,
    "metro": true
   },
   "CSMT": {
@@ -758,6 +814,8 @@ export const NETWORK = {
    },
    "elevationAssumed": true,
    "terminus": true,
+   "lat": 18.9398,
+   "lon": 72.8355,
    "metro": true
   },
   "PUNE": {
@@ -785,7 +843,9 @@ export const NETWORK = {
      "diesel"
     ],
     "shedSize": "normal"
-   }
+   },
+   "lat": 18.52938,
+   "lon": 73.87309
   },
   "SUR": {
    "code": "SUR",
@@ -808,7 +868,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 5
-   }
+   },
+   "lat": 17.6645,
+   "lon": 75.8934
   },
   "WADI": {
    "code": "WADI",
@@ -831,7 +893,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 4
-   }
+   },
+   "lat": 17.05431,
+   "lon": 76.99155
   },
   "GTL": {
    "code": "GTL",
@@ -863,7 +927,9 @@ export const NETWORK = {
      "hi": "वेन पोंगल",
      "en": "Ven Pongal"
     }
-   }
+   },
+   "lat": 15.17556,
+   "lon": 77.36661
   },
   "RU": {
    "code": "RU",
@@ -886,7 +952,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 5
-   }
+   },
+   "lat": 13.63626,
+   "lon": 79.50629
   },
   "KPD": {
    "code": "KPD",
@@ -909,7 +977,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 5
-   }
+   },
+   "lat": 12.97273,
+   "lon": 79.13534
   },
   "JTJ": {
    "code": "JTJ",
@@ -932,7 +1002,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 5
-   }
+   },
+   "lat": 12.56085,
+   "lon": 78.57782
   },
   "BWT": {
    "code": "BWT",
@@ -951,7 +1023,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 6
-   }
+   },
+   "lat": 12.98481,
+   "lon": 78.17819
   },
   "SBC": {
    "code": "SBC",
@@ -980,6 +1054,8 @@ export const NETWORK = {
     ],
     "shedSize": "normal"
    },
+   "lat": 12.9776,
+   "lon": 77.56808,
    "metro": true
   },
   "KYN": {
@@ -1008,7 +1084,9 @@ export const NETWORK = {
      "diesel"
     ],
     "shedSize": "normal"
-   }
+   },
+   "lat": 19.23472,
+   "lon": 73.12974
   },
   "IGP": {
    "code": "IGP",
@@ -1039,7 +1117,9 @@ export const NETWORK = {
     "bankers": {
      "toward": "KYN"
     }
-   }
+   },
+   "lat": 19.69405,
+   "lon": 73.56238
   },
   "MMR": {
    "code": "MMR",
@@ -1066,7 +1146,9 @@ export const NETWORK = {
      "workshop"
     ],
     "shedSize": "normal"
-   }
+   },
+   "lat": 20.24989,
+   "lon": 74.4383
   },
   "BSL": {
    "code": "BSL",
@@ -1094,7 +1176,9 @@ export const NETWORK = {
      "workshop"
     ],
     "shedSize": "normal"
-   }
+   },
+   "lat": 21.04728,
+   "lon": 75.78867
   },
   "R": {
    "code": "R",
@@ -1117,7 +1201,9 @@ export const NETWORK = {
      "diesel"
     ],
     "shedSize": "normal"
-   }
+   },
+   "lat": 21.25646,
+   "lon": 81.62933
   },
   "BSP": {
    "code": "BSP",
@@ -1140,7 +1226,9 @@ export const NETWORK = {
      "electric"
     ],
     "shedSize": "normal"
-   }
+   },
+   "lat": 22.05747,
+   "lon": 82.16759
   },
   "JSG": {
    "code": "JSG",
@@ -1163,7 +1251,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 5
-   }
+   },
+   "lat": 21.86227,
+   "lon": 84.01743
   },
   "TATA": {
    "code": "TATA",
@@ -1191,7 +1281,9 @@ export const NETWORK = {
      "en": "Fish Curry Rice"
     }
    },
-   "elevationAssumed": true
+   "elevationAssumed": true,
+   "lat": 22.76895,
+   "lon": 86.20056
   },
   "GMO": {
    "code": "GMO",
@@ -1214,7 +1306,9 @@ export const NETWORK = {
      "electric"
     ],
     "shedSize": "big"
-   }
+   },
+   "lat": 23.87311,
+   "lon": 86.14823
   },
   "ADRA": {
    "code": "ADRA",
@@ -1236,7 +1330,9 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 4
-   }
+   },
+   "lat": 23.49599,
+   "lon": 86.67467
   },
   "HIJ": {
    "code": "HIJ",
@@ -1259,7 +1355,128 @@ export const NETWORK = {
    ],
    "station": {
     "platforms": 2
-   }
+   },
+   "lat": 22.31992,
+   "lon": 87.32017
+  },
+  "ROHA": {
+   "code": "ROHA",
+   "name": "Roha",
+   "short": "Roha",
+   "hindi": "रोहा",
+   "regional": {
+    "script": "marathi",
+    "text": "रोहा"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Mumbai CR",
+   "elevationM": 6.613,
+   "category": null,
+   "src": [
+    "konkan:K2",
+    "konkan:K10",
+    "konkan:K13",
+    "konkan:S_WD"
+   ],
+   "station": {
+    "platforms": 3
+   },
+   "lat": 18.44649,
+   "lon": 73.12358
+  },
+  "RN": {
+   "code": "RN",
+   "name": "Ratnagiri",
+   "short": "Ratnagiri",
+   "hindi": "रतनागिरि",
+   "regional": {
+    "script": "marathi",
+    "text": "रत्नागिरी"
+   },
+   "state": "Maharashtra",
+   "zone": "Konkan Railway",
+   "division": "Ratnagiri",
+   "elevationM": 125,
+   "category": null,
+   "src": [
+    "konkan:K2",
+    "konkan:K14",
+    "konkan:S_WD"
+   ],
+   "station": {
+    "platforms": 3
+   },
+   "lat": 17.00279,
+   "lon": 73.35694
+  },
+  "MAO": {
+   "code": "MAO",
+   "name": "Madgaon Junction",
+   "short": "Madgaon Jn",
+   "hindi": "मडगांव",
+   "state": "Goa",
+   "zone": "Konkan Railway",
+   "division": "Karwar",
+   "elevationM": 8.852,
+   "category": null,
+   "src": [
+    "konkan:K2",
+    "konkan:K15",
+    "konkan:S_WD"
+   ],
+   "station": {
+    "platforms": 6
+   },
+   "lat": 15.26791,
+   "lon": 73.97072
+  },
+  "BTJL": {
+   "code": "BTJL",
+   "name": "Bhatkal",
+   "short": "Bhatkal",
+   "hindi": "भटकल",
+   "state": "Karnataka",
+   "zone": "Konkan Railway",
+   "division": "Karwar",
+   "elevationM": 20,
+   "category": null,
+   "src": [
+    "konkan:K2",
+    "konkan:K17",
+    "konkan:S_WD"
+   ],
+   "station": {
+    "platforms": 2
+   },
+   "elevationAssumed": true,
+   "lat": 13.9894,
+   "lon": 74.5657
+  },
+  "MAJN": {
+   "code": "MAJN",
+   "name": "Mangaluru Junction",
+   "short": "Mangaluru Jn",
+   "hindi": "मंगलोर जंक्शन",
+   "regional": {
+    "script": "kannada",
+    "text": "ಮಂಗಳೂರು ಜಂಕ್ಷನ್"
+   },
+   "state": "Karnataka",
+   "zone": "Southern Railway",
+   "division": "Palakkad",
+   "elevationM": 24,
+   "category": null,
+   "src": [
+    "konkan:K11",
+    "konkan:K16",
+    "konkan:S_WD"
+   ],
+   "station": {
+    "platforms": 3
+   },
+   "lat": 12.86619,
+   "lon": 74.88006
   }
  },
  "corridors": [
@@ -1286,7 +1503,7 @@ export const NETWORK = {
      "from": "AGC",
      "to": "VGLJ",
      "realKm": 215,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "ravines",
@@ -1301,7 +1518,7 @@ export const NETWORK = {
      "from": "VGLJ",
      "to": "BPL",
      "realKm": 291,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "scrub",
@@ -1316,7 +1533,7 @@ export const NETWORK = {
      "from": "BPL",
      "to": "ET",
      "realKm": 92,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "scrub",
@@ -1331,7 +1548,7 @@ export const NETWORK = {
      "from": "ET",
      "to": "NGP",
      "realKm": 297,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "forest",
@@ -1346,7 +1563,7 @@ export const NETWORK = {
      "from": "NGP",
      "to": "BPQ",
      "realKm": 211,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "blacksoil",
@@ -1361,7 +1578,7 @@ export const NETWORK = {
      "from": "BPQ",
      "to": "KZJ",
      "realKm": 235,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "forest",
@@ -1376,7 +1593,7 @@ export const NETWORK = {
      "from": "KZJ",
      "to": "BZA",
      "realKm": 215,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plateau",
@@ -1390,7 +1607,7 @@ export const NETWORK = {
      "from": "BZA",
      "to": "GDR",
      "realKm": 293,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "delta",
@@ -1405,7 +1622,7 @@ export const NETWORK = {
      "from": "GDR",
      "to": "MAS",
      "realKm": 137,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "coast",
@@ -1427,7 +1644,7 @@ export const NETWORK = {
      "from": "NDLS",
      "to": "CNB",
      "realKm": 441,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plains",
@@ -1441,7 +1658,7 @@ export const NETWORK = {
      "from": "CNB",
      "to": "PRYJ",
      "realKm": 195,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plains",
@@ -1455,7 +1672,7 @@ export const NETWORK = {
      "from": "PRYJ",
      "to": "DDU",
      "realKm": 152,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plains",
@@ -1470,7 +1687,7 @@ export const NETWORK = {
      "from": "DDU",
      "to": "GAYA",
      "realKm": 203,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plains",
@@ -1485,7 +1702,7 @@ export const NETWORK = {
      "from": "GAYA",
      "to": "DHN",
      "realKm": 199,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "forest",
@@ -1500,7 +1717,7 @@ export const NETWORK = {
      "from": "DHN",
      "to": "ASN",
      "realKm": 59,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "scrub",
@@ -1515,7 +1732,7 @@ export const NETWORK = {
      "from": "ASN",
      "to": "HWH",
      "realKm": 200,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "bengal",
@@ -1536,7 +1753,7 @@ export const NETWORK = {
      "from": "HWH",
      "to": "KGP",
      "realKm": 116,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "bengal",
@@ -1551,7 +1768,7 @@ export const NETWORK = {
      "from": "KGP",
      "to": "BLS",
      "realKm": 118,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "odisha",
@@ -1566,7 +1783,7 @@ export const NETWORK = {
      "from": "BLS",
      "to": "CTC",
      "realKm": 178,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "odisha",
@@ -1581,7 +1798,7 @@ export const NETWORK = {
      "from": "CTC",
      "to": "BBS",
      "realKm": 27,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "odisha",
@@ -1596,7 +1813,7 @@ export const NETWORK = {
      "from": "BBS",
      "to": "VSKP",
      "realKm": 443,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "coast",
@@ -1611,7 +1828,7 @@ export const NETWORK = {
      "from": "VSKP",
      "to": "BZA",
      "realKm": 350,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "delta",
@@ -1633,7 +1850,7 @@ export const NETWORK = {
      "from": "NDLS",
      "to": "KOTA",
      "realKm": 465,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plains",
@@ -1647,7 +1864,7 @@ export const NETWORK = {
      "from": "KOTA",
      "to": "RTM",
      "realKm": 266,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "scrub",
@@ -1661,7 +1878,7 @@ export const NETWORK = {
      "from": "RTM",
      "to": "BRC",
      "realKm": 262,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "scrub",
@@ -1675,7 +1892,7 @@ export const NETWORK = {
      "from": "BRC",
      "to": "ST",
      "realKm": 129,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plains",
@@ -1690,7 +1907,7 @@ export const NETWORK = {
      "from": "ST",
      "to": "MMCT",
      "realKm": 262,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "coast",
@@ -1711,7 +1928,7 @@ export const NETWORK = {
      "from": "CSMT",
      "to": "PUNE",
      "realKm": 192,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "forest",
@@ -1726,7 +1943,7 @@ export const NETWORK = {
      "from": "PUNE",
      "to": "SUR",
      "realKm": 263,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "scrub",
@@ -1741,7 +1958,7 @@ export const NETWORK = {
      "from": "SUR",
      "to": "WADI",
      "realKm": 150,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "scrub",
@@ -1755,7 +1972,7 @@ export const NETWORK = {
      "from": "WADI",
      "to": "GTL",
      "realKm": 228,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plateau",
@@ -1770,7 +1987,7 @@ export const NETWORK = {
      "from": "GTL",
      "to": "RU",
      "realKm": 310,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plateau",
@@ -1784,7 +2001,7 @@ export const NETWORK = {
      "from": "RU",
      "to": "MAS",
      "realKm": 141,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "coast",
@@ -1798,7 +2015,7 @@ export const NETWORK = {
      "from": "MAS",
      "to": "KPD",
      "realKm": 130,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "coast",
@@ -1812,7 +2029,7 @@ export const NETWORK = {
      "from": "KPD",
      "to": "JTJ",
      "realKm": 84,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plateau",
@@ -1826,7 +2043,7 @@ export const NETWORK = {
      "from": "JTJ",
      "to": "BWT",
      "realKm": 78,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plateau",
@@ -1840,7 +2057,7 @@ export const NETWORK = {
      "from": "BWT",
      "to": "SBC",
      "realKm": 70,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plateau",
@@ -1875,7 +2092,7 @@ export const NETWORK = {
      "from": "KYN",
      "to": "IGP",
      "realKm": 83,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "forest",
@@ -1890,7 +2107,7 @@ export const NETWORK = {
      "from": "IGP",
      "to": "MMR",
      "realKm": 124,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "scrub",
@@ -1904,7 +2121,7 @@ export const NETWORK = {
      "from": "MMR",
      "to": "BSL",
      "realKm": 184,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "blacksoil",
@@ -1918,7 +2135,7 @@ export const NETWORK = {
      "from": "BSL",
      "to": "NGP",
      "realKm": 392,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "blacksoil",
@@ -1932,7 +2149,7 @@ export const NETWORK = {
      "from": "NGP",
      "to": "R",
      "realKm": 302,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plains",
@@ -1946,7 +2163,7 @@ export const NETWORK = {
      "from": "R",
      "to": "BSP",
      "realKm": 111,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "plains",
@@ -1960,7 +2177,7 @@ export const NETWORK = {
      "from": "BSP",
      "to": "JSG",
      "realKm": 204,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "forest",
@@ -1974,7 +2191,7 @@ export const NETWORK = {
      "from": "JSG",
      "to": "TATA",
      "realKm": 265,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "forest",
@@ -1989,7 +2206,7 @@ export const NETWORK = {
      "from": "TATA",
      "to": "KGP",
      "realKm": 134,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "bengal",
@@ -2010,7 +2227,7 @@ export const NETWORK = {
      "from": "GAYA",
      "to": "GMO",
      "realKm": 170,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "forest",
@@ -2054,7 +2271,7 @@ export const NETWORK = {
      "from": "HIJ",
      "to": "BLS",
      "realKm": 112,
-     "maxKmh": 160,
+     "maxKmh": 130,
      "double": true,
      "electrified": true,
      "terrain": "odisha",
@@ -2063,6 +2280,86 @@ export const NETWORK = {
      "features": [ { "type": "bridge", "name": "Subarnarekha river bridge between Jaleswar and Rajghat", "km": 69, "src": [ "odisha:O14" ] }, { "type": "bridge", "name": "Budhabalanga river bridge between Tikirapal and Balasore", "km": 109, "src": [ "odisha:O14" ] }
      ],
      "src": [ "odisha:O1", "odisha:O12", "odisha:O14"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "konkan",
+   "name": "Konkan Railway",
+   "color": "#d94f9a",
+   "legs": [
+    {
+     "from": "CSMT",
+     "to": "ROHA",
+     "realKm": 144,
+     "maxKmh": 100,
+     "double": true,
+     "electrified": true,
+     "terrain": "coast",
+     "stations": [ { "code": "PNVL", "name": "Panvel", "hindi": "पन्वेल", "regional": { "script": "marathi", "text": "पनवेल" }, "km": 69 }, { "code": "PEN", "name": "Pen", "hindi": "पेन", "regional": { "script": "marathi", "text": "पेण" }, "km": 104 }, { "code": "NGTN", "name": "Nagothane", "hindi": "नागोठने", "regional": { "script": "marathi", "text": "नागोठणे" }, "km": 131 }
+     ],
+     "features": [],
+     "src": [ "konkan:K6", "konkan:K8", "konkan:K9", "konkan:K10"
+     ]
+    },
+    {
+     "from": "ROHA",
+     "to": "RN",
+     "realKm": 203.6,
+     "maxKmh": 120,
+     "double": false,
+     "electrified": true,
+     "terrain": "forest",
+     "stations": [ { "code": "VEER", "name": "Veer", "hindi": "वीर", "regional": { "script": "marathi", "text": "वीर" }, "km": 46.9 }, { "code": "KHED", "name": "Khed", "hindi": "खेड", "regional": { "script": "marathi", "text": "खेड" }, "km": 98.3 }, { "code": "CHI", "name": "Chiplun", "hindi": "चिपलून", "regional": { "script": "marathi", "text": "चिपळूण" }, "km": 127.9 }, { "code": "SGR", "name": "Sangameshwar Road", "hindi": "संगमेश्र्वर", "regional": { "script": "marathi", "text": "संगमेश्वर रोड" }, "km": 170.3 }
+     ],
+     "features": [ { "type": "tunnel", "name": "Natuwadi Tunnel", "km": 76.7, "kmApprox": true, "lengthM": 4389, "src": [ "konkan:K2" ] }, { "type": "tunnel", "name": "Sawarda Tunnel", "km": 142, "kmApprox": true, "lengthM": 3429, "src": [ "konkan:K2" ] }, { "type": "tunnel", "name": "Karbude Tunnel", "km": 190.2, "kmApprox": true, "lengthM": 6506, "src": [ "konkan:K2", "konkan:K3" ] }
+     ],
+     "src": [ "konkan:K1", "konkan:K2", "konkan:K3", "konkan:K4", "konkan:K5"
+     ]
+    },
+    {
+     "from": "RN",
+     "to": "MAO",
+     "realKm": 238.86,
+     "maxKmh": 120,
+     "double": false,
+     "electrified": true,
+     "terrain": "forest",
+     "stations": [ { "code": "RAJP", "name": "Rajapur Road", "hindi": "राजापुर रोड़", "regional": { "script": "marathi", "text": "राजापूर रोड" }, "km": 63.8 }, { "code": "KKW", "name": "Kankavli", "hindi": "कणकवली", "regional": { "script": "marathi", "text": "कणकवली" }, "km": 111.3 }, { "code": "KUDL", "name": "Kudal", "hindi": "कुडाल", "regional": { "script": "marathi", "text": "कुडाळ" }, "km": 139.4 }, { "code": "SWV", "name": "Sawantwadi Road", "hindi": "सावंतवाड़ी रोड़", "regional": { "script": "marathi", "text": "सावंतवाडी" }, "km": 160.3 }, { "code": "THVM", "name": "Thivim", "hindi": "तिविम", "km": 192.8 }
+     ],
+     "features": [ { "type": "bridge", "name": "Panval Nadi viaduct", "km": 6.4, "kmApprox": true, "lengthM": 424, "src": [ "konkan:K2", "konkan:K3", "konkan:K12" ] }, { "type": "tunnel", "name": "Tike Tunnel", "km": 14.1, "kmApprox": true, "lengthM": 4077, "src": [ "konkan:K2" ] }, { "type": "tunnel", "name": "Berdewadi Tunnel", "km": 35, "kmApprox": true, "lengthM": 4000, "src": [ "konkan:K2" ] }, { "type": "bridge", "name": "Mandovi bridge", "km": 201.5, "kmApprox": true, "src": [ "konkan:K2", "konkan:K3" ] }, { "type": "bridge", "name": "Zuari bridge", "km": 218.2, "kmApprox": true, "src": [ "konkan:K2", "konkan:K3" ] }
+     ],
+     "src": [ "konkan:K1", "konkan:K2", "konkan:K3", "konkan:K5", "konkan:K7"
+     ]
+    },
+    {
+     "from": "MAO",
+     "to": "BTJL",
+     "realKm": 168.28,
+     "maxKmh": 120,
+     "double": false,
+     "electrified": true,
+     "terrain": "coast",
+     "stations": [ { "code": "KAWR", "name": "Karwar", "hindi": "कारवार", "km": 58.6 }, { "code": "KT", "name": "Kumta", "hindi": "कुमटा", "km": 113.6 }, { "code": "HNA", "name": "Honnavar", "hindi": "होन्नावर", "km": 127.3 }, { "code": "MRDW", "name": "Murdeshwar", "hindi": "मुरुदेश्र्वर", "km": 153.5 }
+     ],
+     "features": [ { "type": "tunnel", "name": "Barcem Tunnel", "km": 24.5, "kmApprox": true, "lengthM": 3343, "src": [ "konkan:K2" ] }, { "type": "bridge", "name": "Kali bridge", "km": 54.7, "kmApprox": true, "src": [ "konkan:K2" ] }, { "type": "tunnel", "name": "Karwar Tunnel", "km": 65.4, "kmApprox": true, "lengthM": 2950, "src": [ "konkan:K2" ] }, { "type": "bridge", "name": "Sharavathi bridge", "km": 136.3, "kmApprox": true, "lengthM": 2066, "src": [ "konkan:K2", "konkan:K3" ] }
+     ],
+     "src": [ "konkan:K1", "konkan:K2", "konkan:K3", "konkan:K5"
+     ]
+    },
+    {
+     "from": "BTJL",
+     "to": "MAJN",
+     "realKm": 144.72,
+     "maxKmh": 120,
+     "double": false,
+     "electrified": true,
+     "terrain": "coast",
+     "stations": [ { "code": "KUDA", "name": "Kundapura", "hindi": "कुन्दापुरा", "km": 49.3 }, { "code": "UD", "name": "Udupi", "hindi": "उडुपि", "km": 81.2 }, { "code": "MULK", "name": "Mulki", "hindi": "मुल्की", "km": 114.1 }
+     ],
+     "features": [],
+     "src": [ "konkan:K1", "konkan:K2", "konkan:K5", "konkan:K11"
      ]
     }
    ]

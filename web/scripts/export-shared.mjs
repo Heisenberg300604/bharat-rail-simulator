@@ -33,7 +33,7 @@ console.log('Exporting shared data from web game...\n');
 // mobile app always gets the game's real figures. Never hand-copy numbers here.
 console.log('1. Game config (train physics, locomotives, consists, coach types)');
 
-const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, FORMATION, DIFFICULTY, LIVERIES, RAKE_LIMITS, COACH_DOORS, locoLength, trainConfigFor } =
+const { TRAIN, LOCOMOTIVES, CONSISTS, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, FORMATION, DIFFICULTY, LIVERIES, RAKE_LIMITS, RAKE_MIXES, COACH_SEATS, COACH_DOORS, locoLength, trainConfigFor } =
   await import('../src/game/config/gameConfig.js');
 const { createTrainState, stepTrain } = await import('../src/game/simulation/trainSimulation.js');
 const { HORN_CODE_MEANING } = await import('../src/game/simulation/hornCodes.js');
@@ -57,6 +57,9 @@ const configOut = {
     lamps: l.lamps ? { head: l.lamps.head, markers: l.lamps.markers.map((at) => ({ at })), tails: l.lamps.tails.map((at) => ({ at })) } : undefined,
     // trainset = the only consist it runs with (Vande Bharat); bogieSpacing 0 = scaled from the WAP-7's by length
     trainset: l.trainset ?? '', isNew: Boolean(l.isNew), bogieSpacing: l.bogieSpacing ?? 0, treadDrop: l.treadDrop ?? 0,
+    // 'diesel' = the engine sound and smoke of simulation/dieselEngine.js; '' = electric
+    sound: l.sound ?? '',
+    exhaust: l.exhaust ?? [], // the diesel's stack, [x forward, y up, z right]; [] = no smoke
     // TRAIN with this loco's figures applied (web trainConfigFor); the consist's coach mass is set at runtime.
     config: trainConfigFor(id),
   })),
@@ -65,6 +68,7 @@ const configOut = {
     brakeVan: c.brakeVan ?? '',
     // trainsets: the loco it belongs to, the second driving car at the rear, no door camera
     loco: c.loco ?? '', rearCab: c.rearCab ?? '', noDoorView: Boolean(c.noDoorView), isNew: Boolean(c.isNew),
+    seats: Boolean(c.seats), // the realistic saloon offers several places (COACH_SEATS)
     // the livery's body + band colours (LIVERIES), for the rake picker's swatch ('' for wagons)
     paint: LIVERIES[c.livery]?.paint ?? '', paint2: LIVERIES[c.livery]?.paint2 ?? '',
   })),
@@ -80,11 +84,14 @@ const configOut = {
   coachModelLodM: COACH_MODEL_LOD_M,
   coachModels: Object.entries(COACH_MODELS).map(([id, m]) => ({
     id, file: m.file, treadDrop: m.treadDrop ?? 0, lodM: m.lodM ?? COACH_MODEL_LOD_M, livery: m.livery ?? '', interiorFile: m.interiorFile ?? '',
-    vanOuter: m.vanOuter ?? 0, vanBody: Boolean(m.vanBody), // luggage/generator vans: the closed end, a whole model of its own
+    vanOuter: m.vanOuter ?? 0, vanBody: Boolean(m.vanBody), lettering: Boolean(m.lettering), bayFile: m.bayFile ?? '', // luggage/generator vans: the closed end, a whole model of its own
     recolour: m.recolour ?? [], swap: (m.swap ?? []).map(([from, to]) => ({ from, to })),
   })),
   // how many coaches/wagons the player may choose (RAKE_LIMITS), and the boarding doors per coach type (COACH_DOORS)
   rakeLimits: Object.entries(RAKE_LIMITS).map(([id, l]) => ({ id, min: l.min, max: l.max })),
+  // the blue ICF's coach mix (RAKE_MIXES) and the places in the realistic saloon (COACH_SEATS)
+  rakeMixes: Object.entries(RAKE_MIXES).map(([id, m]) => ({ id, label: m.label, meta: m.meta })),
+  coachSeats: COACH_SEATS.map((q) => ({ id: q.id, label: q.label })),
   coachDoors: Object.entries(COACH_DOORS).map(([id, d]) => ({
     id, xs: d.xs, w: d.w, y0: d.y0, y1: d.y1, z: d.z, style: d.style, plug: d.plug ?? 0, along: d.along ?? 0, maxDeg: d.maxDeg ?? 0, paint: d.paint ?? '',
   })),
@@ -393,6 +400,7 @@ console.log('6. Audio manifest (mix levels, on-demand groups, rail rules, sound 
 {
   const audioRoot = join(webRoot, 'public', 'assets', 'audio');
   const { AUDIO_FILES, ON_DEMAND, LOOPED, MIX, HORN } = await import('../src/game/audio/audioManifest.js');
+  const { WELCOME_CODES } = await import('../src/game/audio/announcementClips.js');
   const { RAIL_RULES, RAIL_AUDIO_EXT, planRailSounds } = await import('../src/game/audio/railSounds.js');
   const engineSrc = readFileSync(join(webRoot, 'src', 'game', 'audio', 'audioEngine.js'), 'utf8');
 
@@ -473,6 +481,8 @@ console.log('6. Audio manifest (mix levels, on-demand groups, rail rules, sound 
     mixLevels: Object.entries(MIX).map(([key, value]) => ({ key, value })),
     onDemand: Object.entries(ON_DEMAND).map(([group, keys]) => ({ group, keys: [...keys] })),
     looped: [...LOOPED],
+    // stations with a recorded welcome (audio/stationAnnouncer.js); the recordings are announcements/<id>.mp3
+    welcomeCodes: [...WELCOME_CODES],
     hornSynth: { loopStart: HORN.loopStart, loopEnd: HORN.loopEnd, synthFrequencies: [...HORN.synthFrequencies] },
     railAudioExt: RAIL_AUDIO_EXT.source,
     railRules: RAIL_RULES.map((r) => ({ slot: r.slot, multi: !!r.multi, bed: !!r.bed, group: r.group ?? '', seamlessFade: slotFade[r.slot] })),

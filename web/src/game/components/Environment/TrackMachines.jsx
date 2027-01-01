@@ -13,6 +13,7 @@ import { trackLoad } from '../../state/loadSettle.js';
 import { assetUrl } from '../../assetUrl.js';
 import { useStickyKeys } from '../../state/useStickyKeys.js';
 import { modelLoadRadius } from '../../state/modelNeeds.js';
+import { planTrackMachineSpots } from '../../world/trackMachinePlan.js';
 
 const MACHINES = [
   { key: 'tamper', url: () => assetUrl('models/lineside/tamping-machine.glb'), length: 24.8 },
@@ -20,34 +21,14 @@ const MACHINES = [
 ];
 
 /** Where each machine parks: { key, s, x, y, z, yaw } (at most one of each per route). */
-export function planMachines() {
-  const taken = new Set(PARKED_TRAINS.map((p) => p.line));
-  const spots = [];
-  for (const st of STATIONS) {
-    for (const t of st.layout?.tracks ?? []) {
-      if (!/^T[34]$/.test(t.id)) continue;
-      const id = `${st.id}-${t.id}`;
-      if (taken.has(id)) continue;
-      const line = lines.find((l) => l.id === id);
-      if (line) spots.push({ st, t, line });
-    }
-  }
-  const out = [];
-  for (const m of MACHINES) {
-    for (let i = 0; i < spots.length; i++) {
-      const { st, t, line } = spots[i];
-      const half = m.length / 2 + 2;
-      const parallel = (s) => s - half > line.from && s + half < line.to && [-half, 0, half].every((d) => Math.abs(line.offsetAt(s + d) - t.offset) < 0.02);
-      const s = [st.platformEnd + 15 + half, st.platformStart - 15 - half].find(parallel);
-      if (s === undefined) continue;
-      const p = {};
-      line.sample(s, p);
-      out.push({ key: m.key, url: m.url, s, x: p.x, y: p.y + TRACK.railTop, z: p.z, yaw: -p.heading });
-      spots.splice(i, 1);
-      break;
-    }
-  }
-  return out;
+export function planMachines(excludeLines = []) {
+  return planTrackMachineSpots({
+    stations: STATIONS,
+    parkedLines: PARKED_TRAINS.map((p) => p.line),
+    excludeLines,
+    lines,
+    machines: MACHINES,
+  }).map((sp) => ({ ...sp, y: sp.y + TRACK.railTop }));
 }
 
 function Machine({ spot }) {
@@ -76,7 +57,12 @@ function Machine({ spot }) {
 export default function TrackMachines() {
   const quality = useQuality();
   const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
-  const spots = useMemo(() => (rich ? planMachines() : []), [rich]);
+  const departureId = useGameValue((s) => s.departureId);
+  const receptionId = useGameValue((s) => s.receptionId);
+  const spots = useMemo(
+    () => (rich ? planMachines([departureId, receptionId]) : []),
+    [rich, departureId, receptionId],
+  );
   // a machine's model is fetched once the player comes within the model load radius of it
   const near = useStickyKeys(
     () => spots.filter((sp) => Math.abs(game.train.routeDistance - sp.s) <= modelLoadRadius(game.screen, MODEL_LOAD_RADIUS_M)).map((sp) => sp.key),

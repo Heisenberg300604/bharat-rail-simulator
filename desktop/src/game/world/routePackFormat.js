@@ -27,12 +27,16 @@
 
 export const BRSP_MAGIC = 'BRSP';
 export const BRSP_VERSION = 1;
+export const BRSP_VERSION_V2 = 2;
 export const HEADER_BYTES = 64;
 export const TOC_ENTRY_BYTES = 40;
 
 export const PACK_FLAG_DEFLATE_RAW = 1;
+export const PACK_FLAG_GPU_READY = 2;
+export const PACK_FLAG_FRACTAL_LUT = 4;
 export const ENTRY_FLAG_DEFLATE_RAW = 1;
 export const ENTRY_FLAG_QUANTIZED = 2;
+export const ENTRY_FLAG_INSTANCED_TRANSFORMS = 4;
 
 export const CHUNK_KIND = {
   TERRAIN_REGION: 1,
@@ -42,6 +46,9 @@ export const CHUNK_KIND = {
   SCENERY_RICH_CELL: 5,
   STATION_YARD: 6,
   META_PROPS: 7,
+  FRACTAL_LUT: 8,
+  TRACK_SPLINE_TEX: 9,
+  TERRAIN_HEIGHTMAP: 10,
 };
 
 export const WORKER_KIND_TO_CHUNK = {
@@ -52,6 +59,9 @@ export const WORKER_KIND_TO_CHUNK = {
   rich: CHUNK_KIND.SCENERY_RICH_CELL,
   stationYard: CHUNK_KIND.STATION_YARD,
   meta: CHUNK_KIND.META_PROPS,
+  fractalLut: CHUNK_KIND.FRACTAL_LUT,
+  trackSpline: CHUNK_KIND.TRACK_SPLINE_TEX,
+  terrainHeightmap: CHUNK_KIND.TERRAIN_HEIGHTMAP,
 };
 
 const TA_TYPES = {
@@ -333,7 +343,7 @@ export function parseRoutePackHeader(raw) {
   if (magic !== BRSP_MAGIC) throw new Error(`Invalid BRSP magic: ${magic}`);
   const view = new DataView(bytes.buffer, bytes.byteOffset, HEADER_BYTES);
   const version = view.getUint16(4, true);
-  if (version !== BRSP_VERSION) throw new Error(`Unsupported BRSP version: ${version}`);
+  if (version !== BRSP_VERSION && version !== BRSP_VERSION_V2) throw new Error(`Unsupported BRSP version: ${version}`);
   const flags = view.getUint16(6, true);
   const routeHash = view.getBigUint64(8, true).toString(16).padStart(16, '0');
   const lengthM = view.getFloat32(16, true);

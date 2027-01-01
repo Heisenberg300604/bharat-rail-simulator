@@ -15,6 +15,7 @@ export default memo(function RouteSpine({
   accent = '#f2a93b',
   compact = false,
   nextLegLabel = null,
+  dueLabels = null, // FB2: per journey stop, the booked clock time to show instead of the +m:ss offset
 }) {
   if (!route) return null;
   const stations = route.stations ?? [];
@@ -102,7 +103,7 @@ export default memo(function RouteSpine({
                     {isFirst ? 'Origin' : isLast ? (nextLegLabel ? `Transfer · ${nextLegLabel}` : 'Terminus') : `Halt ${st.dwell ?? stopInfo?.dwell ?? 20}s`}
                   </span>
                   <span className="num">
-                    {km} km{stopInfo?.scheduled ? ` · ${fmtDue(stopInfo.scheduled)}` : ''}
+                    {km} km{stopInfo?.scheduled ? ` · ${dueLabels?.[stopIdx] ?? fmtDue(stopInfo.scheduled)}` : ''}
                   </span>
                 </div>
               </div>

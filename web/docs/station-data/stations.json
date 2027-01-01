@@ -1222,6 +1222,91 @@
     "https://en.wikipedia.org/wiki/Bangarapet_Junction_railway_station",
     "https://cag.gov.in/webroot/uploads/download_audit_report/2026/31-of-2026_English-06a7d64c80a81c8.50673742.pdf"
    ]
+  },
+  "ROHA": {
+   "name": "Roha",
+   "platforms": 3,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": null,
+   "src": [
+    "https://en.wikipedia.org/wiki/Roha_railway_station"
+   ]
+  },
+  "RN": {
+   "name": "Ratnagiri",
+   "platforms": 3,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": null,
+   "src": [
+    "https://en.wikipedia.org/wiki/Ratnagiri_railway_station"
+   ]
+  },
+  "MAO": {
+   "name": "Madgaon Junction",
+   "platforms": 6,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": null,
+   "src": [
+    "https://en.wikipedia.org/wiki/Madgaon_Junction_railway_station"
+   ]
+  },
+  "BTJL": {
+   "name": "Bhatkal",
+   "platforms": 2,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": null,
+   "src": [
+    "https://en.wikipedia.org/wiki/Bhatkal_railway_station"
+   ]
+  },
+  "MAJN": {
+   "name": "Mangaluru Junction",
+   "platforms": 3,
+   "category": null,
+   "categoryYear": null,
+   "terminus": false,
+   "architecture": null,
+   "colour": null,
+   "landmarks": [],
+   "sheds": [],
+   "crewChange": null,
+   "food": [],
+   "amritBharat": null,
+   "src": [
+    "https://en.wikipedia.org/wiki/Mangalore_Junction_railway_station"
+   ]
   }
  },
  "signage": [

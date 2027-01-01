@@ -1,0 +1,711 @@
+{
+ "corridor": "konkan",
+ "title": "Mumbai CSMT → Mangaluru Junction (Konkan Railway)",
+ "chainageTrain": "Physical km: K9 + K10 to Roha, then K2 (long-distance timetables show inflated chargeable km on this line, so they are not used)",
+ "sources": [
+  {
+   "id": "K1",
+   "title": "Wikipedia: Konkan Railway zone (max 120 km/h; single line except Roha–Veer and Majorda–Madgaon)",
+   "url": "https://en.wikipedia.org/wiki/Konkan_Railway_zone"
+  },
+  {
+   "id": "K2",
+   "title": "Wikipedia: Konkan Railway route diagram template — physical km from Roha, tunnels, rivers",
+   "url": "https://en.wikipedia.org/wiki/Template:Konkan_Railway_RDT"
+  },
+  {
+   "id": "K3",
+   "title": "Konkan Railway: Salient Features (738.941 km; 91 tunnels; Karbude 6.5 km; Sharavathi bridge 2065.8 m; Panval viaduct)",
+   "url": "https://konkanrailway.com/salient_features"
+  },
+  {
+   "id": "K4",
+   "title": "KRCL press note, 31 Aug 2021: Roha–Veer double line completed",
+   "url": "https://konkanrailway.com/en/node/4230"
+  },
+  {
+   "id": "K5",
+   "title": "KRCL: electrification of the entire route completed March 2022",
+   "url": "https://konkanrailway.com/en/node/5198"
+  },
+  {
+   "id": "K6",
+   "title": "PIB Mumbai, 27 Mar 2026: Panvel–Roha doubling commissioned",
+   "url": "https://www.pib.gov.in/PressReleasePage.aspx?PRID=2246192"
+  },
+  {
+   "id": "K7",
+   "title": "PIB Goa, 11 Nov 2020: Madgaon–Majorda (about 7 km) doubled",
+   "url": "https://pib.gov.in/PressReleasePage.aspx?PRID=1672050"
+  },
+  {
+   "id": "K8",
+   "title": "Wikipedia: Vasai Road–Roha line (2 tracks, electrified, 100 km/h)",
+   "url": "https://en.wikipedia.org/wiki/Vasai_Road%E2%80%93Roha_line"
+  },
+  {
+   "id": "K9",
+   "title": "confirmtkt schedule 10103 Mandovi Express (CSMT–Panvel 69 km)",
+   "url": "https://www.confirmtkt.com/train-schedule/10103"
+  },
+  {
+   "id": "K10",
+   "title": "confirmtkt schedule 50103 Diva–Ratnagiri passenger (Diva 0, Panvel 25, Pen 60, Nagothane 87, Roha 100)",
+   "url": "https://www.confirmtkt.com/train-schedule/50103"
+  },
+  {
+   "id": "K11",
+   "title": "confirmtkt schedule 56641 Madgaon–Mangaluru Central passenger (Mangaluru Jn 313 km from Madgaon)",
+   "url": "https://www.confirmtkt.com/train-schedule/56641"
+  },
+  {
+   "id": "K12",
+   "title": "Shirish Patel & Associates (archived 2008): Panval Nadi Viaduct, 424 m",
+   "url": "https://web.archive.org/web/20080222044727/http://spacpl.com/bridges/panval.htm"
+  },
+  {
+   "id": "K13",
+   "title": "Wikipedia: Roha railway station (elev 6.613 m; 3 platforms)",
+   "url": "https://en.wikipedia.org/wiki/Roha_railway_station"
+  },
+  {
+   "id": "K14",
+   "title": "Wikipedia: Ratnagiri railway station (elev 125 m; 3 platforms)",
+   "url": "https://en.wikipedia.org/wiki/Ratnagiri_railway_station"
+  },
+  {
+   "id": "K15",
+   "title": "Wikipedia: Madgaon Junction railway station (elev 8.852 m; 6 platforms)",
+   "url": "https://en.wikipedia.org/wiki/Madgaon_Junction_railway_station"
+  },
+  {
+   "id": "K16",
+   "title": "Wikipedia: Mangalore Junction railway station (elev 24 m; 3 platforms)",
+   "url": "https://en.wikipedia.org/wiki/Mangalore_Junction_railway_station"
+  },
+  {
+   "id": "K17",
+   "title": "Wikipedia: Bhatkal railway station (2 platforms; elevation 15 m there, 21 m on IndiaRailInfo, so not used)",
+   "url": "https://en.wikipedia.org/wiki/Bhatkal_railway_station"
+  },
+  {
+   "id": "S_WD",
+   "title": "Wikidata: station items by Indian Railways station code (P5696) — names and coordinates",
+   "url": "https://query.wikidata.org/"
+  }
+ ],
+ "hubs": [
+  {
+   "code": "CSMT",
+   "name": "Chhatrapati Shivaji Maharaj Terminus",
+   "hindi": "छत्रपति शिवाजी महाराज टर्मिनस",
+   "regional": {
+    "script": "marathi",
+    "text": "छत्रपती शिवाजी महाराज टर्मिनस"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Mumbai CR",
+   "km": 0,
+   "elevationM": null,
+   "category": null,
+   "src": [
+    "K9",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "ROHA",
+   "name": "Roha",
+   "hindi": "रोहा",
+   "regional": {
+    "script": "marathi",
+    "text": "रोहा"
+   },
+   "state": "Maharashtra",
+   "zone": "Central Railway",
+   "division": "Mumbai CR",
+   "km": 144,
+   "elevationM": 6.613,
+   "category": null,
+   "src": [
+    "K2",
+    "K10",
+    "K13",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "RN",
+   "name": "Ratnagiri",
+   "hindi": "रतनागिरि",
+   "regional": {
+    "script": "marathi",
+    "text": "रत्नागिरी"
+   },
+   "state": "Maharashtra",
+   "zone": "Konkan Railway",
+   "division": "Ratnagiri",
+   "km": 347.6,
+   "elevationM": 125,
+   "category": null,
+   "src": [
+    "K2",
+    "K14",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "MAO",
+   "name": "Madgaon Junction",
+   "hindi": "मडगांव",
+   "regional": null,
+   "state": "Goa",
+   "zone": "Konkan Railway",
+   "division": "Karwar",
+   "km": 586.46,
+   "elevationM": 8.852,
+   "category": null,
+   "src": [
+    "K2",
+    "K15",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "BTJL",
+   "name": "Bhatkal",
+   "hindi": "भटकल",
+   "regional": null,
+   "state": "Karnataka",
+   "zone": "Konkan Railway",
+   "division": "Karwar",
+   "km": 754.74,
+   "elevationM": null,
+   "category": null,
+   "src": [
+    "K2",
+    "K17",
+    "S_WD"
+   ]
+  },
+  {
+   "code": "MAJN",
+   "name": "Mangaluru Junction",
+   "hindi": "मंगलोर जंक्शन",
+   "regional": {
+    "script": "kannada",
+    "text": "ಮಂಗಳೂರು ಜಂಕ್ಷನ್"
+   },
+   "state": "Karnataka",
+   "zone": "Southern Railway",
+   "division": "Palakkad",
+   "km": 899.46,
+   "elevationM": 24,
+   "category": null,
+   "src": [
+    "K11",
+    "K16",
+    "S_WD"
+   ]
+  }
+ ],
+ "legs": [
+  {
+   "from": "CSMT",
+   "to": "ROHA",
+   "realKm": 144,
+   "stations": [
+    {
+     "code": "PNVL",
+     "name": "Panvel",
+     "hindi": "पन्वेल",
+     "regional": {
+      "script": "marathi",
+      "text": "पनवेल"
+     },
+     "km": 69,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "PEN",
+     "name": "Pen",
+     "hindi": "पेन",
+     "regional": {
+      "script": "marathi",
+      "text": "पेण"
+     },
+     "km": 104,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "NGTN",
+     "name": "Nagothane",
+     "hindi": "नागोठने",
+     "regional": {
+      "script": "marathi",
+      "text": "नागोठणे"
+     },
+     "km": 131,
+     "state": "Maharashtra"
+    }
+   ],
+   "double": true,
+   "electrified": true,
+   "maxKmh": 100,
+   "terrain": "Mumbai suburbs, then tidal flats and paddy below the Sahyadri foothills",
+   "features": [],
+   "src": [
+    "K6",
+    "K8",
+    "K9",
+    "K10"
+   ],
+   "notes": "CSMT–Panvel 69 km (K9) + Panvel–Roha 75 km (K10). 100 km/h is the Vasai Road–Roha line figure (K8), used for the whole leg."
+  },
+  {
+   "from": "ROHA",
+   "to": "RN",
+   "realKm": 203.6,
+   "stations": [
+    {
+     "code": "VEER",
+     "name": "Veer",
+     "hindi": "वीर",
+     "regional": {
+      "script": "marathi",
+      "text": "वीर"
+     },
+     "km": 190.88,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "KHED",
+     "name": "Khed",
+     "hindi": "खेड",
+     "regional": {
+      "script": "marathi",
+      "text": "खेड"
+     },
+     "km": 242.28,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "CHI",
+     "name": "Chiplun",
+     "hindi": "चिपलून",
+     "regional": {
+      "script": "marathi",
+      "text": "चिपळूण"
+     },
+     "km": 271.88,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "SGR",
+     "name": "Sangameshwar Road",
+     "hindi": "संगमेश्र्वर",
+     "regional": {
+      "script": "marathi",
+      "text": "संगमेश्वर रोड"
+     },
+     "km": 314.28,
+     "state": "Maharashtra"
+    }
+   ],
+   "double": false,
+   "electrified": true,
+   "maxKmh": 120,
+   "terrain": "Forested laterite hills between the Sahyadri and the sea: tunnels, deep cuttings and high banks",
+   "features": [
+    {
+     "type": "tunnel",
+     "name": "Natuwadi Tunnel",
+     "km": null,
+     "kmRange": [
+      216.9,
+      224.58
+     ],
+     "between": [
+      "VINH",
+      "DWV"
+     ],
+     "lengthM": 4389,
+     "src": [
+      "K2"
+     ]
+    },
+    {
+     "type": "tunnel",
+     "name": "Sawarda Tunnel",
+     "km": null,
+     "kmRange": [
+      281.65,
+      290.3
+     ],
+     "between": [
+      "KMAH",
+      "SVX"
+     ],
+     "lengthM": 3429,
+     "src": [
+      "K2"
+     ]
+    },
+    {
+     "type": "tunnel",
+     "name": "Karbude Tunnel",
+     "km": null,
+     "kmRange": [
+      327.96,
+      340.48
+     ],
+     "between": [
+      "UKC",
+      "BOKE"
+     ],
+     "lengthM": 6506,
+     "src": [
+      "K2",
+      "K3"
+     ]
+    }
+   ],
+   "src": [
+    "K1",
+    "K2",
+    "K3",
+    "K4",
+    "K5"
+   ],
+   "notes": "Roha–Veer (46.9 km) is really double line (K4); the game draws the whole leg single (game assumption)."
+  },
+  {
+   "from": "RN",
+   "to": "MAO",
+   "realKm": 238.86,
+   "stations": [
+    {
+     "code": "RAJP",
+     "name": "Rajapur Road",
+     "hindi": "राजापुर रोड़",
+     "regional": {
+      "script": "marathi",
+      "text": "राजापूर रोड"
+     },
+     "km": 411.35,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "KKW",
+     "name": "Kankavli",
+     "hindi": "कणकवली",
+     "regional": {
+      "script": "marathi",
+      "text": "कणकवली"
+     },
+     "km": 458.95,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "KUDL",
+     "name": "Kudal",
+     "hindi": "कुडाल",
+     "regional": {
+      "script": "marathi",
+      "text": "कुडाळ"
+     },
+     "km": 487.04,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "SWV",
+     "name": "Sawantwadi Road",
+     "hindi": "सावंतवाड़ी रोड़",
+     "regional": {
+      "script": "marathi",
+      "text": "सावंतवाडी"
+     },
+     "km": 507.88,
+     "state": "Maharashtra"
+    },
+    {
+     "code": "THVM",
+     "name": "Thivim",
+     "hindi": "तिविम",
+     "regional": null,
+     "km": 540.43,
+     "state": "Goa"
+    }
+   ],
+   "double": false,
+   "electrified": true,
+   "maxKmh": 120,
+   "terrain": "Laterite plateaus and wooded valleys to the Terekhol, then the Goa estuaries",
+   "features": [
+    {
+     "type": "bridge",
+     "name": "Panval Nadi viaduct",
+     "km": null,
+     "kmRange": [
+      347.6,
+      360.5
+     ],
+     "between": [
+      "RN",
+      "Tike Tunnel"
+     ],
+     "lengthM": 424,
+     "src": [
+      "K2",
+      "K3",
+      "K12"
+     ]
+    },
+    {
+     "type": "tunnel",
+     "name": "Tike Tunnel",
+     "km": null,
+     "kmRange": [
+      360.5,
+      362.99
+     ],
+     "between": [
+      "RN",
+      "Nivasar"
+     ],
+     "lengthM": 4077,
+     "src": [
+      "K2"
+     ]
+    },
+    {
+     "type": "tunnel",
+     "name": "Berdewadi Tunnel",
+     "km": null,
+     "kmRange": [
+      379.28,
+      386
+     ],
+     "between": [
+      "ADVI",
+      "Veravali"
+     ],
+     "lengthM": 4000,
+     "src": [
+      "K2"
+     ]
+    },
+    {
+     "type": "bridge",
+     "name": "Mandovi bridge",
+     "km": null,
+     "kmRange": [
+      540.43,
+      557.84
+     ],
+     "between": [
+      "THVM",
+      "KRMI"
+     ],
+     "lengthM": null,
+     "src": [
+      "K2",
+      "K3"
+     ]
+    },
+    {
+     "type": "bridge",
+     "name": "Zuari bridge",
+     "km": null,
+     "kmRange": [
+      557.84,
+      573.8
+     ],
+     "between": [
+      "KRMI",
+      "VEN"
+     ],
+     "lengthM": null,
+     "src": [
+      "K2",
+      "K3"
+     ]
+    }
+   ],
+   "src": [
+    "K1",
+    "K2",
+    "K3",
+    "K5",
+    "K7"
+   ],
+   "notes": "Majorda–Madgaon (7.7 km) is really double line (K7); the game draws the whole leg single (game assumption). Panval viaduct and Tike Tunnel both lie between Ratnagiri and Nivasar, viaduct first; their places inside that gap (split at km 216.5 from Roha) are an assumption so that both fit in the condensed leg. Mandovi and Zuari bridge lengths not found."
+  },
+  {
+   "from": "MAO",
+   "to": "BTJL",
+   "realKm": 168.28,
+   "stations": [
+    {
+     "code": "KAWR",
+     "name": "Karwar",
+     "hindi": "कारवार",
+     "regional": null,
+     "km": 645.02,
+     "state": "Karnataka"
+    },
+    {
+     "code": "KT",
+     "name": "Kumta",
+     "hindi": "कुमटा",
+     "regional": null,
+     "km": 700.03,
+     "state": "Karnataka"
+    },
+    {
+     "code": "HNA",
+     "name": "Honnavar",
+     "hindi": "होन्नावर",
+     "regional": null,
+     "km": 713.81,
+     "state": "Karnataka"
+    },
+    {
+     "code": "MRDW",
+     "name": "Murdeshwar",
+     "hindi": "मुरुदेश्र्वर",
+     "regional": null,
+     "km": 740.0,
+     "state": "Karnataka"
+    }
+   ],
+   "double": false,
+   "electrified": true,
+   "maxKmh": 120,
+   "terrain": "Coastal strip under the Western Ghats: coconut groves, paddy and wide river mouths",
+   "features": [
+    {
+     "type": "tunnel",
+     "name": "Barcem Tunnel",
+     "km": null,
+     "kmRange": [
+      602.63,
+      619.24
+     ],
+     "between": [
+      "BLLI",
+      "CNO"
+     ],
+     "lengthM": 3343,
+     "src": [
+      "K2"
+     ]
+    },
+    {
+     "type": "bridge",
+     "name": "Kali bridge",
+     "km": null,
+     "kmRange": [
+      637.22,
+      645.02
+     ],
+     "between": [
+      "AT",
+      "KAWR"
+     ],
+     "lengthM": null,
+     "src": [
+      "K2"
+     ]
+    },
+    {
+     "type": "tunnel",
+     "name": "Karwar Tunnel",
+     "km": null,
+     "kmRange": [
+      645.02,
+      658.64
+     ],
+     "between": [
+      "KAWR",
+      "HAA"
+     ],
+     "lengthM": 2950,
+     "src": [
+      "K2"
+     ]
+    },
+    {
+     "type": "bridge",
+     "name": "Sharavathi bridge",
+     "km": null,
+     "kmRange": [
+      713.81,
+      731.61
+     ],
+     "between": [
+      "HNA",
+      "MANK"
+     ],
+     "lengthM": 2065.8,
+     "src": [
+      "K2",
+      "K3"
+     ]
+    }
+   ],
+   "src": [
+    "K1",
+    "K2",
+    "K3",
+    "K5"
+   ],
+   "notes": "Kali bridge length not found."
+  },
+  {
+   "from": "BTJL",
+   "to": "MAJN",
+   "realKm": 144.72,
+   "stations": [
+    {
+     "code": "KUDA",
+     "name": "Kundapura",
+     "hindi": "कुन्दापुरा",
+     "regional": null,
+     "km": 804,
+     "state": "Karnataka"
+    },
+    {
+     "code": "UD",
+     "name": "Udupi",
+     "hindi": "उडुपि",
+     "regional": null,
+     "km": 835.9,
+     "state": "Karnataka"
+    },
+    {
+     "code": "MULK",
+     "name": "Mulki",
+     "hindi": "मुल्की",
+     "regional": null,
+     "km": 868.8,
+     "state": "Karnataka"
+    }
+   ],
+   "double": false,
+   "electrified": true,
+   "maxKmh": 120,
+   "terrain": "Flat Kanara coast: coconut groves, paddy, estuaries and small towns",
+   "features": [],
+   "src": [
+    "K1",
+    "K2",
+    "K5",
+    "K11"
+   ],
+   "notes": "Bhatkal–Thokur is Konkan Railway; the last 17 km Thokur–Mangaluru Jn are outside it and assumed single at the same speed."
+  }
+ ],
+ "notes": "Research: research/v7-konkan.md. Names are Wikidata labels with the \"railway station\" suffix removed, not checked against station boards; some Hindi spellings differ from common use (पन्वेल, रतनागिरि, मंगलोर). Wikidata has no Konkani labels, and Kannada only for Mangaluru Jn. Only the stations the game may stop at are listed."
+}

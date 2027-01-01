@@ -371,11 +371,16 @@ export default memo(function StartScreen() {
               </button>
             </div>
 
-            {/* Plain links to the static pages (public/*.html): AdSense wants the privacy policy reachable */}
+            {/* Plain links to the static pages (public/*.html): guides, changelog and policies for players and crawlers */}
             <nav className="title-links" aria-label="Site pages">
+              <a href="/routes">Routes</a>
+              <a href="/locomotives">Locomotives</a>
+              <a href="/signals-and-safety">Signals</a>
+              <a href="/how-to-play">How to play</a>
+              <a href="/updates">Updates</a>
               <a href="/about">About</a>
-              <a href="/how-to-play">How to play guide</a>
-              <a href="/privacy">Privacy policy</a>
+              <a href="/privacy">Privacy</a>
+              <a href="/terms">Terms</a>
               <a href="/contact">Contact</a>
             </nav>
           </aside>

@@ -21,7 +21,7 @@ import { tunnelAt, bridgeAt } from '../../routes/activeRoute.js';
 import { mainLine } from '../../world/trackLayout.js';
 import { useQuality, useGameValue } from '../../state/gameStore.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
-import { stationZones, OHE_SPACING, MAST_UP, MAST_DOWN } from '../Track/TrackRoute.jsx';
+import { stationZones, useHaltLoopsDrawn, OHE_SPACING, MAST_UP, MAST_DOWN } from '../Track/TrackRoute.jsx';
 
 const POST_LAT = 3.95; // on the cess, just outside the OHE masts (3.6 m)
 const BIG = { w: 128, h: 64 }; // atlas cell for km and gradient boards
@@ -29,7 +29,7 @@ const SMALL = { w: 64, h: 32 }; // atlas cell for mast plates
 const ATLAS_W = 1024;
 
 /** Where the boards go: km posts, gradient posts, mast plates (route coordinates + label). */
-function planBoards() {
+function planBoards(loops = false) {
   const len = mainLine.length;
   const clear = (s, m) => !tunnelAt(s, m) && !bridgeAt(s, m);
   const km = [];
@@ -47,7 +47,7 @@ function planBoards() {
     if (s > 10 && s < len - 10 && clear(s, 5)) grad.push({ s, before, after });
   }
   // mast plates, on the same masts TrackRoute draws on the open line
-  const zones = stationZones();
+  const zones = stationZones(loops); // FB9: no plates where a halt loop's portal frames replace the masts
   const masts = [];
   for (let s = 20; s < len; s += OHE_SPACING) {
     if (tunnelAt(s, 6) || zones.some((z) => s >= z.from && s <= z.to)) continue;
@@ -247,10 +247,11 @@ export default function LinesideBoards() {
   const quality = useQuality();
   const rich = useGameValue((s) => s.settings.scenery) !== 'classic' && !quality.forceClassic;
   const cheap = cheapFor(quality);
+  const loops = useHaltLoopsDrawn(rich);
 
   const built = useMemo(() => {
     if (!rich) return null;
-    const plan = planBoards();
+    const plan = planBoards(loops);
     const atlas = buildAtlas(plan);
     const M = makeMesh();
     plan.km.forEach((k, i) => boardPost(M, frameAt(k.s, POST_LAT), 0.55, 0.42, 1.25, atlas.kmUv[i], atlas.plain));
@@ -278,7 +279,7 @@ export default function LinesideBoards() {
       }
     });
     return { geometry: M.build(), tex: atlas.tex };
-  }, [rich]);
+  }, [rich, loops]);
 
   const material = useMemo(() => (built ? litMaterial({ map: built.tex, roughness: 0.9 }, cheap) : null), [built, cheap]);
   useEffect(() => () => material?.dispose(), [material]);

@@ -14,10 +14,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { game, useGameValue, useQuality, richWorldOn } from '../../state/gameStore.js';
+import { game, useGameValue, useQuality, richWorldOn, skyClockNow } from '../../state/gameStore.js';
 import { cityGlowAt } from '../../world/placement.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
-import { computeEnvironment, envState, blendEnvironment, snapEnvironment, notifyEnvironment, onEnvironmentChange } from '../../world/environment.js';
+import { computeEnvironment, envState, blendEnvironment, snapEnvironment, notifyEnvironment, onEnvironmentChange, timeAtClock } from '../../world/environment.js';
+
+/**
+ * FB5: with the day cycle on, the light's target is recomputed every this many seconds of play (real: the sun moves ~0.25°
+ * a minute, so 20 s is invisible; fast: 5 s = 50 s of sky time). Each recompute is a short blend, so the ~33 environment
+ * subscribers run only then, not every frame.
+ */
+const CYCLE_STEP_S = { real: 20, fast: 5 };
 import { damp } from '../Cameras/cameraConstants.js';
 
 export const HORIZON_COLOR = '#d9dccf';
@@ -189,12 +196,19 @@ export function EnvironmentController() {
   const quality = useQuality();
   const { gl, scene } = useThree();
   const fixedTarget = useMemo(() => computeEnvironment(timeKey, weatherKey, quality.fogFar), [timeKey, weatherKey, quality.fogFar]);
-  const st = useRef({ first: true, moving: true, flash: false, dyn: null, dynAt: -1, city: 0, cityAt: -1 });
+  const st = useRef({ first: true, moving: true, flash: false, dyn: null, dynAt: -1, city: 0, cityAt: -1, cyc: null, cycAt: 0, cycVer: 0, cycFixed: null });
+  const dayCycle = useGameValue((s) => s.settings.dayCycle) ?? 'off';
+  const gameDate = useGameValue((s) => s.settings.gameDate); // FB6
   // the realistic night belongs to Rich scenery; Classic and Ultra Low keep the old one
   const scenery = useGameValue((s) => s.settings.scenery);
   useEffect(() => {
     st.current.moving = true;
+    st.current.cycFixed = null; // FB5: rebuilt with the new view distance
   }, [scenery, quality]);
+  useEffect(() => {
+    st.current.cyc = null; // FB5: the day cycle (or the preset it starts from) changed: recompute now
+    st.current.moving = true;
+  }, [dayCycle, timeKey, gameDate]);
   // L2 'changing': the target follows the run's weather timeline, recomputed 4×/s (the blend smooths it)
   const dynamic = weatherKey === 'changing';
   let target = fixedTarget;
@@ -209,25 +223,41 @@ export function EnvironmentController() {
 
   useFrame((state, delta) => {
     const s = st.current;
+    // FB5: with the day cycle on, the look comes from the sky clock, refreshed every CYCLE_STEP_S of play
+    let timeArg = timeKey;
+    const skyNow = dayCycle !== 'off' ? skyClockNow() : null;
+    if (skyNow != null) {
+      const played = game.railClock.played;
+      if (!s.cyc || s.first || Math.abs(played - s.cycAt) >= (CYCLE_STEP_S[dayCycle] ?? 20)) {
+        s.cyc = timeAtClock(skyNow, game.skyPlace);
+        s.cycAt = played;
+        s.cycVer++;
+        s.cycFixed = null;
+        s.moving = true;
+      }
+      timeArg = s.cyc;
+    }
     if (dynamic && game.weatherRun) {
       const now = state.clock.elapsedTime;
       const w = game.weatherRun.live;
       // time check first, then compare plain numbers (to 3 decimals): no strings built per frame
       if (!s.dyn || s.first || now - s.dynAt > 0.25) {
         const f = Math.round(w.fog * 1000), r = Math.round(w.rain * 1000), c = Math.round(w.cloud * 1000);
-        if (!s.dyn || s.first || f !== s.kFog || r !== s.kRain || c !== s.kCloud || timeKey !== s.kTime || quality.fogFar !== s.kFar) {
+        if (!s.dyn || s.first || f !== s.kFog || r !== s.kRain || c !== s.kCloud || timeKey !== s.kTime || quality.fogFar !== s.kFar || s.cycVer !== s.kCyc) {
           s.kFog = f;
           s.kRain = r;
           s.kCloud = c;
           s.kTime = timeKey;
           s.kFar = quality.fogFar;
-          s.dyn = computeEnvironment(timeKey, weatherKey, quality.fogFar, w);
+          s.kCyc = s.cycVer;
+          s.dyn = computeEnvironment(timeArg, weatherKey, quality.fogFar, w);
           s.dynAt = now;
           s.moving = true;
         }
       }
       target = s.dyn;
-    } else target = fixedTarget;
+    } else if (skyNow != null) target = s.cycFixed ??= computeEnvironment(timeArg, weatherKey, quality.fogFar);
+    else target = fixedTarget;
     if (!richWorldOn()) target.nightFx = 0;
     else target.nightFx = Math.min(1, Math.max(0, target.night * 2 - 1));
     // N6: the city glow follows the train (twice a second, in small steps)
@@ -320,7 +350,7 @@ function makeEnvBaker(gl) {
 /** Reflections: render the current preset's sky into a PMREM environment map. */
 export function EnvironmentLighting({ enabled }) {
   const { gl, scene } = useThree();
-  const timeKey = useGameValue((s) => s.settings.timeOfDay);
+  const timeKey = useGameValue((s) => s.skyKey ?? s.settings.timeOfDay); // FB5: with the day cycle, re-baked when the look's key changes
   const weatherKey = useGameValue((s) => s.settings.weather);
   const weatherBand = useGameValue((s) => s.weatherBand); // L2: re-render reflections only when the weather really changes
   const baker = useRef(null); // made on the first bake, disposed on unmount (or a new GL context)

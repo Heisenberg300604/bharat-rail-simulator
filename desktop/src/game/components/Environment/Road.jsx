@@ -377,7 +377,7 @@ function buildRoadNetwork(rich = false) {
     }
     // stop lines in front of each boom while the gates are down
     stops[a] = [hi - (gateUp + 3.2)];
-    stops[b] = [-(gateDown - 3.2) + lo];
+    stops[b] = [(gateDown - 3.2) - lo];
     return { ...lc, index: i, x: p.x, z: p.z, lx: p.lx, lz: p.lz, heading: p.heading, laneA: a, laneB: b, gateUp, gateDown, gates, yAt, span: [lo, hi] };
   });
   // streetlights on the track side of the highway, arm reaching over the road

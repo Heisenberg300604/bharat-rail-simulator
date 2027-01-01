@@ -19,7 +19,7 @@ import { terrain } from './terrain.js';
 import { onRoad, highwayOffset, crossRoadSpan, CROSS_HALF_WIDTH } from './roadLayout.js';
 import { inStationYard, townAt, onBridgeOrPortal, overTunnelOrBridge, place, footprint } from './placement.js';
 import { biomeFor } from './biomes.js';
-import { lines, extraLines } from './trackLayout.js';
+import { lines, extraLines, haltLoopLines } from './trackLayout.js';
 import { seededRandom } from './geometry.js';
 import { Kit } from './kit.js';
 import { TILE, AD_COUNT } from './sceneryAtlas.js';
@@ -620,7 +620,7 @@ export function buildRichScenery(classic, density = 1) {
     ];
     // Tighter than inStationYard (450 m each side of a platform, which on a suburban route is most of the
     // line): skip only the platforms and ground within 3.6 m of a yard or branch track.
-    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines]; // + MT1 extra lines
+    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines, ...haltLoopLines]; // + MT1 extra lines, FB9 halt loops (kept clear even when not drawn)
     let near = [];
     const ok = (s, lat) => !near.some((l) => Math.abs(lat - l.offsetAt(s)) < 3.6) && !onRoad(s, lat, 1, 0.5) && !T.underwater(s, lat) && occ.at(s, lat) < 2;
     for (let s = -50; s < L + 50; s += 0.8) {
@@ -672,7 +672,7 @@ export function buildRichScenery(classic, density = 1) {
   // appear is a game assumption. Own random stream (9301); merged into the near kits (0 draw calls).
   {
     const pr = seededRandom(9301);
-    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines]; // + MT1 extra lines
+    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines, ...haltLoopLines]; // + MT1 extra lines, FB9 halt loops (kept clear even when not drawn)
     const leftLat = 5.4; // beyond the up-side OHE masts (3.6 m)
     const rightLat = (DOUBLE_LINE ? -5.3 : 0) - 5.4; // beyond the down-side masts
     const free = (s, lat, w, d) => {
@@ -772,7 +772,7 @@ export function buildRichScenery(classic, density = 1) {
   const gangs = [];
   {
     const gr = seededRandom(9401);
-    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines]; // + MT1 extra lines
+    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines, ...haltLoopLines]; // + MT1 extra lines, FB9 halt loops (kept clear even when not drawn)
     const clearOf = (s, lat) =>
       !overTunnelOrBridge(s) &&
       !STATIONS.some((st) => s > st.platformStart - 300 && s < st.platformEnd + 300) &&
@@ -853,7 +853,7 @@ export function buildRichScenery(classic, density = 1) {
   // Own random stream (9501); merged into the near kits (0 draw calls).
   {
     const lr = seededRandom(9501);
-    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines]; // + MT1 extra lines
+    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines, ...haltLoopLines]; // + MT1 extra lines, FB9 halt loops (kept clear even when not drawn)
     const BITS = ['#e8e6e0', '#e8e6e0', '#2f62b5', '#d9508a', '#1d1d1d', '#1d1d1d', '#3b8f3b', '#e4c43a', '#a8875a', '#b8322a', '#f0f0ea'];
     const bit = () => BITS[Math.floor(lr() * BITS.length)];
     const onPlatform = (s) => STATIONS.some((st) => s > st.platformStart - 40 && s < st.platformEnd + 40);
@@ -949,7 +949,7 @@ export function buildRichScenery(classic, density = 1) {
   // the roads; anything that does not fit is skipped.
   {
     const cr = seededRandom(9601);
-    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines]; // + MT1 extra lines
+    const yards = [...lines.filter((l) => l.id !== 'main' && l.id !== 'down'), ...extraLines, ...haltLoopLines]; // + MT1 extra lines, FB9 halt loops (kept clear even when not drawn)
     const outerLat = (s, side) => {
       let lat = side > 0 ? 0 : DOUBLE_LINE ? -5.3 : 0;
       for (const l of yards) if (s > l.from - 5 && s < l.to + 5) lat = side > 0 ? Math.max(lat, l.offsetAt(s)) : Math.min(lat, l.offsetAt(s));

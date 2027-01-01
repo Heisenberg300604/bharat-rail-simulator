@@ -17,7 +17,7 @@ const AR = await import('../../src/game/routes/activeRoute.js');
 const L = await import('../../src/game/world/trackLayout.js');
 const { yardTrackSpans } = await import('../../src/game/routes/buildRoute.js');
 const { DOWN_LINE_OFFSET } = await import('../../src/game/routes/stationLayouts.js');
-const { planReception, receptionOffset, crossoverAvoid } = await import('../../src/game/simulation/reception.js');
+const { planReception, receptionOffset, crossoverAvoid, crossoverJoints } = await import('../../src/game/simulation/reception.js');
 const { createAiTrains, stepAiTrains, mainSpan } = await import('../../src/game/simulation/aiTraffic.js');
 const { pickNeutralSection, neutralSectionBoards } = await import('../../src/game/world/neutralSection.js');
 const { COACH_TYPES, locoLength } = await import('../../src/game/config/gameConfig.js');
@@ -59,9 +59,9 @@ for (const id of ids) {
         return !!l && rearAt > y.fanStart && Math.abs(l.offsetAt(rearAt) - DOWN_LINE_OFFSET) >= 4.5;
       },
     });
-    const row = { trainLength, rand, on: !!rec, lineId: '', platform: '', side: 0, lat: 0, xFrom: 0, xTo: 0, limitTo: 0, s: [], offset: [] };
+    const row = { trainLength, rand, on: !!rec, lineId: '', platform: '', side: 0, lat: 0, xFrom: 0, xTo: 0, limitTo: 0, joints: [], s: [], offset: [] };
     if (rec) {
-      Object.assign(row, { lineId: rec.lineId, platform: rec.platform ?? '', side: rec.side, lat: rec.lat, xFrom: rec.xFrom, xTo: rec.xTo, limitTo: rec.limitTo });
+      Object.assign(row, { lineId: rec.lineId, platform: rec.platform ?? '', side: rec.side, lat: rec.lat, xFrom: rec.xFrom, xTo: rec.xTo, limitTo: rec.limitTo, joints: crossoverJoints({ from: rec.xFrom, to: rec.xTo }, DOWN_LINE_OFFSET) });
       const at = receptionOffset(rec, DOWN_LINE_OFFSET, L.lines.find((x) => x.id === rec.lineId).offsetAt);
       for (let i = 0; i <= 30; i++) {
         const x = rec.xFrom + ((stop.marker - rec.xFrom) * i) / 30;

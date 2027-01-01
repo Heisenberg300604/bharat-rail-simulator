@@ -14,7 +14,7 @@ export function modelLoadRadius(screen, radii) {
 /**
  * @param {object[]} vehicles  Train.jsx buildVehicleList entries (isPlayer / centerS / isAi + aiIndex)
  * @param {(v: object) => string|null|undefined} keyOf  the model key a vehicle uses, or null
- * @param {{ playerS: number, radius: number, aiFrontOf?: (aiIndex: number) => number|undefined }} where
+ * @param {{ playerS: number, radius: number, aiFrontOf?: (aiIndex: number) => number|null|undefined }} where (null = that train is not in this run)
  * @returns {string[]} sorted, unique keys
  */
 export function neededModelKeys(vehicles, keyOf, { playerS, radius, aiFrontOf = () => undefined }) {
@@ -24,6 +24,7 @@ export function neededModelKeys(vehicles, keyOf, { playerS, radius, aiFrontOf = 
     if (!key || out.has(key)) continue;
     if (!v.isPlayer) {
       const s = v.isAi ? aiFrontOf(v.aiIndex) : v.centerS;
+      if (s === null) continue; // FB3: an AI train that is not in this run (traffic level): never load its model
       if (Number.isFinite(s) && Number.isFinite(playerS) && Math.abs(s - playerS) > radius) continue;
     }
     out.add(key);

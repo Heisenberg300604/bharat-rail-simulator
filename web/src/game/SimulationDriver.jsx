@@ -10,7 +10,7 @@ import { useMemo, useRef } from 'react';
 import { game, publish, completeJourney, sceneReady, showToast, route, currentSpeedLimit, formation, journeyCfg } from './state/gameStore.js';
 import { createSettle, settleStep, pendingLoads } from './state/loadSettle.js';
 import { updateRunStats } from './simulation/runStats.js';
-import { updateSignalling, nextSignal, nextStopSignalAfter } from './simulation/signalling.js';
+import { updateSignalling, nextSignal, nextStopSignalAfter , authorisePilot } from './simulation/signalling.js';
 import { updateIncidents, incidentInputs, startCautiousRun } from './simulation/incidents.js';
 import { createHornReader, updateHornReader, hasLongBlast } from './simulation/hornCodes.js';
 import { failJourney, emergencyBrake } from './state/gameStore.js';
@@ -25,17 +25,24 @@ import { kavachActive, richWorldOn } from './state/gameStore.js';
 import { updateJourney, JOURNEY_STATE, stopsOf } from './simulation/journeyManager.js';
 import { boardingState } from './simulation/boarding.js';
 import { playerOffsetAt } from './world/trackLayout.js';
-import { TRAIN, JOURNEY, FIXED_TIMESTEP, MAX_FRAME_DELTA, STATIONS, SPEED_LIMITS, ROAD, ROUTE, LOCOMOTIVES, consistFor, rakeCount } from './config/gameConfig.js';
+import { TRAIN, JOURNEY, FIXED_TIMESTEP, MAX_FRAME_DELTA, STATIONS, SPEED_LIMITS, ROAD, ROUTE, LOCOMOTIVES, EXTRA_TRAFFIC, consistFor, rakeCount } from './config/gameConfig.js';
 import { tunnelAt, bridgeAt } from './routes/activeRoute.js';
 import { terrain } from './world/terrain.js';
 import { sceneRefs } from './state/sceneRefs.js';
 import { envState } from './world/environment.js';
+import { divergePoints } from './simulation/reception.js';
+import { haltLoopDiverge, crossingBusy, crossingHold, stepCrossing, loopExpressSpans, spawnLoopExpress } from './simulation/haltLoop.js';
+import { stepSingleCrossing, crossingHoldSpans, crossingDiverge, CROSSING } from './simulation/singleLineCrossing.js';
+import { stepWrongLine, sectionOccupied, holdDownTrains, wrongLineHoldSpans, wrongLineDownRed, WRONG_LINE } from './simulation/wrongLine.js';
 import { weatherAt, weatherNews, viewHidden } from './simulation/weatherTimeline.js';
 import { KID_SPOTS } from './components/People/Crowds.jsx';
 import { stepAiTrains, mainSpan } from './simulation/aiTraffic.js';
+import { expressSpans, spawnExpress } from './simulation/slowLine.js';
 import { audioEngine } from './audio/audioEngine.js';
 import { WELCOME_CODES } from './audio/announcementClips.js';
 import { origin as originStation, destination as destinationStation } from './state/gameStore.js';
+import { dwellToBooked } from './simulation/runTimetable.js';
+import { formatRailClock } from './simulation/railClock.js';
 
 const HUD_INTERVAL = 0.1;
 
@@ -80,8 +87,9 @@ const MAX_SPEED_MPS = TRAIN.sectionalSpeedKmh / 3.6;
 /** Platform list of a station on the active route (L4 boarding: which side the doors open). */
 function platformsOf(stationId) {
   const list = STATIONS.find((st) => st.id === stationId)?.layout?.platforms ?? null;
-  const rec = game.reception;
-  if (!list || rec?.stationId !== stationId) return list;
+  const rec =
+    game.reception?.stationId === stationId ? game.reception : game.departure?.stationId === stationId ? game.departure : game.haltLoop?.stationId === stationId ? game.haltLoop : game.crossing?.playerLoop && game.crossing.stationId === stationId ? game.crossing : null; // FB7: or leaving from one; FB9: a halt loop; FB11: a crossing loop
+  if (!list || !rec) return list;
   // MT4: received on a loop: the platform edges as seen from that track (nearest edge first)
   if (loopPlatforms.rec !== rec) {
     loopPlatforms.rec = rec;
@@ -161,9 +169,26 @@ const AI_SPANS = [];
 const SPAN_POOL = [];
 const AHEAD_SPANS = [];
 const AHEAD_POOL = [];
-const SIGNAL_CTX = { front: 0, speed: 0, dt: 0, stopIndex: 0, rightAway: null, dwellDone: false, aiSpans: AI_SPANS, aheadSpans: AHEAD_SPANS };
-const AI_OPTS = { limits: null, playerFront: 0 };
+const GHOST_SPANS = []; // FB8: the express on the main beside the player's slow line (the main's own signals show it)
+const SIGNAL_CTX = { front: 0, speed: 0, dt: 0, stopIndex: 0, rightAway: null, dwellDone: false, aiSpans: AI_SPANS, aheadSpans: AHEAD_SPANS, diverge: null, ghostSpans: GHOST_SPANS };
+const DIVERGE = { rec: undefined, dep: undefined, slow: undefined, halt: undefined, list: [] };
+const DOWN_SPANS = []; // FB9: down-main occupancy with speeds, for the halt loop's crossings
+const DOWN_POOL = []; // FB7/FB8: divergePoints of this run, rebuilt when the run's routes change
+const AI_OPTS = { limits: null, playerFront: 0, follow: false, holdAt: null };
 const EMPTY = [];
+
+/** FB12: what the player is told as the wrong-line working moves on (simulation/wrongLine.js stepWrongLine events). */
+function wrongLineEvent(wl, e) {
+  if (e === 'waitLineClear') showToast(`Waiting for Line Clear: a down train is still in the section to ${wl.toName}`, 5000);
+  else if (e === 'pilotOut') {
+    authorisePilot(game.signalling, wl, true);
+    if (wl.told.intro) showToast(`Line Clear. Piloted out on T/511: pass the starter at 'On' and cross to the down line · ${WRONG_LINE.kmh} km/h · flasher on (I)`, 6500);
+  } else if (e === 'flasherOff') showToast('Switch the flasher light on (I) while you run on the wrong line', 5000);
+  else if (e === 'pilotIn') {
+    authorisePilot(game.signalling, wl, false);
+    showToast(`Piloted in at ${wl.toName} on written authority: pass the home signal at 'On'`, 5000);
+  } else if (e === 'clear') showToast(wl.pilotIn ? `Back on the up line at ${wl.toName}: the down line is free again` : `Back on the up line: stop at the home signal of ${wl.toName} for the pilot`, 5000);
+}
 const AUDIO_ENV = {};
 const DIESEL_INPUT = { lever: 0, cut: false, inGear: true };
 
@@ -204,7 +229,7 @@ function protection(train, dt) {
     for (const sig of game.signalling?.up ?? EMPTY) {
       if (sig.spad) passedRedBy = Math.max(passedRedBy, front - sig.s);
       // a failed automatic signal passed with GR 9.02 authority is no longer the end of authority
-      if (sig.s > front && sig.aspect === 'red' && !sig.authorised && sig.s - front < RED_AHEAD.distance) {
+      if (sig.s > front && sig.aspect === 'red' && !sig.authorised && !sig.offPath && sig.s - front < RED_AHEAD.distance) {
         RED_AHEAD.distance = sig.s - front;
         RED_AHEAD.name = sig.name;
         break;
@@ -324,8 +349,12 @@ function handleSignalEvent(ev) {
     showToast(mode === 'penalty' ? `SPAD — ${name} passed at danger (−25). Never pass a red signal.` : `SPAD — you passed ${name} at danger! Stop before a red signal.`, 5000);
     audioEngine.playClick('heavy');
   } else if (ev.type === 'authorised') {
-    const night = game.settings.timeOfDay === 'night';
+    const night = envState.timeKey === 'night'; // FB5: follows the day cycle (the chosen preset when it is off)
     showToast(`Waited ${night ? '2 minutes (night)' : '1 minute'} at ${ev.signal.name}. GR 9.02: whistle '-----' (hold H ~3 s), then proceed with great caution to the next stop signal.`, 6000);
+  } else if (ev.type === 'passedPilot') {
+    // FB12: a departure signal passed at ON on T/511, or the far home on written authority
+    const wl = game.wrongLine;
+    showToast(wl && ev.signal.s === wl.homeB ? `Passing ${ev.signal.name} at 'On' with the pilot (written authority)${wl.outside ? '' : ': cross back to the up line'}` : `Passing ${ev.signal.name} at 'On' with the pilot (T/511)`, 4500);
   } else if (ev.type === 'passedAuthorised') {
     const next = nextStopSignalAfter(game.signalling, ev.signal.s);
     const r = startCautiousRun(game.incidents, { signalS: ev.signal.s, nextStopSignalS: next?.s, obscured: viewObscured() });
@@ -419,6 +448,7 @@ export default function SimulationDriver() {
     const r = runFor(game.resetVersion);
 
     const train = game.train;
+    if (game.screen === 'playing' && game.railClock) game.railClock.played += Math.min(delta, MAX_FRAME_DELTA); // FB1: ticks at the platform too
     if (game.screen === 'playing' && game.weatherRun) {
       game.weatherRun.clock += Math.min(delta, MAX_FRAME_DELTA); // its own clock: weather moves even while standing at a platform
       if (game.settings.weather === 'changing') updateWeather(game.weatherRun);
@@ -452,6 +482,77 @@ export default function SimulationDriver() {
           recp.told = true;
           showToast(`Home signal set for the loop line · PF ${recp.platform ?? recp.trackId} · ${recp.kmh} km/h over the points`, 5000);
         }
+        // FB7: leaving from a loop platform: told once at the start
+        const depp = game.departure;
+        if (depp && !depp.told) {
+          depp.told = true;
+          showToast(`Departure from PF ${depp.platform ?? depp.trackId} (loop line) · the starter shows a route indicator · ${depp.kmh} km/h over the points to the up main`, 6000);
+        }
+        if (depp && !depp.cleared && train.routeDistance - formation.totalLength > depp.xTo) depp.cleared = true; // the whole train is on the up main
+        // FB9: sent into a halt's loop: told once, about 1 km before the home signal
+        const hlp = game.haltLoop;
+        if (hlp && !hlp.told && train.routeDistance > hlp.homeS - 1000 && train.routeDistance < hlp.entry.from) {
+          hlp.told = true;
+          const otName = hlp.overtake?.identity ? `${hlp.overtake.identity.number} ${hlp.overtake.identity.name}` : null;
+          showToast(`Home signal set for the loop line at ${hlp.name || 'the next halt'} · PF ${hlp.platform} · ${hlp.kmh} km/h through the loop${otName ? ` · ${otName} will overtake you on the main` : ''}`, 6500);
+        }
+        // FB10: held at the loop starter after the right-away while the express has not yet passed
+        if (hlp?.overtake && !hlp.toldWait && train.routeDistance < hlp.starterS && game.journey.rightAway?.includes((hlp.stopIdx ??= stopsOf(JOURNEY).findIndex((x) => x.stationId === hlp.stationId)))) {
+          const ex = game.extraAi?.[EXTRA_TRAFFIC.length];
+          const st = game.signalling?.up.find((x) => x.s === hlp.starterS && !x.added);
+          if (st?.aspect === 'red' && ex && (ex.state === 'waiting' || ex.state === 'running') && ex.front - ex.length < hlp.starterS + 1500) {
+            hlp.toldWait = true;
+            const id = hlp.overtake.identity;
+            showToast(`Starter at danger: waiting for ${id ? `${id.number} ${id.name}` : 'the express'} to pass on the main`, 6000);
+          }
+        }
+        // FB12: the authority is handed over at the first station; told again on the approach to the far home
+        const wlt = game.wrongLine;
+        if (wlt && !wlt.done) {
+          const f = train.routeDistance;
+          const A = STATIONS.find((x) => x.id === wlt.fromId);
+          if (!wlt.told.intro && (wlt.origin || f > A.platformStart - 1200)) {
+            wlt.told.intro = true;
+            wlt.introAt = performance.now();
+            showToast(`Up line blocked between ${wlt.fromName} and ${wlt.toName}: a failed train at km ${(wlt.failedRear / 1000).toFixed(1)}. Single-line working (SR 6.02, zonal): authority T/D 602 + caution order — run on the down line at ${WRONG_LINE.kmh} km/h, flasher light on (I).`, 9000);
+          }
+          if (!wlt.told.home && wlt.pilotOut && f > wlt.homeB - 1500 && f < wlt.homeB) {
+            wlt.told.home = true;
+            showToast(`Stop at the home signal of ${wlt.toName}: the pilot will take you in`, 5000);
+          }
+        }
+        // FB11: a crossing on a single line: told about 1.5 km before the home signal, and when held at the home / starter
+        const cxp = game.crossing;
+        if (cxp) {
+          const who = cxp.identity?.number ? `${cxp.identity.number} ${cxp.identity.name}` : cxp.identity?.name ?? 'the other train';
+          if (!cxp.told && train.routeDistance > cxp.upHome - CROSSING.toldM && train.routeDistance < cxp.upHome) {
+            cxp.told = true;
+            showToast(cxp.playerLoop ? `Crossing at ${cxp.name}: home signal set for the loop line · PF ${cxp.platform} · ${cxp.kmh} km/h · ${who} runs through on the main` : `Crossing at ${cxp.name}: ${who} takes the loop · you keep the main`, 6500);
+          }
+          const st = cxp.lastStep;
+          if (st && !cxp.toldWait) {
+            if (st.holdHome && train.routeDistance > cxp.upHome - 700 && train.routeDistance < cxp.upHome) {
+              cxp.toldWait = true;
+              showToast(`Home signal at danger: waiting for ${who} to arrive in the loop at ${cxp.name}`, 5500);
+            } else if (st.holdStarter && train.routeDistance < cxp.upStarter && train.routeDistance > cxp.upStarter - 600 && game.journey.rightAway?.includes((cxp.stopIdx ??= stopsOf(JOURNEY).findIndex((x) => x.stationId === cxp.stationId)))) {
+              cxp.toldWait = true;
+              showToast(`Starter at danger: waiting for ${who} to pass on the main`, 5500);
+            }
+          }
+        }
+        // FB8: sent onto the up slow line: told as the train passes the signal before the points, and again if held at its exit
+        const slw = game.slowLine;
+        if (slw && !slw.told && train.routeDistance > slw.enterS && train.routeDistance < slw.a0) {
+          slw.told = true;
+          showToast(`Signal set for the up slow line (route indicator) · ${slw.kmh} km/h over the points${slw.quiet ? '' : ' · an express will overtake you on the main'}`, 6000);
+        }
+        if (slw && !slw.quiet && !slw.toldExit && train.routeDistance > slw.exitS - 700 && train.routeDistance < slw.exitS) {
+          const exitSig = game.signalling?.up.find((x) => x.id === slw.exitId);
+          if (exitSig?.aspect === 'red') {
+            slw.toldExit = true;
+            showToast('Slow line exit signal at danger: wait for the express to pass on the main', 5000);
+          }
+        }
         // D1: the driver acknowledges the guard's right-away with a long blast ('--', IRFCA)
         if (r.depart) {
           if (hornCode && hasLongBlast(hornCode)) {
@@ -464,13 +565,15 @@ export default function SimulationDriver() {
           const j = game.journey;
           // opposing trains on the down line as [sMin, sMax] spans (pooled arrays)
           let n = 0;
+          const busyLine = game.trafficLevel !== 'light'; // FB3: a vanished train no longer occupies the line
           for (const ai of game.aiTrains ?? EMPTY) {
-            if (ai.state === 'waiting') continue;
+            if (ai.state === 'waiting' || ai.state === 'off' || (busyLine && ai.state === 'gone')) continue;
             const span = (SPAN_POOL[n] ??= [0, 0]);
             span[0] = ai.front;
             span[1] = ai.front + ai.length;
             AI_SPANS[n++] = span;
           }
+          const nMain = n; // FB9: AI_SPANS[nMain…] are extra-line trains
           // MT2/MT3: the parts of extra-line trains still on a main line (Rich scenery only; drawn only then)
           let m = 0;
           // MT4: an opposing train on the down main over the crossover holds the home signal before it
@@ -502,8 +605,123 @@ export default function SimulationDriver() {
               }
             }
           }
+          // FB7: leaving from a loop: an oncoming train near the crossover holds the starter until it has passed; once the
+          // route is set (the starter cleared or passed), oncoming trains are held short of it until the whole train is across
+          const dep = game.departure;
+          if (dep && !dep.cleared) {
+            if (dep.starter === undefined) dep.starter = game.signalling.up.find((x) => x.kind === 'starter' && x.stationId === dep.stationId) ?? null;
+            if (!dep.locked) {
+              let near = false;
+              for (let k = 0; k < n; k++) if (AI_SPANS[k][0] < dep.xTo + 1200 && AI_SPANS[k][1] > dep.foulFrom - 50) near = true;
+              if (near) {
+                const span = (AHEAD_POOL[m] ??= [0, 0]);
+                span[0] = dep.xFrom;
+                span[1] = dep.xTo;
+                AHEAD_SPANS[m++] = span;
+              }
+            }
+          }
+          // FB8: the express on the main: beyond the junction it occupies the player's line, until it is past the junction the
+          // slow line's exit signal stays at danger, and on the stretch the main's own signals show it (scenery)
+          GHOST_SPANS.length = 0;
+          const sl = game.slowLine;
+          if (sl) {
+            const es = expressSpans(sl, game.extraAi?.[EXTRA_TRAFFIC.length]);
+            for (const sp of [es.ahead, es.hold]) {
+              if (!sp) continue;
+              const span = (AHEAD_POOL[m] ??= [0, 0]);
+              span[0] = sp[0];
+              span[1] = sp[1];
+              AHEAD_SPANS[m++] = span;
+            }
+            if (es.ghost) GHOST_SPANS.push(es.ghost);
+          }
+          // FB10: the express overtaking the player standing in the halt loop holds the loop starter until it is past
+          if (game.haltLoop?.overtake) {
+            const es = loopExpressSpans(game.haltLoop, game.extraAi?.[EXTRA_TRAFFIC.length]);
+            for (const sp of [es.ahead, es.hold]) {
+              if (!sp) continue;
+              const span = (AHEAD_POOL[m] ??= [0, 0]);
+              span[0] = sp[0];
+              span[1] = sp[1];
+              AHEAD_SPANS[m++] = span;
+            }
+          }
+          // FB9: the halt loop crosses the down main twice; a down train close to either stretch holds the signal before it
+          // until it has passed, and once that signal has cleared for the player the stretch is locked (down trains held short)
+          const hl = game.haltLoop;
+          if (hl) {
+            let q = 0;
+            for (const ai of game.aiTrains ?? EMPTY) {
+              if (ai.state !== 'running' && ai.state !== 'arrived') continue;
+              if ((ai.dir ?? -1) !== -1) continue;
+              const d = (DOWN_POOL[q] ??= { lo: 0, hi: 0, v: 0 });
+              d.lo = ai.front;
+              d.hi = ai.front + ai.length;
+              d.v = ai.speed;
+              DOWN_SPANS[q++] = d;
+            }
+            for (let k = nMain; k < n; k++) {
+              // extra-line trains on the down main (no speed: always counted as moving)
+              const d = (DOWN_POOL[q] ??= { lo: 0, hi: 0, v: 0 });
+              d.lo = AI_SPANS[k][0];
+              d.hi = AI_SPANS[k][1];
+              d.v = 99;
+              DOWN_SPANS[q++] = d;
+            }
+            DOWN_SPANS.length = q;
+            for (const c of hl.crossings) {
+              if (c.locked || c.cleared || !crossingBusy(c, DOWN_SPANS)) continue;
+              const span = (AHEAD_POOL[m] ??= [0, 0]);
+              span[0] = c.id === 'in' ? hl.entry.from : hl.exit.from;
+              span[1] = c.id === 'in' ? hl.entry.to : hl.exit.to;
+              AHEAD_SPANS[m++] = span;
+            }
+          }
+          // FB11: a single-line crossing: places / holds / releases the train coming the other way and holds the player's
+          // home (until it has stopped in the loop) or starter (until it has cleared the far points)
+          SIGNAL_CTX.downRed = EMPTY;
+          // FB12 wrong-line working: the first station's departure signals and the far home stay at ON (passed with the
+          // pilot), the failed train holds the up line, and the down signals into the section stay at ON while it is in use
+          const wl = game.wrongLine;
+          if (wl) {
+            const front = train.routeDistance;
+            // at the origin the authority is read first (about 8 s), then Line Clear and the pilot
+            const ra = wl.origin ? wl.introAt != null && performance.now() - wl.introAt > 8000 : game.journey.rightAway.includes((wl.idxA ??= stopsOf(JOURNEY).findIndex((x) => x.stationId === wl.fromId)));
+            const evs = stepWrongLine(wl, { front, rear: front - formation.totalLength, speed: train.speedMps, dt, rightAway: ra, occupied: sectionOccupied(wl, game.aiTrains ?? EMPTY), flasher: wl.flasher });
+            for (const e of evs) wrongLineEvent(wl, e);
+            for (const sp of [...wrongLineHoldSpans(wl), [wl.failedRear, wl.failedFront]]) {
+              const span = (AHEAD_POOL[m] ??= [0, 0]);
+              span[0] = sp[0];
+              span[1] = sp[1];
+              AHEAD_SPANS[m++] = span;
+            }
+            SIGNAL_CTX.downRed = wrongLineDownRed(wl);
+          }
+          const cx = game.crossing;
+          if (cx) {
+            const stop = stopsOf(JOURNEY)[j.stopIndex];
+            const step = stepSingleCrossing(cx, game.aiTrains[cx.aiIndex], { front: train.routeDistance, rear: train.routeDistance - formation.totalLength, dwelling: j.state === JOURNEY_STATE.DWELL && stop?.stationId === cx.stationId, dt, t: j.elapsed });
+            for (const sp of crossingHoldSpans(cx, step)) {
+              const span = (AHEAD_POOL[m] ??= [0, 0]);
+              span[0] = sp[0];
+              span[1] = sp[1];
+              AHEAD_SPANS[m++] = span;
+            }
+            SIGNAL_CTX.downRed = step.downRed;
+            cx.lastStep = step;
+          }
           AI_SPANS.length = n;
           AHEAD_SPANS.length = m;
+          if (DIVERGE.rec !== game.reception || DIVERGE.dep !== game.departure || DIVERGE.slow !== game.slowLine || DIVERGE.halt !== game.haltLoop || DIVERGE.cx !== game.crossing) {
+            DIVERGE.rec = game.reception;
+            DIVERGE.dep = game.departure;
+            DIVERGE.slow = game.slowLine;
+            DIVERGE.halt = game.haltLoop;
+            DIVERGE.cx = game.crossing;
+            DIVERGE.list = [...divergePoints(game.reception, game.departure, game.slowLine), ...haltLoopDiverge(game.haltLoop), ...crossingDiverge(game.crossing)].sort((a, b) => a.s - b.s);
+          }
+          SIGNAL_CTX.diverge = DIVERGE.list;
           const sc = SIGNAL_CTX;
           sc.front = train.routeDistance;
           sc.speed = train.speedMps;
@@ -514,14 +732,43 @@ export default function SimulationDriver() {
           sc.dwellDone = j.state === JOURNEY_STATE.DWELL && j.dwellTimer < 4;
           const evs = updateSignalling(game.signalling, sc);
           for (const ev of evs) handleSignalEvent(ev);
+          // the route is locked once the train moves off under a clear starter (or passes it): oncoming trains are then held short
+          if (dep && !dep.cleared && !dep.locked && ((dep.starter?.aspect !== 'red' && train.speedMps > 0.3) || train.routeDistance > (dep.starter?.s ?? Infinity))) dep.locked = true;
+          // FB9: lock / clear the halt loop's two down-main crossings
+          const hlc = game.haltLoop;
+          if (hlc) {
+            for (const c of hlc.crossings) {
+              if (c.cleared) continue;
+              c.sig ??= game.signalling.up.find((x) => x.s === c.signalS && !x.added) ?? null;
+              stepCrossing(c, { front: train.routeDistance, rear: train.routeDistance - formation.totalLength, speed: train.speedMps, aspect: c.sig?.aspect ?? 'red', needMove: c.needMove });
+            }
+          }
         }
         if (game.aiTrains) {
           AI_OPTS.limits = SPEED_LIMITS;
           AI_OPTS.playerFront = train.routeDistance;
+          AI_OPTS.follow = game.trafficLevel !== 'light'; // FB3: trains keep their distance on a busy line
+          // FB4: a train standing at a halt's other platform leaves a few seconds after the player stops there
+          AI_OPTS.dwellAt = game.journey.state === JOURNEY_STATE.DWELL ? stopsOf(JOURNEY)[game.journey.stopIndex]?.stationId ?? null : null;
+          const dp = game.departure;
+          AI_OPTS.holdAt = dp && dp.locked && !dp.cleared ? dp.xTo + 150 : null; // FB7
+          for (const c of game.haltLoop?.crossings ?? EMPTY) {
+            const h = crossingHold(c); // FB9: down trains stay short of the stretch the player is crossing
+            if (h != null) AI_OPTS.holdAt = AI_OPTS.holdAt == null ? h : Math.max(AI_OPTS.holdAt, h);
+          }
+          if (game.wrongLine) holdDownTrains(game.wrongLine, game.aiTrains, game.journey.elapsed); // FB12: none into the section
           stepAiTrains(game.aiTrains, dt, game.journey.elapsed, AI_OPTS);
+          AI_OPTS.holdAt = null;
         }
         // MT2: trains on the extra running lines (their own lines: no signals or occupancy on ours)
-        if (game.extraAi?.length && richWorldOn()) stepAiTrains(game.extraAi, dt, game.journey.elapsed, AI_OPTS);
+        if (game.extraAi?.length && richWorldOn()) {
+          // FB8: the express appears behind on the main once the player's whole train is on the slow line
+          if (game.slowLine) spawnExpress(game.slowLine, game.extraAi[EXTRA_TRAFFIC.length], train.routeDistance, train.routeDistance - formation.totalLength, game.journey.elapsed);
+          if (game.haltLoop?.overtake) spawnLoopExpress(game.haltLoop, game.extraAi[EXTRA_TRAFFIC.length], { front: train.routeDistance, rear: train.routeDistance - formation.totalLength, dwelling: game.journey.state === JOURNEY_STATE.DWELL, t: game.journey.elapsed }); // FB10
+          AI_OPTS.follow = false;
+          AI_OPTS.dwellAt = null; // their lines differ: never hold one for another (FB3 follows only on the down main)
+          stepAiTrains(game.extraAi, dt, game.journey.elapsed, AI_OPTS);
+        }
         if (train.hitBufferStop && speedBefore > 0.5) showToast('End of the line — the train hit the buffer stop');
       });
       // Interpolate between the last two physics states for silky motion
@@ -529,11 +776,29 @@ export default function SimulationDriver() {
       game.renderDistance = train.previousRouteDistance + (train.routeDistance - train.previousRouteDistance) * alpha;
       // halts: arrival, the guard's right-away, missed stops
       const events = game.journey.events;
+      // FB2: actual times for the timetable card (seconds played; row 0 = origin, row k = stop k − 1)
+      const tt = game.timetable;
+      const played = game.railClock?.played ?? 0;
+      if (tt && tt.actual.depart[0] == null && game.journey.state !== JOURNEY_STATE.READY) tt.actual.depart[0] = played;
       while (events.length) {
         const ev = events.shift();
         const stops = stopsOf(JOURNEY);
         const i = game.journey.stopIndex;
         const st = ev === 'arrived' ? stops[i] : stops[Math.max(0, i - 1)];
+        let note = '';
+        if (tt) {
+          if (ev === 'arrived') {
+            tt.actual.arrive[i + 1] = played;
+            // GR 4.02 (with the railway clock on, passenger trains only): an early train waits for its booked departure
+            const booked = tt.rows[i + 1]?.depart;
+            if (game.settings.clockDisplay === 'time' && consistFor(game.settings.coachLivery).passenger !== false && booked != null) {
+              const before = game.journey.dwellTimer;
+              game.journey.dwellTimer = dwellToBooked(before, booked, played);
+              if (game.journey.dwellTimer > before + 5) note = ` · early: right-away at ${formatRailClock(game.railClock.start + booked)}`;
+            }
+          } else if (ev === 'rightAway' || ev === 'early') tt.actual.depart[i] = played;
+          else if (ev === 'missed') tt.actual.missed[i] = true;
+        }
         if (ev === 'rightAway') {
           audioEngine.playGuardWhistle(game.cameraMode === 'cab' ? 0.45 : 0.8);
           r.depart = { at: game.journey.elapsed, s: train.routeDistance };
@@ -541,7 +806,7 @@ export default function SimulationDriver() {
           sceneRefs.guardSignal = { s: train.routeDistance - formation.totalLength, until: performance.now() + 14000 };
         }
         if (ev === 'arrived') audioEngine.playClick('switch');
-        showToast(JOURNEY_TOASTS[ev](st, stops[i]), 3200);
+        showToast(JOURNEY_TOASTS[ev](st, stops[i]) + note, note ? 5000 : 3200);
       }
       // only the driver-school lesson reads the next signal (copying it is ~20 fields per frame)
       sceneRefs.nextSignal = game.lesson && game.signalling ? nextSignal(game.signalling, train.routeDistance) : null;
@@ -558,7 +823,10 @@ export default function SimulationDriver() {
           publish();
         }
       }
-      if (game.journey.state === JOURNEY_STATE.COMPLETED) completeJourney();
+      if (game.journey.state === JOURNEY_STATE.COMPLETED) {
+        if (tt && tt.actual.arrive[tt.rows.length - 1] == null) tt.actual.arrive[tt.rows.length - 1] = played;
+        completeJourney();
+      }
     } else {
       game.renderDistance = train.routeDistance;
     }
@@ -571,14 +839,15 @@ export default function SimulationDriver() {
         // close pass: the opposing train's nose goes by the cab — pressure thump + a jolt
         if (tr.lastRel !== undefined && tr.lastRel > 0 && rel <= 0) {
           const closing = tr.speed + train.speedMps;
-          if (closing > 8) {
+          if (closing > 8 && !tr.standing) {
             const k = Math.min(1, closing / 45);
             audioEngine.playThump(game.cameraMode === 'interior' ? 0.45 * k : k);
             sceneRefs.shake = Math.max(sceneRefs.shake ?? 0, k);
           }
         }
         tr.lastRel = rel;
-        if (rel > -tr.length - 30 && rel < 70) {
+        // FB4: a meet train standing or just pulling out is no pass-by
+        if (rel > -tr.length - 30 && rel < 70 && !(tr.meet && tr.speed < 8)) {
           passingAiTrain = true;
           if (!tr.hornSounded && rel > -10 && rel < 40) {
             tr.hornSounded = true;
@@ -661,7 +930,7 @@ export default function SimulationDriver() {
     a.extraAi = richWorldOn() ? game.extraAi : null; // MT2: trains on the extra running lines
     a.cameraMode = game.cameraMode;
     a.playerLat = playerOffsetAt(game.renderDistance); // MT4: the train's own track, off the main in a loop
-    a.pathJoints = game.reception?.joints ?? null; // MT4: the crossover's turnouts, only on runs that use it
+    a.pathJoints = game.pathJoints?.length ? game.pathJoints : null; // MT4/FB7: the crossovers' turnouts, only on runs that use them
     a.listenerHintS = game.cameraMode === 'drone' && game.drone.ready ? game.drone.s : null; // the drone can be km from the train
     a.coachType = consist.type;
     a.coachCount = rakeCount(game.settings.coachLivery, game.settings); // the player's chosen rake length (no allocation per frame)

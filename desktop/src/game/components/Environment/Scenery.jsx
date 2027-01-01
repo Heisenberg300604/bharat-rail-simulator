@@ -4,7 +4,7 @@
 // line, and km posts. Classic SoA cells (`scenery`) and rich Kit cells (`rich`)
 // are streamed around the camera via worldGenClient with a 1-2 cell/frame GPU
 // upload budget and LRU disposal, zero `sceneryObjects()` allocation.
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useQuality, useGameValue } from '../../state/gameStore.js';
 import { STATIONS, QUALITY_PRESETS } from '../../config/gameConfig.js';
@@ -19,7 +19,9 @@ import { SCENERY_CELL_M, paletteFor } from '../../world/sceneryGen.js';
 import { RICH_CELL, setRichPeopleCell, deleteRichPeopleCell, clearRichPeople } from '../../world/richScenery.js';
 import { kitGeometryFromRaw } from '../../world/kit.js';
 import { makeSceneryAtlas, makeKitMaterial, makeVolumetricTreeMaterial, volumetricSunDir, volumetricSunColor, kitGlow, kitNight, WINDOW_NIGHT } from '../../world/sceneryAtlas.js';
-import { applyWindSway, buildNearTreeGeometries, buildTreeImpostorGeometry } from '../../world/models/plants.js';
+import { applyWindSway, buildNearTreeGeometries, buildTreeImpostorGeometry, swayTime } from '../../world/models/plants.js';
+import { loadBiomeProceduralTrees } from '../../world/models/proceduralTrees.js';
+import { applyTreeWindHook } from '../../world/shaders/foliageWind.js';
 import { litMaterial, cheapFor } from '../../world/litMaterial.js';
 import { sceneRefs } from '../../state/sceneRefs.js';
 import { createWorldStreamer } from '../../world/worldStreamer.js';
@@ -179,7 +181,7 @@ export default function Scenery() {
 
   const rough = useMemo(() => {
     const treeMat = litMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }, cheap);
-    if (windSway) applyWindSway(treeMat, { amp: 0.12, height: 7 });
+    if (windSway) applyTreeWindHook(treeMat, swayTime);
     return {
       treeMat,
       rockMat: litMaterial({ roughness: 1, flatShading: true }, cheap),
@@ -233,6 +235,38 @@ export default function Scenery() {
     [nearGeo],
   );
 
+  // Load Blender-exported procedural GPU trees for the active route biome (near LOD0 + far LOD1).
+  const biomeId = ROUTE.scenery?.biome ?? 'plains';
+  const [procTrees, setProcTrees] = useState(null);
+  useEffect(() => {
+    let cancelled = false;
+    let loadedNear = null;
+    let loadedFar = null;
+    Promise.all([
+      loadBiomeProceduralTrees(biomeId, { lod: 0, sharedTime: swayTime, sunDir: volumetricSunDir }),
+      loadBiomeProceduralTrees(biomeId, { lod: 1, sharedTime: swayTime, sunDir: volumetricSunDir }),
+    ])
+      .then(([nearRes, farRes]) => {
+        if (cancelled) {
+          nearRes.dispose();
+          farRes.dispose();
+          return;
+        }
+        loadedNear = nearRes;
+        loadedFar = farRes;
+        setProcTrees({ near: nearRes, far: farRes });
+      })
+      .catch((err) => {
+        console.warn('Procedural GPU trees unavailable; keeping fallback trees.', err);
+      });
+    return () => {
+      cancelled = true;
+      if (loadedNear) loadedNear.dispose();
+      if (loadedFar) loadedFar.dispose();
+      setProcTrees(null);
+    };
+  }, [biomeId]);
+
   // CSM wrapping for all scenery materials when shadowMode === 'csm'.
   useEffect(() => {
     if (quality.shadowMode !== 'csm') return;
@@ -242,7 +276,15 @@ export default function Scenery() {
     sceneRefs.setupCsmMaterial?.(assets.postMat);
     if (kitRes?.material) sceneRefs.setupCsmMaterial?.(kitRes.material);
     if (volTreeMat) sceneRefs.setupCsmMaterial?.(volTreeMat);
-  }, [quality.shadowMode, rough, assets, kitRes, volTreeMat]);
+    if (procTrees) {
+      for (const tier of [procTrees.near, procTrees.far]) {
+        for (const slot of [tier.round, tier.tall, tier.palm]) {
+          sceneRefs.setupCsmMaterial?.(slot.bark.material);
+          sceneRefs.setupCsmMaterial?.(slot.foliage.material);
+        }
+      }
+    }
+  }, [quality.shadowMode, rough, assets, kitRes, volTreeMat, procTrees]);
 
   useEffect(
     () =>
@@ -360,6 +402,7 @@ export default function Scenery() {
           maxCell: info.sceneryMaxCell,
           cellLengthM: SCENERY_CELL_M,
           ...cfg,
+          uploadBudgetMs: 2.5,
           jumpThresholdM: 150,
           onRequest(cellIndex, reqToken, distance) {
             client
@@ -399,6 +442,7 @@ export default function Scenery() {
             maxCell: info.richMaxCell,
             cellLengthM: RICH_CELL,
             ...cfg,
+            uploadBudgetMs: 2.5,
             jumpThresholdM: 150,
             onRequest(cellIndex, reqToken, distance) {
               client
@@ -493,16 +537,88 @@ export default function Scenery() {
     <group>
       <StreamedInstances pool={pools.fields} geometry={assets.unitBox} material={rough.fieldMat} maxDistance={far} receiveShadow />
       <StreamedInstances pool={pools.ponds} geometry={assets.disc} material={assets.pondMat} maxDistance={far} />
-      <StreamedInstances pool={pools.roundTrees} geometry={impostorGeos ? impostorGeos.round : assets.roundTree} material={rough.treeMat} maxDistance={far} />
-      <StreamedInstances pool={pools.tallTrees} geometry={impostorGeos ? impostorGeos.tall : assets.tallTree} material={rough.treeMat} maxDistance={far} />
-      <StreamedInstances pool={pools.palms} geometry={impostorGeos ? impostorGeos.palm : assets.palm} material={rough.treeMat} maxDistance={far} />
+      {procTrees ? (
+        <>
+          <StreamedInstances pool={pools.roundTrees} geometry={procTrees.far.round.bark.geometry} material={procTrees.far.round.bark.material} maxDistance={far} />
+          <StreamedInstances pool={pools.roundTrees} geometry={procTrees.far.round.foliage.geometry} material={procTrees.far.round.foliage.material} maxDistance={far} />
+          <StreamedInstances pool={pools.tallTrees} geometry={procTrees.far.tall.bark.geometry} material={procTrees.far.tall.bark.material} maxDistance={far} />
+          <StreamedInstances pool={pools.tallTrees} geometry={procTrees.far.tall.foliage.geometry} material={procTrees.far.tall.foliage.material} maxDistance={far} />
+          <StreamedInstances pool={pools.palms} geometry={procTrees.far.palm.bark.geometry} material={procTrees.far.palm.bark.material} maxDistance={far} />
+          <StreamedInstances pool={pools.palms} geometry={procTrees.far.palm.foliage.geometry} material={procTrees.far.palm.foliage.material} maxDistance={far} />
+        </>
+      ) : (
+        <>
+          <StreamedInstances pool={pools.roundTrees} geometry={impostorGeos ? impostorGeos.round : assets.roundTree} material={rough.treeMat} maxDistance={far} />
+          <StreamedInstances pool={pools.tallTrees} geometry={impostorGeos ? impostorGeos.tall : assets.tallTree} material={rough.treeMat} maxDistance={far} />
+          <StreamedInstances pool={pools.palms} geometry={impostorGeos ? impostorGeos.palm : assets.palm} material={rough.treeMat} maxDistance={far} />
+        </>
+      )}
       <StreamedInstances pool={pools.rocks} geometry={assets.rock} material={rough.rockMat} maxDistance={far} />
       <StreamedInstances pool={pools.buildings} geometry={assets.unitBox} material={rough.buildingMat} maxDistance={far} />
       <StreamedInstances pool={pools.tanks} geometry={assets.tank} material={assets.tankMat} maxDistance={quality.detailDistance} />
       {/* Rich scenery draws proper km posts in LinesideBoards (T3) */}
       {!rich && <StreamedInstances pool={pools.kmPosts} geometry={assets.unitBox} material={assets.postMat} maxDistance={quality.detailDistance} />}
 
-      {nearTrees && nearGeo && volTreeMat && (
+      {nearTrees && procTrees && (
+        <>
+          <StreamedInstances
+            pool={pools.nearRoundTrees}
+            geometry={procTrees.near.round.bark.geometry}
+            material={procTrees.near.round.bark.material}
+            customDepthMaterial={procTrees.near.round.bark.depthMaterial}
+            maxDistance={nearTreeMaxDist}
+            castShadow={nearCastShadow}
+            receiveShadow
+          />
+          <StreamedInstances
+            pool={pools.nearRoundTrees}
+            geometry={procTrees.near.round.foliage.geometry}
+            material={procTrees.near.round.foliage.material}
+            customDepthMaterial={procTrees.near.round.foliage.depthMaterial}
+            maxDistance={nearTreeMaxDist}
+            castShadow={nearCastShadow}
+            receiveShadow
+          />
+          <StreamedInstances
+            pool={pools.nearTallTrees}
+            geometry={procTrees.near.tall.bark.geometry}
+            material={procTrees.near.tall.bark.material}
+            customDepthMaterial={procTrees.near.tall.bark.depthMaterial}
+            maxDistance={nearTreeMaxDist}
+            castShadow={nearCastShadow}
+            receiveShadow
+          />
+          <StreamedInstances
+            pool={pools.nearTallTrees}
+            geometry={procTrees.near.tall.foliage.geometry}
+            material={procTrees.near.tall.foliage.material}
+            customDepthMaterial={procTrees.near.tall.foliage.depthMaterial}
+            maxDistance={nearTreeMaxDist}
+            castShadow={nearCastShadow}
+            receiveShadow
+          />
+          <StreamedInstances
+            pool={pools.nearPalms}
+            geometry={procTrees.near.palm.bark.geometry}
+            material={procTrees.near.palm.bark.material}
+            customDepthMaterial={procTrees.near.palm.bark.depthMaterial}
+            maxDistance={nearTreeMaxDist}
+            castShadow={nearCastShadow}
+            receiveShadow
+          />
+          <StreamedInstances
+            pool={pools.nearPalms}
+            geometry={procTrees.near.palm.foliage.geometry}
+            material={procTrees.near.palm.foliage.material}
+            customDepthMaterial={procTrees.near.palm.foliage.depthMaterial}
+            maxDistance={nearTreeMaxDist}
+            castShadow={nearCastShadow}
+            receiveShadow
+          />
+        </>
+      )}
+
+      {nearTrees && !procTrees && nearGeo && volTreeMat && (
         <>
           <StreamedInstances
             pool={pools.nearRoundTrees}

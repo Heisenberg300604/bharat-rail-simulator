@@ -1,0 +1,86 @@
+[
+  {
+    "file": "pine_lod0.glb",
+    "bytes": 1818588,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "pine_lod1.glb",
+    "bytes": 1409332,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "neem_lod0.glb",
+    "bytes": 1007916,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "neem_lod1.glb",
+    "bytes": 885780,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "sal_teak_lod0.glb",
+    "bytes": 967280,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "sal_teak_lod1.glb",
+    "bytes": 845148,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "acacia_lod0.glb",
+    "bytes": 1087512,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "acacia_lod1.glb",
+    "bytes": 964832,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "eucalyptus_lod0.glb",
+    "bytes": 1107840,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "eucalyptus_lod1.glb",
+    "bytes": 1025852,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "palm_lod0.glb",
+    "bytes": 1200196,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "palm_lod1.glb",
+    "bytes": 1167612,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "bamboo_lod0.glb",
+    "bytes": 652088,
+    "primitives": 2,
+    "materials": 2
+  },
+  {
+    "file": "bamboo_lod1.glb",
+    "bytes": 520944,
+    "primitives": 2,
+    "materials": 2
+  }
+]
