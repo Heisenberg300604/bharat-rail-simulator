@@ -1,7 +1,9 @@
 mod assets;
+pub mod physics;
 mod route_pack;
 mod store;
 mod sysinfo_probe;
+pub mod terrain;
 mod updater;
 mod window_state;
 
@@ -32,6 +34,52 @@ fn set_fullscreen(window: WebviewWindow, fullscreen: bool) -> Result<(), String>
 #[tauri::command]
 fn is_fullscreen(window: WebviewWindow) -> Result<bool, String> {
     window.is_fullscreen().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn bake_chunk_grass_heatmap(
+    origin: terrain::grass_heatmap::Vec2,
+    size_m: f32,
+    res: usize,
+    tracks: Vec<terrain::grass_heatmap::TrackSegment>,
+    dry_bias: f32,
+) -> Result<tauri::ipc::Response, String> {
+    let clamped_res = res.clamp(16, 1024);
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        terrain::grass_heatmap::bake_chunk_grass_heatmap(origin, size_m, clamped_res, &tracks, dry_bias)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+fn open_external_url(url: String) -> Result<(), String> {
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        return Err("Only http/https URLs are allowed".to_string());
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("cmd")
+            .args(["/C", "start", "", &url])
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&url)
+            .spawn()
+            .map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 #[tauri::command]
@@ -191,6 +239,8 @@ pub fn run() {
             set_fullscreen,
             is_fullscreen,
             quit_app,
+            open_external_url,
+            bake_chunk_grass_heatmap,
             store::store_load_all,
             store::store_put,
             store::runs_append,

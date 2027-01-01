@@ -22,6 +22,7 @@ import {
   togglePause,
   toggleRouteMap,
   toggleStationMap,
+  toggleWipers,
   trips,
 } from '../game/state/gameStore.js';
 import { JOURNEY, LOCOMOTIVES, ROUTE, TRAIN } from '../game/config/gameConfig.js';
@@ -43,6 +44,7 @@ import {
   IconSand,
   IconStationMap,
   IconStopOctagon,
+  IconWiper,
 } from './HudIcons.jsx';
 
 const CAMERA_LABELS = {
@@ -337,10 +339,11 @@ function KavachPill({ k, speed }) {
   );
 }
 
-/** 5 + 4 action button grid matching #bottom-right-actions. */
+/** 5 + 5 action button grid matching #bottom-right-actions. */
 const HudActionGrid = memo(function HudActionGrid({
   headlight,
   cabLight,
+  wipers,
   horn,
   sanding,
   emergency,
@@ -417,6 +420,19 @@ const HudActionGrid = memo(function HudActionGrid({
       </div>
 
       <div className="hud-actions__row">
+        <button
+          type="button"
+          className={`hud-act ${wipers ? 'is-on' : ''}`}
+          aria-pressed={wipers}
+          title="Wipers (I)"
+          aria-label="Toggle wipers (I)"
+          onClick={toggleWipers}
+        >
+          <IconWiper size={20} />
+          <kbd className="hud-act__key" aria-hidden="true">
+            I
+          </kbd>
+        </button>
         <button
           type="button"
           className={`hud-act ${cameraPicker ? 'is-on' : ''}`}
@@ -515,18 +531,24 @@ function VerticalGauge({ ratio, tone, title, ariaLabel, onSet, icon }) {
   );
 }
 
-/** Tilting Vande Bharat terrain incline widget matching #terrain-incline-widget. */
-const InclineWidget = memo(function InclineWidget({ grade }) {
+/** Tilting Vande Bharat terrain incline widget with exact numeric traction & slip readouts. */
+const InclineWidget = memo(function InclineWidget({ grade, teKN = 0, slipPct = 0, slipping = false, sanding = false }) {
   const tiltDeg = Math.max(-14, Math.min(14, -Math.atan(grade) * (180 / Math.PI) * 11));
   const tone = Math.abs(grade) < 1 / 600 ? 'is-level' : grade > 0 ? 'is-up' : 'is-down';
+  const railColor = slipping ? '#f87171' : sanding ? '#fbbf24' : '#94A3B8';
+  const teRounded = Math.round(teKN);
+  const teClass = teRounded > 0 ? 'is-traction' : teRounded < 0 ? 'is-regen' : 'is-coast';
+  const slipClass = slipping || slipPct > 0.05 ? 'is-slip' : sanding ? 'is-sand' : 'is-coast';
 
   return (
-    <div className={`hud-incline ${tone}`} aria-label={`Track grade ${formatGradeText(grade)}`}>
+    <div
+      className={`hud-incline ${tone} ${slipping ? 'is-slipping' : ''}`}
+      aria-label={`Track grade ${formatGradeText(grade)}, traction ${teRounded} kN, slip ${slipPct.toFixed(1)}%`}
+    >
       <span className="hud-incline__label num">{formatGradeText(grade)}</span>
       <svg className="hud-incline__svg" viewBox="0 0 98 32" aria-hidden="true">
-        <line x1="4" y1="22" x2="94" y2="22" stroke="#475569" strokeWidth="1" strokeDasharray="3 3" />
         <g transform={`rotate(${tiltDeg.toFixed(1)} 49 19)`}>
-          <line x1="12" y1="23.5" x2="86" y2="23.5" stroke="#94A3B8" strokeWidth="1.6" strokeLinecap="round" />
+          <line x1="12" y1="23.5" x2="86" y2="23.5" stroke={railColor} strokeWidth={slipping ? '2.2' : '1.6'} strokeLinecap="round" />
           <path d="M 18 10 L 66 10 C 74 10 80 14 82 19 L 82 21 L 18 21 Z" fill="#F8FAFC" />
           <path d="M 65 12 L 74 12 C 76.5 13.5 78 15 79 16.8 L 65 16.8 Z" fill="#0B0F17" />
           <rect x="22" y="12.2" width="8" height="3.8" rx="0.8" fill="#0B0F17" />
@@ -536,6 +558,14 @@ const InclineWidget = memo(function InclineWidget({ grade }) {
           <line x1="18" y1="19.2" x2="80" y2="19.2" stroke="#F97316" strokeWidth="1.4" />
         </g>
       </svg>
+      <div className="hud-incline__metrics num">
+        <span className={`hud-incline__metric ${teClass}`} title="Tractive effort (kN)">
+          <span className="hud-incline__unit">T</span> {teRounded}kN
+        </span>
+        <span className={`hud-incline__metric ${slipClass}`} title="Wheel slip (%)">
+          <span className="hud-incline__unit">S</span> {slipPct.toFixed(1)}%
+        </span>
+      </div>
     </div>
   );
 });
@@ -876,6 +906,7 @@ export default function HUD({ s }) {
               <HudActionGrid
                 headlight={s.headlight}
                 cabLight={s.cabLight}
+                wipers={s.wipers}
                 horn={s.horn}
                 sanding={s.sanding}
                 emergency={s.emergency}
@@ -930,7 +961,13 @@ export default function HUD({ s }) {
                 <span className="hud-controls__divider" aria-hidden="true" />
 
                 <div className="hud-controls__right">
-                  <InclineWidget grade={s.grade ?? 0} />
+                  <InclineWidget
+                    grade={s.grade ?? 0}
+                    teKN={s.teKN ?? 0}
+                    slipPct={s.slipPct ?? 0}
+                    slipping={!!s.slipping}
+                    sanding={!!s.sanding}
+                  />
                   <div className="hud-controls__hrule" />
                   <div className={`hud-speed-num num ${overspeed ? 'is-over' : ''}`}>{Math.round(s.speedKmh)}</div>
                   <div className="hud-speed-sub num">

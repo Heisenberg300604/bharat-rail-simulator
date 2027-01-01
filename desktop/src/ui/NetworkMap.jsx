@@ -266,6 +266,7 @@ export default function NetworkMap({ onClose }) {
 
   // Right pane tabs & Saved Routes state
   const [sideTab, setSideTab] = useState('planner'); // 'planner' | 'saved'
+  const [itineraryOpen, setItineraryOpen] = useState(true);
   const [routeNameDraft, setRouteNameDraft] = useState('');
   const [justSavedMsg, setJustSavedMsg] = useState('');
   const [editingId, setEditingId] = useState(null);
@@ -1203,59 +1204,70 @@ export default function NetworkMap({ onClose }) {
                     </form>
                   </section>
 
-                  {/* Unclipped Spacious Vertical Leg Timeline */}
+                  {/* Collapsible Vertical Leg Timeline */}
                   <div className="netitinerary">
-                    <div className="netitinerary__head">
-                      <span>ITINERARY · {plan.legs.length} LEGS</span>
+                    <button
+                      type="button"
+                      className="netitinerary__head netitinerary__toggle"
+                      aria-expanded={itineraryOpen}
+                      onClick={() => setItineraryOpen((o) => !o)}
+                    >
+                      <span>
+                        <span className={`netitinerary__chev ${itineraryOpen ? 'is-open' : ''}`} aria-hidden="true">▸</span>{' '}
+                        ITINERARY · {plan.legs.length} LEGS
+                      </span>
                       <span className="num muted">
                         {drivenCount}/{plan.legs.length} driven
                       </span>
-                    </div>
-                    <ol className="network__legs">
-                      {plan.legs.map((l, legIdx) => (
-                        <Fragment key={`${l.id}-${legIdx}`}>
-                          {l.viaHub && (
-                            <li className="network__leg-transfer" aria-hidden="true">
-                              <span>Connect at {hubName(l.viaHub)}</span>
-                            </li>
-                          )}
-                          <li
-                            className={[
-                              'network__leg-item',
-                              trips.drivenEither(l.from, l.to) && 'is-driven',
-                              highlights && !l.highlight && 'is-ridden',
-                            ]
-                              .filter(Boolean)
-                              .join(' ')}
-                            title={l.highlight ?? (highlights ? 'Ridden as a passenger' : undefined)}
-                            onMouseEnter={() => setHoveredLegIdx(legIdx)}
-                            onMouseLeave={() => setHoveredLegIdx(null)}
-                          >
-                            <span
-                              className={`network__leg-node ${
-                                legIdx === 0 ? 'is-origin' : legIdx === plan.legs.length - 1 ? 'is-dest' : l.viaHub ? 'is-via' : ''
-                              }`}
-                              aria-hidden="true"
-                            />
-                            <div className="network__leg-main">
-                              <span className="network__leg-name">
-                                {hubName(l.from)} → {hubName(l.to)}
-                                {l.highlight && (
-                                  <span className="network__star" aria-label={`Highlight: ${l.highlight}`}>
-                                    {' '}
-                                    ★
-                                  </span>
-                                )}
+                    </button>
+                    {itineraryOpen && (
+                      <ol className="network__legs">
+                        {plan.legs.map((l, legIdx) => (
+                          <Fragment key={`${l.id}-${legIdx}`}>
+                            {l.viaHub && (
+                              <li className="network__leg-transfer" aria-hidden="true">
+                                <span>Connect at {hubName(l.viaHub)}</span>
+                              </li>
+                            )}
+                            <li
+                              className={[
+                                'network__leg-item',
+                                trips.drivenEither(l.from, l.to) && 'is-driven',
+                                highlights && !l.highlight && 'is-ridden',
+                              ]
+                                .filter(Boolean)
+                                .join(' ')}
+                              title={l.highlight ?? (highlights ? 'Ridden as a passenger' : undefined)}
+                              onMouseEnter={() => setHoveredLegIdx(legIdx)}
+                              onMouseLeave={() => setHoveredLegIdx(null)}
+                            >
+                              <span
+                                className={`network__leg-node ${
+                                  legIdx === 0 ? 'is-origin' : legIdx === plan.legs.length - 1 ? 'is-dest' : l.viaHub ? 'is-via' : ''
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <div className="network__leg-main">
+                                <span className="network__leg-name">
+                                  {hubName(l.from)} → {hubName(l.to)}
+                                  {l.viaHub && <span className="netitinerary__via-badge">VIA</span>}
+                                  {l.highlight && (
+                                    <span className="network__star" aria-label={`Highlight: ${l.highlight}`}>
+                                      {' '}
+                                      ★
+                                    </span>
+                                  )}
+                                </span>
+                                {l.highlight && <span className="network__leg-note">{l.highlight}</span>}
+                              </div>
+                              <span className="network__leg-meta muted num">
+                                {Math.round(l.realKm)} km · ~{l.minutes}m
                               </span>
-                              {l.highlight && <span className="network__leg-note">{l.highlight}</span>}
-                            </div>
-                            <span className="network__leg-meta muted num">
-                              {Math.round(l.realKm)} km · ~{l.minutes}m
-                            </span>
-                          </li>
-                        </Fragment>
-                      ))}
-                    </ol>
+                            </li>
+                          </Fragment>
+                        ))}
+                      </ol>
+                    )}
                   </div>
 
                   {hl.count < plan.legs.length && (
@@ -1279,16 +1291,8 @@ export default function NetworkMap({ onClose }) {
                     {trip ? 'Start this trip instead' : stops.length > 2 ? 'Start connecting trip' : 'Start trip'} <IconPlay size={14} />
                   </button>
 
-                  {plan.legs.length > 1 && (
-                    <p className="modal__note">
-                      Begins in the cab with <strong>Leg 1 ({hubName(plan.legs[0].from)} → {hubName(plan.legs[0].to)})</strong> and chains all{' '}
-                      <strong>{plan.legs.length} legs</strong> through <strong>{hubName(plan.to)}</strong>.
-                    </p>
-                  )}
-
-                  <p className="modal__note">
-                    Each leg is the real line condensed ~1:10 with real stations, line speeds, rivers, and ghats. Custom routes save locally{' '}
-                    {isTauri() ? 'on this device' : 'in this browser'}.
+                  <p className="modal__note modal__note--compact">
+                    Starts at <strong>Leg 1 ({hubName(plan.legs[0].from)} → {hubName(plan.legs[0].to)})</strong> · ~1:10 real lines · saved locally.
                   </p>
                 </>
               ) : (

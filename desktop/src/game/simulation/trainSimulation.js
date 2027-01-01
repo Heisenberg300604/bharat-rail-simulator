@@ -259,13 +259,18 @@ export function stepTrain(train, input, dt, cfg, env = {}) {
   // F_adh = µ × loco weight. Beyond it the wheels slip (or slide under regen):
   // the slip control cuts effort back below the limit. Sand raises µ.
   train.slipping = false;
+  train.slipPct = 0;
+  train.adhesionMu = env.mu ?? 0;
   if (env.mu) {
     const fAdh = env.mu * cfg.loco.massT * G;
-    if (train.teActual > fAdh) {
+    const reqTe = train.teActual;
+    if (reqTe > fAdh) {
       train.slipping = true;
+      train.slipPct = Math.min(100, Math.max(0, (reqTe / fAdh - 1) * 100));
       train.teActual = fAdh * 0.85;
-    } else if (train.teActual < -fAdh) {
+    } else if (reqTe < -fAdh) {
       train.slipping = true;
+      train.slipPct = Math.min(100, Math.max(0, (-reqTe / fAdh - 1) * 100));
       train.teActual = -fAdh * 0.85;
     }
   }

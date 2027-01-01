@@ -18,7 +18,8 @@ import RakeLengthStepper from './RakeLengthStepper.jsx';
 import Modal from './Modal.jsx';
 import SettingsPanel from './SettingsPanel.jsx';
 import { IconBack, IconHelp, IconNetwork, IconPlay, IconRecords, IconSchool, IconSettings } from './HudIcons.jsx';
-import { exportJsonFile, importJsonFile, isTauri, quitApp } from '../desktop/tauriBridge.js';
+import { exportJsonFile, importJsonFile, isTauri, openExternalUrl, quitApp } from '../desktop/tauriBridge.js';
+import gameIcon from '../../src-tauri/icons/icon.png';
 
 const CREATOR = { name: 'Nibedan Pati', url: 'https://nibedanpati.com' };
 const SUPPORT_URL = 'https://buymeacoffee.com/heisenberg300604';
@@ -313,7 +314,10 @@ export default memo(function StartScreen() {
           <aside className="rail-nav" aria-label="Main menu">
             <header className="rail-nav__brand">
               <div className="rail-nav__badge">IR BROAD GAUGE · 1676 MM</div>
-              <h1>Bharat Rail Simulator</h1>
+              <div className="rail-nav__title-row">
+                <img className="rail-nav__icon" src={gameIcon} alt="" width="36" height="36" aria-hidden="true" />
+                <h1>Bharat Rail Simulator</h1>
+              </div>
               <p className="rail-nav__hindi" lang="hi">
                 भारत रेल सिम्युलेटर
               </p>
@@ -379,17 +383,7 @@ export default memo(function StartScreen() {
                 </span>
                 <span className="rail-btn__text">
                   <strong>Settings</strong>
-                  <small>Graphics, audio, realism &amp; ATP</small>
-                </span>
-              </button>
-
-              <button type="button" className="rail-btn" style={{ '--btn-accent': '#64748b' }} onClick={() => setModal('how')}>
-                <span className="rail-btn__icon">
-                  <IconHelp size={16} />
-                </span>
-                <span className="rail-btn__text">
-                  <strong>Guide &amp; Credits</strong>
-                  <small>Controls, rulebook &amp; licenses</small>
+                  <small>Graphics, audio, controls &amp; guide</small>
                 </span>
               </button>
             </nav>
@@ -408,7 +402,7 @@ export default memo(function StartScreen() {
                 Quick Drive <IconPlay size={14} />
               </button>
               {isTauri() && (
-                <button type="button" className="btn" style={{ marginTop: '0.5rem', width: '100%' }} onClick={quitApp}>
+                <button type="button" className="rail-quit-link" onClick={quitApp}>
                   Quit to Desktop
                 </button>
               )}
@@ -417,16 +411,36 @@ export default memo(function StartScreen() {
           </aside>
 
           {/* Top-right creator/support & bottom-right active corridor tag (1.png layout) */}
-          <nav className="corner-links" aria-label="Creator links">
-            <a className="corner-link corner-link--creator" href={CREATOR.url} target="_blank" rel="noopener">
-              <span>Made by {CREATOR.name}</span>
+          <nav className="corner-links ui-glass" aria-label="Creator links">
+            <a
+              className="corner-link corner-link--creator"
+              href={CREATOR.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => {
+                e.preventDefault();
+                openExternalUrl(CREATOR.url);
+              }}
+            >
+              <span>Credits</span>
               <span aria-hidden="true">↗</span>
             </a>
-            <a className="corner-link corner-link--coffee" href={SUPPORT_URL} target="_blank" rel="noopener" title="This game is free. Your support keeps the servers running and new trains coming.">
-              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+            <span className="corner-links__sep" aria-hidden="true" />
+            <a
+              className="corner-link corner-link--coffee"
+              href={SUPPORT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="This game is free. Your support keeps the servers running and new trains coming."
+              onClick={(e) => {
+                e.preventDefault();
+                openExternalUrl(SUPPORT_URL);
+              }}
+            >
+              <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12 20.5s-7.5-4.6-7.5-10.1A4.4 4.4 0 0 1 12 7.6a4.4 4.4 0 0 1 7.5 2.8c0 5.5-7.5 10.1-7.5 10.1Z" fill="currentColor" />
               </svg>
-              <span>Support the game</span>
+              <span>Support</span>
             </a>
           </nav>
 

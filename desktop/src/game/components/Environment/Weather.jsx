@@ -21,80 +21,108 @@ const HEIGHT = 32;
 const RAIN_DAY = new THREE.Color('#c9d4e0');
 const RAIN_NIGHT = new THREE.Color('#7d8796');
 
+const HEADLIGHT_COLOR = new THREE.Color('#fff2cc');
+const _hlPos = new THREE.Vector3();
+const _hlDir = new THREE.Vector3(0, 0, 1);
+
 function makeRain(count) {
   const rand = seededRandom(5);
-  const offsets = new Float32Array(count * 2 * 3);
-  const ends = new Float32Array(count * 2);
+  const quadGeo = new THREE.PlaneGeometry(1, 1);
+  const seeds = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
-    const x = rand() * BOX;
-    const y = rand() * HEIGHT;
-    const z = rand() * BOX;
-    for (let k = 0; k < 2; k++) {
-      offsets.set([x, y, z], (i * 2 + k) * 3);
-      ends[i * 2 + k] = k;
-    }
+    seeds[i * 4] = rand();
+    seeds[i * 4 + 1] = rand();
+    seeds[i * 4 + 2] = rand();
+    seeds[i * 4 + 3] = rand();
   }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(offsets, 3));
-  geo.setAttribute('aEnd', new THREE.BufferAttribute(ends, 1));
-  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+  quadGeo.setAttribute('aSeed', new THREE.InstancedBufferAttribute(seeds, 4));
+  quadGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e6);
+
   const mat = new THREE.ShaderMaterial({
     uniforms: {
       uTime: { value: 0 },
-      uCam: { value: new THREE.Vector3() },
-      uVel: { value: new THREE.Vector3() },
+      uCameraPos: { value: new THREE.Vector3() },
+      uTrainVelocity: { value: new THREE.Vector3() },
+      uWind: { value: new THREE.Vector2(0.8, 0.3) },
       uAmount: { value: 0 },
-      uInner: { value: 0 },
-      uColor: { value: RAIN_DAY.clone() },
+      uInner: { value: 1.2 },
+      uDayFactor: { value: 1.0 },
+      uHeadlightPos: { value: new THREE.Vector3(0, -1000, 0) },
+      uHeadlightDir: { value: new THREE.Vector3(0, 0, -1) },
+      uHeadlightIntensity: { value: 0 },
+      uHeadlightColor: { value: HEADLIGHT_COLOR.clone() },
     },
     vertexShader: /* glsl */ `
       #include <common>
       #include <logdepthbuf_pars_vertex>
-      attribute float aEnd;
+      attribute vec4 aSeed;
       uniform float uTime;
-      uniform vec3 uCam;
-      uniform vec3 uVel;
-      uniform float uInner;
-      varying float vAlpha;
-      const float BOX = ${BOX.toFixed(1)};
-      const float H = ${HEIGHT.toFixed(1)};
-      const float FALL = 9.0; // m/s terminal velocity of a raindrop
+      uniform vec3 uCameraPos;
+      uniform vec3 uTrainVelocity;
+      uniform vec2 uWind;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying float vCamDist;
       void main() {
-        float seed = fract(position.x * 12.9898 + position.z * 78.233);
-        vec3 p;
-        p.x = uCam.x + mod(position.x - uCam.x, BOX) - BOX * 0.5;
-        p.z = uCam.z + mod(position.z - uCam.z, BOX) - BOX * 0.5;
-        p.y = uCam.y - H * 0.35 + mod(position.y - uTime * FALL * (0.85 + 0.3 * seed), H);
-        // streak = motion during a ~35 ms "exposure", relative to the camera
-        vec3 rel = vec3(-uVel.x, -FALL, -uVel.z);
-        p += rel * 0.035 * aEnd;
-        float d = distance(p, uCam);
-        // no rain inside the cab/coach, fade far drops
-        vAlpha = smoothstep(uInner, uInner + 1.5, d) * (1.0 - smoothstep(BOX * 0.3, BOX * 0.5, d)) * (0.55 + 0.45 * seed);
-        gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
+        vec3 box = vec3(48.0, 28.0, 48.0);
+        vec3 rainVel = vec3(uWind.x, -(11.0 + aSeed.w * 4.0), uWind.y);
+        vec3 relVel = rainVel - uTrainVelocity;
+        vec3 center = mod(aSeed.xyz * box + rainVel * uTime - uCameraPos, box) - box * 0.5 + uCameraPos;
+
+        vec3 dir = normalize(relVel);
+        vec3 toCam = normalize(uCameraPos - center + vec3(0.0001));
+        vec3 right = normalize(cross(dir, toCam) + vec3(0.0001, 0.0, 0.0));
+        float streakLen = clamp(length(relVel) * 0.048, 0.35, 1.15);
+        vec3 wp = center + right * (position.x * 0.020) + dir * (position.y * streakLen);
+
+        vUv = uv;
+        vWorldPos = wp;
+        vCamDist = length(uCameraPos - wp);
+        gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         #include <logdepthbuf_vertex>
       }`,
     fragmentShader: /* glsl */ `
       #include <logdepthbuf_pars_fragment>
       uniform float uAmount;
-      uniform vec3 uColor;
-      varying float vAlpha;
+      uniform float uInner;
+      uniform float uDayFactor;
+      uniform vec3 uHeadlightPos;
+      uniform vec3 uHeadlightDir;
+      uniform float uHeadlightIntensity;
+      uniform vec3 uHeadlightColor;
+      varying vec2 vUv;
+      varying vec3 vWorldPos;
+      varying float vCamDist;
       void main() {
         #include <logdepthbuf_fragment>
-        gl_FragColor = vec4(uColor, vAlpha * uAmount * 0.42);
+        float edgeX = smoothstep(0.0, 0.55, 1.0 - abs(vUv.x * 2.0 - 1.0));
+        float taperY = smoothstep(0.0, 0.14, vUv.y) * pow(max(0.0, 1.0 - vUv.y), 1.35);
+        float distFade = smoothstep(uInner, uInner + 1.8, vCamDist) * (1.0 - smoothstep(20.0, 32.0, vCamDist));
+
+        vec3 toDrop = vWorldPos - uHeadlightPos;
+        float d = length(toDrop);
+        float hl = smoothstep(0.88, 0.985, dot(normalize(toDrop + vec3(0.0001)), normalize(uHeadlightDir)))
+                 * (1.0 / (1.0 + 0.02 * d + 0.0018 * d * d)) * uHeadlightIntensity;
+
+        vec3 col = mix(vec3(0.16, 0.20, 0.26), vec3(0.76, 0.80, 0.85), uDayFactor) + uHeadlightColor * hl * 2.4;
+        float alpha = clamp(mix(0.14, 0.44, uDayFactor) + hl * 0.55, 0.0, 0.78) * edgeX * taperY * distFade * uAmount;
+        if (alpha < 0.005) discard;
+        gl_FragColor = vec4(col, alpha);
       }`,
     transparent: true,
+    blending: THREE.NormalBlending,
     depthWrite: false,
+    side: THREE.DoubleSide,
   });
-  const lines = new THREE.LineSegments(geo, mat);
-  lines.frustumCulled = false;
-  lines.renderOrder = 7;
-  return lines;
+  const mesh = new THREE.InstancedMesh(quadGeo, mat, count);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = 7;
+  return mesh;
 }
 
 export default function Weather() {
   const quality = useQuality();
-  const count = quality.sceneryDensity >= 1 ? 9000 : quality.sceneryDensity >= 0.7 ? 6000 : 3200;
+  const count = quality.sceneryDensity >= 1 ? 4000 : quality.sceneryDensity >= 0.7 ? 2800 : 1600;
   const rain = useMemo(() => makeRain(count), [count]);
   const camera = useThree((s) => s.camera);
   const st = useRef({ last: new THREE.Vector3(), vel: new THREE.Vector3(), nextStrike: 8, strike: -1, flashes: 0 });
@@ -109,7 +137,7 @@ export default function Weather() {
   useEffect(
     () =>
       onEnvironmentChange((env) => {
-        rain.material.uniforms.uColor.value.copy(env.night > 0.5 ? RAIN_NIGHT : RAIN_DAY);
+        rain.material.uniforms.uDayFactor.value = Math.max(0, Math.min(1, 1 - env.night));
       }),
     [rain],
   );
@@ -127,17 +155,32 @@ export default function Weather() {
     const dt = Math.min(delta, 0.1);
     const u = rain.material.uniforms;
     u.uTime.value = state.clock.elapsedTime;
-    u.uCam.value.copy(camera.position);
+    u.uCameraPos.value.copy(camera.position);
     // camera velocity, smoothed (cab: the train's speed)
     if (dt > 0) {
       const v = s.last.sub(camera.position).multiplyScalar(-1 / dt);
       if (v.lengthSq() < 80 * 80) s.vel.lerp(v, 0.2);
     }
     s.last.copy(camera.position);
-    u.uVel.value.copy(s.vel);
+    u.uTrainVelocity.value.copy(s.vel);
     u.uAmount.value = amount;
+    u.uDayFactor.value = Math.max(0, Math.min(1, 1 - (envState.night ?? 0)));
     const mode = game.cameraMode;
-    u.uInner.value = mode === 'cab' || mode === 'interior' ? 4.2 : 0.5;
+    u.uInner.value = mode === 'cab' || mode === 'interior' ? 2.4 : 1.2;
+
+    // Headlight cone illumination for night/monsoon rain
+    const loco = sceneRefs.locomotive;
+    if (loco && (envState.night ?? 0) > 0.15) {
+      loco.getWorldPosition(_hlPos);
+      _hlDir.set(0, -0.04, 1).applyQuaternion(loco.quaternion).normalize();
+      _hlPos.addScaledVector(_hlDir, 10.5);
+      _hlPos.y += 2.6;
+      u.uHeadlightPos.value.copy(_hlPos);
+      u.uHeadlightDir.value.copy(_hlDir);
+      u.uHeadlightIntensity.value = (game.train?.headlight === 'off' ? 0.15 : 1.15) * (0.4 + 0.6 * (envState.night ?? 0));
+    } else {
+      u.uHeadlightIntensity.value = 0;
+    }
 
     // Lightning: a bright double flash, then thunder a few seconds later
     if (game.screen !== 'playing') return;

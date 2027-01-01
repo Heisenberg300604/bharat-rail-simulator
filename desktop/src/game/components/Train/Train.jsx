@@ -922,11 +922,13 @@ export default function Train() {
             hinge: spec.interiorFile ? [0, 0, 0] : [dc.box.min.x, 0, MODEL_LAYOUTS[spec.file.startsWith('icf') ? 'icf' : 'lhb'].hinge === 'outer' ? dc.box.min.z : dc.box.max.z],
             doorX: dc.doorX,
           };
-          // the detailed body casts no shadow; an invisible coach-sized box casts it (last part)
+          // the detailed body casts no shadow; an invisible coach-sized box tucked inside the shell
+          // casts the ground shadow without self-shadowing a boxy slab onto the curved roof
           const box = new THREE.Box3();
           m.parts.forEach((p) => box.union(p.geometry.boundingBox));
-          const shadowBox = new THREE.BoxGeometry(box.max.x - box.min.x - 1.2, box.max.y - 1.0, Math.min(box.max.z - box.min.z, 3.3) * 0.97);
-          shadowBox.translate((box.max.x + box.min.x) / 2, (box.max.y + 0.95) / 2, 0);
+          const sH = Math.max(1.2, box.max.y - 1.55);
+          const shadowBox = new THREE.BoxGeometry(box.max.x - box.min.x - 1.4, sH, Math.min(box.max.z - box.min.z, 3.3) * 0.86);
+          shadowBox.translate((box.max.x + box.min.x) / 2, 0.95 + sH / 2, 0);
           disposables.push(shadowBox);
           const shadowOnly = { geometry: shadowBox, material: SHADOW_ONLY_MAT, shadowOnly: true };
           let clearcoatParts = null;
@@ -2108,6 +2110,7 @@ export default function Train() {
         vcd: game.vcd,
         headlight: game.headlight,
         cabLight: game.cabLight,
+        wipers: game.wipers,
         cabControls: game.cabControls,
         horn: game.input.horn,
         env: envState,

@@ -189,3 +189,34 @@ export async function installGameUpdate(_update, onProgress) {
     unlisten?.();
   }
 }
+
+/**
+ * Bakes a chunk-boundary RGBA8 grass heatmap in Rust off the UI thread.
+ * Receives raw binary bytes (`tauri::ipc::Response`) as an ArrayBuffer with zero JSON parsing.
+ */
+export async function bakeChunkGrassHeatmap(origin, sizeM, res, tracks, dryBias = 0.25) {
+  if (!isTauri()) return null;
+  const buf = await invoke('bake_chunk_grass_heatmap', {
+    origin,
+    sizeM,
+    res,
+    tracks,
+    dryBias,
+  });
+  return buf ? new Uint8Array(buf) : null;
+}
+
+/** Opens an external http(s) URL in the OS default browser (reliable in Tauri WebView2). */
+export async function openExternalUrl(url) {
+  if (!url) return false;
+  if (!isTauri()) {
+    window.open(url, '_blank', 'noopener,noreferrer');
+    return true;
+  }
+  try {
+    await invoke('open_external_url', { url });
+    return true;
+  } catch {
+    return false;
+  }
+}
