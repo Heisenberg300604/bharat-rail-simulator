@@ -63,7 +63,7 @@ export function createElectricSparksSystem({ maxSparks = DEFAULT_MAX_SPARKS, ena
         vColor = aColor;
         vFade = aFade;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = aFade > 0.001 ? clamp(uScale * aSize / max(-mvPosition.z, 0.5), 1.5, 22.0) : 0.0;
+        gl_PointSize = aFade > 0.001 ? clamp(uScale * aSize / max(-mvPosition.z, 0.5), 2.2, 16.0) : 0.0;
         gl_Position = projectionMatrix * mvPosition;
         #include <logdepthbuf_vertex>
         #include <fog_vertex>
@@ -77,9 +77,11 @@ export function createElectricSparksSystem({ maxSparks = DEFAULT_MAX_SPARKS, ena
         vec2 c = gl_PointCoord - 0.5;
         float r2 = dot(c, c) * 4.0;
         if (r2 > 1.0) discard;
-        float core = pow(1.0 - r2, 1.8);
+        float core = pow(1.0 - r2, 2.2);
+        float hot = pow(1.0 - r2, 6.0);
+        vec3 sparkRgb = mix(vColor, vec3(1.0, 0.72, 0.45), hot * 0.65);
         #include <logdepthbuf_fragment>
-        gl_FragColor = vec4(vColor * (1.2 + core * 1.4), core * vFade);
+        gl_FragColor = vec4(sparkRgb * (2.0 + core * 2.4), clamp(core * vFade * 1.5, 0.0, 1.0));
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
@@ -171,22 +173,23 @@ export function createElectricSparksSystem({ maxSparks = DEFAULT_MAX_SPARKS, ena
         );
       }
     },
-    /** Emit warm orange-gold steel wheel-rail spark during heavy/emergency braking. */
-    emitWheelSpark(x, y, z, backDirX, backDirZ, speedMps) {
-      const drag = speedMps * (0.42 + Math.random() * 0.35);
-      const side = (Math.random() - 0.5) * 1.4;
+    /** Emit fine, sharp red-hot steel sparks fanning outward from the wheel/rail tread. */
+    emitWheelSpark(x, y, z, outX, outZ, backDirX, backDirZ, speedMps, intensity = 1) {
+      const outward = (3.2 + Math.random() * 4.6) * (0.75 + intensity * 0.4);
+      const backDrift = speedMps * (0.04 + Math.random() * 0.14);
+      const hot = Math.random(); // 0 = deep crimson-red, 1 = fiery red-orange
       spawn(
-        x + (Math.random() - 0.5) * 0.15,
-        y,
-        z + (Math.random() - 0.5) * 0.15,
-        backDirX * drag + side,
-        0.5 + Math.random() * 1.9,
-        backDirZ * drag + side,
+        x + outX * 0.08 + (Math.random() - 0.5) * 0.12,
+        y + (Math.random() - 0.4) * 0.06,
+        z + outZ * 0.08 + (Math.random() - 0.5) * 0.12,
+        outX * outward + backDirX * backDrift,
+        0.9 + Math.random() * (2.2 + intensity * 0.9),
+        outZ * outward + backDirZ * backDrift,
         1.0,
-        0.52 + Math.random() * 0.3,
-        0.14 + Math.random() * 0.12,
-        0.1 + Math.random() * 0.09,
-        0.18 + Math.random() * 0.22,
+        0.06 + hot * 0.16,
+        0.01 + hot * 0.025,
+        0.13 + Math.random() * 0.08 * (0.8 + intensity * 0.3),
+        0.20 + Math.random() * 0.16,
       );
     },
     step(dt, viewportHeightPx, night = 0) {

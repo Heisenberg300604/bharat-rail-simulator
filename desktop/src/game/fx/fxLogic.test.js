@@ -48,6 +48,9 @@ test('pantograph arc & wheel spark helpers scale realistically', () => {
   assert.equal(wheelSparkRate({ speedMps: 5, emergency: true }), 0);
   assert.equal(wheelSparkRate({ speedMps: 25, emergency: false, brakeHandle: 0.4 }), 0);
   assert.ok(wheelSparkRate({ speedMps: 25, emergency: true }) > wheelSparkRate({ speedMps: 25, brakeHandle: 0.8 }));
+  assert.ok(wheelSparkRate({ speedMps: 20, throttle: 0.9, grade: 0.015 }) > wheelSparkRate({ speedMps: 20, throttle: 0.9, grade: 0 }));
+  assert.ok(wheelSparkRate({ speedMps: 20, brakeHandle: 0.65, grade: -0.015 }) > 0);
+  assert.equal(wheelSparkRate({ speedMps: 20, brakeHandle: 0.65, grade: 0 }), 0);
   assert.equal(brakeReleaseSmokeIntensity({ brakeReleasing: true, bc: 0, prevBc: 0, bp: 5, dt: 0.016 }), 0);
   assert.equal(brakeReleaseSmokeIntensity({ brakeReleasing: false, bc: 2.5, prevBc: 2.5, bp: 3.6, dt: 0.016 }), 0);
   assert.ok(brakeReleaseSmokeIntensity({ brakeReleasing: true, bc: 2.5, prevBc: 2.5, bp: 3.6, dt: 0.016 }) > 0.3);

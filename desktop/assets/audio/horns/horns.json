@@ -51,6 +51,16 @@
       "source": "https://freesound.org/people/arundasstp/sounds/403930/",
       "licence": "CC BY 4.0",
       "gain": 1.5
+    },
+    {
+      "id": "passing-train-493986",
+      "file": "Passing horn - train-493986.mp3",
+      "label": "Passing train horn (added)",
+      "kind": "distant",
+      "bakedDoppler": true,
+      "source": "local asset",
+      "licence": "local",
+      "gain": 1.6
     }
   ]
 }

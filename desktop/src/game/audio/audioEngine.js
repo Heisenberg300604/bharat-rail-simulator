@@ -94,10 +94,10 @@ const RAIL_TOP = 0.66;
 // Perspective balance: train = rolling + joints, loco = loco machinery,
 // amb = outdoor ambience; lp = low-pass cutoff (muffling by walls/glass).
 const PERSPECTIVE = {
-  cab: { train: 0.62, trainLp: 4200, loco: 1.0, locoLp: 9000, amb: 0.5, ambLp: 3800, wind: 0.45, roof: 0.8 },
-  interiorAc: { train: 0.85, trainLp: 1700, loco: 0.1, locoLp: 900, amb: 0.22, ambLp: 1500, wind: 0.06, roof: 0.6 },
-  interiorOpen: { train: 1.05, trainLp: 5200, loco: 0.16, locoLp: 1600, amb: 0.85, ambLp: 9000, wind: 0.75, roof: 0.45 },
-  exterior: { train: 1.0, trainLp: 16000, loco: 0.85, locoLp: 16000, amb: 1.0, ambLp: 18000, wind: 0.35, roof: 0 },
+  cab: { train: 0.65, trainLp: 6500, loco: 1.0, locoLp: 13000, amb: 0.62, ambLp: 8500, wind: 0.45, roof: 0.8 },
+  interiorAc: { train: 0.92, trainLp: 7200, loco: 0.42, locoLp: 6500, amb: 0.72, ambLp: 7800, wind: 0.18, roof: 0.65 },
+  interiorOpen: { train: 1.08, trainLp: 11000, loco: 0.48, locoLp: 8500, amb: 0.95, ambLp: 12000, wind: 0.75, roof: 0.45 },
+  exterior: { train: 1.0, trainLp: 16000, loco: 0.88, locoLp: 16000, amb: 1.0, ambLp: 18000, wind: 0.35, roof: 0 },
 };
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -270,6 +270,36 @@ class AudioEngine {
     this.trainBus = bus(16000);
     this.locoBus = bus(16000);
     this.ambBus = bus(18000);
+    // Stereo spatial panners for player loco/horn and passing AI trains
+    if (ctx.createStereoPanner) {
+      this.locoPan = ctx.createStereoPanner();
+      this.locoPan.pan.value = 0;
+      this.locoBus.filter.disconnect(this.master);
+      this.locoBus.filter.connect(this.locoPan).connect(this.master);
+
+      this.hornBus = ctx.createGain();
+      this.hornBus.gain.value = 1;
+      this.hornBus.connect(this.locoPan);
+
+      this.aiPassPan = ctx.createStereoPanner();
+      this.aiPassPan.pan.value = 0;
+      this.aiPassPan.connect(this.ambBus.in);
+
+      // Dedicated distance-attenuated gain for AI one-shots (horns & pass-by recordings)
+      // so sounds fade out smoothly as soon as a passing train moves away or leaves sight.
+      this.aiPassOneShotGain = ctx.createGain();
+      this.aiPassOneShotGain.gain.value = 1;
+      this.aiPassOneShotGain.connect(this.aiPassPan);
+    } else {
+      this.locoPan = null;
+      this.hornBus = ctx.createGain();
+      this.hornBus.gain.value = 1;
+      this.hornBus.connect(this.master);
+      this.aiPassPan = null;
+      this.aiPassOneShotGain = ctx.createGain();
+      this.aiPassOneShotGain.gain.value = 1;
+      this.aiPassOneShotGain.connect(this.ambBus.in);
+    }
     this.roofBus = ctx.createGain();
     this.roofBus.connect(this.master);
     // Tunnel echo: the train and loco buses feed a short slap-back delay
@@ -755,6 +785,7 @@ class AudioEngine {
     // pass-by recordings and distant horns: an opposing train within 4 km (it starts
     // running only ≥ 2.5 km from the train, so there are always tens of seconds to spare)
     if (!asked.has('aiPass') && (this.aiTrainNear(env.aiTrains, front, L.s, 4000) || this.aiTrainNear(env.extraAi, front, L.s, 4000))) this.loadOnDemand('aiPass');
+    if (!asked.has('interiorRide') && env.cameraMode === 'interior') this.loadOnDemand('interiorRide');
   }
 
   /**
@@ -1058,20 +1089,29 @@ class AudioEngine {
    */
   hornStart(now) {
     if (this.hornVoice) this.hornStop(now);
-    // inside the coach: the real recording of a loco horn heard from a coach
-    if (this.perspectiveKey.startsWith('interior') && this.buffers.hornOnboard) {
+    const inCoach = this.perspectiveKey.startsWith('interior');
+    const hornDest = this.hornBus ?? this.locoPan ?? this.master;
+    // Route all horns through hornBus so Camera 5 (orbit) and Camera 2 (interior)
+    // hear loud, crisp horns with realistic long-range falloff instead of locoBus attenuation.
+    if (inCoach && this.buffers.hornOnboard) {
       const buf = this.buffers.hornOnboard;
-      this.hornVoice = this.startHornVoice({ buf, loopStart: Math.min(1.2, buf.duration * 0.2), loopEnd: Math.max(1.7, buf.duration - 1.0), releaseS: 0 }, MIX.horn * 1.4, this.master, now);
+      this.hornVoice = this.startHornVoice(
+        { buf, loopStart: Math.min(1.2, buf.duration * 0.2), loopEnd: Math.max(1.7, buf.duration - 1.0), releaseS: 0 },
+        MIX.horn * 1.9,
+        hornDest,
+        now,
+      );
       return;
     }
     const h = this.hornRecording();
     if (!h) {
-      this.hornSynth().gain.setTargetAtTime(MIX.hornSynth, now, 0.03);
+      this.hornSynth().gain.setTargetAtTime(MIX.hornSynth * (inCoach ? 1.4 : 1), now, 0.03);
       return;
     }
     this.dropHornSynth();
-    // per-horn loudness trim from horns.json ("gain", default 1)
-    this.hornVoice = this.startHornVoice(h, MIX.horn * (Number(h.gain) || 1), this.locoBus.in, now);
+    const baseLevel = MIX.horn * (Number(h.gain) || 1);
+    const level = inCoach ? baseLevel * 1.15 : baseLevel;
+    this.hornVoice = this.startHornVoice(h, level, hornDest, now);
   }
 
   startHornVoice(h, level, dest, now) {
@@ -1120,15 +1160,17 @@ class AudioEngine {
   /** Another train's horn: a distant recording when available. */
   playAiHorn(level = 0.65) {
     if (!this.ready) return;
+    if (this.aiNearDist === undefined || this.aiNearDist > 420) return; // don't trigger horn for distant/passed trains
     const now = this.ctx.currentTime;
     if (now - this.lastAiHornTime < 10) return;
     if (now < (this.aiHornQuietUntil ?? 0)) return; // the pass-by recording already has a horn
     this.lastAiHornTime = now;
     const distant = Object.values(this.horns).filter((h) => h.kind === 'distant');
+    const dest = this.aiPassOneShotGain ?? this.aiPassPan ?? this.ambBus.in;
     if (distant.length) {
       const h = distant[Math.floor(Math.random() * distant.length)];
       // a recording made as a train passed already carries its own Doppler: don't shift it again
-      const src = this.playOneShot(h.buf, level * 1.2 * (Number(h.gain) || 1), this.ambBus.in, { rate: h.bakedDoppler ? 1 : (this.aiHornRate ?? 1) });
+      const src = this.playOneShot(h.buf, level * 1.2 * (Number(h.gain) || 1), dest, { rate: h.bakedDoppler ? 1 : (this.aiHornRate ?? 1) });
       this.aiHornSrc = h.bakedDoppler ? null : src;
       return;
     }
@@ -1144,7 +1186,7 @@ class AudioEngine {
     g.gain.linearRampToValueAtTime(level, now + 0.08);
     g.gain.setValueAtTime(level, now + 1.2);
     g.gain.linearRampToValueAtTime(0, now + 1.8);
-    src.connect(g).connect(this.ambBus.in);
+    src.connect(g).connect(dest);
     src.start(now);
     src.stop(now + 1.9);
     this.countVoice(src);
@@ -1214,7 +1256,7 @@ class AudioEngine {
     // "containsHorn"); then the separate AI horn stays quiet for this pass, or the
     // player hears two horns. (The fallback train-passby-india.mp3 has no horn.)
     if (pick?.containsHorn) this.aiHornQuietUntil = now + buf.duration;
-    this.playOneShot(buf, MIX.passby * level, this.ambBus.in);
+    this.playOneShot(buf, MIX.passby * level, this.aiPassOneShotGain ?? this.aiPassPan ?? this.ambBus.in);
   }
 
   playAnnouncement() {
@@ -1477,6 +1519,8 @@ class AudioEngine {
     const dLoco = L.ext ? Math.hypot(L.s - (front - 10), pLat, L.h - 3) : 0;
     const trainAtten = L.ext ? 1 / (1 + dTrain / 22) : 1;
     const locoAtten = L.ext ? 1 / (1 + dLoco / 14) : 1;
+    // Real locomotive air horns carry far: gentle falloff in Orbit (Camera 5) & Trackside
+    const hornAtten = L.ext ? 1 / (1 + dLoco / 180) : 1;
 
     // smooth perspective changes
     if (pKey !== this.perspectiveKey) this.perspectiveKey = pKey;
@@ -1487,6 +1531,19 @@ class AudioEngine {
     setT(this.trainBus.filter.frequency, L.ext ? P.trainLp / (1 + dTrain / 400) : P.trainLp, now, k);
     setT(this.locoBus.gain.gain, P.loco * locoAtten, now, k);
     setT(this.locoBus.filter.frequency, P.locoLp, now, k);
+    if (this.hornBus) setT(this.hornBus.gain, hornAtten, now, k);
+    if (this.locoPan) {
+      const lPan = L.ext && env.route && env.camera ? this.panFor(env.route, env.camera, front - 10, env.playerLat ?? 0) : 0;
+      setT(this.locoPan.pan, lPan, now, 0.06);
+    }
+    // New interior ride ambience (train_ride_inside-19373.mp3), active only in Camera 5
+    if (this.buffers.interiorRide) {
+      if (!this.interiorRideVoice) {
+        this.interiorRideVoice = this.loopVoice(this.buffers.interiorRide, this.trainBus.in, { filter: 'lowpass', freq: 9000 });
+      }
+      const inRideLevel = pKey.startsWith('interior') ? MIX.interiorRide * smoothstep(0.5, 8, v) : 0;
+      this.fadeVoice(this.interiorRideVoice, inRideLevel, now, 0.35);
+    }
     setT(this.ambBus.gain.gain, P.amb * (1 - 0.88 * encl), now, k);
     setT(this.ambBus.filter.frequency, P.ambLp, now, k);
     setT(this.roofBus.gain, P.roof, now, k);
@@ -1660,15 +1717,22 @@ class AudioEngine {
     }
     if (!this.aiRoll) {
       const bed = this.rail.rollExt[Math.floor(this.rail.rollExt.length / 2)];
-      this.aiRoll = bed ? this.loopVoice(bed.buffer, this.ambBus.in, { filter: 'lowpass', freq: 3000 }) : this.loopVoice(this.brown, this.ambBus.in, { filter: 'lowpass', freq: 380 });
+      const aiDest = this.aiPassPan ?? this.ambBus.in;
+      this.aiRoll = bed ? this.loopVoice(bed.buffer, aiDest, { filter: 'lowpass', freq: 9000 }) : this.loopVoice(this.brown, aiDest, { filter: 'lowpass', freq: 480 });
       this.aiRoll.recordedKmh = bed?.speed ?? 80;
       this.aiRoll.synthetic = !bed;
     }
     if (!best || bestD > 700) {
+      this.aiNearDist = Infinity;
       this.fadeVoice(this.aiRoll, 0, now, 0.4); // sleeps once silent
+      if (this.aiPassOneShotGain) setT(this.aiPassOneShotGain.gain, 0, now, 0.25);
       this.aiHornRate = 1;
       return;
     }
+    this.aiNearDist = bestD;
+    // Fade out AI horns & pass-by one-shots quickly once the train recedes past the camera
+    const oneShotAtten = (1 - smoothstep(140, 480, bestD)) / (1 + bestD / 140);
+    if (this.aiPassOneShotGain) setT(this.aiPassOneShotGain.gain, oneShotAtten, now, 0.12);
     const lis = this.worldAt(route, L.s, L.lat, (this._dl ??= {}));
     const still = env.cameraMode === 'trackside';
     const lisVel = (this._lv ??= { x: 0, z: 0 });
@@ -1688,7 +1752,14 @@ class AudioEngine {
     this.aiHornRate = dopplerFactor(loco, vel, lis, lisVel);
     if (this.aiHornSrc) setT(this.aiHornSrc.playbackRate, this.aiHornRate, now, 0.03, REL_PITCH);
     const rate = clamp((best.speed * 3.6) / this.aiRoll.recordedKmh, 0.6, 1.4) * doppler;
-    const level = (MIX.aiRoll ?? 0.55) * clamp(best.speed / 25, 0, 1.2) / (1 + bestD / 30) * (L.ext ? 1 : 0.55) * (1 - (env.enclosure ?? 0) * 0.7);
+    // Live stereo pan so passing trains sweep realistically left <-> center <-> right
+    let panVal = bLat < L.lat ? -0.75 : 0.75;
+    if (env.camera && route) {
+      panVal = this.panFor(route, env.camera, bestS, bLat);
+    }
+    this.aiPanVal = panVal;
+    if (this.aiPassPan) setT(this.aiPassPan.pan, panVal, now, 0.04);
+    const level = (MIX.aiRoll ?? 0.65) * clamp(best.speed / 25, 0, 1.2) / (1 + bestD / 30) * (L.ext ? 1 : 0.85) * (1 - (env.enclosure ?? 0) * 0.55);
     this.fadeVoice(this.aiRoll, level, now, 0.08, rate); // (restarts at `rate` if it was asleep)
     if (this.aiRoll.src) setT(this.aiRoll.src.playbackRate, rate, now, 0.05, REL_PITCH);
   }
@@ -1854,15 +1925,17 @@ class AudioEngine {
     return out;
   }
 
-  /** −1 (left) … +1 (right) for a point on the line, as heard by the camera. */
-  panFor(route, camera, s) {
+  /** −1 (left) … +1 (right) for a point (s, lat) on or beside the line, as heard by the camera. */
+  panFor(route, camera, s, lat = 0) {
     const p = this._pp ?? (this._pp = {});
     route.sample(s, p);
     const e = camera.matrixWorld.elements; // column 0 = camera right vector
-    const dx = p.x - camera.position.x;
-    const dz = p.z - camera.position.z;
+    const wx = p.x + p.lx * lat;
+    const wz = p.z + p.lz * lat;
+    const dx = wx - camera.position.x;
+    const dz = wz - camera.position.z;
     const dist = Math.hypot(dx, dz) || 1;
-    return clamp(((dx * e[0] + dz * e[2]) / dist) * 0.85, -0.85, 0.85);
+    return clamp(((dx * e[0] + dz * e[2]) / dist) * 0.9, -0.9, 0.9);
   }
 }
 
