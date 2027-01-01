@@ -57,6 +57,11 @@ export const HUB_LATLON = {
   HIJ: [22.32, 87.3],
   IGP: [19.7, 73.56],
   BWT: [12.99, 78.18],
+  ROHA: [18.45, 73.12],
+  RN: [17.0, 73.36],
+  MAO: [15.27, 73.97],
+  BTJL: [13.99, 74.57],
+  MAJN: [12.87, 74.88],
 };
 
 /** Hand nudges (map units) where projected hubs would sit on top of each other. */
@@ -72,7 +77,7 @@ export const INDIA_VIEWBOX = { x: -55, y: -340, w: 1350, h: 1390 };
 export const NETWORK_VIEWBOX = { x: 20, y: -20, w: 920, h: 830 };
 
 /** Hubs whose label sits to the LEFT of the dot (so it doesn't cover a neighbour or leave the map). */
-export const LABEL_LEFT = new Set(['SBC', 'MMCT', 'CSMT', 'KGP', 'HIJ', 'ET', 'BPL']);
+export const LABEL_LEFT = new Set(['SBC', 'MMCT', 'CSMT', 'KGP', 'HIJ', 'ET', 'BPL', 'ROHA', 'RN', 'MAO', 'BTJL', 'MAJN']);
 
 /** Project geographic [lat, lon] into the SVG map plane. */
 export function projectLatLon(lat, lon) {

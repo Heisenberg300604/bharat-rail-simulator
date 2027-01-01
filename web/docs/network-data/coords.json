@@ -1,0 +1,327 @@
+{
+ "about": "FB6 (docs/FEEDBACK_PLAN_2026-12.md): station coordinates for sunrise/sunset. Fetched 2026-12-24 from Wikidata: the item whose 'Indian Railways station code' (P5696) is the code, its 'coordinate location' (P625). Jhansi (VGLJ) is listed on Wikidata under its former code JHS. Rounded to 5 decimals (about 1 m). The Konkan Railway hubs (ROHA, RN, MAO, BTJL, MAJN) were added 2026-12-25 the same way.",
+ "sources": [
+  {
+   "id": "C1",
+   "title": "Wikidata Query Service: P5696 (Indian Railways station code) \u2192 P625 (coordinate location)",
+   "url": "https://query.wikidata.org/"
+  },
+  {
+   "id": "C2",
+   "title": "Wikidata property P5696, Indian Railways station code",
+   "url": "https://www.wikidata.org/wiki/Property:P5696"
+  }
+ ],
+ "stations": {
+  "ADRA": {
+   "wikidata": "Q4684675",
+   "lat": 23.49599,
+   "lon": 86.67467
+  },
+  "AGC": {
+   "wikidata": "Q3634740",
+   "lat": 27.15799,
+   "lon": 77.99015
+  },
+  "ASN": {
+   "wikidata": "Q4803546",
+   "lat": 23.69131,
+   "lon": 86.97479
+  },
+  "BBS": {
+   "wikidata": "Q4902094",
+   "lat": 20.26539,
+   "lon": 85.8426
+  },
+  "BDC": {
+   "wikidata": "Q4854508",
+   "lat": 22.92362,
+   "lon": 88.37833
+  },
+  "BLS": {
+   "wikidata": "Q4850112",
+   "lat": 21.50052,
+   "lon": 86.91958
+  },
+  "BPL": {
+   "wikidata": "Q4902004",
+   "lat": 23.26688,
+   "lon": 77.41314
+  },
+  "BPQ": {
+   "wikidata": "Q16869005",
+   "lat": 19.84902,
+   "lon": 79.34859
+  },
+  "BRC": {
+   "wikidata": "Q1849924",
+   "lat": 22.31076,
+   "lon": 73.18107
+  },
+  "BSL": {
+   "wikidata": "Q15198991",
+   "lat": 21.04728,
+   "lon": 75.78867
+  },
+  "BSP": {
+   "wikidata": "Q4907566",
+   "lat": 22.05747,
+   "lon": 82.16759
+  },
+  "BTJL": {
+   "wikidata": "Q25549324",
+   "lat": 13.9894,
+   "lon": 74.5657
+  },
+  "BWT": {
+   "wikidata": "Q17049573",
+   "lat": 12.98481,
+   "lon": 78.17819
+  },
+  "BZA": {
+   "wikidata": "Q7929306",
+   "lat": 16.51826,
+   "lon": 80.61865
+  },
+  "CNB": {
+   "wikidata": "Q3633977",
+   "lat": 26.45424,
+   "lon": 80.35097
+  },
+  "CSMT": {
+   "wikidata": "Q235884",
+   "lat": 18.9398,
+   "lon": 72.8355
+  },
+  "CTC": {
+   "wikidata": "Q5196924",
+   "lat": 20.46659,
+   "lon": 85.90156
+  },
+  "DDU": {
+   "wikidata": "Q6932166",
+   "lat": 25.27815,
+   "lon": 83.11925
+  },
+  "DHN": {
+   "wikidata": "Q5268929",
+   "lat": 23.79097,
+   "lon": 86.42896
+  },
+  "ET": {
+   "wikidata": "Q6094085",
+   "lat": 22.608,
+   "lon": 77.767
+  },
+  "GAYA": {
+   "wikidata": "Q5528694",
+   "lat": 24.80398,
+   "lon": 84.99929
+  },
+  "GDR": {
+   "wikidata": "Q5614706",
+   "lat": 14.14823,
+   "lon": 79.84512
+  },
+  "GMO": {
+   "wikidata": "Q15261804",
+   "lat": 23.87311,
+   "lon": 86.14823
+  },
+  "GTL": {
+   "wikidata": "Q16891974",
+   "lat": 15.17556,
+   "lon": 77.36661
+  },
+  "GZB": {
+   "wikidata": "Q12423514",
+   "lat": 28.6497,
+   "lon": 77.4311
+  },
+  "HIJ": {
+   "wikidata": "Q60089481",
+   "lat": 22.31992,
+   "lon": 87.32017
+  },
+  "HWH": {
+   "wikidata": "Q986105",
+   "lat": 22.58287,
+   "lon": 88.34281
+  },
+  "IGP": {
+   "wikidata": "Q15227969",
+   "lat": 19.69405,
+   "lon": 73.56238
+  },
+  "JSG": {
+   "wikidata": "Q6190989",
+   "lat": 21.86227,
+   "lon": 84.01743
+  },
+  "JTJ": {
+   "wikidata": "Q15229704",
+   "lat": 12.56085,
+   "lon": 78.57782
+  },
+  "KGP": {
+   "wikidata": "Q17064932",
+   "lat": 22.3399,
+   "lon": 87.3249
+  },
+  "KJT": {
+   "wikidata": "Q6371235",
+   "lat": 18.91116,
+   "lon": 73.32069
+  },
+  "KOTA": {
+   "wikidata": "Q15239946",
+   "lat": 25.22355,
+   "lon": 75.8805
+  },
+  "KPD": {
+   "wikidata": "Q4801373",
+   "lat": 12.97273,
+   "lon": 79.13534
+  },
+  "KYN": {
+   "wikidata": "Q6354881",
+   "lat": 19.23472,
+   "lon": 73.12974
+  },
+  "KZJ": {
+   "wikidata": "Q16893224",
+   "lat": 17.97421,
+   "lon": 79.51103
+  },
+  "LNL": {
+   "wikidata": "Q6669650",
+   "lat": 18.74888,
+   "lon": 73.40766
+  },
+  "MAJN": {
+   "wikidata": "Q16894563",
+   "lat": 12.86619,
+   "lon": 74.88006
+  },
+  "MAO": {
+   "wikidata": "Q12444973",
+   "lat": 15.26791,
+   "lon": 73.97072
+  },
+  "MAS": {
+   "wikidata": "Q257382",
+   "lat": 13.08476,
+   "lon": 80.27486
+  },
+  "MMCT": {
+   "wikidata": "Q3539796",
+   "lat": 18.97067,
+   "lon": 72.81938
+  },
+  "MMM": {
+   "wikidata": "Q63355261",
+   "lat": 9.28052,
+   "lon": 79.15735
+  },
+  "MMR": {
+   "wikidata": "Q15245124",
+   "lat": 20.24989,
+   "lon": 74.4383
+  },
+  "MTJ": {
+   "wikidata": "Q15251338",
+   "lat": 27.48015,
+   "lon": 77.67312
+  },
+  "NDLS": {
+   "wikidata": "Q2742296",
+   "lat": 28.64231,
+   "lon": 77.22
+  },
+  "NGP": {
+   "wikidata": "Q6959021",
+   "lat": 21.1534,
+   "lon": 79.0889
+  },
+  "PRYJ": {
+   "wikidata": "Q12415809",
+   "lat": 25.44624,
+   "lon": 81.82882
+  },
+  "PUNE": {
+   "wikidata": "Q3632576",
+   "lat": 18.52938,
+   "lon": 73.87309
+  },
+  "R": {
+   "wikidata": "Q7285050",
+   "lat": 21.25646,
+   "lon": 81.62933
+  },
+  "RMM": {
+   "wikidata": "Q15271615",
+   "lat": 9.28097,
+   "lon": 79.30679
+  },
+  "RN": {
+   "wikidata": "Q19983994",
+   "lat": 17.00279,
+   "lon": 73.35694
+  },
+  "ROHA": {
+   "wikidata": "Q15272988",
+   "lat": 18.44649,
+   "lon": 73.12358
+  },
+  "RTM": {
+   "wikidata": "Q7295818",
+   "lat": 23.34038,
+   "lon": 75.05083
+  },
+  "RU": {
+   "wikidata": "Q18394026",
+   "lat": 13.63626,
+   "lon": 79.50629
+  },
+  "SBC": {
+   "wikidata": "Q3633970",
+   "lat": 12.9776,
+   "lon": 77.56808
+  },
+  "ST": {
+   "wikidata": "Q1851275",
+   "lat": 21.20657,
+   "lon": 72.84079
+  },
+  "SUR": {
+   "wikidata": "Q17090892",
+   "lat": 17.6645,
+   "lon": 75.8934
+  },
+  "TATA": {
+   "wikidata": "Q7687859",
+   "lat": 22.76895,
+   "lon": 86.20056
+  },
+  "THVM": {
+   "wikidata": "Q24885669",
+   "lat": 15.62955,
+   "lon": 73.8761
+  },
+  "VGLJ": {
+   "wikidata": "Q15229554",
+   "lat": 25.44358,
+   "lon": 78.55299
+  },
+  "VSKP": {
+   "wikidata": "Q7935582",
+   "lat": 17.72159,
+   "lon": 83.28951
+  },
+  "WADI": {
+   "wikidata": "Q16902844",
+   "lat": 17.05431,
+   "lon": 76.99155
+  }
+ }
+}

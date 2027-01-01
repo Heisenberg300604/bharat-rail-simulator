@@ -84,3 +84,29 @@ test('nextSignal reports the signal ahead and its distance', () => {
   const n = nextSignal(st, 1000);
   assert.ok(n && n.s > 1000 && Math.abs(n.distance - (n.s - 1000)) < 1e-9);
 });
+
+test('FB7: the signal before a diversion shows at most caution with its route indicator; the one before, attention', () => {
+  const r = routes['ndls-gzb'];
+  const st = createSignalling(r, { holdChance: 0 });
+  // a reception at Ghaziabad: crossover at 6800 (between the up signals)
+  const xo = 6800;
+  updateSignalling(st, { front: 500, speed: 20, dt: 0.1, stopIndex: 0, dwellDone: false, rightAway: [0], aiSpans: [], diverge: [{ s: xo, dir: -1 }] });
+  const i = st.up.findLastIndex((s) => s.s <= xo);
+  assert.equal(st.up[i].aspect, ASPECT.YELLOW);
+  assert.equal(st.up[i].indicator, -1);
+  assert.equal(st.up[i - 1].aspect, ASPECT.YY);
+  assert.ok(!st.up[i - 1].indicator);
+  // without the diversion nothing changes, and the indicator goes dark
+  updateSignalling(st, { front: 500, speed: 20, dt: 0.1, stopIndex: 0, dwellDone: false, rightAway: [0], aiSpans: [] });
+  assert.equal(st.up[i].indicator, 0);
+  // leaving from a loop: the origin starter shows caution + indicator; held at danger (an oncoming train over the crossover), dark
+  const st2 = createSignalling(r, { holdChance: 0 });
+  const ctx = { front: 100, speed: 0, dt: 0.1, stopIndex: 0, dwellDone: false, rightAway: [], aiSpans: [], diverge: [{ s: 850, dir: 1 }] };
+  updateSignalling(st2, ctx);
+  const starter = st2.up.find((s) => s.kind === 'starter' && s.stationId === 'ndls');
+  assert.equal(starter.aspect, ASPECT.YELLOW);
+  assert.equal(starter.indicator, 1);
+  updateSignalling(st2, { ...ctx, aheadSpans: [[850, 980]] });
+  assert.equal(starter.aspect, ASPECT.RED);
+  assert.equal(starter.indicator, 0);
+});

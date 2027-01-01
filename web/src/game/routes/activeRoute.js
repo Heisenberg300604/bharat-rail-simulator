@@ -33,6 +33,7 @@ export let AI_TRAINS;
 /** MT2: AI trains on the extra running lines ({ line, dir, ...aiTrain def }); [] on most routes. */
 export let EXTRA_TRAFFIC;
 export let PARKED_TRAINS;
+export let PLANNED_TRAFFIC; // FB3: extra down trains for the 'busy' / 'real' traffic settings (trafficGraph.js)
 export let ROAD;
 export let LEVEL_CROSSINGS;
 export let SIGNALS;
@@ -61,6 +62,7 @@ export function setActiveRoute(id) {
   AI_TRAINS = next.aiTrains;
   EXTRA_TRAFFIC = next.extraTraffic ?? [];
   PARKED_TRAINS = next.parkedTrains;
+  PLANNED_TRAFFIC = next.plannedTraffic ?? [];
   ROAD = next.road;
   LEVEL_CROSSINGS = next.levelCrossings;
   SIGNALS = next.signals;

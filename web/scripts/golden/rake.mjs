@@ -9,13 +9,13 @@
 // locoLength, COACH_TYPES, FORMATION, LOCOMOTIVES, COACH_MODELS), the real active route (routes/activeRoute.js
 // PARKED_TRAINS / AI_TRAINS) and the real track lines (world/trackLayout.js lines / mainLine / downLine).
 // Also copied: locoSpec (Train.jsx 188-196), the per-vehicle spec of buildTargets (line 973), the variant key
-// (Train.jsx 843 -> world/models/coaches.js coachVariantKey 248-256; coaches.js imports three, so it is copied)
+// (Train.jsx -> world/models/coaches.js coachVariantKey, imported)
 // and lodLimit's distance (Train.jsx 747, without the +10 m hysteresis).
 // Writes ../shared/golden-tests/rake.json; copy it to mobile/Assets/Tests/EditMode/TestData/ (the C# test
 // RakeGoldenTests.cs reads it from there). Every expected value is COMPUTED here, never typed.
 //
 // JsonUtility cannot read null: absent strings are "", absent numbers 0.
-import { writeFileSync, mkdirSync } from 'fs';
+import { writeFileSync, readFileSync, mkdirSync } from 'fs';
 import { join, dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -25,25 +25,12 @@ mkdirSync(sharedOut, { recursive: true });
 
 const active = await import('../../src/game/routes/activeRoute.js');
 const layout = await import('../../src/game/world/trackLayout.js');
-const { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, LOCOMOTIVES, CONSISTS, consistFor, locoLength, firstCoachGap, rakeCount, rakeLimits, rakeSettingKey, rakeKind, playerConsist, pairTrain, vanAt, vanTurned, trainConfigFor } = await import('../../src/game/config/gameConfig.js');
+const { FORMATION, COACH_TYPES, COACH_MODELS, COACH_MODEL_LOD_M, LOCOMOTIVES, CONSISTS, consistFor, locoLength, firstCoachGap, rakeCount, rakeLimits, rakeSettingKey, rakeKind, playerConsist, pairTrain, vanAt, vanTurned, acAt, hasSaloon, hasCoachSeats, hasRakeMix, RAKE_MIXES, COACH_SEATS, trainConfigFor } = await import('../../src/game/config/gameConfig.js');
 
 const ROUTES = ['net-ndls-agc', 'net-csmt-pune', 'net-adra-gmo', 'net-bza-vskp'];
 const ROUTE_CONSISTS = ['red', 'shatabdi', 'freight']; // the 'contrast' livery of a parked rake depends on the player's
 
-// ---- world/models/coaches.js coachVariantKey (lines 248-256)
-function coachVariantKey(type, livery, van = false) {
-  const slr = van === true || van === 'slr';
-  if (type === 'boxn' || livery === 'boxn') return 'boxn';
-  if (type === 'icf' || livery === 'icfBlue' || livery === 'icfBrick' || livery === 'icfUtkrisht') {
-    const key = livery === 'icfBrick' ? 'icf-brick' : livery === 'icfUtkrisht' ? 'icf-utkrisht' : 'icf-blue';
-    return slr ? `${key}-slr` : key;
-  }
-  if (type === 'vb' || livery === 'vandeBharat') return 'vb-white';
-  if (slr) return 'lhb-slr';
-  if (van === 'eog') return livery === 'humsafar' || livery === 'tejas' || livery === 'duronto' ? `lhb-eog-${livery}` : 'lhb-eog';
-  if (livery === 'humsafar' || livery === 'tejas' || livery === 'duronto') return `lhb-${livery}`;
-  return livery === 'lhbBlue' || livery === 'blue' ? 'lhb-blue' : 'lhb-red';
-}
+const { coachVariantKey } = await import('../../src/game/world/models/coaches.js');
 
 // ---- Train.jsx locoSpec (lines 188-196)
 function locoSpec(model) {
@@ -52,14 +39,17 @@ function locoSpec(model) {
 }
 
 // ---- Train.jsx endVan
-function endVan(type, livery, i, count, reverse) {
+function endVan(type, livery, i, count, reverse, mix) {
   const van = vanAt(type, livery, i, count);
-  return { van, reverseHeading: vanTurned(van, i) ? !reverse : reverse };
+  const ac = acAt(type, livery, i, count, mix);
+  let acNo = 0; // its place among the AC coaches of its class: A1, A2 … B1, B2 …
+  if (ac) for (let j = 0; j < i; j++) if (acAt(type, livery, j, count, mix) === ac) acNo++;
+  return { van, ac, acNo, reverseHeading: vanTurned(van, i) ? !reverse : reverse };
 }
 
 // ---- Train.jsx buildVehicleList (lines 203-316). PARKED_TRAINS, AI_TRAINS, lines, mainLine and downLine are
 // module-level live bindings there; here they are read from the same modules at call time.
-function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(coachSetting).count) {
+function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(coachSetting).count, mix = 'mixed') {
   const { PARKED_TRAINS, AI_TRAINS, EXTRA_TRAFFIC } = active;
   const { lines, playerLine, downLine, extraLines } = layout;
   const list = [];
@@ -94,7 +84,7 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(
       dynamic: true,
       isPlayer: true,
       livery: playerLivery,
-      ...endVan(playerType, playerLivery, i, consist.count, false),
+      ...endVan(playerType, playerLivery, i, consist.count, false, mix),
     });
     playerBack += playerSpec.length;
   }
@@ -207,13 +197,15 @@ function buildVehicleList(coachSetting, playerLoco = 'wap7', count = consistFor(
 function row(v) {
   const isLoco = v.kind === 'locomotive';
   const spec = isLoco ? locoSpec(v.model) : COACH_TYPES[v.type] || COACH_TYPES.lhb; // Train.jsx buildTargets line 973
-  const variantKey = v.kind === 'coach' ? coachVariantKey(v.type, v.livery, v.van) : ''; // Train.jsx line 843
+  const variantKey = v.kind === 'coach' ? coachVariantKey(v.type, v.livery, v.van || v.ac) : ''; // Train.jsx line 843
   return {
     kind: v.kind,
     type: v.type,
     loco: v.model ?? '',
     livery: v.livery ?? '',
     van: v.van ?? '',
+    ac: v.ac ?? '',
+    acNo: v.acNo ?? 0,
     isVan: !!v.isVan,
     owner: v.isPlayer || v.isRearCab ? 'player' : v.isAi ? 'ai' : v.isExtra ? 'extra' : 'parked',
     rearCab: !!v.isRearCab,
@@ -290,13 +282,86 @@ for (const loco of Object.keys(LOCOMOTIVES))
 
 // vanAt / vanTurned on their own, short rakes included
 out.vans = [];
-for (const [type, liveries] of [['icf', ['icfBlue', 'icfBrick', 'icfUtkrisht']], ['lhb', ['lhb', 'lhbBlue', 'humsafar', 'tejas', 'duronto']], ['vb', ['vandeBharat']], ['boxn', ['boxn']], ['bcna', ['']]])
+for (const [type, liveries] of [['icf', ['icfBlue', 'icfBrick', 'icfUtkrisht']], ['lhb', ['lhb', 'lhbBlue', 'humsafar', 'tejas', 'duronto']], ['vb', ['vandeBharat', 'vandeBharatOrange']], ['boxn', ['boxn']], ['bcna', ['']]])
   for (const livery of liveries)
     for (const count of [1, 3, 4, 8, 22])
       for (const i of new Set([0, 1, count - 2, count - 1])) {
         if (i < 0 || i >= count) continue;
         const van = vanAt(type, livery, i, count);
         out.vans.push({ type, livery, count, i, van: van ?? '', turned: vanTurned(van, i), key: coachVariantKey(type, livery, van) });
+      }
+
+// the blue ICF's coach mix: every length x mix, as the player's train (acAt, numbers, variant keys, order)
+out.mixes = [];
+for (const mix of [...Object.keys(RAKE_MIXES), 'nonsense'])
+  for (const consist of ['icfBlue', 'icfUtkrisht', 'red'])
+    for (let count = 2; count <= 24; count++) {
+      const list = buildVehicleList(consist, 'wap7', count, mix).filter((v) => v.isPlayer);
+      // Train.jsx viewCoach / doorViewCoach: the first and second coach that is neither a van nor an AC coach
+      const own = list.filter((v) => v.kind === 'coach' && !v.van && !v.ac);
+      out.mixes.push({ consist, count, mix, ac: list.slice(1).map((v) => v.ac ?? ''), acNo: list.slice(1).map((v) => v.acNo), keys: list.slice(1).map((v) => coachVariantKey(v.type, v.livery, v.van || v.ac)), viewCoach: own[0] ? list.indexOf(own[0]) : 0, doorCoach: own[1] ? list.indexOf(own[1]) : 0 });
+    }
+
+// which cameras a train has: a coach to sit in, several places in it
+out.saloons = [];
+for (const consist of Object.keys(CONSISTS))
+  for (const icfRake of Object.keys(RAKE_MIXES))
+    for (const interior of ['model', 'classic']) out.saloons.push({ consist, icfRake, interior, mix: hasRakeMix(consist), saloon: hasSaloon({ coachLivery: consist, icfRake }), seats: hasCoachSeats({ coachLivery: consist, icfRake, interior }) });
+
+// state/interiorDefault.js
+const { interiorFor, INTERIOR_VERSION } = await import('../../src/game/state/interiorDefault.js');
+out.interiors = [];
+for (const interior of ['', 'model', 'classic', 'nonsense'])
+  for (const interiorVersion of [0, INTERIOR_VERSION])
+    for (const quality of ['ultraLow', 'medium']) out.interiors.push({ interior, interiorVersion, light: quality === 'ultraLow', out: interiorFor({ interior: interior || undefined, interiorVersion: interiorVersion || undefined }, quality).interior });
+
+// the places in the Coach and Door cameras: CoachInterior.jsx cannot be imported in Node (JSX), so its own text is run
+const src = readFileSync(join(__dirname, '../../src/game/components/Train/CoachInterior.jsx'), 'utf8');
+const part = src.slice(src.indexOf('export const MODEL_LAYOUTS'), src.indexOf('export function modelSeats')).replace(/^export /gm, '').replace(/\/\*\*[^*]*$/, '').replace(/\/\*\*(?:(?!\*\/)[\s\S])*$/, '');
+const eyes = new Function(`${part}\nreturn { MODEL_LAYOUTS, modelBayX, modelCoachEye, modelCoachEyes, modelDoorEye };`)();
+const LOOK_PITCH = Number(/COACH_LOOK_PITCH_DEG = (-?[\d.]+)/.exec(src)[1]);
+out.places = [];
+for (const type of ['icf', 'lhb', 'vb']) {
+  const all = type === 'vb' ? { window: eyes.modelCoachEye(type) } : eyes.modelCoachEyes(type);
+  for (const [seat, p] of Object.entries(all)) out.places.push({ type, seat, eye: p.eye, yawDeg: p.yawDeg, pitchDeg: p.pitchDeg ?? LOOK_PITCH, round: !!p.round });
+}
+out.bays = ['icf', 'lhb'].flatMap((type) => Array.from({ length: 9 }, (_, k) => ({ type, k, x: eyes.modelBayX(type, k) })));
+// CameraRig.jsx door view: turning inwards you step in (smoothstep, turnIn, ez), copied line for line
+const smoothstep = (x, a, b) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+out.doorEyes = [];
+for (const type of ['icf', 'lhb'])
+  for (let yawDeg = -180; yawDeg <= 180; yawDeg += 15) {
+    const seat = eyes.modelDoorEye(type, 8.962);
+    const turnIn = smoothstep(-Math.sin((yawDeg * Math.PI) / 180), -0.05, 0.6);
+    out.doorEyes.push({ type, yawDeg, startYawDeg: seat.yawDeg, eye: [seat.eye[0], seat.eye[1], seat.eye[2] + (seat.insideZ - seat.eye[2]) * turnIn] });
+  }
+out.seatIds = COACH_SEATS.map((x) => x.id);
+
+// world/models/coachBay.js: where each piece of the saloon stands, the fans' axles, and what clearSaloon takes away
+const THREE = await import('three');
+const { assembleSaloon, clearSaloon, BAY_XS, BAY_HALF, LEAF_HINGE } = await import('../../src/game/world/models/coachBay.js');
+const mark = () => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); g.setIndex([0, 1, 2]); return [{ geometry: g, material: new THREE.MeshBasicMaterial() }]; };
+const names = ['Bay', 'BayLite', 'Part', 'PartLite', 'EndA', 'EndB', 'EndDoorA', 'EndDoorB', 'EndDoorC', 'Labels'];
+const model = Object.fromEntries(names.map((k) => [k, mark()]));
+const built = assembleSaloon(model);
+out.saloon = names.map((node) => {
+  const p = built.find((x) => x.material === model[node][0].material).geometry.attributes.position;
+  return { node, xs: Array.from({ length: p.count / 3 }, (_, i) => p.getX(i * 3)) };
+});
+out.bayXs = BAY_XS;
+out.bayHalf = BAY_HALF;
+out.leafHinge = LEAF_HINGE;
+out.fittings = [];
+const material = new THREE.MeshBasicMaterial();
+for (const x of [0, 7.4, 8.52, 8.7, 9.2, 9.407, 9.8, 10.45, 10.6])
+  for (const y of [0.8, 1.29, 1.35, 1.6, 2.5, 3.2, 3.4, 3.9, 4.0])
+    for (const z of [0.5, 1.55, 1.6, 1.61, 1.612, 1.64])
+      for (const s of [1, -1]) {
+        const g = new THREE.BufferGeometry();
+        const v = [x * s, y, z * s, x * s + 0.01, y, z * s, x * s, y + 0.01, z * s].map(Math.fround);
+        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v), 3));
+        g.setIndex([0, 1, 2]);
+        out.fittings.push({ v, gone: clearSaloon([{ geometry: g, material }])[0].geometry.index.count === 0 });
       }
 
 const file = join(sharedOut, 'rake.json');

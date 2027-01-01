@@ -589,6 +589,18 @@
   padding-left: 8px;
   border-left: 1px solid var(--line);
 }
+/* FB12: the flasher light during wrong-line working (a second pill under the clock) */
+.hud-flasher-pill {
+  font-size: 0.78rem;
+  padding: 4px 12px;
+  color: #94a3b8;
+}
+.hud-flasher-pill.is-on {
+  color: #fbbf24;
+}
+.hud-flasher-pill kbd {
+  font-size: 0.68rem;
+}
 
 /* ---------- Bottom-Right: Toolbar + Vertical Gauges + Speed/Limit + Dial (5.png) ---------- */
 .hud-br {
@@ -1087,6 +1099,72 @@
   margin-top: 8px;
   font-size: 0.68rem;
   color: var(--ink-muted);
+}
+
+.hud-service__due--button {
+  pointer-events: auto;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+/* FB2 timetable card: the camera picker's panel, wider, with a table */
+.tt-card {
+  width: 380px;
+}
+.tt-card__now {
+  font-size: 0.72rem;
+  color: var(--ink-muted);
+  margin-bottom: 6px;
+}
+.tt-card__table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.76rem;
+}
+.tt-card__table th,
+.tt-card__table td {
+  padding: 4px 4px;
+  text-align: left;
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+}
+.tt-card__table thead th {
+  border-top: 0;
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-muted);
+}
+.tt-card__table tbody th {
+  font-weight: 600;
+  color: var(--ink);
+}
+.tt-card__table tr.is-next th,
+.tt-card__table tr.is-next td {
+  background: var(--bg-card-hover);
+}
+.tt-card__time span {
+  display: block;
+}
+.tt-card__actual {
+  font-size: 0.7rem;
+  color: var(--ink-dim);
+}
+.tt-card__actual.is-late,
+.tt-card__status.is-late {
+  color: var(--red);
+}
+.tt-card__actual.is-ontime,
+.tt-card__status.is-ontime {
+  color: var(--green);
+}
+.tt-card__actual.is-early {
+  color: var(--accent);
 }
 
 /* ---------- Responsive HUD ---------- */

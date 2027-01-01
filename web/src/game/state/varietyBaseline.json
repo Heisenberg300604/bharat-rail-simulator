@@ -1,0 +1,956 @@
+{
+ "runs": 40,
+ "min": 3,
+ "routes": {
+  "ndls-gzb": [
+   "departure",
+   "reception",
+   "slowLine",
+   "meet",
+   "wrongLine"
+  ],
+  "bhor-ghat": [
+   "departure",
+   "reception",
+   "meet",
+   "wrongLine"
+  ],
+  "konkan": [
+   "crossing"
+  ],
+  "pamban": [
+   "crossing"
+  ],
+  "gatimaan": [
+   "departure",
+   "reception",
+   "slowLine",
+   "meet"
+  ],
+  "howrah-bandel": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ndls-agc": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-agc-ndls": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-agc-vglj": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-vglj-agc": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-vglj-bpl": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bpl-vglj": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bpl-et": [
+   "departure",
+   "reception",
+   "meet"
+  ],
+  "net-et-bpl": [
+   "departure",
+   "reception",
+   "slowLine",
+   "meet"
+  ],
+  "net-et-ngp": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ngp-et": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ngp-bpq": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bpq-ngp": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bpq-kzj": [
+   "departure",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-kzj-bpq": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-kzj-bza": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bza-kzj": [
+   "departure",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bza-gdr": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-gdr-bza": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-gdr-mas": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "meet",
+   "wrongLine"
+  ],
+  "net-mas-gdr": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ndls-cnb": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-cnb-ndls": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-cnb-pryj": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-pryj-cnb": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-pryj-ddu": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ddu-pryj": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ddu-gaya": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-gaya-ddu": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-gaya-dhn": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet"
+  ],
+  "net-dhn-gaya": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-dhn-asn": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-asn-dhn": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-asn-hwh": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-hwh-asn": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-hwh-kgp": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-kgp-hwh": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-kgp-bls": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bls-kgp": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bls-ctc": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ctc-bls": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ctc-bbs": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bbs-ctc": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bbs-vskp": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-vskp-bbs": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-vskp-bza": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bza-vskp": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ndls-kota": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-kota-ndls": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-kota-rtm": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-rtm-kota": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-rtm-brc": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-brc-rtm": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-brc-st": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-st-brc": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-st-mmct": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-mmct-st": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-csmt-pune": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-pune-csmt": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-pune-sur": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-sur-pune": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-sur-wadi": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-wadi-sur": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-wadi-gtl": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-gtl-wadi": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-gtl-ru": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ru-gtl": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ru-mas": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-mas-ru": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-mas-kpd": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "meet",
+   "wrongLine"
+  ],
+  "net-kpd-mas": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-kpd-jtj": [
+   "departure",
+   "reception",
+   "slowLine",
+   "meet",
+   "wrongLine"
+  ],
+  "net-jtj-kpd": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-jtj-bwt": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bwt-jtj": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bwt-sbc": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-sbc-bwt": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-csmt-kyn": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-kyn-csmt": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-kyn-igp": [
+   "departure",
+   "slowLine",
+   "meet"
+  ],
+  "net-igp-kyn": [
+   "departure",
+   "reception",
+   "slowLine",
+   "meet"
+  ],
+  "net-igp-mmr": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-mmr-igp": [
+   "departure",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-mmr-bsl": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bsl-mmr": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bsl-ngp": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ngp-bsl": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-ngp-r": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-r-ngp": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-r-bsp": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bsp-r": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bsp-jsg": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-jsg-bsp": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-jsg-tata": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-tata-jsg": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-tata-kgp": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-kgp-tata": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "meet",
+   "wrongLine"
+  ],
+  "net-gaya-gmo": [
+   "departure",
+   "reception",
+   "meet"
+  ],
+  "net-gmo-gaya": [
+   "departure",
+   "reception",
+   "meet"
+  ],
+  "net-gmo-adra": [
+   "departure",
+   "reception",
+   "meet"
+  ],
+  "net-adra-gmo": [
+   "departure",
+   "reception",
+   "slowLine",
+   "meet"
+  ],
+  "net-adra-hij": [
+   "departure",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-hij-adra": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-hij-bls": [
+   "departure",
+   "reception",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-bls-hij": [
+   "departure",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-csmt-roha": [
+   "departure",
+   "slowLine",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-roha-csmt": [
+   "departure",
+   "reception",
+   "haltLoop",
+   "overtake",
+   "meet",
+   "wrongLine"
+  ],
+  "net-roha-rn": [
+   "crossing"
+  ],
+  "net-rn-roha": [
+   "crossing"
+  ],
+  "net-rn-mao": [
+   "crossing"
+  ],
+  "net-mao-rn": [
+   "crossing"
+  ],
+  "net-mao-btjl": [
+   "crossing"
+  ],
+  "net-btjl-mao": [
+   "crossing"
+  ],
+  "net-btjl-majn": [
+   "crossing"
+  ],
+  "net-majn-btjl": [
+   "crossing"
+  ]
+ }
+}

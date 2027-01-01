@@ -14,6 +14,8 @@ export const CONTROLS = [
   ['2 again', 'In the ICF coach: window seat, aisle, upper berth, side berth'],
   ['7 / 8 / 9', "Camera: drone, bird's eye, chase"],
   ['Tab', 'Camera picker (or click "Camera" in the HUD)'],
+  ['J', 'Timetable: train number, booked and actual times'],
+  ['I', 'Flasher light (on while running on the wrong line)'],
   ['Drone: W A S D', 'Fly the drone (Fly mode) · Q / Z or Page Up / Down: up / down · Shift: fast · wheel: height'],
   ['Drone: G / T', 'Drone mode Fly → Hover (park and watch) → Follow · T: keep the train in frame / free look'],
   ['Mouse', 'Drag to look / orbit, wheel to zoom, double-click resets'],

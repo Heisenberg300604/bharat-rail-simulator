@@ -5,7 +5,7 @@
 // immutable *snapshot* that we publish only when needed — ~10×/s for the HUD,
 // immediately for menu/screen changes.
 import { useSyncExternalStore } from 'react';
-import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, EXTRA_TRAFFIC, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, playerConsist, hasSaloon, hasCoachSeats, COACH_SEATS, RAKE_MIXES, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
+import { JOURNEY, FORMATION, COACH_TYPES, AI_TRAINS, PLANNED_TRAFFIC, EXTRA_TRAFFIC, STATIONS, QUALITY_PRESETS, SPEED_LIMITS, LOCOMOTIVES, CONSISTS, ROUTE, DIFFICULTY, consistFor, playerConsist, hasSaloon, hasCoachSeats, COACH_SEATS, RAKE_MIXES, trainConfigFor, difficultyFor, locoLength, firstCoachGap, pairTrain } from '../config/gameConfig.js';
 import { createRunStats, summarizeRunStats } from '../simulation/runStats.js';
 import { createRecords } from './records.js';
 import { createTrips, timeOfDayAt } from '../network/trip.js';
@@ -21,9 +21,16 @@ import { computeFormation } from '../simulation/routeMath.js';
 import { setActiveRoute, routeId as activeRouteId } from '../routes/activeRoute.js';
 import { isRouteId, DEFAULT_ROUTE_ID } from '../routes/index.js';
 import { createAiTrains } from '../simulation/aiTraffic.js';
-import { planReception, receptionOffset, receptionLimit, crossoverAvoid, crossoverJoints } from '../simulation/reception.js';
-import { playerPath, lines as trackLines } from '../world/trackLayout.js';
-import { yardTrackSpans } from '../routes/buildRoute.js';
+import { planReception, receptionOffset, receptionLimit, crossoverAvoid, crossoverJoints, planDeparture, departureAvoid, departureSlideAvoid, departurePathOffset, departureLimit, freeableParkedLines } from '../simulation/reception.js';
+import { playerPath, opposingPath, lines as trackLines, extraLines as extraTrackLines, EXTRA_LINE, haltSites, haltLoopLines, setWrongLineTrack } from '../world/trackLayout.js';
+import { crossingSites, planCrossing, opposingDef, crossingState, playerLoopLimit, crossingJoints } from '../simulation/singleLineCrossing.js';
+import { planHaltLoop, haltPathOffset, haltLoopLimit, haltLoopJoints, haltCrossings, planLoopOvertake, loopExpressDef } from '../simulation/haltLoop.js';
+import { planSlowLine, slowLineLimits, slowLineJoints, overtakerDef, OVERTAKER, SLOW_LINE } from '../simulation/slowLine.js';
+import { VARIETY, pickVariety, rememberVariety } from '../simulation/varietyPicker.js';
+import { playerDefaults } from './playerDefaults.js';
+import { addRunSignal, markWrongLine } from '../simulation/signalling.js';
+import { wrongLineSites, wrongLineAvoid, planWrongLine, wrongLineOffset, wrongLineLimit } from '../simulation/wrongLine.js';
+import { yardTrackSpans, YARD_TRANSITION } from '../routes/buildRoute.js';
 import { DOWN_LINE_OFFSET } from '../routes/stationLayouts.js';
 import { createDrone, nextDroneMode, DRONE_MODE_LABELS } from '../components/Cameras/drone.js';
 import {
@@ -44,12 +51,19 @@ import {
   remainingDistance,
   currentStop,
   JOURNEY_STATE,
+  stopsOf,
 } from '../simulation/journeyManager.js';
 import { audioEngine } from '../audio/audioEngine.js';
 import { interiorFor } from './interiorDefault.js';
 import { detectQuality } from './detectQuality.js';
-import { TIME_OF_DAY, WEATHER } from '../world/environment.js';
+import { TIME_OF_DAY, WEATHER, skyKeyAt } from '../world/environment.js';
+import { skyPlaceFor, GAME_DATES } from '../world/skyPlace.js';
 import { createWeatherTimeline, weatherAt, climateFor } from '../simulation/weatherTimeline.js';
+import { runStartClock, clockAt, rebaseStart, skyClockAt, DAY_CYCLE_SPEED } from '../simulation/railClock.js';
+import { originDeparture, bookedRows, emptyActuals } from '../simulation/runTimetable.js';
+import { TRAFFIC_LEVELS, effectiveLevel, inLevel, trafficForRun } from '../simulation/trafficGraph.js';
+import { trainIdentity, serviceKind, CLASSIC_ROUTE_ZONE } from '../simulation/trainNumber.js';
+import { NETWORK } from '../network/indiaNetwork.js';
 
 // The route geometry (live binding: changes with the selected route)
 export { route } from '../routes/activeRoute.js';
@@ -97,11 +111,36 @@ export const trips = createTrips();
 function lengthOfAiTrain(def) {
   const ct = COACH_TYPES[def.type] || COACH_TYPES.lhb;
   const van = def.type === 'boxn' ? (ct.gap ?? 0.5) + COACH_TYPES.bvzi.length : 0;
-  return locoLength(def.loco ?? 'wap7') + def.coaches * (ct.length + (ct.gap ?? 0.5)) + van;
+  const rear = def.rearCab ? (ct.gap ?? 0.5) + locoLength(def.rearCab) : 0; // FB3: a trainset's rear driving car
+  return locoLength(def.loco ?? 'wap7') + def.coaches * (ct.length + (ct.gap ?? 0.5)) + van + rear;
 }
 
-export function initAiTrains() {
-  return createAiTrains(AI_TRAINS, lengthOfAiTrain);
+/** FB5: seconds after midnight the light shows now, or null with the day cycle off. */
+export function skyClockNow() {
+  const mode = game.settings.dayCycle;
+  if (!mode || mode === 'off' || !game.sky || !game.railClock) return null;
+  return skyClockAt(game.sky, game.railClock.played, mode);
+}
+function skyKeyNow() {
+  const c = skyClockNow();
+  return c == null ? game.settings.timeOfDay : skyKeyAt(c, game.skyPlace);
+}
+
+/** FB3: the traffic level a run uses (setting `traffic`, capped by the graphics preset). */
+export function trafficLevelFor(settings) {
+  return effectiveLevel(settings.traffic, settings.quality);
+}
+
+/** FB3: the AI train defs of a level, in the order of `game.aiTrains` (the route's own trains first). Train.jsx draws the same list. */
+export function aiTrainDefs(level) {
+  return level === 'light' ? AI_TRAINS : [...AI_TRAINS, ...PLANNED_TRAFFIC.filter((d) => inLevel(d, level))];
+}
+
+/** The down-line AI trains of a run; 'light' = exactly the route's own trains, as before FB3. */
+export function initAiTrains(settings = game.settings) {
+  const level = trafficLevelFor(settings);
+  const defs = level === 'light' ? AI_TRAINS : trafficForRun(aiTrainDefs(level), level, Math.random);
+  return createAiTrains(defs, lengthOfAiTrain);
 }
 /** MT2: AI trains on the extra running lines (stepped and drawn only with Rich scenery: richWorldOn). */
 export function initExtraAi() {
@@ -147,6 +186,14 @@ function newTrain(cfg = game.trainCfg, consistId = game.settings.coachLivery, se
 }
 
 function loadSettings() {
+  let savedRaw = null;
+  try {
+    savedRaw = localStorage.getItem('brs-settings');
+  } catch {
+    /* storage unavailable: a new player */
+  }
+  // V6: Routing Varied + Traffic Busy only for a new player in a browser; node (tests, golden data) has no localStorage and keeps today's
+  const firstRun = typeof localStorage === 'undefined' ? playerDefaults('{"node":1}') : playerDefaults(savedRaw);
   const defaults = {
     volume: 0.8,
     muted: false,
@@ -155,6 +202,11 @@ function loadSettings() {
     fov: 65,
     coachLivery: 'red',
     timeOfDay: 'noon',
+    traffic: firstRun.traffic, // V6: 'busy' for a new player, 'light' for anyone with saved settings. FB3: trains on the down main: 'light' (the route's own, as before) | 'busy' | 'real' (more, time compressed; trafficGraph.js)
+    departure: firstRun.departure, // V6: 'varied' for a new player, 'pf1' for anyone with saved settings. FB7/FB8 "Routing": 'pf1' (as before) | 'varied' (Rich scenery: about half of runs from a free loop platform (FB7), and/or onto an up slow line, overtaken by an express (FB8))
+    gameDate: 'today', // FB6: the date the day cycle uses (world/skyPlace.js GAME_DATES)
+    dayCycle: 'off', // FB5: the light follows the clock: 'off' (the chosen preset, as before) | 'real' | 'fast' (10× quicker)
+    clockDisplay: 'stopwatch', // FB1: the HUD clock pill shows 'stopwatch' (time since departure) | 'time' (railway time of day, 24-hour)
     weather: 'clear',
     kavach: 'auto', // Kavach ATP: 'auto' (follows the difficulty) | 'on' | 'off'
     difficulty: 'pilot', // see DIFFICULTY in gameConfig.js; 'pilot' = the standard game
@@ -176,11 +228,16 @@ function loadSettings() {
     wagonCount: null, // freight wagons chosen by the player; null = the consist's own (20)
   };
   try {
-    const saved = JSON.parse(localStorage.getItem('brs-settings') || '{}');
+    const saved = JSON.parse(savedRaw || '{}');
     const merged = { ...defaults, ...saved };
     if (!QUALITY_PRESETS[merged.quality]) merged.quality = 'high';
     if (!TIME_OF_DAY[merged.timeOfDay]) merged.timeOfDay = defaults.timeOfDay;
     if (!WEATHER[merged.weather]) merged.weather = defaults.weather;
+    if (!TRAFFIC_LEVELS.includes(merged.traffic)) merged.traffic = defaults.traffic;
+    if (!(merged.dayCycle in DAY_CYCLE_SPEED)) merged.dayCycle = defaults.dayCycle;
+    if (!(merged.gameDate in GAME_DATES)) merged.gameDate = defaults.gameDate;
+    if (!['pf1', 'varied'].includes(merged.departure)) merged.departure = defaults.departure;
+    if (!['stopwatch', 'time'].includes(merged.clockDisplay)) merged.clockDisplay = defaults.clockDisplay;
     if (!LOCOMOTIVES[merged.locomotive]) merged.locomotive = defaults.locomotive;
     if (!CONSISTS[merged.coachLivery]) merged.coachLivery = defaults.coachLivery; // e.g. the retired blue LHB option
     Object.assign(merged, pairTrain(merged.locomotive, merged.coachLivery, 'loco')); // a trainset only with its own cars
@@ -226,7 +283,8 @@ export const game = {
   banker: bankerFor(initialTrainCfg, initialSettings.coachLivery, initialSettings),
   train: newTrain(initialTrainCfg, initialSettings.coachLivery, initialSettings),
   journey: createJourney(),
-  aiTrains: initAiTrains(),
+  aiTrains: initAiTrains(initialSettings),
+  trafficLevel: trafficLevelFor(initialSettings), // FB3: the level game.aiTrains was made for (Train.jsx draws that list)
   extraAi: initExtraAi(),
   renderDistance: JOURNEY.startDistance, // smoothed distance used for drawing
   input: { leverUp: false, leverDown: false, brakeApply: false, brakeRelease: false, horn: false, sand: false },
@@ -237,6 +295,7 @@ export const game = {
   drone: createDrone(), // the drone camera's state (components/Cameras/drone.js); moved by CameraRig
   coachSeat: 'window', // which place the Coach camera uses (COACH_SEATS)
   cameraPicker: false, // the camera picker panel is open
+  timetableOpen: false, // FB2: the timetable card is open (J)
   headlight: true,
   cabLight: false, // the cab's ceiling lamp (K) — for night running
   settings: initialSettings,
@@ -419,6 +478,21 @@ function buildSnapshot() {
     newBest: game.newBest ?? false,
     result: game.journey.result,
     elapsed: game.journey.elapsed,
+    trafficLevel: game.trafficLevel,
+    departureId: game.departure?.lineId ?? null, // FB7: which loop this run starts on (Signals.jsx moves the starter beside it)
+    departureSlid: !!game.departure?.slid, // V2: TrackRoute draws the slid crossover only on such a run
+    wrongLineId: game.wrongLine ? `${game.resetVersion}:${game.wrongLine.fromId}` : null, // FB12: TrackRoute draws its crossovers, Train.jsx the failed train
+    flasher: !!game.wrongLine?.flasher, // FB12: HUD pill
+    freedParked: game.departure?.freedParked ? `${game.resetVersion}:${game.departure.freedParked}` : null, // V5: Train.jsx leaves out that parked rake
+    crossingId: game.crossing ? `${game.resetVersion}:${game.crossing.look.id}` : null, // FB11: Train.jsx draws this run's opposing train
+    haltLoopId: game.haltLoop ? `${game.resetVersion}:${game.haltLoop.stationId}` : null, // FB9: Signals.jsx moves that halt's starter beside the loop
+    slowLineId: game.slowLine ? `${game.resetVersion}:${game.slowLine.lineIndex}` : null, // FB8: Signals.jsx re-places this run's slow-line signals
+    skyKey: skyKeyNow(), // FB5: the TIME_OF_DAY key the light is closest to now (= settings.timeOfDay with the day cycle off)
+    clock: game.railClock ? clockAt(game.railClock.start, game.railClock.played) : null, // FB1: seconds after midnight
+    clockStart: game.railClock?.start ?? 0, // FB2: timetable times are relative to it (start + rel = clock, unwrapped)
+    clockPlayed: game.railClock?.played ?? 0,
+    timetable: game.timetable ?? null, // FB2 { identity, rows, actual } (mutated during the run; rows/actual in seconds after the run start)
+    timetableOpen: !!game.timetableOpen && game.screen === 'playing',
     cameraMode: game.cameraMode,
     coachSeat: hasCoachSeats(game.settings) ? game.coachSeat : null, // null: this coach has one place only
     cameraPicker: game.cameraPicker && game.screen === 'playing',
@@ -565,10 +639,24 @@ export function startLesson(id) {
   if (kmh > 0) game.journey.state = JOURNEY_STATE.RUNNING;
   game.lesson = createLessonState(id);
   // lessons stay on the main line (MT4 reception is for ordinary runs)
-  if (game.reception) {
+  if (game.reception || game.departure || game.slowLine || game.haltLoop || game.crossing || game.wrongLine) {
     playerPath.diversions = [];
     game.runLimits = game.runLimits.filter((l) => !l.reception);
     game.reception = null;
+    game.departure = null;
+    game.slowLine = null;
+    game.haltLoop = null;
+    if (game.crossing) game.aiTrains[game.crossing.aiIndex].state = 'off'; // FB11: no crossing in a lesson
+    game.crossing = null;
+    opposingPath.diversions = [];
+    if (game.wrongLine) {
+      game.wrongLine = null; // FB12: no wrong-line working in a lesson
+      game.incidents.wrongLine = null;
+      game.extraAi = initExtraAi();
+      markWrongLine(game.signalling, { offPath: [], pilotSignals: [], homeB: NaN });
+      setWrongLineTrack(null);
+    }
+    game.pathJoints = [];
   }
   game.cameraMode = 'cab';
   publish();
@@ -584,9 +672,8 @@ export function endLesson() {
  * it stands). Sets `game.reception`, the player's path and the 30 km/h limit over the points.
  */
 function planPlayerReception() {
-  playerPath.diversions = [];
   game.reception = null;
-  if (!richWorldOn()) return;
+  if (game.wrongLine || !richWorldOn()) return;
   const stop = JOURNEY.stops[JOURNEY.stops.length - 1];
   const rearAt = (stop?.marker ?? 0) - formation.totalLength;
   const lineOf = (id) => trackLines.find((l) => l.id === id);
@@ -598,6 +685,7 @@ function planPlayerReception() {
     avoid: crossoverAvoid(ROUTE),
     parkedLines: new Set((ROUTE.parkedTrains ?? []).map((p) => p.line)),
     rand: Math.random,
+    chance: routingChance?.reception, // V4 (undefined: the planner's own chance)
     // standing at the platform, the rear must be ≥ 4.5 m from the down main (a coach is 3.2 m wide)
     fits: (y) => {
       const l = lineOf(`${y.station.id}-${y.track.id}`);
@@ -606,10 +694,354 @@ function planPlayerReception() {
   });
   if (!rec) return;
   const yard = lineOf(rec.lineId);
-  playerPath.diversions = [{ from: rec.xFrom, to: Infinity, offsetAt: receptionOffset(rec, DOWN_LINE_OFFSET, yard.offsetAt) }];
+  playerPath.diversions = [...playerPath.diversions, { from: rec.xFrom, to: Infinity, offsetAt: receptionOffset(rec, DOWN_LINE_OFFSET, yard.offsetAt) }];
   game.runLimits = [...game.runLimits, receptionLimit(rec)];
   rec.joints = crossoverJoints({ from: rec.xFrom, to: rec.xTo }, DOWN_LINE_OFFSET);
   game.reception = rec;
+}
+
+/**
+ * FB7: with setting `departure: 'varied'` (and Rich scenery, where the crossovers are drawn), whether this run starts beside a
+ * loop platform at the starting station (simulation/reception.js planDeparture). Sets `game.departure`, the first part of the
+ * player's path and the 30 km/h over the points. Must run before `newTrain()` and before planPlayerReception.
+ */
+function planPlayerDeparture() {
+  playerPath.diversions = [];
+  game.departure = null;
+  if (game.wrongLine || !richWorldOn() || game.settings.departure !== 'varied') return;
+  const lineOf = (id) => trackLines.find((l) => l.id === id);
+  const front = Math.max(JOURNEY.startDistance, formation.totalLength + 5); // where newTrain() puts the front
+  const parked = new Set((ROUTE.parkedTrains ?? []).map((p) => p.line));
+  const plan = (parkedLines) => planDeparture({
+    double: !!ROUTE.double,
+    stations: STATIONS,
+    yardSpans: yardTrackSpans(ROUTE),
+    avoid: departureAvoid(ROUTE),
+    slideAvoid: departureSlideAvoid(ROUTE), // V2: slide the crossover further out when its usual spot is blocked
+    upSignals: (ROUTE.signals ?? []).filter((d) => !d.rev).map((d) => d.s),
+    parkedLines,
+    rand: Math.random,
+    chance: routingChance?.departure, // V4
+    // the whole train stands on the loop, still parallel to the platform
+    fits: (y) => {
+      const l = lineOf(`${y.station.id}-${y.track.id}`);
+      return !!l && front - formation.totalLength >= 0 && Math.abs(l.offsetAt(front) - y.track.offset) < 0.05;
+    },
+  });
+  let dep = plan(parked);
+  if (!dep && routingChance?.departure === 1) {
+    // V5: every loop at the origin is taken (Kazipet, Igatpuri, Hijli): the parked rake is left out for this run
+    for (const line of freeableParkedLines(ROUTE.parkedTrains, STATIONS[0].id)) {
+      dep = plan(new Set([...parked].filter((l) => l !== line)));
+      if (dep) {
+        dep.freedParked = line;
+        break;
+      }
+    }
+  }
+  if (!dep) return;
+  if (dep.moveSignal && game.incidents?.failedSignal?.s === dep.moveSignal.from) return; // V2: never move this run's failed signal
+  const yard = lineOf(dep.lineId);
+  playerPath.diversions = [{ from: -Infinity, to: dep.xTo, offsetAt: departurePathOffset(dep, DOWN_LINE_OFFSET, yard.offsetAt) }];
+  game.runLimits = [...game.runLimits, departureLimit(dep)];
+  dep.joints = crossoverJoints({ from: dep.xFrom, to: dep.xTo }, DOWN_LINE_OFFSET);
+  game.departure = dep;
+}
+
+/**
+ * FB8: with Routing: Varied (and Rich scenery, where the extra lines exist), whether this run is sent onto an up slow line
+ * (simulation/slowLine.js). Sets `game.slowLine`, that part of the player's path, 30 km/h over the points at both ends, the
+ * player's copies of the stretch's signals (`ghost`: the main's own posts show what the express sees) and, if needed, an exit
+ * signal for the run. Runs after planPlayerDeparture / planPlayerReception (it keeps clear of their crossovers).
+ */
+function planPlayerSlowLine() {
+  game.slowLine = null;
+  if (game.wrongLine || !richWorldOn() || game.settings.departure !== 'varied' || !ROUTE.double) return;
+  if (game.haltLoop?.overtake) return; // FB10: one overtaking express a run (game assumption)
+  const dep = game.departure;
+  const rec = game.reception;
+  const avoid = [];
+  if (dep) avoid.push({ from: dep.xFrom, to: dep.xTo });
+  if (rec) avoid.push({ from: rec.xFrom, to: rec.xTo });
+  if (game.haltLoop) avoid.push({ from: game.haltLoop.entry.from, to: game.haltLoop.exit.to }); // FB9
+  const front = Math.max(JOURNEY.startDistance, formation.totalLength + 5);
+  const plan = planSlowLine({
+    double: true,
+    extraLines: ROUTE.extraLines ?? [],
+    fan: EXTRA_LINE.fan,
+    stations: STATIONS,
+    signals: ROUTE.signals,
+    startFront: dep ? Math.max(front, dep.xTo) : front, // with a departure, the route out of the loop has its own signal
+    avoid,
+    rand: Math.random,
+    chance: routingChance?.slowLine, // V4
+    destinationId: JOURNEY.destinationId,
+    bufferStop: JOURNEY.bufferStop,
+  });
+  const line = plan && extraTrackLines.find((l) => l.extra?.index === plan.lineIndex);
+  if (!line) return;
+  playerPath.diversions = [...playerPath.diversions, { from: plan.a0, to: plan.b1, offsetAt: line.offsetAt }];
+  game.runLimits = [...game.runLimits, ...slowLineLimits(plan)];
+  plan.joints = slowLineJoints(plan, line.offsetAt);
+  plan.lat = line.extra.offset;
+  game.slowLine = plan; // its signals are set in applyRunSignals, once this run's routing is decided
+}
+
+/**
+ * The signal changes of this run's routing, made once it is decided (V4: the picker tries the planners first, so they must not
+ * touch the signals): V2's advanced starter beyond a slid departure crossover, and FB8's slow-line signals.
+ */
+function applyRunSignals() {
+  const st = game.signalling;
+  if (!st) return;
+  const dep = game.departure;
+  if (dep?.moveSignal) {
+    // V2: the first automatic stands beyond the slid crossover for this run (the station's advanced starter)
+    const sig = st.up.find((x) => !x.added && x.s === dep.moveSignal.from);
+    if (sig) {
+      sig.s = dep.moveSignal.to;
+      sig.name = `Advanced starter · ${STATIONS[0].code}`;
+      sig.movedFrom = dep.moveSignal.from;
+      st.up.sort((a, b) => a.s - b.s);
+      st.version++;
+      dep.movedSignalId = sig.id;
+    }
+  }
+  const plan = game.slowLine;
+  if (plan) {
+    for (const sig of st.up) {
+      if (sig.added || !plan.copies.includes(sig.s)) continue;
+      sig.ghost = true; // the player's signal now stands beside the slow line; the main's post shows `ghostAspect`
+      sig.ghostAspect = 'green';
+      sig.name = `${sig.name} · slow line`;
+    }
+    if (plan.addExit) {
+      const exit = addRunSignal(st, ROUTE, { s: plan.exitS, lat: plan.lat + SLOW_LINE.signalSide, name: `Slow line exit · ${Math.round(plan.exitS / 100) / 10} km` });
+      plan.exitId = exit.id;
+    } else plan.exitId = st.up.find((x) => x.s === plan.exitS && !x.added)?.id ?? null;
+    st.mainUp = st.up.filter((x) => !x.added);
+  }
+}
+
+// ---- V4 variety picker (simulation/varietyPicker.js) ----
+/** null: each routing feature rolls its own dice (as before); else { departure, haltLoop, reception, slowLine }: 1 = do it if possible, 0 = not. */
+let routingChance = null;
+const varietyMemory = new Map(); // fallback when localStorage is unavailable (node tests)
+
+function varietyHistory(routeId) {
+  try {
+    const all = JSON.parse(localStorage.getItem('brs-variety') || '{}');
+    return Array.isArray(all[routeId]) ? all[routeId] : [];
+  } catch {
+    return varietyMemory.get(routeId) ?? [];
+  }
+}
+
+function saveVarietyHistory(routeId, history) {
+  varietyMemory.set(routeId, history);
+  try {
+    const all = JSON.parse(localStorage.getItem('brs-variety') || '{}');
+    all[routeId] = history;
+    const keys = Object.keys(all);
+    if (keys.length > 80) for (const k of keys.slice(0, keys.length - 80)) delete all[k]; // keep it small
+    localStorage.setItem('brs-variety', JSON.stringify(all));
+  } catch {
+    /* storage unavailable: memory only */
+  }
+}
+
+/** V4: forget a route's remembered variety (tests and the coverage measure start every route afresh). */
+export function clearVarietyHistory(routeId) {
+  varietyMemory.delete(routeId);
+  try {
+    const all = JSON.parse(localStorage.getItem('brs-variety') || '{}');
+    delete all[routeId];
+    localStorage.setItem('brs-variety', JSON.stringify(all));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function runRoutingPlanners() {
+  planPlayerDeparture();
+  planPlayerHaltLoop();
+  planPlayerReception();
+  planPlayerSlowLine();
+}
+
+/**
+ * This run's routing. With Routing: Varied (V4) each event is first tried on its own to learn what this run allows, then the
+ * picker chooses one or two (preferring what the route has not shown lately) and the planners run once more with only those.
+ * Otherwise the features roll their own dice as before.
+ */
+function planRouting() {
+  routingChance = null;
+  const on = !game.wrongLine && !game.lesson && richWorldOn() && game.settings.departure === 'varied' && ROUTE.double;
+  if (on) {
+    const keepLimits = game.runLimits;
+    const possible = [];
+    for (const ev of VARIETY.events) {
+      routingChance = Object.fromEntries(VARIETY.events.map((e) => [e, e === ev ? 1 : 0]));
+      runRoutingPlanners();
+      if (game[ev]) possible.push(ev);
+      playerPath.diversions = [];
+      game.runLimits = keepLimits;
+    }
+    const history = varietyHistory(game.routeId);
+    const picks = pickVariety(possible, history, Math.random);
+    routingChance = Object.fromEntries(VARIETY.events.map((e) => [e, picks.includes(e) ? 1 : 0]));
+    runRoutingPlanners();
+    routingChance = null;
+    game.variety = { possible, picks, got: VARIETY.events.filter((e) => game[e]) };
+    saveVarietyHistory(game.routeId, rememberVariety(history, game.variety.got));
+  } else {
+    game.variety = null;
+    runRoutingPlanners();
+  }
+  applyRunSignals();
+}
+
+/**
+ * FB9: with Routing: Varied (and Rich scenery), whether this run is sent into the loop behind platform 2 at one of the halts
+ * it stops at (simulation/haltLoop.js). Sets `game.haltLoop` (+ its two down-main crossings), that part of the player's path,
+ * 30 km/h through the loop and the turnout joints. Runs after planPlayerDeparture, before the slow line and the reception.
+ */
+function planPlayerHaltLoop() {
+  game.haltLoop = null;
+  if (game.wrongLine || !richWorldOn() || game.settings.departure !== 'varied' || !ROUTE.double || !haltSites.length) return;
+  const avoid = [];
+  if (game.departure) avoid.push({ from: -Infinity, to: game.departure.xTo + 200 });
+  const d = game.incidents?.derailment;
+  if (d) avoid.push({ from: d.from - 300, to: d.to + 300 });
+  if (game.incidents?.failedSignal) avoid.push({ from: game.incidents.failedSignal.s - 50, to: game.incidents.failedSignal.s + 50 });
+  const plan = planHaltLoop({ sites: haltSites, stops: JOURNEY.stops, trainLength: formation.totalLength, avoid, rand: Math.random, chance: routingChance?.haltLoop }); // V4: chance
+  if (!plan) return;
+  const name = STATIONS.find((s) => s.id === plan.stationId)?.name ?? '';
+  playerPath.diversions = [...playerPath.diversions, { from: plan.entry.from, to: plan.exit.to, offsetAt: haltPathOffset(plan, DOWN_LINE_OFFSET) }];
+  game.runLimits = [...game.runLimits, haltLoopLimit(plan, name)];
+  plan.joints = haltLoopJoints(plan, DOWN_LINE_OFFSET);
+  plan.crossings = haltCrossings(plan);
+  plan.name = name;
+  // FB10: an express overtakes on the up main while the player stands in the loop (owner: always, when there is room)
+  plan.overtake = planLoopOvertake(plan, { stations: STATIONS, destinationId: JOURNEY.destinationId, bufferStop: JOURNEY.bufferStop, length: lengthOfAiTrain(OVERTAKER) }); // its number and name: resetJourney
+  game.haltLoop = plan;
+}
+
+/**
+ * FB11: with Traffic Busy / Trunk line on a single line, a train comes the other way and crosses the player at the crossing
+ * station (simulation/singleLineCrossing.js). Appends it to `game.aiTrains`, sets `game.crossing`, and when the player takes the
+ * loop, that part of the path, 30 km/h through the loop and the turnout joints. Runs after the AI trains are made.
+ */
+function planPlayerCrossing() {
+  game.crossing = null;
+  opposingPath.diversions = [];
+  if (ROUTE.double || game.trafficLevel === 'light') return;
+  const origin = STATIONS[0];
+  const destination = STATIONS[STATIONS.length - 1];
+  const kind = serviceKind(game.settings.coachLivery, CONSISTS[game.settings.coachLivery]);
+  const plan = planCrossing({
+    sites: crossingSites(ROUTE, { transition: YARD_TRANSITION }),
+    stops: JOURNEY.stops,
+    playerKind: kind,
+    playerLength: formation.totalLength,
+    lengthOf: (look) => lengthOfAiTrain(look),
+    origin,
+    destination,
+    rand: Math.random,
+  });
+  if (!plan) return;
+  Object.assign(plan, crossingState());
+  const look = plan.look;
+  plan.identity = trainIdentity({ routeId: `${game.routeId}:${look.id}`, consistId: look.consistId, consist: { type: look.type, passenger: look.kind !== 'goods' }, zone: CLASSIC_ROUTE_ZONE[game.routeId], from: destination.name, to: origin.name });
+  plan.aiIndex = game.aiTrains.length;
+  game.aiTrains = [...game.aiTrains, ...createAiTrains([opposingDef(plan)], lengthOfAiTrain)];
+  if (plan.playerLoop) {
+    playerPath.diversions = [...playerPath.diversions, { from: plan.fanStart, to: plan.fanEnd, offsetAt: plan.offsetAt }];
+    game.runLimits = [...game.runLimits, playerLoopLimit(plan)];
+    game.pathJoints = [...game.pathJoints, ...crossingJoints(plan)].sort((a, b) => a.s - b.s);
+  } else opposingPath.diversions = [{ from: plan.fanStart, to: plan.fanEnd, offsetAt: plan.offsetAt }];
+  game.crossing = plan;
+}
+
+/**
+ * FB12 wrong-line working (setting incidents: 'wrongLine', simulation/wrongLine.js): the shortest section with room, planned
+ * before the other routings (FB7–FB10 and MT4 stay out of such a run). Stored as `game.wrongLine` and `game.incidents.wrongLine`
+ * (run card).
+ */
+function planWrongLineRun() {
+  game.wrongLine = null;
+  const chosen = game.settings.incidents === 'wrongLine'; // else V4: picked now and then by Incidents: Occasional (silent if no room)
+  if (!chosen && !game.wrongLineRoll) return;
+  if (!ROUTE.double) {
+    showToast('Wrong-line working needs a double line', 4000);
+    return;
+  }
+  const spans = [...trackLines.filter((l) => l.crossover).map((l) => ({ from: l.from, to: l.to })), ...haltLoopLines.map((l) => ({ from: l.from, to: l.to }))];
+  const sites = wrongLineSites({
+    double: true,
+    stations: STATIONS,
+    signals: ROUTE.signals,
+    stops: JOURNEY.stops,
+    yardSpans: yardTrackSpans(ROUTE),
+    avoid: wrongLineAvoid(ROUTE, { fan: EXTRA_LINE.fan, spans }),
+    failedLength: lengthOfAiTrain(OVERTAKER),
+  });
+  game.wrongLine = planWrongLine(sites);
+  game.incidents.wrongLine = game.wrongLine;
+  if (!game.wrongLine && chosen) showToast('Wrong-line working: no section on this route has room for it', 4000);
+}
+
+/** FB12: the player's path over both crossovers, 25 km/h on the wrong line, the turnout joints, and the signals' roles. */
+function applyWrongLineRun() {
+  const wl = game.wrongLine;
+  if (!wl) return;
+  wl.flasher = false;
+  playerPath.diversions = [{ from: wl.xA.from, to: wl.xB.to, offsetAt: wrongLineOffset(wl, DOWN_LINE_OFFSET) }];
+  game.runLimits = [...game.runLimits.filter((l) => !l.reception), wrongLineLimit(wl)];
+  game.pathJoints = [...crossoverJoints(wl.xA, DOWN_LINE_OFFSET), ...crossoverJoints(wl.xB, DOWN_LINE_OFFSET)].sort((a, b) => a.s - b.s);
+  markWrongLine(game.signalling, wl);
+  setWrongLineTrack(wl);
+}
+
+/** FB12: the flasher light (key I) — only means something on a wrong-line run. */
+export function toggleFlasher() {
+  const wl = game.wrongLine;
+  if (!wl || wl.done) return;
+  wl.flasher = !wl.flasher;
+  showToast(wl.flasher ? 'Flasher light on' : 'Flasher light off', 1800);
+  publish();
+}
+
+/** FB8: the extra-line trains for this run, plus the overtaking express on a slow-line run (index EXTRA_TRAFFIC.length). */
+function extraAiForRun() {
+  const list = initExtraAi();
+  const wl = game.wrongLine;
+  if (wl) {
+    // FB12: a failed express stands on the up line in the section (the FB8/FB10 express slot); the extra-line trains stay out,
+    // since some of them run on the mains at the ends of their lines (MT3)
+    for (const tr of list) tr.state = 'off';
+    const [failed] = createAiTrains([{ ...OVERTAKER, id: 'failed', onMain: true, lat: 0, dir: 1, startFront: wl.failedFront, stopFront: wl.failedFront, appear: 'start', departAt: Infinity, maxKmh: 0, startKmh: 0 }], lengthOfAiTrain);
+    failed.state = 'arrived';
+    failed.failed = true;
+    return [...list, failed];
+  }
+  const hl = game.haltLoop;
+  if (hl?.overtake) {
+    // FB10: the express runs on the up main from behind the player: the goods that start on the main ahead (MT3) stay out
+    for (const tr of list) if (tr.dir === 1 && tr.appear === 'start') tr.state = 'off';
+    return [...list, ...createAiTrains([loopExpressDef(hl, OVERTAKER)], lengthOfAiTrain)];
+  }
+  const plan = game.slowLine;
+  if (!plan) return list;
+  // the slow line is the player's: its own up trains stay out, and so do the goods that start on the main ahead (MT3),
+  // which the express would otherwise catch on the main
+  if (plan.quiet) {
+    // V3: a short slow line has no express: only that line's own up trains stay out
+    for (const tr of list) if (tr.dir === 1 && tr.line === plan.lineIndex) tr.state = 'off';
+    return list;
+  }
+  for (const tr of list) if (tr.dir === 1 && (tr.line === plan.lineIndex || tr.appear === 'start')) tr.state = 'off';
+  return [...list, ...createAiTrains([overtakerDef(plan)], lengthOfAiTrain)];
 }
 
 export function resetJourney() {
@@ -625,9 +1057,11 @@ export function resetJourney() {
   game.signalling = createSignalling(ROUTE, { seed: (Math.random() * 1e9) | 0, holdChance: 0.35 });
   // B5 incidents (off by default): a caution order, a failed automatic signal, the alarm chain
   const consist = playerConsist(game.settings);
+  // V4 (owner, 2026-12-25): with Incidents: Occasional on a double line, about 1 run in 8 is wrong-line working instead
+  game.wrongLineRoll = game.settings.incidents === 'occasional' && !!ROUTE.double && Math.random() < VARIETY.wrongLineChance;
   game.incidents = planIncidents(ROUTE, {
     seed: (Math.random() * 1e9) | 0,
-    mode: game.settings.incidents,
+    mode: game.wrongLineRoll ? 'wrongLine' : game.settings.incidents,
     passenger: !!consist.passenger,
     coachCount: consist.count,
     night: game.settings.timeOfDay === 'night',
@@ -641,7 +1075,10 @@ export function resetJourney() {
   });
   if (game.incidents.failedSignal) failSignal(game.signalling, game.incidents.failedSignal.s, game.incidents.failedSignal.waitS);
   game.runLimits = runSpeedLimits(SPEED_LIMITS, game.incidents);
-  planPlayerReception();
+  planWrongLineRun(); // FB12, before the other routings (it rules them out)
+  planRouting(); // FB7 departure, FB9 halt loop, MT4 reception, FB8 slow line (V4: one picker with Routing: Varied) + their signals
+  game.pathJoints = [...(game.departure?.joints ?? []), ...(game.haltLoop?.joints ?? []), ...(game.slowLine?.joints ?? []), ...(game.reception?.joints ?? [])].sort((a, b) => a.s - b.s); // turnouts the wheels run over this run
+  applyWrongLineRun(); // FB12: its path, 25 km/h, joints and signals
   game.incidentsVersion = (game.incidentsVersion ?? 0) + 1;
   game.kavach = createKavach();
   game.vcd = createVcd();
@@ -651,116 +1088,50 @@ export function resetJourney() {
   game.weatherRun.offset = 0; // seconds to skip ahead (dev: __BRS__.game.weatherRun.offset)
   game.weatherRun.told = 0;
   game.weatherRun.live = weatherAt(game.weatherRun, 0);
+  // FB1 railway clock: the trip clock on a network trip leg, else the lighting preset's time; `played` ticks in SimulationDriver
+  const tripLeg = ROUTE.meta?.network && trips.trip && trips.currentLeg?.id === game.routeId;
+  game.railClock = {
+    start: runStartClock({ presetClock: TIME_OF_DAY[game.settings.timeOfDay]?.clock, tripClockMin: tripLeg ? trips.trip.clockMin : null }),
+    played: 0,
+  };
+  game.sky = { base: game.railClock.start, from: 0 }; // FB5: the light's own clock (simulation/railClock.js skyClockAt)
+  game.skyPlace = skyPlaceFor(game.routeId, game.settings.gameDate); // FB6: place + date + that day's sunrise/sunset (null = FB5's fixed day)
+  // FB2: this run's timetable, relative to the clock start (so a mid-run lighting change shifts it with the clock)
+  {
+    const start = game.railClock.start;
+    const abs = bookedRows({ origin: { stationId: origin.id, name: origin.name }, stops: stopsOf(JOURNEY), originDepart: originDeparture(start) });
+    const rows = abs.map((r) => ({ ...r, arrive: r.arrive == null ? null : r.arrive - start, depart: r.depart == null ? null : r.depart - start }));
+    const hub = ROUTE.meta?.network ? NETWORK.hubs[ROUTE.meta.network.from] : null; // a leg's origin hub
+    const identity = trainIdentity({
+      routeId: game.routeId,
+      consistId: game.settings.coachLivery,
+      consist: CONSISTS[game.settings.coachLivery],
+      zone: CLASSIC_ROUTE_ZONE[game.routeId] ?? hub?.zone,
+      from: origin.name,
+      to: destination.name,
+    });
+    game.timetable = { identity, rows, actual: emptyActuals(rows) };
+    // FB10: the overtaking express's number and name (FB2 format), never the same number as the player's own train
+    const ot = game.haltLoop?.overtake;
+    if (ot) {
+      const ends = { consistId: 'overtaker', consist: { type: OVERTAKER.type, passenger: true }, zone: CLASSIC_ROUTE_ZONE[game.routeId] ?? hub?.zone, from: origin.name, to: destination.name };
+      ot.identity = trainIdentity({ routeId: `${game.routeId}:overtaker`, ...ends });
+      if (ot.identity.number === identity.number) ot.identity = trainIdentity({ routeId: `${game.routeId}:overtaker2`, ...ends });
+    }
+  }
   game.vcdAck = false;
   game.train = newTrain();
   game.journey = createJourney();
   game.aiTrains = initAiTrains();
-  game.extraAi = initExtraAi();
-  game.aiTrains = initAiTrains();
-  game.extraAi = initExtraAi();
-  game.overtakeHold = null;
-
-  const isPriorityTrain = ['vandeBharat', 'vbOrange', 'rajdhaniPushPull', 'rajdhani'].includes(game.settings.coachLivery);
-  if (!isPriorityTrain && richWorldOn() && ROUTE.double) {
-    const upIdx = (ROUTE.extraLines ?? []).findIndex((x) => x.side === 'up' && x.to - x.from > 1600);
-    if (upIdx >= 0) {
-      const xl = ROUTE.extraLines[upIdx];
-      const loopLine = trackLines.find((l) => l.id === `extra-${upIdx}`) || trackLines.find((l) => l.extra && Math.abs(l.from - xl.from) < 5);
-      const holdStopS = Math.round(xl.to - 120);
-      const fan = 260;
-      const offsetAt = (s) => {
-        if (loopLine?.offsetAt) return loopLine.offsetAt(s);
-        const uIn = Math.min(1, Math.max(0, (s - (xl.from - fan)) / fan));
-        const uOut = Math.min(1, Math.max(0, (s - xl.to) / fan));
-        const smooth = (t) => t * t * (3 - 2 * t);
-        return 9.0 * (smooth(uIn) - smooth(uOut));
-      };
-      playerPath.diversions = [
-        ...(playerPath.diversions ?? []),
-        { from: xl.from - fan, to: xl.to + fan, offsetAt },
-      ];
-      game.runLimits = [
-        ...game.runLimits,
-        { from: xl.from - fan, to: xl.from + 40, kmh: 30, reason: 'Loop turnout', reception: true },
-        { from: xl.from + 40, to: xl.to - 40, kmh: 60, reason: 'Loop line hold', reception: true },
-        { from: xl.to - 40, to: xl.to + fan, kmh: 30, reason: 'Loop exit turnout', reception: true },
-      ];
-      game.overtakeHold = {
-        from: xl.from - fan,
-        holdS: holdStopS,
-        to: xl.to + fan,
-        cleared: false,
-      };
-      if (!game.signalling.up.some((s) => Math.abs(s.s - holdStopS) < 250)) {
-        game.signalling.up.push({
-          id: 9999,
-          s: holdStopS,
-          lat: 12.6,
-          rev: false,
-          kind: 'starter',
-          stationId: null,
-          name: 'Loop Starter · Priority Overtake',
-          stopIdx: -1,
-          final: false,
-          aspect: 'red',
-          held: false,
-          holdWait: 0,
-          waited: 0,
-          approachTime: 0,
-          spad: false,
-          failed: false,
-          failWait: 0,
-          failWaited: 0,
-          authorised: false,
-        });
-        game.signalling.up.sort((a, b) => a.s - b.s);
-      }
-      const useRajdhani = Math.random() < 0.5;
-      const priorityTrain = useRajdhani
-        ? {
-            id: 'priority-rajdhani-overtake',
-            line: upIdx,
-            dir: 1,
-            appear: 'start',
-            departAt: 15,
-            startFront: Math.max(120, Math.round(xl.from - 2400)),
-            stopFront: Math.round(Math.min(ROUTE.length - 500, xl.to + 3500)),
-            maxKmh: 150,
-            type: 'lhb',
-            livery: 'lhb',
-            loco: 'wap7',
-            coaches: 14,
-            vanish: true,
-          }
-        : {
-            id: 'priority-vb-overtake',
-            line: upIdx,
-            dir: 1,
-            appear: 'start',
-            departAt: 15,
-            startFront: Math.max(120, Math.round(xl.from - 2400)),
-            stopFront: Math.round(Math.min(ROUTE.length - 500, xl.to + 3500)),
-            maxKmh: 150,
-            type: 'vb',
-            livery: 'vandeBharat',
-            loco: 'vb',
-            coaches: 6,
-            vanish: true,
-          };
-      const extraDefs = [
-        ...(ROUTE.extraTraffic ?? []).filter((t) => t.line !== upIdx),
-        priorityTrain,
-      ];
-      game.extraAi = createAiTrains(extraDefs, lengthOfAiTrain);
-    }
-  }
-}
+  game.trafficLevel = trafficLevelFor(game.settings);
+  game.extraAi = extraAiForRun();
+  planPlayerCrossing(); // FB11
   game.renderDistance = game.train.routeDistance;
   game.toast = null;
   audioEngine.resetAnnouncements();
   audioEngine.setBuzzer(false, 'acp');
   game.resetVersion++;
-
+}
 
 export function startJourney() {
   audioEngine.init(); // must happen inside a click: browsers block audio until a user gesture
@@ -1032,6 +1403,15 @@ export function toggleCameraPicker(open) {
   const next = typeof open === 'boolean' ? open : !game.cameraPicker;
   if (next && game.screen !== 'playing') return;
   game.cameraPicker = next;
+  if (next) game.timetableOpen = false; // one panel above the toolbar at a time
+  publish();
+}
+/** FB2 timetable card (J, or the toolbar button). The train keeps running. */
+export function toggleTimetable(open) {
+  const next = typeof open === 'boolean' ? open : !game.timetableOpen;
+  if (next && game.screen !== 'playing') return;
+  game.timetableOpen = next;
+  if (next) game.cameraPicker = false;
   publish();
 }
 /** Cameras the picker offers now (no coach views on a freight train). */
@@ -1094,6 +1474,20 @@ export function updateSettings(patch) {
   // a freight train, or one of AC coaches only, has no coach to sit in or doorway to stand in
   if (!hasSaloon(game.settings) && (game.cameraMode === 'interior' || game.cameraMode === 'door')) game.cameraMode = 'cab';
   if (prev.difficulty !== game.settings.difficulty) refreshJourneyCfg(game.settings.difficulty);
+  // FB1: a new lighting preset mid-run sets the clock to that preset's time, so light and clock agree
+  if (prev.timeOfDay !== game.settings.timeOfDay && game.railClock) {
+    game.railClock.start = rebaseStart(TIME_OF_DAY[game.settings.timeOfDay]?.clock ?? 0, game.railClock.played);
+    game.sky = { base: TIME_OF_DAY[game.settings.timeOfDay]?.clock ?? 0, from: game.railClock.played }; // FB5: the light jumps to the new preset too
+  } else if (prev.dayCycle !== game.settings.dayCycle && game.railClock && game.sky) {
+    // FB5: switching between real and fast keeps the light where it is now (Off goes back to the chosen preset)
+    game.sky = { base: skyClockAt(game.sky, game.railClock.played, prev.dayCycle), from: game.railClock.played };
+  }
+  if (prev.gameDate !== game.settings.gameDate && game.railClock) game.skyPlace = skyPlaceFor(game.routeId, game.settings.gameDate); // FB6: a new date applies at once
+  // FB3: a new traffic level is used from the next run; off a run (title screen) at once
+  if (prev.traffic !== game.settings.traffic && !['playing', 'paused', 'confirmRestart'].includes(game.screen)) {
+    game.aiTrains = initAiTrains();
+    game.trafficLevel = trafficLevelFor(game.settings);
+  }
   audioEngine.setVolume(game.settings.volume, game.settings.muted);
   saveSettings();
   publish();

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Signals, Air Brakes &amp; Safety – Bharat Rail Simulator</title>
+    <meta name="description" content="Learn Indian Railways signalling, air-brake physics (BP/BC gauges), Kavach ATP, Vigilance Control Device (VCD), wrong-line working and neutral sections in Bharat Rail Simulator." />
+    <link rel="canonical" href="https://bharat-rail-simulator.app/signals-and-safety" />
+    <meta name="theme-color" content="#b8261d" />
+    <meta name="google-adsense-account" content="ca-pub-4795589483579776" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/pages.css" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Bharat Rail Simulator" />
+    <meta property="og:title" content="Signals, Air Brakes &amp; Safety – Bharat Rail Simulator" />
+    <meta property="og:description" content="Indian Railways 4-aspect signalling, junction route indicators, air-brake physics, Kavach ATP, VCD and wrong-line working explained." />
+    <meta property="og:url" content="https://bharat-rail-simulator.app/signals-and-safety" />
+    <meta property="og:image" content="https://bharat-rail-simulator.app/og-image.jpg" />
+    <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4795589483579776" crossorigin="anonymous"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="brand" href="/">Bharat Rail <span>Simulator</span></a>
+        <nav aria-label="Pages">
+          <a href="/routes">Routes</a>
+          <a href="/locomotives">Locomotives</a>
+          <a href="/signals-and-safety" aria-current="page">Signals</a>
+          <a href="/how-to-play">How to play</a>
+          <a href="/updates">Updates</a>
+          <a href="/about">About</a>
+        </nav>
+        <a class="play" href="/">▶ Play free</a>
+      </div>
+    </header>
+    <main>
+      <h1>Signals, Air Brakes &amp; Safety Systems</h1>
+      <p class="lead">Understanding how Indian Railways signalling, twin-pipe air brakes, and cab safety systems work together in Bharat Rail Simulator.</p>
+
+      <h2>1. Multiple-Aspect Colour-Light Signalling</h2>
+      <p>The simulator models 3-aspect and 4-aspect automatic and station signalling following Indian Railways General Rules:</p>
+      <ul>
+        <li><strong>Green (Proceed):</strong> At least two blocks ahead are clear. You may run up to sectional speed.</li>
+        <li><strong>Double Yellow (Attention):</strong> The next signal is at single yellow; start easing off power and prepare to reduce speed.</li>
+        <li><strong>Yellow (Caution):</strong> Expect the next signal at Red. Begin braking so you can stop smoothly before it.</li>
+        <li><strong>Red (Danger / Stop):</strong> Stop before the signal post. Passing a Red signal without authority is a <strong>SPAD</strong> (Signal Passed at Danger)—it warns on Trainee, deducts 25 points on Loco Pilot, and ends the run on Realistic.</li>
+        <li><strong>Route Indicators (Feather):</strong> At junctions and loop turnouts, a lit diagonal white feather above the main signal warns that you are diverging onto a loop or slow line (30 km/h turnout limit).</li>
+      </ul>
+
+      <h2>2. Air-Brake Physics (A9, BP &amp; BC)</h2>
+      <p>Unlike arcade train games, braking is not instant. The locomotive controls a continuous <strong>Brake Pipe (BP)</strong> running the full length of the train:</p>
+      <ul>
+        <li><strong>Releasing brakes (<kbd>X</kbd>):</strong> Charges the Brake Pipe toward <strong>5.0 kg/cm²</strong>. Traction is interlocked below 4.75 kg/cm²—just like a real locomotive, the train will not take power until the brakes release.</li>
+        <li><strong>Applying service brakes (<kbd>Space</kbd>):</strong> Drops BP pressure, causing Brake Cylinder (BC) pressure to build along the rake. Long freight trains take slightly longer for the brake wave to propagate from front to rear.</li>
+        <li><strong>Regenerative braking (<kbd>S</kbd> below 0):</strong> On 3-phase electric locos (WAP-7, WAG-9, Vande Bharat), pulling the TE/BE lever into braking applies smooth electric braking down to ~10 km/h, saving air for the final stop.</li>
+        <li><strong>Emergency brake (<kbd>E</kbd>):</strong> Vents the pipe immediately for maximum deceleration when an obstacle or red signal appears suddenly.</li>
+      </ul>
+
+      <h2>3. Cab Protection Systems</h2>
+      <h3>Kavach (Automatic Train Protection)</h3>
+      <p>Kavach monitors your live speed against upcoming signal aspects, permanent speed restrictions, and loop turnouts. If you approach a Red signal or a speed drop too fast, Kavach sounds an alert and intervenes with automatic braking before an overspeed or SPAD occurs.</p>
+
+      <h3>Vigilance Control Device (VCD)</h3>
+      <p>Active in Realistic mode, the VCD ensures the loco pilot remains attentive. If no driving control is moved for roughly 60 seconds, a warning lamp and buzzer activate—press <kbd>V</kbd> to acknowledge before the penalty brake triggers.</p>
+
+      <h3>Neutral Sections (OHE Power Gaps)</h3>
+      <p>On electrified AC lines, phase breaks are marked by <strong>500 m</strong> and <strong>250 m</strong> warning boards followed by <strong>OPEN DJ</strong> and <strong>CLOSE DJ</strong> signs. Coast smoothly through the neutral section without drawing heavy traction power.</p>
+
+      <h2>4. Special Railway Operations</h2>
+      <ul>
+        <li><strong>Single-line crossings:</strong> On single-line routes like Konkan and Pamban, one train takes the loop while the opposing train crosses on the main line.</li>
+        <li><strong>Halt loops &amp; overtakes:</strong> On busy corridors, your train can be routed into a platform loop or slow line so a faster Vande Bharat or Rajdhani Express overtakes you.</li>
+        <li><strong>Wrong-line working (Incidents):</strong> During a single-line block on a double-line section, you cross over to the down line under written pilot authority, switch on the flasher light (<kbd>I</kbd>), and run past up-line signals safely back to the next station.</li>
+      </ul>
+
+      <p class="cta"><a class="play" href="/">▶ Test your skills in the cab</a></p>
+    </main>
+    <footer class="site-footer">
+      <div class="site-footer__inner">
+        <span>© 2027 Bharat Rail Simulator · made by <a href="https://nibedanpati.com" target="_blank" rel="noopener">Nibedan Pati</a></span>
+        <span class="spacer"></span>
+        <a href="/routes">Routes</a><a href="/locomotives">Locomotives</a><a href="/signals-and-safety">Signals</a><a href="/how-to-play">How to play</a><a href="/updates">Updates</a><a href="/about">About</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a><a href="/contact">Contact</a>
+      </div>
+    </footer>
+  </body>
+</html>

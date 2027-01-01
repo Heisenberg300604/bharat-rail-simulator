@@ -17,7 +17,8 @@ import { game, useQuality, useGameValue } from '../../state/gameStore.js';
 import { loadMergedModel } from '../../world/models/loadGlbModel.js';
 import { trackLoad } from '../../state/loadSettle.js';
 import { assetUrl } from '../../assetUrl.js';
-import { mainLine } from '../../world/trackLayout.js';
+import { mainLine, lines as trackLines, extraLines, haltLoopLines } from '../../world/trackLayout.js';
+import { SLOW_LINE } from '../../simulation/slowLine.js';
 import { ModelBuilder } from '../../world/modelBuilder.js';
 import { makePlateTexture } from '../../world/textures.js';
 import { createGlowMaterial, makeGlowMesh, setGlow, disposeGlowMaterial } from '../../world/glow.js';
@@ -28,6 +29,34 @@ const SIGNAL_MODEL_URL = assetUrl('models/lineside/signal-cls.glb');
 const LAMP_Y = { topYellow: 4.7, green: 4.3, yellow: 3.9, red: 3.5 };
 const COLOR = { red: '#ff2414', yellow: '#ffb000', green: '#19e676' };
 const FACE_X = 0.27; // in front of the hoods (local +x faces the approaching train)
+// FB7: junction-type route indicator (IRFCA faq-signal: five white lamps in a line at an angle, lit only for a diverging
+// route): above the head, rising towards the side the route turns. Spacing and size are game values.
+const INDICATOR = { lamps: 5, step: 0.17, y0: LAMP_Y.topYellow + 0.32, color: '#fff3d6', max: 2 };
+const SIGNAL_CLEAR_M = 2.6; // a moved starter keeps this far from every track centre (game value)
+
+/**
+ * FB7: leaving from a loop platform, the origin's starter stands beside that loop for the run (left of it, or right
+ * if the next track on the left is too close). Returns the lat, or null to leave it where the route has it.
+ */
+function departureStarterLat(def, dep) {
+  if (!dep || def.rev || signalKind(def) !== 'starter') return null;
+  const origin = ROUTE.stations[0];
+  if (!(def.s >= origin.platformEnd - 5 && def.s < origin.platformEnd + 400)) return null;
+  const centres = trackLines.filter((l) => def.s >= l.from && def.s <= l.to).map((l) => l.offsetAt(def.s));
+  for (const lat of [dep.lat + 3.8, dep.lat - 3.8]) if (centres.every((c) => Math.abs(c - lat) >= SIGNAL_CLEAR_M)) return lat;
+  return null;
+}
+
+/**
+ * FB9: sent into a halt's loop, that halt's starter stands left of the loop for the run (the player's signal; nobody else
+ * uses the up main there). Returns the lat, or null.
+ */
+function haltStarterLat(def, hl) {
+  if (!hl || def.rev || def.s !== hl.starterS) return null;
+  const centres = [...trackLines, ...haltLoopLines].filter((l) => def.s >= l.from && def.s <= l.to).map((l) => l.offsetAt(def.s));
+  for (const lat of [hl.lat + 3.8, hl.lat - 3.8]) if (centres.every((c) => Math.abs(c - lat) >= SIGNAL_CLEAR_M)) return lat;
+  return null;
+}
 
 function buildSignalPost() {
   const b = new ModelBuilder();
@@ -76,22 +105,46 @@ export default function Signals() {
     };
   }, [rich]);
   // where each signal stands (route data); aspects come from game.signalling by id
+  const departureId = useGameValue((s) => s.departureId); // FB7: re-placed when this run starts from another loop
+  const slowLineId = useGameValue((s) => s.slowLineId); // FB8: and when this run is sent onto an up slow line
+  const haltLoopId = useGameValue((s) => s.haltLoopId); // FB9: and when it is sent into a halt's loop
   const posts = useMemo(() => {
     const p = {};
-    return ROUTE.signals.map((def, id) => {
+    const dep = departureId ? game.departure : null;
+    const slow = slowLineId ? game.slowLine : null;
+    const hl = haltLoopId ? game.haltLoop : null;
+    const slowTrack = slow && extraLines.find((l) => l.extra?.index === slow.lineIndex);
+    const onSlow = (def) => !!slowTrack && !def.rev && slow.copies.includes(def.s);
+    const place = (def, id, lat, more) => {
       mainLine.sample(def.s, p);
       // face the train that reads it: player's signals face back down the line
       const yaw = -p.heading + (def.rev ? 0 : Math.PI);
-      return { id, x: p.x + p.lx * def.lat, y: p.y, z: p.z + p.lz * def.lat, yaw };
+      return { id, def, x: p.x + p.lx * lat, y: p.y, z: p.z + p.lz * lat, yaw, lx: p.lx, lz: p.lz, ...more };
+    };
+    // FB8: the player's signals on the stretch stand left of the slow line; the main keeps its own posts (`ghostOf`)
+    const slowLat = (s) => slowTrack.offsetAt(s) + SLOW_LINE.signalSide;
+    // V2: a run leaving over a slid crossover has its first automatic standing beyond it (game.departure.moveSignal)
+    const moved = (def) => (dep?.moveSignal && !def.rev && def.s === dep.moveSignal.from ? { ...def, s: dep.moveSignal.to } : def);
+    const out = ROUTE.signals.map((d, id) => {
+      const def = moved(d);
+      return place(def, id, onSlow(def) ? slowLat(def.s) : departureStarterLat(def, dep) ?? haltStarterLat(def, hl) ?? def.lat);
     });
-  }, []);
+    if (slowTrack) {
+      ROUTE.signals.forEach((def, id) => {
+        if (onSlow(def)) out.push(place(def, id, def.lat, { ghostOf: id }));
+      });
+      if (slow.addExit && slow.exitId != null) out.push(place({ s: slow.exitS, rev: false }, slow.exitId, slowLat(slow.exitS)));
+    }
+    return out;
+  }, [departureId, slowLineId, haltLoopId]);
   const res = useMemo(() => {
     const n = Math.max(1, posts.length);
     const faceMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
-    const faces = new THREE.InstancedMesh(new THREE.SphereGeometry(0.085, 10, 8), faceMat, n * 2);
-    faces.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(n * 2 * 3), 3);
+    const slots = n * 2 + INDICATOR.lamps * INDICATOR.max; // + FB7 route indicators
+    const faces = new THREE.InstancedMesh(new THREE.SphereGeometry(0.085, 10, 8), faceMat, slots);
+    faces.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(slots * 3), 3);
     faces.frustumCulled = false;
-    const glows = makeGlowMesh([], createGlowMaterial({ day: 0.45, night: 1.5, minPx: 9, facing: true }), { maxCount: n * 2 });
+    const glows = makeGlowMesh([], createGlowMaterial({ day: 0.45, night: 1.5, minPx: 9, facing: true }), { maxCount: slots });
     glows.frustumCulled = false;
     const plateTex = makePlateTexture('A', { bg: '#f2f2ee', fg: '#111', width: 128, height: 128, font: 'bold 96px Helvetica, Arial, sans-serif' });
     const plateMat = new THREE.MeshStandardMaterial({ map: plateTex });
@@ -121,7 +174,7 @@ export default function Signals() {
   const plates = useMemo(() => {
     const out = { A: [], P: [] };
     posts.forEach((p) => {
-      const d = ROUTE.signals[p.id];
+      const d = p.def;
       if (d.rev) return;
       const kind = signalKind(d);
       if (kind !== 'auto' && kind !== 'distant') return;
@@ -136,14 +189,15 @@ export default function Signals() {
   useFrame(() => {
     const st = game.signalling;
     if (!st) return;
-    if (seen.current.obj === st && seen.current.version === st.version) return;
+    if (seen.current.obj === st && seen.current.version === st.version && seen.current.res === res) return;
+    seen.current.res = res; // FB7: the posts move between runs (a new instanced mesh to fill)
     seen.current.obj = st;
     seen.current.version = st.version;
     const byId = new Map([...st.up, ...st.down].map((x) => [x.id, x]));
     let k = 0;
     for (const p of posts) {
       const sig = byId.get(p.id);
-      const lamps = litLamps(sig?.aspect ?? 'green');
+      const lamps = litLamps((p.ghostOf != null ? sig?.ghostAspect : sig?.aspect) ?? 'green'); // FB8: the main's post shows the express's aspect
       _q.setFromAxisAngle(_up, p.yaw);
       const c = Math.cos(p.yaw);
       const s = -Math.sin(p.yaw); // local +x in world = (cos yaw, 0, −sin yaw)
@@ -159,6 +213,24 @@ export default function Signals() {
           res.faces.setMatrixAt(k, _m.makeScale(0, 0, 0));
           setGlow(res.glows, k, p.x, -1000, p.z, 0.0001, '#000000');
         }
+        k++;
+      }
+    }
+    // FB7: route indicators of signals set for a diversion (at most INDICATOR.max at once)
+    let lit = 0;
+    for (const p of posts) {
+      const sig = byId.get(p.id);
+      if (p.ghostOf != null || !sig?.indicator || lit >= INDICATOR.max) continue;
+      lit++;
+      _q.setFromAxisAngle(_up, p.yaw);
+      const c = Math.cos(p.yaw);
+      const s = -Math.sin(p.yaw);
+      for (let i = 1; i <= INDICATOR.lamps; i++) {
+        const side = sig.indicator * INDICATOR.step * i; // + = the driver's left (the route's +lat side)
+        _p.set(p.x + c * FACE_X + p.lx * side, p.y + INDICATOR.y0 + INDICATOR.step * i, p.z + s * FACE_X + p.lz * side);
+        res.faces.setMatrixAt(k, _m.compose(_p, _q, _s.set(0.8, 0.8, 0.8)));
+        res.faces.setColorAt(k, _c.set(INDICATOR.color));
+        setGlow(res.glows, k, _p.x + c * 0.05, _p.y, _p.z + s * 0.05, 1.0, INDICATOR.color, p.yaw);
         k++;
       }
     }
